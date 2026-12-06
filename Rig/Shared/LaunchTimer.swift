@@ -7,11 +7,14 @@ import Darwin
 /// The launch timer (the render and timing rig; see docs/redesign/RIG.md). Compiled into Debug builds and into builds made
 /// with `ITER_RIG_FLAGS=ITER_RIG` (scripts/render.sh does that, Release included). A Release build of the real app has none of it.
 ///
-/// Two moments, each one log line on stdout and in the unified log, and one signpost:
+/// Three moments, each one log line on stdout and in the unified log (the last two also a signpost):
 ///
+///     iter-launch: window-appeared ms=<since process start> t=<unix seconds>
 ///     iter-launch: first-frame ms=<since process start> t=<unix seconds>
 ///     iter-launch: content-ready ms=<since process start> t=<unix seconds> <detail>
 ///
+/// - **window-appeared**: the first window's content `onAppear` ran. This is what the older `-IterSmokeQuitAfter` ready line
+///   waits for (it adds up to 100 ms of polling), so it is the number to compare with the audit's.
 /// - **first-frame**: the first Core Animation commit that completes after the first window's content appeared (its `onAppear`).
 ///   The frame has been handed to the render server; the display may not have shown it yet.
 /// - **content-ready**: what `-IterSmokeQuitAfter` calls ready (the window has appeared; for a seeded trip opened with
@@ -28,6 +31,7 @@ enum LaunchTimer {
     private static let signposter = OSSignposter(subsystem: "com.dwjames.iter", category: "launch")
     private static var interval: OSSignpostIntervalState?
     private static var firstFrameEmitted = false
+    private static var appearedEmitted = false
     private static var readyEmitted = false
     private static var pendingReady: String?
 
@@ -51,7 +55,9 @@ enum LaunchTimer {
     /// from a run-loop observer that runs when the loop is about to wait (order 2,000,000); an observer ordered after it that
     /// fires once, on the first such turn after the appearance, runs just after that commit.
     static func contentAppeared() {
-        guard !firstFrameEmitted else { return }
+        guard !firstFrameEmitted, !appearedEmitted else { return }
+        appearedEmitted = true
+        line("window-appeared", detail: "")
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 3_000_000) { _, _ in
             MainActor.assumeIsolated { LaunchTimer.firstFrame() }
         }
