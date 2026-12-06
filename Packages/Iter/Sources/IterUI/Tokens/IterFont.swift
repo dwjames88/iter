@@ -1,44 +1,38 @@
 import SwiftUI
 
-/// Semantic fonts. System fonts only; each maps to a `Font.TextStyle`, so system sizing and Dynamic Type still apply.
+/// Semantic fonts. System text styles only, so Dynamic Type applies on iOS (macOS does not scale). A token names its
+/// style and weight; where the Mac differs from the iPhone the token carries a Mac override and `font(for:)` picks it at
+/// compile time. New York is used only by `name` and `nameSmall`, through the serif design.
 public enum IterFont {
-    public static let titleSpot = make("type/title/spot")
-    public static let titleSection = make("type/title/section")
+    /// The one display number of a module (34 iOS, 26 Mac).
+    public static let display = make("type/display")
+    /// Place and trip names on their own card (title bold on iOS, title2 semibold on the Mac).
+    public static let name = make("type/name")
+    /// The Next Trip card's name.
+    public static let nameSmall = make("type/nameSmall")
+    /// A clock time beside a display number.
+    public static let timeLarge = make("type/timeLarge")
     public static let headline = make("type/headline")
     public static let body = make("type/body")
-    public static let bodyEmphasis = make("type/bodyEmphasis")
-    public static let callout = make("type/callout")
     public static let subheadline = make("type/subheadline")
-    public static let secondary = make("type/secondary")
-    public static let moduleTitle = make("type/moduleTitle")
     public static let footnote = make("type/footnote")
     public static let caption = make("type/caption")
-    public static let captionStrong = make("type/captionStrong")
-    public static let scoreLarge = make("type/score/large")
-    public static let scoreMedium = make("type/score/medium")
-    public static let scoreBadge = make("type/score/badge")
-    public static let time = make("type/time")
-    public static let timeSmall = make("type/timeSmall")
+    public static let caption2 = make("type/caption2")
 
-    /// The score chip's numeral at a fixed point size (weight, design and monospaced digits from `type/event/score`).
-    public static func eventScore(size: CGFloat) -> Font { fixed("type/event/score", size: size) }
-    /// The score chip's window time at a fixed point size.
-    public static func eventTime(size: CGFloat) -> Font { fixed("type/event/time", size: size) }
-    /// Weight of those two tokens, for text measurement.
-    public static func eventScoreWeight() -> FontWeightName { TokenValues.typography("type/event/score").weight }
-    public static func eventTimeWeight() -> FontWeightName { TokenValues.typography("type/event/time").weight }
-
-    private static func fixed(_ name: String, size: CGFloat) -> Font {
-        let t = TokenValues.typography(name)
-        var font = Font.system(size: size, weight: t.weight.swiftUI, design: t.design.swiftUI)
-        if t.monospacedDigits { font = font.monospacedDigit() }
-        return font
-    }
+    /// A time in the timeline's lane: body, semibold, tabular digits.
+    public static let timelineTime = body.weight(.semibold).monospacedDigit()
+    /// A module's title: footnote semibold. The caller sets secondary colour; titles are never upper-cased.
+    public static let footnoteSemibold = footnote.weight(.semibold)
 
     public static func make(_ name: String) -> Font { font(for: TokenValues.typography(name)) }
 
     public static func font(for token: TypographyToken) -> Font {
-        var font = Font.system(token.style.textStyle, design: token.design.swiftUI, weight: token.weight.swiftUI)
+        #if os(macOS)
+        let (style, weight) = (token.macStyle, token.macWeight)
+        #else
+        let (style, weight) = (token.style, token.weight)
+        #endif
+        var font = Font.system(style.textStyle, design: token.design.swiftUI, weight: weight.swiftUI)
         if token.monospacedDigits { font = font.monospacedDigit() }
         return font
     }

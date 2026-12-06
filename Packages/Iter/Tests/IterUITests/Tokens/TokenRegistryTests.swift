@@ -68,7 +68,7 @@ struct TokenRegistryTests {
 
     @Test func rampStopsAndTextTokensExist() {
         for stop in IterRamp.stopScores { _ = TokenValues.color("light/ramp/\(stop)") }
-        _ = TokenValues.color("light/rampText/ink"); _ = TokenValues.color("light/rampText/inverse")
+        _ = TokenValues.color("light/rampText/ink"); _ = TokenValues.color("light/rampText/inverse"); _ = TokenValues.color("light/rampText/onBright")
         for score in [-5, 0, 50, 100, 140] { _ = IterColor.ramp(score: score); _ = IterColor.rampText(score: score) }
         for score in [-5.5, 0, 12.5, 100, 140.5] { _ = IterColor.ramp(score: score); _ = IterColor.rampText(score: score) }
     }
@@ -122,7 +122,7 @@ struct TokenRegistryTests {
             IterRadius.badge,
             IterRadius.control,
             IterRadius.card,
-            IterRadius.panel,
+            IterRadius.module,
         ]
         let _: [CGFloat] = [
             IterSize.badgeHeight,
@@ -131,9 +131,14 @@ struct TokenRegistryTests {
             IterSize.badgeMinWidth,
             IterSize.mapPin,
             IterSize.mapPinSelected,
-            IterSize.controlHeight,
-            IterSize.controlHeightLarge,
-            IterSize.hitTarget,
+            IterSize.hitTargetMac,
+            IterSize.hitTargetTouch,
+            IterSize.legDirection,
+            IterGrid.rowTouch,
+            IterModuleMetrics.padding,
+            IterTimelineMetrics.spineGap,
+            IterTimelineMetrics.contentGap,
+            IterLightBarMetrics.height,
             IterSize.iconSmall,
             IterSize.iconMedium,
             IterSize.iconLarge,
@@ -173,22 +178,26 @@ struct TokenRegistryTests {
             IterStroke.focusRingOffset,
         ]
         let _: [Font] = [
-            IterFont.titleSpot,
-            IterFont.titleSection,
+            IterFont.display,
+            IterFont.name,
+            IterFont.nameSmall,
+            IterFont.timeLarge,
             IterFont.headline,
             IterFont.body,
-            IterFont.bodyEmphasis,
-            IterFont.callout,
             IterFont.subheadline,
             IterFont.footnote,
             IterFont.caption,
-            IterFont.captionStrong,
-            IterFont.scoreLarge,
-            IterFont.scoreMedium,
-            IterFont.scoreBadge,
-            IterFont.time,
-            IterFont.timeSmall,
+            IterFont.caption2,
+            IterFont.timelineTime,
+            IterFont.footnoteSemibold,
         ]
+        // What the old screens still read (LegacyTokens.swift): none of it is in the registry.
+        let _: [Font] = [
+            IterFont.titleSpot, IterFont.titleSection, IterFont.bodyEmphasis, IterFont.callout, IterFont.secondary,
+            IterFont.moduleTitle, IterFont.captionStrong, IterFont.scoreLarge, IterFont.scoreMedium, IterFont.scoreBadge,
+            IterFont.time, IterFont.timeSmall,
+        ]
+        let _: [CGFloat] = [IterRadius.panel, IterSize.controlHeight, IterSize.controlHeightLarge, IterSize.hitTarget]
         #expect(IterSpace.md == 12 && IterSpace.lg == 16)
     }
 
@@ -199,12 +208,12 @@ struct TokenRegistryTests {
     }
 
     @Test func numbersAreMonospacedAndTitleIsSerif() {
-        for n in ["type/score/large", "type/score/medium", "type/score/badge", "type/time", "type/timeSmall", "type/event/score", "type/event/time"] {
+        for n in ["type/display", "type/timeLarge", "chip/compact/score", "chip/regular/time", "chip/regular/score", "chip/large/time", "chip/large/score"] {
             #expect(TokenValues.typography(n).monospacedDigits, "\(n)")
         }
-        #expect(TokenValues.typography("type/title/spot").design == .serif)
-        let others = TokenValues.typography.filter { $0.name != "type/title/spot" }
-        #expect(others.allSatisfy { $0.design == .standard })
+        // New York is used only by `type/name` and `type/nameSmall` (DESIGN 5.2).
+        let serif = Set(TokenValues.typography.filter { $0.design == .serif }.map(\.name))
+        #expect(serif == ["type/name", "type/nameSmall"])
     }
 }
 

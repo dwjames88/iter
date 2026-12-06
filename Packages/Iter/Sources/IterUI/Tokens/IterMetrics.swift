@@ -21,40 +21,21 @@ public enum IterGrid {
     public static let inset = d("grid/inset")
     public static let laneGap = d("grid/lane/gap")
     public static let disclosureLane = d("grid/lane/disclosure")
+    /// Mac only: a one-line and a two-line sidebar row.
     public static let rowSingle = d("grid/row/single")
     public static let rowDouble = d("grid/row/double")
+    /// iOS rows.
+    public static let rowTouch = d("grid/row/touch")
 }
 
-/// The score chip (window symbol + time + score) and the map pin label that wraps it. `IterChip` is the same type under
-/// its Figma-facing name; new code uses `IterChip`, ported code may still say `IterEvent`.
+/// What is left of the old chip tokens: the map pin label's shadow and scale, and the score under which a chip gets a
+/// hairline. The chip's own sizes are `ScoreChipMetrics` (DESIGN 4.1); `IterChip` is the same type under its Figma name.
 public enum IterEvent {
-    public static let heightCompact = d("event/height/compact")
-    public static let heightSmall = d("event/height/small")
-    public static let heightLarge = d("event/height/large")
-    public static let radiusCompact = d("event/radius/compact")
-    public static let radiusSmall = d("event/radius/small")
-    public static let radiusLarge = d("event/radius/large")
-    public static let scoreCompact = d("event/score/compact")
-    public static let scoreSmall = d("event/score/small")
-    public static let scoreLarge = d("event/score/large")
-    public static let timeCompact = d("event/time/compact")
-    public static let timeSmall = d("event/time/small")
-    public static let timeLarge = d("event/time/large")
-    public static let gapCompact = d("event/gap/compact")
-    public static let gapSmall = d("event/gap/small")
-    public static let gapLarge = d("event/gap/large")
-    public static let paddingCompact = d("event/padding/compact")
-    public static let paddingSmall = d("event/padding/small")
-    public static let paddingLarge = d("event/padding/large")
-    public static let paddingVCompact = d("event/paddingV/compact")
-    public static let paddingVSmall = d("event/paddingV/small")
-    public static let paddingVLarge = d("event/paddingV/large")
     public static let pinShadowRadius = d("event/pinShadowRadius")
     public static let pinShadowRadiusSelected = d("event/pinShadowRadiusSelected")
     /// A scale factor, stored as a dimension token.
     public static let pinScaleSelected = d("event/pinScaleSelected")
-    /// An opacity, stored as a dimension token.
-    public static let lowConfidenceOpacity = Double(TokenValues.dimension("event/lowConfidenceOpacity"))
+    public static let hairlineBelowScore = d("event/hairlineBelowScore")
 }
 
 public typealias IterChip = IterEvent
@@ -69,7 +50,34 @@ public enum IterRadius {
     public static let badge = d("radius/badge")
     public static let control = d("radius/control")
     public static let card = d("radius/card")
-    public static let panel = d("radius/panel")
+    /// A module's corner: a fixed content shape inside a system panel (16 iOS, 12 Mac).
+    public static let module = platform(ios: "radius/module/ios", mac: "radius/module/mac")
+}
+
+/// A token that has an iOS and a Mac value (`<name>/ios`, `<name>/mac`), read for the platform this is compiled for.
+func platform(ios: String, mac: String) -> CGFloat {
+    #if os(macOS)
+    d(mac)
+    #else
+    d(ios)
+    #endif
+}
+
+/// Modules, the timeline and the light bar (DESIGN 5.3).
+public enum IterModuleMetrics {
+    /// Padding on all four sides of every module. Module heights are minimums.
+    public static let padding = platform(ios: "module/padding/ios", mac: "module/padding/mac")
+}
+
+public enum IterTimelineMetrics {
+    /// From the end of the time lane to the spine's centre.
+    public static let spineGap = platform(ios: "timeline/spineGap/ios", mac: "timeline/spineGap/mac")
+    /// From the spine's centre to the content.
+    public static let contentGap = platform(ios: "timeline/contentGap/ios", mac: "timeline/contentGap/mac")
+}
+
+public enum IterLightBarMetrics {
+    public static let height = platform(ios: "lightBar/height/ios", mac: "lightBar/height/mac")
 }
 
 public enum IterSize {
@@ -79,9 +87,18 @@ public enum IterSize {
     public static let badgeMinWidth = d("size/badge/minWidth")
     public static let mapPin = d("size/mapPin")
     public static let mapPinSelected = d("size/mapPinSelected")
-    public static let controlHeight = d("size/control/height")
-    public static let controlHeightLarge = d("size/control/heightLarge")
-    public static let hitTarget = d("size/hitTarget")
+    public static let hitTargetMac = d("size/hitTargetMac")
+    public static let hitTargetTouch = d("size/hitTargetTouch")
+    /// The pointer or touch target for the platform this is compiled for.
+    public static let hitTargetPlatform = platform(ios: "size/hitTargetTouch", mac: "size/hitTargetMac")
+    /// Map plates (DESIGN 5.3). Pins are drawn by the map layer; the sizes live here so the chip and the pin agree.
+    public static let pinPlate = CGSize(width: d("size/pinPlate/width"), height: d("size/pinPlate/height"))
+    public static let clusterPlate = CGSize(width: d("size/clusterPlate/width"), height: d("size/clusterPlate/height"))
+    public static let legDirection = d("size/legDirection")
+    /// The selected result plate: 96 wide with a 24-hour clock, 112 with a 12-hour clock.
+    public static func pinPlateSelected(twelveHour: Bool) -> CGSize {
+        CGSize(width: d(twelveHour ? "size/pinPlateSelected/width12" : "size/pinPlateSelected/width24"), height: d("size/pinPlateSelected/height"))
+    }
     public static let iconSmall = d("size/icon/small")
     public static let iconMedium = d("size/icon/medium")
     public static let iconLarge = d("size/icon/large")

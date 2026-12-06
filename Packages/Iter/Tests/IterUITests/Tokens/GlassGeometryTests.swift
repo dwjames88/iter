@@ -21,9 +21,4 @@ struct IterUIModuleTests {
     @Test func moduleName() {
         #expect(IterUIModule.name == "IterUI")
     }
-
-    @Test func chipMetricsAreTheEventMetrics() {
-        #expect(IterChip.heightLarge == IterEvent.heightLarge && IterChip.heightLarge == 48)
-        #expect(IterChip.heightSmall == 38 && IterChip.heightCompact == 26)
-    }
 }
