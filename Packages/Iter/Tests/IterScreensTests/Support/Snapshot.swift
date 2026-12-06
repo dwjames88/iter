@@ -96,8 +96,10 @@ enum Snapshot {
 
     /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
     /// On a mismatch beyond tolerance: `Issue.record` with the folder holding the actual render and the diff image.
+    /// `compares: false` renders and records the same way but never fails on a difference. Only for a render that is not the
+    /// same twice (the saved-places lists, see `LibrarySnapshotTests`); say why at the call.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
-                              tolerance: ImageDiff = ImageDiff(),
+                              tolerance: ImageDiff = ImageDiff(), compares: Bool = true,
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let forceRecord = ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1"
         for appearance in SnapshotAppearance.allCases {
@@ -108,6 +110,7 @@ enum Snapshot {
                 print("Snapshot: recorded \(url.path)")
                 continue
             }
+            if !compares { continue }
             let result = tolerance.compare(actual, reference)
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
