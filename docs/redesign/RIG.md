@@ -5,7 +5,7 @@ Written 6 December 2026 on `rebuild`, before any redesign work. It exists so tha
 | Command | What it gives you |
 |---|---|
 | `scripts/shot-mac.sh [--dark] out.png -- <switches>` | A PNG of the Mac render copy's window: Liquid Glass, map tiles and map annotations drawn. The window is never visible and never takes focus. |
-| `scripts/shot-ios.sh <iphone\|ipad> <light\|dark> out.png <switches>` | A PNG of the iPhone or iPad app on its own headless Simulator. |
+| `scripts/shot-ios.sh [--text-size SIZE] [--increase-contrast] <iphone\|ipad> <light\|dark> out.png <switches>` | A PNG of the iPhone or iPad app on its own headless Simulator, optionally at another text size or with Increase Contrast. |
 | `scripts/shot-set.sh <folder> [mac\|ios\|all]` | The whole screenshot set (the definition of "the screens we judge") into a folder. |
 | `scripts/bench-launch.sh` | Median and spread of launch to first frame and to content ready, Release, Mac, Find and seeded trip. |
 | `scripts/bench-pins.sh [--ios]` | Pan frame pacing with 0, 40, 500 and 2,000 pins on the map. |
@@ -86,8 +86,11 @@ Output (real): `wrote .../find.png (1280 820  px, 1715532 bytes) window 9161 of 
 ```
 scripts/shot-ios.sh iphone light build/shots/find.png -IterTab find -IterSheetDetent half -IterFindQuery "waterfalls in Yosemite"
 scripts/shot-ios.sh ipad dark build/shots/trip.png -IterSection trip -IterSeedTrip YES
+scripts/shot-ios.sh --text-size accessibility-extra-extra-extra-large iphone light build/shots/ax5.png -IterTab find -IterSheetDetent half
+scripts/shot-ios.sh --increase-contrast iphone dark build/shots/contrast.png -IterTab find -IterSheetDetent half
 scripts/shot-ios.sh --cleanup          # shut down and delete the rig's own simulators
 ```
+`--text-size` takes what `xcrun simctl ui <udid> content_size` takes (`extra-small` ... `extra-extra-extra-large`, `accessibility-medium` ... `accessibility-extra-extra-extra-large`; the default is `large`); `--increase-contrast` is `simctl ui <udid> increase_contrast enabled`. Every run sets appearance, text size and contrast itself before it launches, and **whatever happens, the script puts the simulator back to light, `large` and contrast off when it ends** (an `EXIT` trap: it also runs after a failure, after Ctrl-C and after `--no-shot`), so a later run, or a person using "Iter Shots *", never inherits a setting. At the largest text size the Find sheet at half detent shows little more than the search field and "Basic search: AI not set up"; with Increase Contrast in dark the sheet is no longer the green-tinted glass and its secondary lines (the "Yosemite" and "3 sources searched" lines that are almost invisible in the plain dark shot) are readable.
 Output (real): `wrote .../find.png (1398 2034  px, 2577540 bytes) iphone light on Iter Shots iPhone 27.2; content-ready ms=1752 ...`. About 11.5 s per iPhone shot and 13 s per iPad shot once built and booted; the first run also creates, boots and builds (1 to 2 minutes).
 
 What it does: pins Xcode 27.2; builds the Debug `Iter iOS` app for the simulator SDK only if a source is newer than the build (`--no-build` skips; `--release` builds Release in `build/DD-ios-release`); creates or reuses **its own** simulator by name, boots it with `simctl boot` (Simulator.app is never opened, so no window); sets light or dark with `simctl ui appearance`; installs the app; launches it with `-IterInMemoryStore YES -IterSampleDataEnabled YES -IterFirstRun NO -IterLocation 38.39,-109.87` plus your switches (a switch you pass replaces the default; **`-IterLocation` is always present**); waits for the app's `content-ready` line; settles (default 6 s, map tiles can be slow on a simulator, `--settle`); and runs `xcrun simctl io <udid> screenshot --display=1`. TESTING-iOS.md's screenshot command is fixed to match (it was missing `--display=1`).

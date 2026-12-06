@@ -7,7 +7,14 @@
 # Options (before the kind): --release (a Release build in build/DD-ios-release, rig compiled in), --no-build (use the existing build),
 #   --wait-for TEXT (wait for a log line containing TEXT instead of "content ready"; it is printed), --no-shot (take no screenshot, the
 #   output path is ignored: used by scripts/bench-pins.sh), --settle SECONDS (wait after "content ready", default 6; map tiles may need more),
-#   --timeout SECONDS (default 90 for the app to say ready).
+#   --timeout SECONDS (default 90 for the app to say ready),
+#   --text-size SIZE (the simulator's preferred content size: extra-small, small, medium, large [the default], extra-large,
+#   extra-extra-large, extra-extra-extra-large, accessibility-medium, accessibility-large, accessibility-extra-large,
+#   accessibility-extra-extra-large, accessibility-extra-extra-extra-large; `xcrun simctl ui <udid> content_size`),
+#   --increase-contrast (Increase Contrast on; `xcrun simctl ui <udid> increase_contrast enabled`).
+#   When the script ends, for any reason (a failure, Ctrl-C, --no-shot), the simulator goes back to light, text size large and
+#   Increase Contrast off, so the next person to use "Iter Shots *" does not inherit a setting. Each run sets all three itself
+#   before it launches, so a run that was killed hard cannot leak one into the next shot.
 #
 # What it does:
 #  1. Pins Xcode 27.2 (DEVELOPER_DIR, overridable). Builds the Debug "Iter iOS" app for the simulator SDK unless the build is
@@ -32,7 +39,19 @@ cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 BUNDLE_ID="com.dwjames.iter.ios"
 DD="${ITER_SHOT_DD:-$ROOT/build/DerivedData-iOS}"
-BUILD=1; SETTLE="${ITER_SHOT_SETTLE:-6}"; TIMEOUT=90; RELEASE=0; WAITFOR=""; SHOT=1
+BUILD=1; SETTLE="${ITER_SHOT_SETTLE:-6}"; TIMEOUT=90; RELEASE=0; WAITFOR=""; SHOT=1; TEXT_SIZE=large; CONTRAST=disabled
+UDID=""; UI_TOUCHED=0
+# Back to the simulator's defaults on every way out (exit 1 included). Skipped until this run has changed something.
+restore_ui() {
+  [ "$UI_TOUCHED" = 1 ] && [ -n "$UDID" ] || return 0
+  xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1
+  xcrun simctl ui "$UDID" content_size large >/dev/null 2>&1
+  xcrun simctl ui "$UDID" increase_contrast disabled >/dev/null 2>&1
+  return 0
+}
+trap restore_ui EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 if [ "${1:-}" = "--cleanup" ]; then
   xcrun simctl list devices -j | python3 -c '
@@ -52,12 +71,16 @@ while [ $# -gt 0 ]; do
     --no-shot) SHOT=0 ;;
     --settle) SETTLE="${2:?--settle needs seconds}"; shift ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift ;;
+    --text-size) TEXT_SIZE="${2:?--text-size needs a size, for example accessibility-extra-extra-extra-large}"; shift ;;
+    --increase-contrast) CONTRAST=enabled ;;
     *) break ;;
   esac
   shift
 done
 KIND="${1:-}"; LOOK="${2:-}"; OUT="${3:-}"
-case "$KIND" in iphone|ipad) ;; *) echo "usage: scripts/shot-ios.sh [--no-build] [--settle S] <iphone|ipad> <light|dark> <out.png> [launch switches...]" >&2; exit 2 ;; esac
+case "$KIND" in iphone|ipad) ;; *) echo "usage: scripts/shot-ios.sh [--no-build] [--settle S] [--text-size SIZE] [--increase-contrast] <iphone|ipad> <light|dark> <out.png> [launch switches...]" >&2; exit 2 ;; esac
+case "$TEXT_SIZE" in extra-small|small|medium|large|extra-large|extra-extra-large|extra-extra-extra-large|accessibility-medium|accessibility-large|accessibility-extra-large|accessibility-extra-extra-large|accessibility-extra-extra-extra-large) ;;
+  *) echo "--text-size \"$TEXT_SIZE\" is not a content size (see the list at the top of this script)" >&2; exit 2 ;; esac
 case "$LOOK" in light|dark) ;; *) echo "second argument must be light or dark" >&2; exit 2 ;; esac
 [ -n "$OUT" ] || { echo "third argument is the output PNG path" >&2; exit 2; }
 shift 3
@@ -106,7 +129,10 @@ for ds in json.load(sys.stdin)["devices"].values():
     for d in ds:
         if d["udid"] == sys.argv[1]: print(d["state"])' "$UDID")"
 if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1; fi
+UI_TOUCHED=1
 xcrun simctl ui "$UDID" appearance "$LOOK" >/dev/null 2>&1 || { echo "could not set the appearance on $UDID" >&2; exit 1; }
+xcrun simctl ui "$UDID" content_size "$TEXT_SIZE" >/dev/null 2>&1 || { [ "$TEXT_SIZE" = large ] || { echo "could not set the text size $TEXT_SIZE on $UDID" >&2; exit 1; }; }
+xcrun simctl ui "$UDID" increase_contrast "$CONTRAST" >/dev/null 2>&1 || { [ "$CONTRAST" = disabled ] || { echo "could not turn Increase Contrast on for $UDID" >&2; exit 1; }; }
 
 # --- the app: build when a source is newer than the build, install, launch ---------------------------------------------
 CONFIG=Debug; CONFIG_ARGS=()
@@ -145,4 +171,5 @@ if ! xcrun simctl io "$UDID" screenshot --display=1 "$OUT" >/dev/null 2>"$LOG.sh
   xcrun simctl io "$UDID" screenshot "$OUT" >/dev/null 2>>"$LOG.shot" || { cat "$LOG.shot" >&2; echo "screenshot failed" >&2; exit 1; }
 fi
 DIM="$(sips -g pixelWidth -g pixelHeight "$OUT" | awk '/pixel/{printf "%s ", $2}')"
-echo "wrote $OUT ($DIM px, $(wc -c < "$OUT" | tr -d ' ') bytes) $KIND $LOOK on $DEVICE; ${READY#iter-launch: }"
+EXTRA=""; [ "$TEXT_SIZE" = large ] || EXTRA="$EXTRA, text $TEXT_SIZE"; [ "$CONTRAST" = disabled ] || EXTRA="$EXTRA, increase contrast"
+echo "wrote $OUT ($DIM px, $(wc -c < "$OUT" | tr -d ' ') bytes) $KIND $LOOK$EXTRA on $DEVICE; ${READY#iter-launch: }"
