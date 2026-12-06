@@ -50,6 +50,10 @@ public final class MapSession {
     public var selectedFootprint = MapSession.defaultSelectedFootprint
     public static let defaultSelectedFootprint = MapEdgeInsets(top: 42, leading: 80, bottom: 50, trailing: 80)
 
+    /// Where the map host keeps its one map for this session, so that however often SwiftUI rebuilds the representable the window
+    /// still has exactly one `MKMapView` (DESIGN.md 3.7 acceptance 1). Opaque here: this type imports no MapKit.
+    @ObservationIgnored public var hostStorage: AnyObject?
+
     @ObservationIgnored private var nextSerial = 1
     @ObservationIgnored private var goLastFrame: (at: Date, you: Coordinate)?
 
