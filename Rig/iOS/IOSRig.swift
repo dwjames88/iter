@@ -21,6 +21,7 @@ enum IOSRig {
                 if tripReady && findReady {
                     let detail = "tab=\(shell.tab.rawValue) trips=\(shell.library.trips.count) rows=\(shell.find.rows.count)"
                     LaunchTimer.contentReady(detail: detail)
+                    await PanBench.runIfRequested(arguments: ProcessInfo.processInfo.arguments, pinCount: PinLoad.count(in: ProcessInfo.processInfo.arguments) ?? 0)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(10))

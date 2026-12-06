@@ -59,6 +59,8 @@ It creates the device if it is missing (creating does not boot or show it), boot
 
 ### 4. Screenshots of the whole app (headless)
 
+One command does all of the below: `scripts/shot-ios.sh <iphone|ipad> <light|dark> out.png -IterTab find ...` (see [docs/redesign/RIG.md](docs/redesign/RIG.md)). It creates and reuses its own simulators, never opens Simulator.app, always passes `-IterLocation`, waits until the app has drawn and takes the screenshot with `--display=1`. By hand:
+
 Create your own device on iOS 26.5 or 27.2 and boot it without a window:
 
 ```
@@ -71,11 +73,11 @@ xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination "platform=iOS
 xcrun simctl install $UDID build/DerivedData-iOS/Build/Products/Debug-iphonesimulator/Iter.app
 xcrun simctl launch $UDID com.dwjames.iter.ios -IterInMemoryStore YES -IterSampleDataEnabled YES \
   -IterSeedTrip YES -IterLocation 38.57,-109.55 -IterTab find
-sleep 8; xcrun simctl io $UDID screenshot find.png
+sleep 8; xcrun simctl io $UDID screenshot --display=1 find.png   # --display=1 is required on the 27.2 runtime's two-display "iPhone Duo"
 xcrun simctl shutdown $UDID; xcrun simctl delete $UDID
 ```
 
-Keep `-IterInMemoryStore YES` on for every screenshot. The simulator cannot be tapped from a script, so every screen has a launch switch (table below).
+Always pass `-IterLocation` (a bare launch raises the system location alert, which survives relaunches). Keep `-IterInMemoryStore YES` on for every screenshot. The simulator cannot be tapped from a script, so every screen has a launch switch (table below).
 
 Notes on what a simulator shows: the "Iter Rebuild" device type is a two-display device, not a 402 by 874 point phone, so it draws the tab bar as a vertical capsule. For a faithful phone layout use an "iPhone 17 Pro" device. Liquid Glass and MapKit draw in the simulator but are still worth checking on a phone.
 

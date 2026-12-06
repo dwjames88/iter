@@ -4,7 +4,9 @@
 #   scripts/shot-ios.sh iphone light build/shots/find.png -IterTab find -IterSheetDetent half -IterFindQuery "waterfalls in Yosemite"
 #   scripts/shot-ios.sh ipad dark build/shots/trip.png -IterSection trip -IterSeedTrip YES
 #   scripts/shot-ios.sh --cleanup          shut down and delete the rig's own simulators ("Iter Shots *")
-# Options (before the kind): --no-build (use the existing build), --settle SECONDS (wait after "content ready", default 6; map tiles may need more),
+# Options (before the kind): --release (a Release build in build/DD-ios-release, rig compiled in), --no-build (use the existing build),
+#   --wait-for TEXT (wait for a log line containing TEXT instead of "content ready"; it is printed), --no-shot (take no screenshot, the
+#   output path is ignored: used by scripts/bench-pins.sh), --settle SECONDS (wait after "content ready", default 6; map tiles may need more),
 #   --timeout SECONDS (default 90 for the app to say ready).
 #
 # What it does:
@@ -30,7 +32,7 @@ cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 BUNDLE_ID="com.dwjames.iter.ios"
 DD="${ITER_SHOT_DD:-$ROOT/build/DerivedData-iOS}"
-BUILD=1; SETTLE="${ITER_SHOT_SETTLE:-6}"; TIMEOUT=90
+BUILD=1; SETTLE="${ITER_SHOT_SETTLE:-6}"; TIMEOUT=90; RELEASE=0; WAITFOR=""; SHOT=1
 
 if [ "${1:-}" = "--cleanup" ]; then
   xcrun simctl list devices -j | python3 -c '
@@ -45,6 +47,9 @@ fi
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-build) BUILD=0 ;;
+    --release) RELEASE=1 ;;
+    --wait-for) WAITFOR="${2:?--wait-for needs text}"; shift ;;
+    --no-shot) SHOT=0 ;;
     --settle) SETTLE="${2:?--settle needs seconds}"; shift ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift ;;
     *) break ;;
@@ -104,7 +109,9 @@ if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID" && xcrun simctl boot
 xcrun simctl ui "$UDID" appearance "$LOOK" >/dev/null 2>&1 || { echo "could not set the appearance on $UDID" >&2; exit 1; }
 
 # --- the app: build when a source is newer than the build, install, launch ---------------------------------------------
-APP="$DD/Build/Products/Debug-iphonesimulator/Iter.app"
+CONFIG=Debug; CONFIG_ARGS=()
+if [ "$RELEASE" = 1 ]; then CONFIG=Release; DD="${ITER_SHOT_DD_RELEASE:-$ROOT/build/DD-ios-release}"; CONFIG_ARGS=(-configuration Release ITER_RIG_FLAGS=ITER_RIG); fi
+APP="$DD/Build/Products/$CONFIG-iphonesimulator/Iter.app"
 stale() {
   local built="$APP/Iter.debug.dylib"; [ -e "$built" ] || built="$APP/Iter"   # a Debug build keeps the code in the dylib
   [ -e "$built" ] || return 0
@@ -113,8 +120,8 @@ stale() {
 if [ "$BUILD" = 1 ] && stale; then
   command -v xcodegen >/dev/null || { echo "XcodeGen is needed (brew install xcodegen)" >&2; exit 1; }
   xcodegen generate --quiet
-  echo "building the iOS app (Debug, simulator) ..."
-  if ! xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" build -quiet 2>&1 \
+  echo "building the iOS app ($CONFIG, simulator) ..."
+  if ! xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} build -quiet 2>&1 \
       | grep -E "error:" | grep -v "failed with exit code 0" | head -20 | grep . ; then :; fi
 fi
 [ -x "$APP/Iter" ] || { echo "No built app at $APP" >&2; exit 1; }
@@ -126,11 +133,12 @@ LOG="$ROOT/build/shot-ios-$KIND.log"; mkdir -p "$ROOT/build"; : > "$LOG"
 xcrun simctl launch --terminate-running-process --stdout="$LOG" --stderr="$LOG" "$UDID" "$BUNDLE_ID" "${ARGS[@]}" >/dev/null || { echo "launch failed" >&2; exit 1; }
 READY=""
 for _ in $(seq 1 $((TIMEOUT * 10))); do
-  READY="$(grep -m1 '^iter-launch: content-ready' "$LOG" || true)"
+  if [ -n "$WAITFOR" ]; then READY="$(grep -m1 -F "$WAITFOR" "$LOG" || true)"; else READY="$(grep -m1 '^iter-launch: content-ready' "$LOG" || true)"; fi
   [ -n "$READY" ] && break
   sleep 0.1
 done
 [ -n "$READY" ] || { echo "The app was not ready after ${TIMEOUT}s; log:" >&2; tail -8 "$LOG" >&2; exit 1; }
+if [ "$SHOT" = 0 ]; then echo "$READY"; xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1; exit 0; fi
 sleep "$SETTLE"
 if ! xcrun simctl io "$UDID" screenshot --display=1 "$OUT" >/dev/null 2>"$LOG.shot"; then
   # A single-display device may not know --display=1.

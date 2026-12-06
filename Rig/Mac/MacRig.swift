@@ -13,6 +13,7 @@ import IterFeatures
 /// | `-IterFindQuery <text>` | Runs a Find search when the window appears |
 /// | `-IterFindSelect first\|saved` | Shows the first result (after `-IterFindQuery`) or the first saved place on Find's card |
 /// | `-IterOpenPlace first` | Opens the first saved place's page (needs `-IterSeedTrip YES`) |
+/// | `-IterSeedPins N`, `-IterPanBench [seconds]` | The pin-load harness (`Rig/Shared/PinLoad.swift`, `PanBench.swift`) |
 @MainActor
 enum MacRig {
     /// The app is starting (first line of `IterApp.init`).
@@ -58,6 +59,7 @@ enum MacRig {
                 if tripReady && resultsReady && cardReady {
                     let stops = window.currentBuild?.stops.count ?? window.library.trips.reduce(0) { $0 + $1.stopCount }
                     LaunchTimer.contentReady(detail: "route=\(window.route.shortName) trips=\(window.library.trips.count) stops=\(stops) results=\(window.find.rows.count)")
+                    await PanBench.runIfRequested(arguments: options.arguments, pinCount: PinLoad.count(in: options.arguments) ?? 0)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(10))
