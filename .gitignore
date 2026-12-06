@@ -9,3 +9,6 @@ DerivedData/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/
 Iter.xcodeproj/
+
+# Baseline screenshots for the redesign (docs/redesign/RIG.md section 8): kept on disk, not in history (about 64 MB).
+docs/redesign/baseline/

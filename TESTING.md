@@ -82,7 +82,7 @@ scripts/render.sh                                         # build build/render/I
 scripts/render.sh --run --wait 15 -- -IterSection trips
 ```
 
-`--run` launches the render copy hidden with sample data, an in-memory store and a fixed location (San Francisco) unless you pass your own. For window images use the hosted tests (`scripts/test-mac.sh`). As with snapshots, glass and maps do not draw in a hidden window.
+`--run` launches the render copy hidden with sample data, an in-memory store and a fixed location (San Francisco) unless you pass your own. A hidden window draws no image. For a window image **with** Liquid Glass and map pins use `scripts/shot-mac.sh out.png -- <switches>` (the window sits below the desktop picture, so it is never seen); for timing use `scripts/bench-launch.sh`. Both are described in [docs/redesign/RIG.md](docs/redesign/RIG.md). The hosted tests (`scripts/test-mac.sh`) still draw glass and maps as flat fills.
 
 ### 5. Updater: `scripts/updater-e2e.sh`
 
@@ -114,6 +114,8 @@ Switches are `-Name value` pairs, parsed from the process arguments by `LaunchOp
 | Switch | Effect |
 |---|---|
 | `-IterSmokeQuitAfter N` | Once the first window has loaded, print `smoke: ready ...` and quit after N seconds |
+
+The render and timing rig adds switches that exist only in Debug builds and the render copy (`Rig/`, see [docs/redesign/RIG.md](docs/redesign/RIG.md)): `-IterFindQuery <text>`, `-IterFindSelect first|saved` and `-IterOpenPlace first` (as on the iPhone), `-IterAppearance light|dark`, `-IterWindowSize WxH`, `-IterRenderWindow behind`, `-IterSeedPins N` and `-IterPanBench [seconds]` (in-memory stores only), and `iter-launch:` timing lines on stdout.
 
 The Debug menu (Debug builds only, which include the render copy) has Seed Sample Trip, Reset All Data and Show Layout Grid. Its data actions refuse the real store.
 

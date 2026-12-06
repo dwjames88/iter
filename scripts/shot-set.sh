@@ -7,7 +7,7 @@
 # Each shot is one scripts/shot-mac.sh or scripts/shot-ios.sh call (see them for how and what they guarantee). The list below is
 # the definition of the set: change a switch here and both the before and the after change with it.
 # Sample data, in-memory store, fixed place near Yosemite (37.75,-119.59) for Find and the sample trip's own coordinates otherwise.
-# Names: <platform>-<screen>-<light|dark>.png. Failed shots are reported and the run goes on; the exit code is the number of failures.
+# Names: <platform>-<screen>-<light|dark>.png ("iphone17pro-" = the phone-shaped iPhone 17 Pro on iOS 26.5; "iphone-" = the iOS 27.2 iPhone Duo). Failed shots are reported and the run goes on; the exit code is the number of failures.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -56,6 +56,18 @@ if [ "$WHICH" = ios ] || [ "$WHICH" = all ]; then
   ios iphone-sheet-peek       iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent peek
   ios iphone-sheet-half       iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent half
   ios iphone-sheet-full       iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent full
+  # The same screens on a phone-shaped device (iPhone 17 Pro, iOS 26.5): the Duo above is a two-display device, not a phone.
+  export ITER_SHOT_RUNTIME="iOS 26.5"
+  ios iphone17pro-find-results iphone light -IterLocation $YOS -IterTab find -IterSheetDetent half -IterFindQuery "$Q"
+  ios iphone17pro-find-results iphone dark  -IterLocation $YOS -IterTab find -IterSheetDetent half -IterFindQuery "$Q"
+  ios iphone17pro-place-card   iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent half -IterFindSelect saved
+  ios iphone17pro-trip-builder iphone light -IterSeedTrip YES -IterSection trip
+  ios iphone17pro-trip-builder iphone dark  -IterSeedTrip YES -IterSection trip
+  ios iphone17pro-go-running   iphone light -IterSeedTrip YES -IterTab go -IterGoSampleRun YES
+  ios iphone17pro-sheet-peek   iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent peek
+  ios iphone17pro-sheet-half   iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent half
+  ios iphone17pro-sheet-full   iphone light -IterSeedTrip YES -IterTab find -IterSheetDetent full
+  unset ITER_SHOT_RUNTIME
   ios ipad-trip               ipad   light -IterSeedTrip YES -IterSection trip
   ios ipad-find               ipad   light -IterLocation $YOS -IterSection find -IterFindQuery "$Q"
 fi
