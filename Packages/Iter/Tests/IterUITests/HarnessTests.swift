@@ -84,10 +84,10 @@ struct HarnessTests {
         #expect(hits >= 38, "swatch rows with expected sRGB: \(hits)")
     }
 
-    @Test func recordSelfTest() async throws {
-        let urls = try await Snapshot.record(SelfTestView(), name: "harness-selftest", size: Self.size)
-        #expect(urls.count == 2)
-        for u in urls { #expect(FileManager.default.fileExists(atPath: u.path)) }
+    /// Compares with the tracked harness-selftest references; they are rewritten only with `ITER_SNAPSHOT_RECORD=1`.
+    @Test func selfTestMatchesReference() async throws {
+        try await Snapshot.assertMatches(SelfTestView(), name: "harness-selftest", size: Self.size)
+        for a in SnapshotAppearance.allCases { #expect(FileManager.default.fileExists(atPath: Snapshot.referenceURL(name: "harness-selftest", appearance: a).path)) }
     }
 
     /// First call records (reference missing), second compares and passes. The throw-away references are deleted.

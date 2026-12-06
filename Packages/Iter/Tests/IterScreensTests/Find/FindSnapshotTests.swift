@@ -20,7 +20,7 @@ import IterUI
     private func record(_ model: FindModel, name: String, size: CGSize = cardSize, conditions: ConditionsModel? = nil,
                         showsSearchHere: Bool = false, sources: Bool = false) async throws {
         let view = card(FindCardContent(model: model, conditions: conditions, showsSearchHere: showsSearchHere, initiallyShowsSources: sources))
-        _ = try await Snapshot.record(view, name: name, size: size)
+        try await Snapshot.assertMatches(view, name: name, size: size)
     }
 
     @Test func empty() async throws {
@@ -28,7 +28,7 @@ import IterUI
         let model = try await FindPreviewData.model(.empty)
         #expect(FindCardMode.of(model) == .hidden)
         let view = FindEmptyHint().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.gray.opacity(0.35))
-        _ = try await Snapshot.record(view, name: "find-empty", size: CGSize(width: 720, height: 460))
+        try await Snapshot.assertMatches(view, name: "find-empty", size: CGSize(width: 720, height: 460))
     }
 
     @Test func searching() async throws {
@@ -106,7 +106,7 @@ import IterUI
             FindPinView(pin: unscored)
         }
         .padding(24)
-        _ = try await Snapshot.record(row, name: "find-pins", size: CGSize(width: 420, height: 110), background: IterColor.backgroundWindow)
+        try await Snapshot.assertMatches(row, name: "find-pins", size: CGSize(width: 420, height: 110), background: IterColor.backgroundWindow)
     }
 
     @Test func aPinShowsItsChipOnlyForAKnownScoreNearTheTopOrSelected() async throws {

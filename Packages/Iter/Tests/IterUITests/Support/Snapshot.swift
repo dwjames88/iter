@@ -89,20 +89,6 @@ enum Snapshot {
         return try await renderBackend(AnyView(content), appearance: appearance, size: size, scale: scale, settle: settle)
     }
 
-    /// Renders light and dark and writes `Design/snapshots/rebuild/<name>-<light|dark>.png` (`-ios` before the
-    /// appearance on iOS).
-    @discardableResult
-    static func record(_ view: some View, name: String, size: CGSize, background: Color? = nil) async throws -> [URL] {
-        var urls: [URL] = []
-        for appearance in SnapshotAppearance.allCases {
-            let img = try await image(view, appearance: appearance, size: size, background: background)
-            let url = referenceURL(name: name, appearance: appearance)
-            try write(img, to: url)
-            urls.append(url)
-        }
-        return urls
-    }
-
     /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
     /// On a mismatch beyond tolerance: `Issue.record` with the folder holding the actual render and the diff image.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
