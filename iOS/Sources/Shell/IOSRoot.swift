@@ -44,6 +44,9 @@ struct IOSRoot: View {
         }
         .onOpenURL { shell.open($0) }
         .task {
+            #if DEBUG || ITER_RIG
+            IOSRig.rootAppeared(shell)   // render and timing rig (Rig/): first-frame and content-ready lines
+            #endif
             shell.presentRecoveryNoticeIfNeeded()
             if await shell.go.restoreAtLaunch() { shell.tab = .go }
         }

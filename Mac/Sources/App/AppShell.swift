@@ -70,6 +70,9 @@ enum LaunchResult {
             let container = try makeContainer?() ?? AppContainer.live(options: options, bundleID: bundleID, environment: environment)
             // Location is asked at launch and nothing is gated on the answer (fixed and inert providers do nothing).
             container.location.start()
+            #if DEBUG || ITER_RIG
+            PinLoad.seedIfRequested(container)   // -IterSeedPins N (Rig/): in-memory stores only
+            #endif
             return .ready(AppShell(container: container, smoke: smoke))
         } catch {
             return .failed(StoreFailure(message: StoreFailureText.message(for: error), backupFolder: StoreLocations.backupsDirectory()))

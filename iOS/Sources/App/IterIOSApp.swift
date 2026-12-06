@@ -21,6 +21,9 @@ struct IterIOSApp: App {
 /// Runs before any scene: installs Go's background task and notification delegate.
 final class IterAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if DEBUG || ITER_RIG
+        MainActor.assumeIsolated { IOSRig.appStarting() }   // render and timing rig (Rig/): launch timer
+        #endif
         MainActor.assumeIsolated { GoLaunchHooks.install(shell: { IOSLaunch.shell }) }
         return true
     }
@@ -68,6 +71,9 @@ enum IOSLaunch {
                                                                     now: Self.clock(options()))
             // Location is asked at launch (When In Use); nothing is gated on the answer. Fixed and inert providers never prompt.
             container.location.start()
+            #if DEBUG || ITER_RIG
+            PinLoad.seedIfRequested(container)   // -IterSeedPins N (Rig/): in-memory stores only
+            #endif
             let shell = IOSShell(container: container)
             shell.apply(.current)
             return .ready(shell)

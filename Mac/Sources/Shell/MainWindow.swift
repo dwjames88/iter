@@ -68,6 +68,9 @@ struct MainWindow: View {
         if shell.container.options.section == nil, fixedRoute == nil { window.restore(stored: storedRoute) }
         window.inspectorShown = storedInspector
         window.hasAppeared = true
+        #if DEBUG || ITER_RIG
+        MacRig.windowAppeared(window, shell: shell)   // render and timing rig (Rig/): first-frame and content-ready lines
+        #endif
     }
 }
 

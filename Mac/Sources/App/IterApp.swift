@@ -6,6 +6,9 @@ struct IterApp: App {
     private let launch: LaunchResult
 
     init() {
+        #if DEBUG || ITER_RIG
+        MacRig.appStarting()   // render and timing rig (Rig/): launch timer, render-copy window placement
+        #endif
         // Hosted tests (xcodebuild test, scripts/test-mac.sh): never show, activate or take focus. Hook for the test host
         // only; keep it first.
         if IterApp.isUnderTest { NSApplication.shared.setActivationPolicy(.prohibited) }

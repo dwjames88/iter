@@ -8,7 +8,9 @@
 #                                          also launch it (open -g -j -n) with -IterInMemoryStore YES -IterSampleDataEnabled YES
 #                                          plus your args; wait N seconds (default 20) or until it exits; then stop that PID only
 #   --run adds -IterLocation 37.77,-122.42 (San Francisco) unless you pass -IterLocation, so no location dialog ever shows
-# Environment: ITER_DD = derived data path (default build/DD-render).
+# Environment: ITER_DD = derived data path (default build/DD-render). ITER_OUT = where the app is copied (default build/render/Iter.app).
+# The copy is built with ITER_RIG_FLAGS=ITER_RIG, which compiles in Rig/ (launch timer, window placement, pin load) even in Release;
+# the real app (scripts/run.sh, scripts/release.sh) is never built with it. See docs/redesign/RIG.md.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -26,7 +28,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 DD="${ITER_DD:-build/DD-render}"
-OUT="$ROOT/build/render/Iter.app"
+OUT="${ITER_OUT:-$ROOT/build/render/Iter.app}"
 
 command -v xcodegen >/dev/null || { echo "XcodeGen is needed (brew install xcodegen)" >&2; exit 1; }
 xcodegen generate --quiet
@@ -35,7 +37,7 @@ VERSION_ARGS=($("$ROOT/scripts/version.sh"))
 SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO)
 set +e
 xcodebuild -project Iter.xcodeproj -scheme Iter -configuration "$CONFIG" -derivedDataPath "$DD" \
-  ITER_BUNDLE_ID="$RENDER_ID" "${SIGN[@]}" "${VERSION_ARGS[@]}" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
+  ITER_BUNDLE_ID="$RENDER_ID" ITER_RIG_FLAGS=ITER_RIG "${SIGN[@]}" "${VERSION_ARGS[@]}" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
 STATUS=${PIPESTATUS[0]}
 set -e
 BUILT="$DD/Build/Products/$CONFIG/Iter.app"

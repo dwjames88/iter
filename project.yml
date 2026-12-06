@@ -66,6 +66,9 @@ targets:
     sources:
       - path: Mac/Sources
       - path: Mac/Resources
+      # The render and timing rig (docs/redesign/RIG.md): every file is wrapped in #if DEBUG || ITER_RIG.
+      - path: Rig/Shared
+      - path: Rig/Mac
     dependencies:
       - package: Iter
         product: IterScreens
@@ -97,6 +100,10 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         COMBINE_HIDPI_IMAGES: YES
         ENABLE_PREVIEWS: YES
+        # scripts/render.sh passes ITER_RIG_FLAGS=ITER_RIG so a Release render copy carries the rig (launch timer, window placement,
+        # pin load). Nothing else sets it, so the real app's Release build has none of Rig/.
+        ITER_RIG_FLAGS: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(ITER_RIG_FLAGS)"
   IterAppTests:
     type: bundle.unit-test
     platform: macOS

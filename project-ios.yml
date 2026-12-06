@@ -11,6 +11,9 @@ targets:
     sources:
       - path: iOS/Sources
       - path: iOS/Resources
+      # The render and timing rig (docs/redesign/RIG.md): every file is wrapped in #if DEBUG || ITER_RIG.
+      - path: Rig/Shared
+      - path: Rig/iOS
       # The widget and Live Activity views are plain SwiftUI values-in views, compiled into the app too so the hosted tests render them.
       - path: Widgets/Sources/Views
     dependencies:
@@ -44,6 +47,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
+        ITER_RIG_FLAGS: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(ITER_RIG_FLAGS)"
         # Built with the iOS 27 SDK, the @Generable code references FoundationModels symbols that iOS 26 lacks
         # (Generable.promptRepresentation), and a strong link stops the app at launch on iOS 26. A weak link lets it start;
         # Ask checks availability before using the model. See TESTING-iOS.md, "iOS 26".
