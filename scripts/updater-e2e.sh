@@ -10,6 +10,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 PKG="$ROOT/Packages/IterUpdater"
 E2E="${ITER_E2E_DIR:-${TMPDIR:-/tmp}}"
 [ -n "${ITER_E2E_DIR:-}" ] || E2E="${E2E%/}/iter-updater-e2e-$$"

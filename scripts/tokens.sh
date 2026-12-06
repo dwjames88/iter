@@ -9,6 +9,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$ROOT/Packages/Iter"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 JSON="$ROOT/Design/tokens.json"
 SWIFT="$PKG/Sources/IterUI/Tokens/TokenValues.swift"
 SCRATCH=()
