@@ -10,6 +10,9 @@ struct BuildRowContext {
         var scores: [LightWindowKind: Int] = [:]
         /// A better forecast is still loading.
         var improving = false
+        /// The skyline's effect on each window from the stop's report for its day. Empty is unknown (no report, or no terrain horizon);
+        /// it never means "takes nothing", which is an entry with `lostSeconds == 0`.
+        var terrain: [LightWindowKind: ConditionsTerrain] = [:]
     }
 
     var trip: Trip
@@ -152,6 +155,12 @@ enum BuildRowFactory {
             BuildWindowOption(kind: window.kind, start: window.span.start, end: window.span.end, score: scores.scores[window.kind])
         }
         let isLight = stop.kind == .light
+        // E24: when direct light is really on the place, only where the stop has a window and its report has a known terrain horizon.
+        var effectiveWindow: TimeSpan?, terrainLostSeconds: TimeInterval?
+        if isLight, let window = schedule?.window, let terrain = scores.terrain[stop.session] {
+            terrainLostSeconds = terrain.lostSeconds
+            effectiveWindow = terrain.lostSeconds > 0 ? terrain.effectiveSpan : window
+        }
         var arriveAbout: Date?
         if schedule?.leaveRule == .flexible, let leaveBy = schedule?.leaveBy, let leg = schedule?.legFromPrevious {
             arriveAbout = leaveBy.addingTimeInterval(leg.seconds)
@@ -172,7 +181,8 @@ enum BuildRowFactory {
                 return BuildIssue(issue)
             },
             windowStart: isLight ? schedule?.window?.start : nil, windowEnd: isLight ? schedule?.window?.end : nil,
-            setUpBy: isLight ? schedule?.setUpBy : nil, arriveAbout: arriveAbout)
+            setUpBy: isLight ? schedule?.setUpBy : nil, arriveAbout: arriveAbout,
+            effectiveWindow: effectiveWindow, terrainLostSeconds: terrainLostSeconds)
     }
 
     // MARK: Drives

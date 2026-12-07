@@ -48,8 +48,8 @@ extension BuildModel {
     // MARK: Scores kept
 
     /// Takes what Conditions has for every stop's slot. A score is kept while a better forecast loads: a lower tier never
-    /// replaces a higher one, and an incomplete report that lacks a window keeps the earlier score for it. Returns whether
-    /// anything changed.
+    /// replaces a higher one, and an incomplete report that lacks a window keeps the earlier score for it; the terrain of a window
+    /// is kept the same way. Returns whether anything changed.
     func updateKept() -> Bool {
         guard let record = library.trips.trip(id: tripID) else { return false }
         var changed = false
@@ -64,7 +64,9 @@ extension BuildModel {
             if let old, tier < old.tier { continue }
             var scores = sample.scores
             if let old, tier != .complete { scores = old.scores.merging(sample.scores) { _, new in new } }
-            let next = KeptSample(tier: tier, scores: scores, pending: sample.pendingSources)
+            var terrain = sample.terrain
+            if let old, tier != .complete { terrain = old.terrain.merging(sample.terrain) { _, new in new } }
+            let next = KeptSample(tier: tier, scores: scores, pending: sample.pendingSources, terrain: terrain)
             if next != old { kept[key] = next; changed = true }
         }
         return changed
