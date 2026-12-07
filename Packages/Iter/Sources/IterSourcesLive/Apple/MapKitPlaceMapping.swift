@@ -11,7 +11,7 @@ enum MapKitPlaceMapping {
         } ?? []
         return PlaceCandidate(name: name, coordinate: r.coordinate,
                               featureKinds: POICategoryMapping.featureKinds(forCategoryRaw: r.categoryRaw),
-                              source: source, externalID: r.identifier, citations: citations)
+                              source: source, externalID: r.identifier, citations: citations, timeZoneIdentifier: r.timeZoneIdentifier)
     }
 
     static func geocodeResult(from r: MapItemRecord) -> GeocodeResult {

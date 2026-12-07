@@ -107,6 +107,9 @@ public final class FindModel {
     @ObservationIgnored var settleGeneration = 0
     /// The time zone of each found place and how it was learned (the row's `zone`).
     @ObservationIgnored var rowZones: [String: PlaceZone] = [:]
+    /// The instant times on the rows are shown at (the middle of the chosen day at the search area), which decides whether neighbouring
+    /// catalogue zones agree (`PlaceZone.resolve`); nil until a search ends, then the model's clock.
+    @ObservationIgnored var zoneInstant: Date?
 
     // MARK: Collaborators and internals
 
@@ -318,6 +321,7 @@ public final class FindModel {
         settleGeneration += 1
         orderIDs = []
         rowZones = [:]
+        zoneInstant = nil
         sortPhase = .ordering
         isOrderStale = false
         raw = []
@@ -383,9 +387,11 @@ public final class FindModel {
             rebuildChips()
         case .partial(let list):
             raw = list
+            refreshRowZones()
             rebuildRows()
         case .finished(let result):
             raw = result.places
+            refreshRowZones()
             rawStatuses = []
             for s in result.statuses { upsert(s) }
             planLabel = result.planOrigin.label
@@ -404,6 +410,7 @@ public final class FindModel {
         stoppedAt = stoppedAt ?? configuration.monotonic()
         progress.isRunning = false
         rebuildChips()
+        updateZoneInstant()
         rebuildRows()
         if phase == .finished {
             recordPendingQuery(count: rows.count)

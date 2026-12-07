@@ -70,6 +70,9 @@ struct VerifiedCandidate: Sendable, Hashable {
     var mentionCount: Int
     var snippet: String?
     var externalIDs: [String]
+    /// The zone a source stated for the place, checked (`CandidateVerifier.statedZone`); nil when none did, or when merged sources
+    /// stated different ones (`DiscoveryMerger`).
+    var timeZoneIdentifier: String? = nil
 
     /// Independent families among `sources`.
     var independentSourceCount: Int { Set(sources.map(\.family)).count }
@@ -109,7 +112,14 @@ enum CandidateVerifier {
         let stable = stableSources.contains(c.source) && c.externalID != nil
         return .success(VerifiedCandidate(name: name, coordinate: grounded, elevationMeters: c.elevationMeters, featureKinds: unique(c.featureKinds),
                                  sources: [c.source], stableSources: stable ? [c.source] : [], citations: c.citations,
-                                 mentionCount: c.mentionCount, snippet: c.snippet, externalIDs: c.externalID.map { ["\(c.source.rawValue):\($0)"] } ?? []))
+                                 mentionCount: c.mentionCount, snippet: c.snippet, externalIDs: c.externalID.map { ["\(c.source.rawValue):\($0)"] } ?? [],
+                                 timeZoneIdentifier: statedZone(c.timeZoneIdentifier)))
+    }
+
+    /// A zone a source stated, if `TimeZone(identifier:)` accepts it (as that class spells it); anything else is the same as no zone.
+    static func statedZone(_ identifier: String?) -> String? {
+        guard let identifier, !identifier.isEmpty else { return nil }
+        return TimeZone(identifier: identifier)?.identifier
     }
 
     /// A name from a document is located by a geocoder, then by place search, inside the area, and accepted only when the
@@ -121,6 +131,7 @@ enum CandidateVerifier {
         var located: GroundedCoordinate?
         var locatedElevation: Double?
         var locatedKinds: [FeatureKind] = []
+        var locatedZone: String?
 
         for g in geocoders where located == nil {
             if Task.isCancelled { return nil }
@@ -128,6 +139,7 @@ enum CandidateVerifier {
             guard let results = try? await withDeadline(limit, { try await g.geocode(query, near: area.region) }) else { continue }
             if let hit = results.first(where: { DiscoveryNames.matches($0.name, name) && valid($0.coordinate) && area.contains($0.coordinate) }) {
                 located = GroundedCoordinate(value: hit.coordinate, source: g.descriptor.id, basis: .geocodedName)
+                locatedZone = statedZone(hit.timeZoneIdentifier)
             }
         }
         for p in placeSearch where located == nil {
@@ -141,6 +153,7 @@ enum CandidateVerifier {
                 located = GroundedCoordinate(value: c, source: p.descriptor.id, basis: .geocodedName)
                 locatedElevation = hit.elevationMeters
                 locatedKinds = hit.featureKinds
+                locatedZone = statedZone(hit.timeZoneIdentifier)
             }
         }
         guard let located else { return nil }
@@ -148,7 +161,7 @@ enum CandidateVerifier {
         if !sources.contains(located.source) { sources.append(located.source) }
         return VerifiedCandidate(name: name, coordinate: located, elevationMeters: locatedElevation,
                                  featureKinds: unique((n.featureHint.map { [$0] } ?? []) + locatedKinds), sources: sources, stableSources: [],
-                                 citations: [n.citation], mentionCount: 1, snippet: n.snippet, externalIDs: [])
+                                 citations: [n.citation], mentionCount: 1, snippet: n.snippet, externalIDs: [], timeZoneIdentifier: locatedZone)
     }
 
     /// A name worth keeping: trimmed, bracketed text and anything that looks like a coordinate removed, not empty.

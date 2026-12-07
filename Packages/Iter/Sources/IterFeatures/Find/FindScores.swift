@@ -293,7 +293,47 @@ extension FindModel {
     /// there. Judged by `PlaceZone.resolve`: a catalogue place's zone near the centre, else the longitude estimate.
     func areaSpot() -> (center: Coordinate, zone: PlaceZone)? {
         guard let center = area?.region.center ?? region?.center ?? raw.first?.coordinate.value ?? location.current else { return nil }
-        return (center, PlaceZone.resolve(at: center))
+        // A zone a source stated for a result near the centre is the area's; else the catalogue's or the longitude's at the model's clock.
+        let stated = raw.compactMap { d in PlaceZone.stated(by: d).map { (zone: $0, metres: d.coordinate.value.distance(to: center)) } }.min { $0.metres < $1.metres }
+        return (center, stated?.zone ?? PlaceZone.resolve(at: center, instant: now()))
+    }
+
+    /// The instant the rows' times are shown at: noon of the chosen day at the search area, else the model's clock.
+    private func shownInstant() -> Date {
+        guard let target = resolvedScoreTarget, let day = target.day, let id = target.zoneIdentifier, let zone = TimeZone(identifier: id) else { return now() }
+        return day.noon(in: zone)
+    }
+
+    /// The window or day changed, or a search ended: the instant the times are shown at may have moved across a daylight-saving change, and
+    /// with it whether neighbouring catalogue zones agree. Zones that rest on the catalogue or the longitude are worked out again.
+    func updateZoneInstant() {
+        let instant = shownInstant()
+        guard instant != zoneInstant else { return }
+        zoneInstant = instant
+        refreshRowZones()
+    }
+
+    /// Works each row's zone out again where what it rests on may have changed: a later list can merge in a source that states a zone (or
+    /// one that disagrees with the first), and the instant shown can move. A saved place's zone and a lookup's stay as they are. A score
+    /// asked for in the old zone is let go, so it is asked for again in the new one.
+    func refreshRowZones() {
+        let instant = zoneInstant ?? now()
+        for d in raw {
+            guard let current = rowZones[d.id], current.basis != .library, current.basis != .lookup else { continue }
+            let fresh = PlaceZone.stated(by: d) ?? PlaceZone.resolve(at: d.coordinate.value, name: d.name, instant: instant)
+            guard fresh != current else { continue }
+            rowZones[d.id] = fresh
+            if var place = places[d.id] {
+                place.timeZoneIdentifier = fresh.identifier
+                places[d.id] = place
+                if var c = card, c.place.id == place.id { c.place.timeZoneIdentifier = fresh.identifier; card = c }
+            }
+            if let target = scoreTargets[d.id] {
+                scoreSource?.cancel(target.place.id, day: target.day)
+                scoreTargets[d.id] = nil
+                scoreValues[d.id] = nil
+            }
+        }
     }
 
     /// The target with a quick choice applied: Today or Tomorrow names the day when the day chip says "Next", as the old screens do.
@@ -343,6 +383,7 @@ extension FindModel {
     /// their order until the new scores have resolved (`sortPhase`).
     public func refreshScoreDays() {
         guard scoreSource != nil, !scoreTargets.isEmpty else { return }
+        updateZoneInstant()
         let resolved = resolvedScoreTarget
         var moved = false
         for (id, target) in scoreTargets {

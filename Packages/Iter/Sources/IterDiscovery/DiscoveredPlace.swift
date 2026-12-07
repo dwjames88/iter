@@ -39,11 +39,14 @@ public struct DiscoveredPlace: Sendable, Hashable, Identifiable {
     public var rank: RankBreakdown
     /// Straight-line distance from the user (or the area centre when there is no location), in km.
     public var distanceKm: Double?
+    /// The zone a source stated for the place (checked: `TimeZone(identifier:)` accepts it), nil when none did or when merged sources
+    /// stated different ones. Nothing else ever fills it: a guess from longitude or a catalogue neighbour is not a source's word.
+    public var sourceTimeZoneIdentifier: String?
 
     public init(id: String, name: String, coordinate: GroundedCoordinate, elevationMeters: Double? = nil, featureKinds: [FeatureKind],
                 sources: [SourceID], verification: Verification, citations: [Citation], mentionCount: Int = 0, photoCount: Int = 0,
                 photos: [LicensedPhoto] = [], snippet: String? = nil, why: PlaceExplanation? = nil, rank: RankBreakdown,
-                distanceKm: Double? = nil) {
+                distanceKm: Double? = nil, sourceTimeZoneIdentifier: String? = nil) {
         self.id = id
         self.name = name
         self.coordinate = coordinate
@@ -59,6 +62,7 @@ public struct DiscoveredPlace: Sendable, Hashable, Identifiable {
         self.why = why
         self.rank = rank
         self.distanceKm = distanceKm
+        self.sourceTimeZoneIdentifier = sourceTimeZoneIdentifier
     }
 
     /// A `Place` ready to save: the grounded coordinate, citations, sources and verification travel with it.

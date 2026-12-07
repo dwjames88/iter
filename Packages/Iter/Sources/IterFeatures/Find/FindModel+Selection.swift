@@ -67,9 +67,9 @@ extension FindModel {
             return saved
         }
         if let p = places[d.id] { return p }
-        // The zone of a found place: a catalogue place's own zone, else one within 150 km, else the longitude guess, marked as such. (A
-        // zone the source itself stated would come first; the discovery pipeline does not carry one yet.)
-        let zone = rowZones[d.id] ?? PlaceZone.resolve(at: d.coordinate.value, name: d.name)
+        // The zone of a found place: the one a source stated for it (MapKit's own), else a catalogue place's, else the catalogue places
+        // around it when they agree at the instant shown, else the longitude guess, marked as such.
+        let zone = rowZones[d.id] ?? PlaceZone.stated(by: d) ?? PlaceZone.resolve(at: d.coordinate.value, name: d.name, instant: zoneInstant ?? now())
         rowZones[d.id] = zone
         var place = d.makePlace(timeZoneIdentifier: zone.identifier, locality: area?.name ?? "", discoveredAt: now(), id: UUID())
         place.externalID = d.id

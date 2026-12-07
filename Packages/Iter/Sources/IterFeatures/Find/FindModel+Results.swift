@@ -360,6 +360,7 @@ extension FindModel {
     // MARK: Score target and recents
 
     func scoreTargetChanged() {
+        updateZoneInstant()
         resetScores()
         for i in localMatches.indices where localMatches[i].score != nil { localMatches[i].score = nil }
         rebuildRows()
