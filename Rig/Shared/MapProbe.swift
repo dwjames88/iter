@@ -308,6 +308,12 @@ struct MapProbeView: View {
             try? await Task.sleep(for: .seconds(2))
             let frames = handle.visibleFrames()
             MapProbe.log("visible annotation views=\(frames.count) legs=\(frames.filter { $0.id.hasPrefix("leg") }.map { "\($0.id)@\(Int($0.frame.midX)),\(Int($0.frame.midY))" })")
+            for case let annotation as MKAnnotation in handle.mapView.selectedAnnotations {
+                if let view = handle.mapView.view(for: annotation) {
+                    let p = handle.mapView.convert(annotation.coordinate, toPointTo: handle.mapView)
+                    MapProbe.log("selected pin frame=\(view.frame) coordinate-at=\(p) centerOffset=\(view.centerOffset) mapFlipped=\(handle.mapView.isFlipped)")
+                }
+            }
             let all = handle.mapView.annotations.compactMap { $0 as? NSObject }.map { String(describing: type(of: $0)) }
             MapProbe.log("annotations in map=\(all.count) kinds=\(Dictionary(grouping: all, by: { $0 }).mapValues(\.count))")
         }
