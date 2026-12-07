@@ -63,6 +63,24 @@ final class RenderLock {
 
 enum SnapshotError: Error { case render, png, noRepoRoot }
 
+/// Sets a text size and a locale only when the variant names one.
+private struct OptionalEnvironment: ViewModifier {
+    var typeSize: DynamicTypeSize?
+    var locale: Locale?
+
+    func body(content: Content) -> some View {
+        let base = content
+            .transformEnvironment(\.dynamicTypeSize) { if let typeSize { $0 = typeSize } }
+            .transformEnvironment(\.locale) { if let locale { $0 = locale } }
+        #if os(macOS)
+        // The render window is never key, so the system would draw its controls as in an inactive window.
+        base.environment(\.controlActiveState, .key)
+        #else
+        base
+        #endif
+    }
+}
+
 @MainActor
 enum Snapshot {
     /// Pixels per point of every PNG.
@@ -74,19 +92,24 @@ enum Snapshot {
     /// behind the view. Resolves in the given appearance. Settles layout before capturing.
     static func image(_ view: some View, appearance: SnapshotAppearance, size: CGSize,
                       scale: CGFloat = defaultScale, background: Color? = nil,
-                      settle: Duration = .milliseconds(800)) async throws -> CGImage {
+                      settle: Duration = .milliseconds(800),
+                      contrast: ColorSchemeContrast = .standard, typeSize: DynamicTypeSize? = nil,
+                      locale: Locale? = nil) async throws -> CGImage {
+        // The environment a variant asks for: Increase Contrast, a text size, a clock (a locale).
         let content = view
             .frame(width: size.width, height: size.height)
             .background { background }
             .environment(\.colorScheme, appearance == .dark ? .dark : .light)
+            .environment(\.iterContrastOverride, contrast)
             .environment(\.rendersFieldsAsText, true)
+            .modifier(OptionalEnvironment(typeSize: typeSize, locale: locale))
         // One render at a time. Swift Testing runs the snapshot tests concurrently on the main actor and each render
         // suspends (settle sleeps), so renders interleaved: several off-screen windows at the same spot, shared
         // first-responder, display and CATransaction state. That moved text (the search placeholder) and layout between
         // runs: the cause of the flake. The lock makes each render run alone.
         await RenderLock.shared.acquire()
         defer { RenderLock.shared.release() }
-        return try await renderBackend(AnyView(content), appearance: appearance, size: size, scale: scale, settle: settle)
+        return try await renderBackend(AnyView(content), appearance: appearance, contrast: contrast, size: size, scale: scale, settle: settle)
     }
 
     /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
@@ -126,19 +149,22 @@ enum Snapshot {
         #endif
     }
 
-    /// `<repo>/Design/snapshots/rebuild`, found by walking up from this file until a folder holds `Design` and `Packages`.
-    static var referenceDirectory: URL {
+    /// `<repo>/Design/snapshots/<folder>`, found by walking up from this file until a folder holds `Design` and `Packages`.
+    /// The redesign's component references go to `redesign/components`, never into `rebuild`.
+    static func referenceDirectory(folder: String) -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         for _ in 0..<10 {
             let fm = FileManager.default
             if fm.fileExists(atPath: dir.appendingPathComponent("Design").path),
                fm.fileExists(atPath: dir.appendingPathComponent("Packages").path) {
-                return dir.appendingPathComponent("Design/snapshots/rebuild", isDirectory: true)
+                return dir.appendingPathComponent("Design/snapshots/\(folder)", isDirectory: true)
             }
             dir.deleteLastPathComponent()
         }
         return FileManager.default.temporaryDirectory.appendingPathComponent("IterSnapshots", isDirectory: true)
     }
+
+    static var referenceDirectory: URL { referenceDirectory(folder: "rebuild") }
 
     static func referenceURL(name: String, appearance: SnapshotAppearance) -> URL {
         referenceDirectory.appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
@@ -156,13 +182,15 @@ enum Snapshot {
 #if canImport(AppKit)
 
 extension Snapshot {
-    fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
+    fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, contrast: ColorSchemeContrast, size: CGSize,
                                           scale: CGFloat, settle: Duration) async throws -> CGImage {
         // An xctest bundle has no app. A prohibited app never shows a Dock icon, never activates, never fronts.
         let app = NSApplication.shared
         if app.activationPolicy() != .prohibited { app.setActivationPolicy(.prohibited) }
 
-        let nsAppearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)!
+        let high = contrast == .increased
+        let nsAppearance = NSAppearance(named: appearance == .dark ? (high ? .accessibilityHighContrastDarkAqua : .darkAqua)
+                                                                   : (high ? .accessibilityHighContrastAqua : .aqua))!
         let rect = NSRect(origin: .zero, size: size)
         let window = OffscreenWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -360,10 +388,11 @@ private final class OffscreenWindow: NSWindow {
 #elseif canImport(UIKit)
 
 extension Snapshot {
-    fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
+    fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, contrast: ColorSchemeContrast, size: CGSize,
                                           scale: CGFloat, settle: Duration) async throws -> CGImage {
         let style: UIUserInterfaceStyle = appearance == .dark ? .dark : .light
         let controller = UIHostingController(rootView: view)
+        controller.traitOverrides.accessibilityContrast = contrast == .increased ? .high : .normal
         controller.safeAreaRegions = []   // a scene-less window still reports a status-bar inset
         controller.view.backgroundColor = .systemBackground
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))

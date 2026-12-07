@@ -1,281 +1,244 @@
 import IterModel
 import SwiftUI
 
-/// The score chip: a light window's symbol, time and score as ONE continuous rounded rectangle in one fill.
-/// Figma part: score chip (Large and Small are the component set; compact and pin are derived).
+/// The score chip: a light window's symbol, its start time and its score as one rounded rectangle on the Light Index ramp
+/// (DESIGN 4.1). It is content, never glass.
 ///
-/// A scored chip is filled with `IterColor.ramp(score:)`. On the left a leading-aligned column: the window's symbol
-/// above its time; on the right the score numeral in a fixed-width field (as wide as "100"), so every chip of a size
-/// and time style is the same width at any score, unscored included. Symbol, time and score share
-/// `IterColor.rampText(score:)` (white on every chip in dark mode, from the tokens). Scores below
-/// `IterRamp.hairlineBelowScore` get a hairline. An unscored chip has no fill and no number, a hairline outline, the
-/// symbol in its standalone colour, and a mini spinner while loading. Sizes are fixed points, not Dynamic Type.
+/// Three sizes. **Compact**: symbol and score in a row, no time (the line beside it says the window, the time and the day).
+/// **Regular** and **large**: the symbol over the time at the leading side, the score trailing.
+///
+/// The width is fixed by the clock format and the text size, not by the chip's own text (`ScoreChipMetrics`), so chips in a
+/// column stay one width and their scores line up. The text colour is chosen from the fill's luminance, in both
+/// appearances (`IterRamp.textTone`). The chip scales with Dynamic Type up to `accessibility1` and no further; at larger
+/// sizes the row beside it states the same facts as text. The day word is not inside the chip: it sits under it.
+///
+/// The clock format comes from the environment's locale (`\.locale`), which is how a Settings override reaches it.
 public struct ScoreChip: View {
-    public enum Size: Sendable, CaseIterable, Hashable { case compact, small, large, pin }
+    public enum Size: Sendable, CaseIterable, Hashable {
+        case compact, regular, large
 
-    /// How the time inside the chip reads.
-    public enum TimeStyle: Hashable, Sendable {
-        /// "18:09"
-        case start
-        /// "18:09–18:43" (falls back to the start when no end is given)
-        case range
-        /// No time line: the symbol alone over nothing.
-        case none
+        /// The old name of `regular`.
+        public static let small = Size.regular
+        /// The old name of the chip drawn on a map pin: a compact chip.
+        public static let pin = Size.compact
+    }
+
+    /// What the chip is showing besides a score. Normal is the empty set.
+    public struct State: OptionSet, Sendable, Hashable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+
+        /// Symbol and time, "–" for the score.
+        public static let loading = State(rawValue: 1 << 0)
+        /// Card fill, a hairline, an en dash at regular weight where the score goes.
+        public static let noForecast = State(rawValue: 1 << 1)
+        /// A 1 pt dashed ink outline (dash 3 2). No fading.
+        public static let lowConfidence = State(rawValue: 1 << 2)
+        /// A 12 pt clock badge on the top-trailing corner.
+        public static let stale = State(rawValue: 1 << 3)
+        /// A 1.5 pt ink outline (in a grid).
+        public static let selected = State(rawValue: 1 << 4)
+
+        public static let normal: State = []
     }
 
     public let kind: LightWindowKind
-    public let start: Date
-    public let end: Date?
-    public let score: Int?
+    public let time: Date
     public let zone: TimeZone
-    public let locale: Locale
+    public let score: Int?
     public var size: Size
-    public var timeStyle: TimeStyle
-    public var isLowConfidence: Bool
-    public var isTomorrow: Bool
-    /// The forecast is being fetched: an unscored chip shows a small spinner beside its symbol.
-    public var isLoading: Bool
-    /// Pin only: scale and larger shadow.
-    public var isSelected: Bool
+    public var state: State
+    /// For VoiceOver only: the band word, the confidence and the day word ("tomorrow") that stand beside the chip.
+    public var band: ScoreBand?
+    public var confidence: ConfidenceLevel?
+    public var dayWord: String?
 
-    public init(kind: LightWindowKind, start: Date, end: Date? = nil, score: Int?, zone: TimeZone,
-                locale: Locale = .current, size: Size = .small, timeStyle: TimeStyle = .start,
-                isLowConfidence: Bool = false, isTomorrow: Bool = false, isLoading: Bool = false,
-                isSelected: Bool = false) {
+    @Environment(\.self) private var env
+
+    public init(kind: LightWindowKind, time: Date, zone: TimeZone = .autoupdatingCurrent, score: Int?, size: Size = .regular,
+                state: State = .normal, band: ScoreBand? = nil, confidence: ConfidenceLevel? = nil, dayWord: String? = nil) {
         self.kind = kind
-        self.start = start
-        self.end = end
-        self.score = score.map { IterRamp.clamp($0) }
+        self.time = time
         self.zone = zone
-        self.locale = locale
+        self.score = score.map { IterRamp.clamp($0) }
         self.size = size
-        self.timeStyle = timeStyle
-        self.isLowConfidence = isLowConfidence
-        self.isTomorrow = isTomorrow
-        self.isLoading = isLoading
-        self.isSelected = isSelected
+        self.state = state
+        self.band = band
+        self.confidence = confidence
+        self.dayWord = dayWord
     }
+
+    // MARK: Body
 
     public var body: some View {
-        content
-            .help(accessibilityText)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityText)
-    }
-
-    @ViewBuilder private var content: some View {
-        if size == .pin { pin } else { chip }
-    }
-
-    // MARK: Chip
-
-    private var chipSize: Size { size == .pin ? .compact : size }
-
-    private var textColor: Color { score.map { IterColor.rampText(score: $0) } ?? IterColor.textPrimary.color }
-
-    private var chip: some View {
-        let s = chipSize
-        let shape = RoundedRectangle(cornerRadius: Self.radius(s), style: .continuous)
-        return HStack(spacing: Self.gap(s)) {
-            column
-            // One fixed width per size (wide enough for "100"), number trailing-aligned; unscored keeps the field.
-            ZStack(alignment: .trailing) {
-                Color.clear
-                if let score {
-                    Text(score, format: .number.locale(locale))
-                        .font(IterFont.eventScore(size: Self.scoreSize(s)))
-                        .monospacedDigit()
-                        .foregroundStyle(IterColor.rampText(score: score))
+        let spec = ScoreChipMetrics.spec(size)
+        let shape = RoundedRectangle(cornerRadius: spec.corner, style: .continuous)
+        let width = ScoreChipMetrics.width(size: size, locale: locale, dynamicTypeSize: typeSize)
+        let field = ScoreChipMetrics.scoreFieldWidth(size: size, dynamicTypeSize: typeSize)
+        let textColor = foreground
+        return HStack(spacing: 0) {
+            if size == .compact {
+                HStack(spacing: spec.gap) {
+                    symbol(spec).foregroundStyle(textColor)
+                    Spacer(minLength: 0)
+                    scoreText(spec, field: field, color: textColor)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    symbol(spec).foregroundStyle(textColor)
+                    Text(timeString)
+                        .font(IterFont.font(for: spec.time!))
+                        .foregroundStyle(textColor)
                         .lineLimit(1)
                         .fixedSize()
                 }
-            }
-            .frame(width: Self.scoreFieldWidth(s))
-        }
-        .padding(.horizontal, Self.padding(s))
-        .padding(.vertical, Self.paddingV(s))
-        .frame(height: Self.height(s))
-        .background(chipFill, in: shape)
-        .overlay {
-            if score.map({ IterColor.rampNeedsHairline(score: $0) }) ?? true {
-                shape.strokeBorder(IterColor.separator, lineWidth: IterStroke.hairline)
+                Spacer(minLength: 0)
+                scoreText(spec, field: field, color: textColor)
             }
         }
-        .opacity(isLowConfidence ? IterEvent.lowConfidenceOpacity : 1)
+        .padding(.horizontal, spec.padding)
+        .padding(.vertical, 3)
+        .frame(width: width)
+        .frame(minHeight: spec.height * heightScale)
+        .background(fill, in: shape)
+        .overlay { outline(shape) }
+        .overlay(alignment: .topTrailing) { if state.contains(.stale) { StaleBadge().offset(x: 4, y: -4) } }
+        .dynamicTypeSize(...ScoreChipMetrics.largestTextSize)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .help(accessibilityText)
     }
 
-    private var column: some View {
-        let s = chipSize
-        let symbolFont = Font.system(size: Self.timeSize(s), weight: .semibold)
-        return VStack(alignment: .leading, spacing: 0) {
-            if score != nil {
-                Image(systemName: LightText.symbol(kind))
-                    .symbolRenderingMode(.monochrome)
-                    .font(symbolFont)
-                    .foregroundStyle(textColor)
+    // MARK: Pieces
+
+    private func symbol(_ spec: ScoreChipMetrics.Spec) -> some View {
+        Image(systemName: LightText.symbol(kind))
+            .symbolRenderingMode(.monochrome)
+            .font(IterFont.font(for: spec.symbol))
+            .imageScale(.medium)
+    }
+
+    @ViewBuilder
+    private func scoreText(_ spec: ScoreChipMetrics.Spec, field: CGFloat, color: Color) -> some View {
+        let font = IterFont.font(for: spec.score)
+        Group {
+            if let score, !isUnscored {
+                Text(score, format: .number.locale(locale)).font(font).foregroundStyle(color)
+            } else if state.contains(.noForecast) {
+                Text("–").font(font.weight(.regular)).foregroundStyle(color)
             } else {
-                HStack(spacing: IterSpace.xs) {
-                    WindowSymbol(kind: kind, font: symbolFont)
-                    if isLoading { ProgressView().controlSize(.mini) }
-                }
-            }
-            if timeStyle != .none {
-                Text(timeString)
-                    .font(IterFont.eventTime(size: Self.timeSize(s)))
-                    .monospacedDigit()
-                    .foregroundStyle(textColor)
-                    .lineLimit(1)
-                    .fixedSize()
+                Text("–").font(font).foregroundStyle(color)
             }
         }
+        .lineLimit(1)
+        // A score of 100 is one digit wider than the field; it shrinks into the field and most of the gap, so it never
+        // touches the time. Nothing else is ever reduced to fit.
+        .minimumScaleFactor(0.6)
+        .frame(width: field + max(spec.gap - 2, 0), alignment: .trailing)
+        .padding(.leading, min(spec.gap, 2))
     }
 
-    /// The one fill: the ramp colour; none when unscored (a pin gets the solid content colour).
-    private var chipFill: AnyShapeStyle {
-        if let score { return AnyShapeStyle(IterColor.ramp(score: score)) }
-        return size == .pin ? AnyShapeStyle(IterColor.backgroundContent) : AnyShapeStyle(Color.clear)
+    private var isUnscored: Bool { state.contains(.loading) || state.contains(.noForecast) || score == nil }
+
+    private var locale: Locale { env.locale }
+    private var typeSize: DynamicTypeSize { env.dynamicTypeSize }
+    private var contrast: ColorSchemeContrast { env.iterContrast }
+    private var dark: Bool { env.colorScheme == .dark }
+
+    private var timeString: String { TimeText.time(time, in: zone, locale: locale) }
+
+    /// The fill: the ramp at the score; the card colour with no score.
+    private var fill: Color {
+        if let score, !isUnscored { return rgbColor(IterRamp.fill(score: score, dark: dark)) }
+        return IterColor.resolve("background/control", in: env)
     }
 
-    private var timeString: String { Self.timeText(style: timeStyle, start: start, end: end, zone: zone, locale: locale) }
+    private var foreground: Color {
+        if let score, !isUnscored { return rgbColor(IterRamp.text(score: score, dark: dark)) }
+        return IterColor.resolve(state.contains(.loading) ? "text/secondary" : "text/primary", in: env)
+    }
 
-    private static func timeText(style: TimeStyle, start: Date, end: Date?, zone: TimeZone, locale: Locale) -> String {
-        switch style {
-        case .none: ""
-        case .start: TimeText.time(start, in: zone, locale: locale)
-        case .range:
-            if let end { TimeText.timeRange(TimeSpan(start: start, end: end), in: zone, locale: locale) }
-            else { TimeText.time(start, in: zone, locale: locale) }
+    private func rgbColor(_ c: RGB) -> Color {
+        Color(.sRGB, red: Double(c.red) / 255, green: Double(c.green) / 255, blue: Double(c.blue) / 255, opacity: 1)
+    }
+
+    private var heightScale: CGFloat {
+        // The chip's minimum height follows the text up to the cap.
+        let capped = ScoreChipMetrics.capped(typeSize)
+        return ScoreChip.heightScales[capped] ?? 1
+    }
+
+    private static let heightScales: [DynamicTypeSize: CGFloat] = [
+        .xSmall: 0.92, .small: 0.96, .medium: 1, .large: 1, .xLarge: 1.05, .xxLarge: 1.1, .xxxLarge: 1.15, .accessibility1: 1.3,
+    ]
+
+    // MARK: Outline
+
+    @ViewBuilder
+    private func outline(_ shape: RoundedRectangle) -> some View {
+        let ink = IterColor.resolve("text/primary", in: env)
+        let hairline = IterColor.resolve("separator/default", in: env)
+        let needsHairline = score.map { Double($0) < IterEvent.hairlineBelowScore } ?? true
+        ZStack {
+            if state.contains(.selected) {
+                shape.strokeBorder(ink, lineWidth: IterStroke.regular)
+            } else if !state.contains(.lowConfidence) && contrast == .increased {
+                shape.strokeBorder(ink, lineWidth: IterStroke.thin)
+            } else if needsHairline && !state.contains(.lowConfidence) {
+                shape.strokeBorder(hairline, lineWidth: IterStroke.hairline)
+            }
+            if state.contains(.lowConfidence) {
+                shape.inset(by: state.contains(.selected) ? 2.5 : 0.5)
+                    .stroke(ink, style: StrokeStyle(lineWidth: IterStroke.thin, dash: [3, 2]))
+            }
         }
-    }
-
-    // MARK: Pin
-
-    private var pin: some View {
-        VStack(spacing: 0) {
-            chip
-            PinPointer()
-                .fill(chipFill)
-                .frame(width: IterSpace.sm, height: IterSpace.xs)
-                .opacity(isLowConfidence ? IterEvent.lowConfidenceOpacity : 1)
-        }
-        .shadow(radius: isSelected ? IterEvent.pinShadowRadiusSelected : IterEvent.pinShadowRadius, y: 1)
-        .scaleEffect(isSelected ? IterEvent.pinScaleSelected : 1, anchor: .bottom)
-        .animation(.spring, value: isSelected)
     }
 
     // MARK: Words
 
-    /// "Sunset, 18:14, score 64"; "Sunset, tomorrow at 18:14, score 64"; no score part when unscored.
-    public var accessibilityText: String { Self.accessibilityText(kind: kind, start: start, zone: zone, locale: locale,
-                                                                  score: score, isTomorrow: isTomorrow,
-                                                                  isLowConfidence: isLowConfidence) }
+    /// "Sunrise, 7:24 AM tomorrow, score 58, Good, high confidence".
+    public var accessibilityText: String { accessibilityText(locale: locale) }
 
-    public static func accessibilityText(kind: LightWindowKind, start: Date, zone: TimeZone, locale: Locale = .current,
-                                         score: Int?, isTomorrow: Bool = false, isLowConfidence: Bool = false) -> String {
+    /// The same sentence in a given locale (the clock follows it).
+    public func accessibilityText(locale: Locale) -> String {
+        var parts: [String] = []
         let name = LightText.name(kind)
-        let time = TimeText.time(start, in: zone, locale: locale)
-        var text = isTomorrow
-            ? String(localized: "\(name), tomorrow at \(time)", bundle: .module, locale: locale,
-                     comment: "VoiceOver: a window tomorrow, with its time")
-            : String(localized: "\(name), \(time)", bundle: .module, locale: locale,
-                     comment: "VoiceOver: a window with its time")
-        if let score {
+        let clock = TimeText.time(time, in: zone, locale: locale)
+        parts.append(dayWord.map { String(localized: "\(name), \(clock) \($0)", bundle: .module, locale: locale,
+                                           comment: "VoiceOver: a window, its time and its day word, e.g. Sunrise, 7:24 AM tomorrow") }
+                     ?? String(localized: "\(name), \(clock)", bundle: .module, locale: locale, comment: "VoiceOver: a window with its time"))
+        if state.contains(.loading) {
+            parts.append(String(localized: "loading the score", bundle: .module, locale: locale, comment: "VoiceOver: the chip's score is loading"))
+        } else if state.contains(.noForecast) || score == nil {
+            parts.append(String(localized: "No forecast", bundle: .module, locale: locale, comment: "Status word: nothing could score the window"))
+        } else if let score {
             let n = score.formatted(.number.locale(locale))
-            text += String(localized: ", score \(n)", bundle: .module, locale: locale, comment: "VoiceOver: appended score")
-            if isLowConfidence {
-                text += String(localized: ", low confidence", bundle: .module, locale: locale, comment: "VoiceOver: appended confidence")
-            }
+            parts.append(String(localized: "score \(n)", bundle: .module, locale: locale, comment: "VoiceOver: the chip's score"))
+            if let band { parts.append(band.word(locale: locale)) }
+            if let confidence { parts.append(confidence.name(locale: locale).lowercased() + " " + String(localized: "confidence", bundle: .module, locale: locale, comment: "VoiceOver: word after Low, Medium, High")) }
+            else if state.contains(.lowConfidence) { parts.append(String(localized: "low confidence", bundle: .module, locale: locale, comment: "VoiceOver: appended confidence")) }
         }
-        return text
-    }
-
-    // MARK: Metrics
-
-    private static func pick(_ v: Size, _ compact: CGFloat, _ small: CGFloat, _ large: CGFloat) -> CGFloat {
-        switch v { case .compact, .pin: compact; case .small: small; case .large: large }
-    }
-    public static func height(_ v: Size) -> CGFloat { pick(v, IterEvent.heightCompact, IterEvent.heightSmall, IterEvent.heightLarge) }
-    public static func radius(_ v: Size) -> CGFloat { pick(v, IterEvent.radiusCompact, IterEvent.radiusSmall, IterEvent.radiusLarge) }
-    static func scoreSize(_ v: Size) -> CGFloat { pick(v, IterEvent.scoreCompact, IterEvent.scoreSmall, IterEvent.scoreLarge) }
-    /// The time and the window symbol share one point size.
-    static func timeSize(_ v: Size) -> CGFloat { pick(v, IterEvent.timeCompact, IterEvent.timeSmall, IterEvent.timeLarge) }
-    static func gap(_ v: Size) -> CGFloat { pick(v, IterEvent.gapCompact, IterEvent.gapSmall, IterEvent.gapLarge) }
-    static func padding(_ v: Size) -> CGFloat { pick(v, IterEvent.paddingCompact, IterEvent.paddingSmall, IterEvent.paddingLarge) }
-    static func paddingV(_ v: Size) -> CGFloat { pick(v, IterEvent.paddingVCompact, IterEvent.paddingVSmall, IterEvent.paddingVLarge) }
-
-    // MARK: Lane width
-
-    private struct WidthKey: Hashable, Sendable {
-        var size: Size
-        var style: TimeStyle
-        var locale: String
-    }
-    private static let widths = WidthCache<WidthKey>()
-    private static let fieldWidths = WidthCache<Size>()
-
-    /// The width of every chip of this size and time style: padding, the symbol-and-time column, the gap and the
-    /// numeral field. Lists that stack chips reserve this as a lane and trail-align each chip in it.
-    public static func maxWidth(size: Size, timeStyle: TimeStyle, locale: Locale = .current) -> CGFloat {
-        let s = size == .pin ? .compact : size
-        let key = WidthKey(size: s, style: timeStyle, locale: "\(locale.identifier)|\(locale.hourCycle)")
-        return widths.value(for: key) {
-            let column = max(ceil(timeSize(s) * 1.25), timeLaneWidth(timeStyle, size: s, locale: locale))
-            return ceil(padding(s) * 2 + column + gap(s) + scoreFieldWidth(s))
-        }
-    }
-
-    /// The fixed width of the score field: "100" in the size's semibold monospaced-digit font, measured once.
-    public static func scoreFieldWidth(_ size: Size) -> CGFloat {
-        let s = size == .pin ? .compact : size
-        return fieldWidths.value(for: s) {
-            ceil(ScoreChipMeasure.width("100", size: scoreSize(s), weight: IterFont.eventScoreWeight()))
-        }
-    }
-
-    /// The widest time label of the style the locale can produce, sampled at :58 past every hour.
-    private static func timeLaneWidth(_ style: TimeStyle, size: Size, locale: Locale) -> CGFloat {
-        guard style != .none else { return 0 }
-        let utc = TimeZone(identifier: "UTC")!
-        let midnight = Date(timeIntervalSince1970: 1_767_225_600) // 2026-01-01 00:00 UTC
-        let weight = IterFont.eventTimeWeight()
-        let widest = (0..<24).map { hour -> CGFloat in
-            let s = midnight.addingTimeInterval(Double(hour) * 3600 + 58 * 60)
-            let text = timeText(style: style, start: s, end: s.addingTimeInterval(59 * 60), zone: utc, locale: locale)
-            return ScoreChipMeasure.width(text, size: timeSize(size), weight: weight)
-        }.max() ?? 0
-        return ceil(widest) + 1
+        if state.contains(.stale) { parts.append(String(localized: "stale", bundle: .module, locale: locale, comment: "VoiceOver: the forecast is out of date")) }
+        return parts.joined(separator: ", ")
     }
 }
 
-private struct PinPointer: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
-}
+/// The 12 pt clock badge on a stale chip's top-trailing corner: a disc in the card colour, an ink ring and two hands.
+struct StaleBadge: View {
+    @Environment(\.self) private var env
 
-// MARK: Previews
-
-#Preview("Score chip, light") { ScoreChipPreview().preferredColorScheme(.light) }
-#Preview("Score chip, dark") { ScoreChipPreview().preferredColorScheme(.dark) }
-
-private struct ScoreChipPreview: View {
     var body: some View {
-        let start = Date(timeIntervalSince1970: 1_791_290_700)
-        VStack(alignment: .leading, spacing: IterSpace.lg) {
-            ForEach([ScoreChip.Size.large, .small, .compact], id: \.self) { size in
-                HStack(spacing: IterSpace.lg) {
-                    ForEach([0, 50, 100] as [Int?] + [nil], id: \.self) { score in
-                        ScoreChip(kind: .goldenMorning, start: start, score: score, zone: .gmt, size: size)
-                    }
-                }
+        let ink = IterColor.resolve("text/primary", in: env)
+        let card = IterColor.resolve("background/control", in: env)
+        ZStack {
+            Circle().fill(card)
+            Circle().strokeBorder(ink, lineWidth: 1)
+            Path { p in
+                p.move(to: CGPoint(x: 6, y: 3)); p.addLine(to: CGPoint(x: 6, y: 6)); p.addLine(to: CGPoint(x: 8, y: 7.5))
             }
+            .stroke(ink, style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
         }
-        .padding(IterSpace.xl)
-        .background(IterColor.backgroundWindow)
+        .frame(width: 12, height: 12)
+        .accessibilityHidden(true)
     }
 }
