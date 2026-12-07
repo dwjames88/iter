@@ -23,7 +23,10 @@ import SwiftUI
 /// | `-IterMapProbeHeading degrees` | rotates the map, so the compass shows |
 /// | `-IterMapProbeMode explore\|driving\|satellite` | the map mode |
 /// | `-IterMapProbeLight YES` | selects the first sample result and draws its light-direction lines and labels |
+/// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100) |
+/// | `-IterClock 12\|24` | the clock the selected plate shows its time in ("7:24 AM" or "07:24") |
 /// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost) |
+/// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
 /// | `-IterMapProbeSample YES\|NO` | the sample pins (default: yes unless pins are seeded or the pan is measured) |
 ///
 /// Sample pins and the seeded ones never mix: seeding replaces the sample pins. The route and the area stay at every pin count, so
@@ -50,7 +53,10 @@ enum MapProbe {
         var heading = MapProbe.value("-IterMapProbeHeading").flatMap(Double.init)
         var mode = MapProbe.value("-IterMapProbeMode").flatMap { MapMode(rawValue: $0.lowercased()) } ?? .explore
         var light = MapProbe.value("-IterMapProbeLight")?.lowercased() == "yes"
+        var select = MapProbe.value("-IterMapProbeSelect").flatMap(Int.init)
+        var clock24 = MapProbe.value("-IterClock") == "24"
         var route = MapProbe.value("-IterMapProbeRoute")?.lowercased() != "no"
+        var controls = MapProbe.value("-IterMapProbeControls")?.lowercased() != "no"
         var mix: MapDebugHandle.Mix = {
             switch MapProbe.value("-IterMapProbeMix")?.lowercased() {
             case "saved": .saved
@@ -103,7 +109,7 @@ enum MapProbeSample {
         }
     }
 
-    static func layers(trip: Bool, pins: Bool, light: Bool) -> MapLayers {
+    static func layers(trip: Bool, pins: Bool, light: Bool, clock24: Bool = false) -> MapLayers {
         var layers = MapLayers()
         if trip {
             let lodging = Coordinate(latitude: 38.5733, longitude: -109.5498)
@@ -147,11 +153,13 @@ enum MapProbeSample {
                 (38.62, -109.46, 55), (38.55, -109.42, 71), (38.69, -109.27, 28), (38.74, -109.35, 88), (38.50, -109.38, 47),
                 // Three that crowd one place, and two that crowd another, to see the clusters form.
                 (38.640, -109.250, 60), (38.6405, -109.2495, 70), (38.6398, -109.2503, 52), (38.540, -109.470, 66), (38.5402, -109.4697, 59),
+                // A score of 100 fills the plate's score column.
+                (38.505, -109.450, 100),
             ]
             layers.results = spots.enumerated().map { i, s in
                 ResultPin(placeID: id(i + 1), coordinate: Coordinate(latitude: s.0, longitude: s.1), name: "Sample spot \(i + 1)",
                           accessibilityTitle: "Sample spot \(i + 1), score \(s.2.map(String.init) ?? "none")", rank: i + 1, score: s.2,
-                          window: windows[i % windows.count], timeText: "7:24 AM", isLowConfidence: i % 5 == 3, isSaved: i % 6 == 2)
+                          window: windows[i % windows.count], timeText: clock24 ? "07:24" : "7:24 AM", isLowConfidence: i % 5 == 3, isSaved: i % 6 == 2)
             }
             layers.saved = [
                 SavedPin(placeID: id(500), coordinate: Coordinate(latitude: 38.58, longitude: -109.62), name: "Saved arch", symbolName: "mountain.2"),
@@ -195,10 +203,10 @@ struct MapProbeView: View {
             }
             .mapSurfaceSpace()
             #if os(macOS)
-            .overlay { MapControlCluster(session: session) }
+            .overlay { if config.controls { MapControlCluster(session: session) } }
             .publishesMacMapInsets(to: session)
             #else
-            .overlay { MapControlCluster(session: session) }
+            .overlay { if config.controls { MapControlCluster(session: session) } }
             #endif
         }
         #if os(macOS)
@@ -282,14 +290,15 @@ struct MapProbeView: View {
         handle.setCamera(center: config.camera.center, span: config.camera.span)
 
         var detail = "probe=1"
-        session.layers = MapProbeSample.layers(trip: config.route, pins: config.sample, light: config.light)
+        session.layers = MapProbeSample.layers(trip: config.route, pins: config.sample, light: config.light, clock24: config.clock24)
         if config.light, let first = session.layers.results.first { session.select(.place(first.placeID), from: .map) }
+        if let n = config.select, session.layers.results.indices.contains(n - 1) { session.select(.place(session.layers.results[n - 1].placeID), from: .map) }
         if config.seedCount > 0 {
             let report = handle.seedPins(count: config.seedCount, center: config.camera.center, span: config.camera.span, mix: config.mix)
             MapProbe.log("seeded \(report.count) pins apply-ms=\(String(format: "%.1f", report.applyMilliseconds)) total-ms=\(String(format: "%.1f", report.totalMilliseconds))")
         }
         if let heading = config.heading { session.rotate(to: heading) }
-        detail += " pins=\(handle.annotationCount) route=\(config.route) mode=\(config.mode.rawValue)"
+        detail += " pins=\(handle.annotationCount) route=\(config.route) controls=\(config.controls) mode=\(config.mode.rawValue)"
         let m = session.insets.mark
         MapProbe.log("insets mark top=\(m.top) leading=\(m.leading) bottom=\(m.bottom) trailing=\(m.trailing) mapView-safe=\(handle.mapView.safeAreaInsets) additional=\(handle.mapView.additionalSafeAreaInsets) bounds=\(handle.mapView.bounds.size)")
         // Let the first commit, the first tiles and the annotation views go by before calling the content ready.
