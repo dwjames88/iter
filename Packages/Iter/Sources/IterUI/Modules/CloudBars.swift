@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// Cloud cover by height: three rows, each a label, an 8 pt bar and a percentage (DESIGN 4.6). High, mid, then low, top to
+/// bottom, as the sky is. No data for a layer: an empty bar and "–".
+public struct CloudBars: View {
+    public struct Layer: Identifiable, Hashable, Sendable {
+        public enum Height: Int, Sendable, CaseIterable { case high, mid, low }
+        public var id: Int { height.rawValue }
+        public var height: Height
+        /// 0...1, or nil with no data.
+        public var fraction: Double?
+
+        public init(_ height: Height, _ fraction: Double?) {
+            self.height = height
+            self.fraction = fraction
+        }
+    }
+
+    public let layers: [Layer]
+
+    @Environment(\.locale) private var locale
+    @Environment(\.self) private var env
+
+    public init(high: Double?, mid: Double?, low: Double?) {
+        layers = [Layer(.high, high), Layer(.mid, mid), Layer(.low, low)]
+    }
+
+    private func label(_ h: Layer.Height) -> String {
+        switch h {
+        case .high: String(localized: "High cloud", bundle: .module, locale: locale, comment: "Cloud cover label: high clouds")
+        case .mid: String(localized: "Mid cloud", bundle: .module, locale: locale, comment: "Cloud cover label: mid-level clouds")
+        case .low: String(localized: "Low cloud", bundle: .module, locale: locale, comment: "Cloud cover label: low clouds")
+        }
+    }
+
+    private func token(_ h: Layer.Height) -> String {
+        switch h { case .high: "cloud/high"; case .mid: "cloud/mid"; case .low: "cloud/low" }
+    }
+
+    public var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+            ForEach(layers) { layer in
+                GridRow {
+                    Text(label(layer.height)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1)
+                    bar(layer).frame(height: 8).frame(minWidth: 48)
+                    Text(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? "–")
+                        .font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
+                        .gridColumnAlignment(.trailing)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(label(layer.height)), \(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? String(localized: "no data", bundle: .module, locale: locale, comment: "VoiceOver: no value"))")
+            }
+        }
+    }
+
+    private func bar(_ layer: Layer) -> some View {
+        let fill = IterColor.resolve(token(layer.height), in: env)
+        let ink = IterColor.resolve("text/primary", in: env)
+        return GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(IterColor.resolve("background/control", in: env))
+                if let f = layer.fraction, f > 0 {
+                    // The cloud tokens are pale by design; a 1 pt secondary-ink outline keeps the amount readable at 3:1.
+                    let w = max(8, g.size.width * min(f, 1))
+                    Capsule().fill(fill).frame(width: w)
+                    Capsule().strokeBorder(IterColor.resolve("text/secondary", in: env), lineWidth: IterStroke.thin).frame(width: w)
+                }
+                Capsule().strokeBorder(env.iterContrast == .increased ? ink : IterColor.resolve("text/tertiary", in: env), lineWidth: env.iterContrast == .increased ? IterStroke.thin : IterStroke.hairline)
+            }
+        }
+    }
+}

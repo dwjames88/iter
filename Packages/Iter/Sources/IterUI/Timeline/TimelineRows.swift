@@ -1,0 +1,446 @@
+import IterModel
+import SwiftUI
+
+// The rows of a day (DESIGN 4.4): a column of rows on a spine. Every row takes plain values. Each row's time is the time above
+// it plus the duration shown between them, to the minute (6.1): the rows that show a duration take the two times and compute
+// it from them as displayed (`TripText.shownSeconds`), so the column always adds up.
+
+/// What a Leave row says under its title, by the leg's rule (E7): a status when there is a deadline check, otherwise plain
+/// secondary text with no symbol.
+public enum LeaveDetail: Sendable, Hashable {
+    case status(StatusWord)
+    /// "Latest time to leave".
+    case latestTimeToLeave
+    /// "No fixed arrival".
+    case noFixedArrival
+    /// "Evening before".
+    case eveningBefore
+    case text(String)
+
+    func view(locale: Locale) -> some View {
+        Group {
+            switch self {
+            case .status(let word): StatusLabel(word, locale: locale)
+            case .latestTimeToLeave: plain(String(localized: "Latest time to leave", bundle: .module, locale: locale, comment: "Leave row: a leave with no deadline check after an overnight stay"))
+            case .noFixedArrival: plain(String(localized: "No fixed arrival", bundle: .module, locale: locale, comment: "Leave row: into a lodging or waypoint with no fixed time"))
+            case .eveningBefore: plain(String(localized: "Evening before", bundle: .module, locale: locale, comment: "Leave row: an evening-before drive"))
+            case .text(let t): plain(t)
+            }
+        }
+    }
+
+    private func plain(_ text: String) -> some View { Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
+
+    var spoken: String {
+        switch self {
+        case .status(let word): word.text()
+        case .latestTimeToLeave: "Latest time to leave"
+        case .noFixedArrival: "No fixed arrival"
+        case .eveningBefore: "Evening before"
+        case .text(let t): t
+        }
+    }
+}
+
+/// Leave: the leave-by time (it includes the margin), a 10 pt ink dot, "Leave Mesa Arch" in `headline`, and under it one line.
+public struct LeaveRow: View {
+    public let leaveBy: Date
+    public let zone: TimeZone
+    public let title: String
+    public let detail: LeaveDetail?
+    /// The day word, when the day differs from the row above.
+    public var dayWord: String?
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, dayWord: String? = nil, spine: TimelineSpine = .through) {
+        self.leaveBy = leaveBy
+        self.zone = zone
+        self.title = title
+        self.detail = detail
+        self.dayWord = dayWord
+        self.spine = spine
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine,
+                         minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
+                if let detail { detail.view(locale: locale) }
+            }
+        }
+    }
+}
+
+/// Drive: no time, a dashed spine with a 22 [18] pt circle and the car, "57 min · 41 mi" in `subheadline` medium secondary, and
+/// the basis trailing in `footnote`. The duration is the Park time minus the Leave time as displayed.
+public struct DriveRow: View {
+    public let leave: Date
+    public let park: Date
+    public let meters: Double
+    /// "With traffic", "Typical traffic", "Estimated" or "Sample".
+    public var basis: String?
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(leave: Date, park: Date, meters: Double, basis: String? = nil, spine: TimelineSpine = .through) {
+        self.leave = leave
+        self.park = park
+        self.meters = meters
+        self.basis = basis
+        self.spine = spine
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: nil, node: .car, spine: spine, dashed: true, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: locale))
+                    .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
+                Spacer(minLength: 8)
+                if let basis { Text(basis).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
+            }
+        }
+    }
+}
+
+/// Park: the time you park if you leave at leave-by, a 7 pt ring, and "Park · 10 min margin" in `subheadline`; the margin is
+/// the time between this row and the next. Into a stop with no deadline it reads "Arrive about" and has no margin. With no
+/// walk-in recorded, a second line says so.
+public struct ParkRow: View {
+    public let park: Date
+    /// The next row's time: the margin is shown between the two.
+    public let next: Date?
+    public let zone: TimeZone
+    public var hasWalkIn: Bool
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    /// `next` is nil for a stop with no deadline: the row reads "Arrive about" and shows no margin.
+    public init(park: Date, next: Date?, zone: TimeZone, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
+        self.park = park
+        self.next = next
+        self.zone = zone
+        self.hasWalkIn = hasWalkIn
+        self.spine = spine
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: TimelineTime(park, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine,
+                         minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(line).font(IterFont.subheadline).foregroundStyle(IterText.primary)
+                if !hasWalkIn {
+                    Text("walk-in time not set", bundle: .module).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                }
+            }
+        }
+    }
+
+    private var line: String {
+        guard let next else { return String(localized: "Arrive about", bundle: .module, locale: locale, comment: "Park row into a stop with no deadline") }
+        let m = TimeText.shortDuration(TripText.shownSeconds(from: park, to: next), locale: locale)
+        return String(localized: "Park · \(m) margin", bundle: .module, locale: locale, comment: "Park row: the margin before the walk, e.g. Park · 10 min margin")
+    }
+}
+
+/// Walk in: the park-by time, "Walk in · 50 min". Absent when the walk-in is zero or not set.
+public struct WalkInRow: View {
+    public let arriveBy: Date
+    public let setUpBy: Date
+    public let zone: TimeZone
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(arriveBy: Date, setUpBy: Date, zone: TimeZone, spine: TimelineSpine = .through) {
+        self.arriveBy = arriveBy
+        self.setUpBy = setUpBy
+        self.zone = zone
+        self.spine = spine
+    }
+
+    public var body: some View {
+        let d = TimeText.shortDuration(TripText.shownSeconds(from: arriveBy, to: setUpBy), locale: locale)
+        TimelineRowFrame(time: TimelineTime(arriveBy, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine,
+                         minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
+            Text("Walk in · \(d)", bundle: .module).font(IterFont.subheadline).foregroundStyle(IterText.primary)
+        }
+    }
+}
+
+/// Set up: the set-up-by time, "Set up · 20 min".
+public struct SetUpRow: View {
+    public let setUpBy: Date
+    public let windowStart: Date
+    public let zone: TimeZone
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(setUpBy: Date, windowStart: Date, zone: TimeZone, spine: TimelineSpine = .through) {
+        self.setUpBy = setUpBy
+        self.windowStart = windowStart
+        self.zone = zone
+        self.spine = spine
+    }
+
+    public var body: some View {
+        let d = TimeText.shortDuration(TripText.shownSeconds(from: setUpBy, to: windowStart), locale: locale)
+        TimelineRowFrame(time: TimelineTime(setUpBy, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine,
+                         minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
+            Text("Set up · \(d)", bundle: .module).font(IterFont.subheadline).foregroundStyle(IterText.primary)
+        }
+    }
+}
+
+/// Stop: the window's start, a 26 [20] pt `accent/emphasis` plate with the stop number, and a module (corner 14 [10]) that
+/// starts 7 [6] pt clear of the plate: the name in `headline`, the window in words that say what happens at the time shown
+/// ("Sunrise · until 8:07 AM") in `footnote` secondary, and the **compact** chip trailing. The window line is never truncated:
+/// where it does not fit beside the chip it wraps at its separator and the row grows.
+public struct StopRow: View {
+    public let windowStart: Date
+    public let zone: TimeZone
+    public let number: Int
+    public let name: String
+    /// "Sunrise" and "until 8:07 AM": the two halves of the window line, joined by " · " or wrapped at it.
+    public let windowName: String
+    public let windowDetail: String
+    public let chip: PlaceRowView.Chip?
+    public var dayWord: String?
+    public var spine: TimelineSpine
+    public var action: () -> Void
+
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    public init(windowStart: Date, zone: TimeZone, number: Int, name: String, windowName: String, windowDetail: String, chip: PlaceRowView.Chip?,
+                dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
+        self.windowStart = windowStart
+        self.zone = zone
+        self.number = number
+        self.name = name
+        self.windowName = windowName
+        self.windowDetail = windowDetail
+        self.chip = chip
+        self.dayWord = dayWord
+        self.spine = spine
+        self.action = action
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: TimelineTime(windowStart, zone: zone, locale: locale, dayWord: dayWord),
+                         node: .plate(number: number, symbol: nil), alignment: .centre, spine: spine,
+                         minHeight: TimelineMetrics.stopHeight + 8) {
+            Button(action: action) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                        windowLine
+                    }
+                    Spacer(minLength: 8)
+                    if let chip, typeSize < .accessibility1 { chip.view(size: .compact) }
+                }
+                .padding(.horizontal, IterModuleMetrics.padding)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight, alignment: .leading)
+                .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    /// "Sunrise · until 8:07 AM", or on two lines, never truncated.
+    private var windowLine: some View {
+        ViewThatFits(in: .horizontal) {
+            Text("\(windowName) · \(windowDetail)", bundle: .module).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(windowName).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                Text(windowDetail).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Stop 6, Mesa Arch. Sunrise window starts 7:25 AM, until 8:07 AM. Score 82, Great."
+    private var spoken: String {
+        let n = number.formatted(.number.locale(locale))
+        let start = TimeText.time(windowStart, in: zone, locale: locale)
+        var s = String(localized: "Stop \(n), \(name). \(windowName) \(windowDetail), starts \(start)", bundle: .module, locale: locale,
+                       comment: "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM")
+        if let chip, let score = chip.score {
+            let v = score.formatted(.number.locale(locale))
+            s += ". " + String(localized: "Score \(v)", bundle: .module, locale: locale, comment: "VoiceOver: a score")
+            if let band = chip.band { s += ", " + band.word(locale: locale) }
+        }
+        return s
+    }
+}
+
+/// Spare: the previous stop's departure time, a ring, "Spare 5 h 50 min" in secondary: `leaveBy − departAt`. Shown when it is
+/// 10 minutes or more; a smaller spare is the Tight status on the Leave row instead.
+public struct SpareRow: View {
+    public let freeAt: Date
+    public let leaveBy: Date
+    public let zone: TimeZone
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(freeAt: Date, leaveBy: Date, zone: TimeZone, spine: TimelineSpine = .through) {
+        self.freeAt = freeAt
+        self.leaveBy = leaveBy
+        self.zone = zone
+        self.spine = spine
+    }
+
+    public var body: some View {
+        let d = TimeText.shortDuration(TripText.shownSeconds(from: freeAt, to: leaveBy), style: .padded, locale: locale)
+        TimelineRowFrame(time: TimelineTime(freeAt, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine,
+                         minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
+            Text("Spare \(d)", bundle: .module).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
+        }
+    }
+}
+
+/// A lodging or waypoint: the same plate with a bed or the waypoint's symbol. Fixed-time ("Lodging in Moab · by 9:30 PM"),
+/// flexible (the lane reads "about" over the estimated arrival; "Fuel in Hanksville · no fixed time · 20 min stop") or an
+/// overnight stay ("Lodging in Moab", "Overnight"; a Find Hotels link when the day ends with no lodging stop).
+public struct PlaceStopRow<Accessory: View>: View {
+    public let time: TimelineTime
+    public let symbol: String
+    public let title: String
+    public let subtitle: String?
+    public var spine: TimelineSpine
+    @ViewBuilder var accessory: Accessory
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    public init(time: TimelineTime, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through,
+                @ViewBuilder accessory: () -> Accessory) {
+        self.time = time
+        self.symbol = symbol
+        self.title = title
+        self.subtitle = subtitle
+        self.spine = spine
+        self.accessory = accessory()
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: time, node: .plate(number: nil, symbol: symbol), alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight + 8) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                    if let subtitle { Text(subtitle).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 8)
+                accessory
+            }
+            .padding(.horizontal, IterModuleMetrics.padding)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight, alignment: .leading)
+            .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+public extension PlaceStopRow where Accessory == EmptyView {
+    init(time: TimelineTime, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through) {
+        self.init(time: time, symbol: symbol, title: title, subtitle: subtitle, spine: spine) { EmptyView() }
+    }
+}
+
+/// A transfer between days: a Leave row whose line is the transfer sentence of the effective rule (E8), then the drive.
+/// "Leave by 6:08 AM · Thu, Dec 10" (the morning of) or "Evening before · arrive about 6:40 PM" (the evening before). A menu
+/// chooses Evening Before or Morning Of.
+public struct TransferRow: View {
+    public let transfer: TripText.Transfer
+    public let today: LocalDay
+    public let title: String
+    public var onChoose: ((TransferTiming) -> Void)?
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(transfer: TripText.Transfer, today: LocalDay, title: String, spine: TimelineSpine = .through, onChoose: ((TransferTiming) -> Void)? = nil) {
+        self.transfer = transfer
+        self.today = today
+        self.title = title
+        self.spine = spine
+        self.onChoose = onChoose
+    }
+
+    public var body: some View {
+        let parts = TripText.transferParts(transfer, today: today, locale: locale)
+        TimelineRowFrame(time: TimelineTime(transfer.leaveBy, zone: transfer.zone, locale: locale), node: .dot, spine: spine,
+                         minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
+                    Text(TripText.transfer(transfer, today: today, locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                }
+                Spacer(minLength: 8)
+                if let onChoose {
+                    Menu {
+                        Button(String(localized: "Evening Before", bundle: .module, locale: locale, comment: "Transfer rule menu item")) { onChoose(.eveningBefore) }
+                        Button(String(localized: "Morning Of", bundle: .module, locale: locale, comment: "Transfer rule menu item")) { onChoose(.morning) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(IterFont.subheadline).foregroundStyle(IterText.secondary)
+                            .frame(minWidth: 28, minHeight: 28)
+                    }
+                    .menuStyle(.button).buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Transfer timing", bundle: .module, locale: locale, comment: "VoiceOver: the transfer rule menu"))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(title). \(parts.lead)\(parts.detail.map { ", " + $0 } ?? "")")
+        }
+    }
+}
+
+/// The spoken sentence for a leave and its drive, which VoiceOver reads as one element (DESIGN 4.4): "Leave Mesa Arch by 1:57 PM.
+/// Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits."
+public enum TimelineSpeech {
+    public static func leg(leaveTitle: String, leaveBy: Date, zone: TimeZone, destination: String, driveSeconds: TimeInterval, marginSeconds: TimeInterval?,
+                           detail: LeaveDetail?, locale: Locale = .current) -> String {
+        let time = TimeText.time(leaveBy, in: zone, locale: locale)
+        let drive = TimeText.duration(driveSeconds, width: .wide, locale: locale)
+        var s = String(localized: "\(leaveTitle) by \(time).", bundle: .module, locale: locale, comment: "VoiceOver: a leave row, e.g. Leave Mesa Arch by 1:57 PM.")
+        if let marginSeconds {
+            let m = TimeText.duration(marginSeconds, width: .wide, locale: locale)
+            s += " " + String(localized: "Drive \(drive) to \(destination), with a \(m) margin.", bundle: .module, locale: locale,
+                              comment: "VoiceOver: a drive row, e.g. Drive 57 minutes to Delicate Arch, with a 10 minute margin.")
+        } else {
+            s += " " + String(localized: "Drive \(drive) to \(destination).", bundle: .module, locale: locale, comment: "VoiceOver: a drive row without a margin")
+        }
+        if let detail { s += " " + (detail.spokenText(locale: locale)) + "." }
+        return s
+    }
+}
+
+extension LeaveDetail {
+    func spokenText(locale: Locale) -> String {
+        switch self {
+        case .status(let word): word.text(locale: locale)
+        case .latestTimeToLeave: String(localized: "Latest time to leave", bundle: .module, locale: locale, comment: "Leave row: a leave with no deadline check after an overnight stay")
+        case .noFixedArrival: String(localized: "No fixed arrival", bundle: .module, locale: locale, comment: "Leave row: into a lodging or waypoint with no fixed time")
+        case .eveningBefore: String(localized: "Evening before", bundle: .module, locale: locale, comment: "Leave row: an evening-before drive")
+        case .text(let t): t
+        }
+    }
+}
+
+public extension View {
+    /// Reads a leave and its drive as one element with this sentence.
+    func timelineLeg(spoken: String) -> some View {
+        accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+    }
+}

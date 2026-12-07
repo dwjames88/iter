@@ -1,0 +1,191 @@
+import SwiftUI
+
+/// The time shown in a row's lane.
+public struct TimelineTime: Hashable, Sendable {
+    public enum Weight: Sendable, Hashable {
+        /// `body` semibold: leave, stop, lodging.
+        case strong
+        /// `subheadline` secondary: park, walk in, set up, spare.
+        case quiet
+    }
+
+    public var text: String
+    public var weight: Weight
+    /// "about", set small above an estimated time.
+    public var prefix: String?
+    /// The day word, when the day differs from the row above: "Thu".
+    public var dayWord: String?
+
+    public init(_ text: String, weight: Weight = .strong, prefix: String? = nil, dayWord: String? = nil) {
+        self.text = text
+        self.weight = weight
+        self.prefix = prefix
+        self.dayWord = dayWord
+    }
+
+    /// A clock time in the place's zone, in the locale's clock.
+    public init(_ date: Date, zone: TimeZone, locale: Locale, weight: Weight = .strong, prefix: String? = nil, dayWord: String? = nil) {
+        self.init(TimeText.time(date, in: zone, locale: locale), weight: weight, prefix: prefix, dayWord: dayWord)
+    }
+}
+
+/// What a row puts on the spine.
+enum TimelineNode: Hashable {
+    /// A 10 pt ink dot: a leave.
+    case dot
+    /// A 7 pt ring: park, walk in, set up, spare.
+    case ring
+    /// A 22 [18] pt circle with the car: a drive. The spine is dashed through it.
+    case car
+    /// A 26 [20] pt `accent/emphasis` plate with a number or a symbol.
+    case plate(number: Int?, symbol: String?)
+}
+
+/// Whether the spine continues above and below a row.
+public enum TimelineSpine: Sendable, Hashable {
+    case through, start, end, alone
+}
+
+/// One row of a day: a time lane, the spine with its node, and the content (DESIGN 4.4). Heights are minimums.
+struct TimelineRowFrame<Content: View>: View {
+    /// Where the time and the node sit: on the content's first line (a leave, a drive, a step), or centred on the row (a
+    /// stop, whose module is the row).
+    enum Alignment { case firstLine, centre }
+
+    var time: TimelineTime?
+    var node: TimelineNode
+    var alignment: Alignment = .firstLine
+    var spine: TimelineSpine = .through
+    var dashed = false
+    var minHeight: CGFloat
+    /// The text style of the content's first line: its line height sets where the node and the time sit.
+    var firstLine: TextStyleName = .subheadline
+    @ViewBuilder var content: Content
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
+    @Environment(\.self) private var env
+
+    private var collapsed: Bool { typeSize >= TimelineMetrics.collapsesFrom }
+    private var lane: CGFloat { collapsed ? 0 : TimelineMetrics.laneWidth(locale: locale, dynamicTypeSize: typeSize) }
+
+    private var nodeSize: CGFloat {
+        switch node {
+        case .dot: TimelineMetrics.dot
+        case .ring: TimelineMetrics.ring
+        case .car: TimelineMetrics.driveNode
+        case .plate: TimelineMetrics.plate
+        }
+    }
+
+    /// The spine's centre is the lane plus its gap; with the lane gone it keeps the gap alone, so the node stays inside.
+    private var spineX: CGFloat { lane + IterTimelineMetrics.spineGap }
+    private var columnWidth: CGFloat { spineX + IterTimelineMetrics.contentGap }
+
+    /// Content starts this far after the spine's centre; a plate is wider, and the module starts a gap clear of its edge.
+    private var contentLeading: CGFloat {
+        if case .plate = node { return TimelineMetrics.plate / 2 + TimelineMetrics.moduleGap }
+        return IterTimelineMetrics.contentGap
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Color.clear.frame(width: spineX + contentLeading, height: 0)
+            VStack(alignment: .leading, spacing: 2) {
+                if collapsed, let time { timeText(time, alignment: .leading) }
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .frame(minHeight: minHeight, alignment: .top)
+        .background(alignment: .topLeading) { spineAndLane }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func mid(_ height: CGFloat) -> CGFloat {
+        switch alignment {
+        case .centre: height / 2
+        case .firstLine: FontMeasure.lineHeight(firstLine, dynamicTypeSize: typeSize) / 2 + 4
+        }
+    }
+
+    private var spineAndLane: some View {
+        GeometryReader { g in
+            let h = g.size.height
+            let y = mid(h)
+            ZStack(alignment: .topLeading) {
+                spineLine(height: h, mid: y)
+                nodeView.position(x: spineX, y: y)
+                if !collapsed, let time {
+                    timeText(time, alignment: .trailing)
+                        .frame(width: lane, alignment: .trailing)
+                        .position(x: lane / 2, y: y)
+                }
+            }
+        }
+    }
+
+    // MARK: Spine
+
+    private func spineLine(height: CGFloat, mid: CGFloat) -> some View {
+        let top: CGFloat = (spine == .start || spine == .alone) ? mid : 0
+        let bottom: CGFloat = (spine == .end || spine == .alone) ? mid : height
+        let color: Color = env.iterContrast == .increased ? IterColor.resolve("text/primary", in: env) : IterColor.resolve("separator/default", in: env)
+        return Path { p in
+            p.move(to: CGPoint(x: spineX, y: top))
+            p.addLine(to: CGPoint(x: spineX, y: bottom))
+        }
+        .stroke(color, style: StrokeStyle(lineWidth: TimelineMetrics.spineWidth, lineCap: .butt, dash: dashed ? [3, 3] : []))
+    }
+
+    // MARK: Nodes
+
+    @ViewBuilder private var nodeView: some View {
+        let ink = IterColor.resolve("text/primary", in: env)
+        let card = IterColor.resolve("background/control", in: env)
+        switch node {
+        case .dot:
+            Circle().fill(ink).frame(width: TimelineMetrics.dot, height: TimelineMetrics.dot)
+        case .ring:
+            Circle().fill(card).overlay(Circle().strokeBorder(ink, lineWidth: IterStroke.regular))
+                .frame(width: TimelineMetrics.ring + 2, height: TimelineMetrics.ring + 2)
+        case .car:
+            Circle().fill(card)
+                .overlay(Circle().strokeBorder(IterColor.resolve("separator/default", in: env), lineWidth: IterStroke.thin))
+                .overlay(Image(systemName: "car").font(IterFont.caption2).foregroundStyle(IterText.secondary).imageScale(.small))
+                .frame(width: TimelineMetrics.driveNode, height: TimelineMetrics.driveNode)
+        case .plate(let number, let symbol):
+            Circle().fill(IterTone.accentEmphasis)
+                .overlay {
+                    if let number {
+                        Text(number, format: .number.locale(locale)).font(IterFont.caption.weight(.bold).monospacedDigit()).foregroundStyle(IterTone.onAccent)
+                    } else if let symbol {
+                        Image(systemName: symbol).font(IterFont.caption2.weight(.semibold)).foregroundStyle(IterTone.onAccent)
+                    }
+                }
+                .frame(width: TimelineMetrics.plate, height: TimelineMetrics.plate)
+        }
+    }
+
+    // MARK: Time
+
+    @ScaledMetric(relativeTo: .caption2) private var smallLine: CGFloat = 13
+
+    private func timeText(_ t: TimelineTime, alignment: HorizontalAlignment) -> some View {
+        let frameAlignment: SwiftUI.Alignment = alignment == .leading ? .leading : .trailing
+        let label = collapsed ? [t.prefix, t.text, t.dayWord].compactMap { $0 }.joined(separator: " ") : t.text
+        let main = Text(label)
+            .font(t.weight == .strong ? IterFont.timelineTime : IterFont.subheadline.monospacedDigit())
+            .foregroundStyle(t.weight == .strong ? AnyShapeStyle(IterText.primary) : AnyShapeStyle(IterText.secondary))
+            .lineLimit(1)
+            .fixedSize()
+        return main
+            .overlay(alignment: frameAlignment == .leading ? .topLeading : .topTrailing) {
+                if let prefix = t.prefix, !collapsed { Text(prefix).font(IterFont.caption2).foregroundStyle(IterText.secondary).fixedSize().offset(y: -smallLine) }
+            }
+            .overlay(alignment: frameAlignment == .leading ? .bottomLeading : .bottomTrailing) {
+                if let day = t.dayWord, !collapsed { Text(day).font(IterFont.caption2).foregroundStyle(IterText.secondary).fixedSize().offset(y: smallLine) }
+            }
+    }
+}
