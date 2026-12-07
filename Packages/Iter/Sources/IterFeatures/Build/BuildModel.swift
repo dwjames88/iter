@@ -368,7 +368,8 @@ public final class BuildModel {
         let rows = BuildRowFactory.rows(layout: layout, context: context)
         let dayItems = BuildRowFactory.dayItems(layout: layout, context: context)
 
-        // Header.
+        // Header. The driving the header reads is the sum of the durations the drive rows show, so the rows a user can see add up to
+        // the total he sees; the engine's exact sum stays as `engineDrivingSeconds`.
         var seconds = 0.0, meters = 0.0, estimated = false
         for entry in schedule.stops {
             guard let leg = entry.legFromPrevious else { continue }
@@ -377,7 +378,7 @@ public final class BuildModel {
             if leg.isEstimate { estimated = true }
         }
         let header = BuildHeader(name: trip.name, startDay: trip.startDay, endDay: trip.day(trip.dayCount - 1), dayCount: trip.dayCount,
-                                 stopCount: trip.stops.count, drivingSeconds: seconds, drivingMeters: meters,
+                                 stopCount: trip.stops.count, drivingShownMinutes: BuildRow.drivingShownMinutes(of: rows), engineDrivingSeconds: seconds, drivingMeters: meters,
                                  drivingIncludesEstimate: estimated, issueCount: schedule.issueCount, isPinned: trip.isPinned)
 
         // Start place and the first leave-by.

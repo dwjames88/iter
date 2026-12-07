@@ -19,21 +19,32 @@ public struct Scheduler: Sendable {
     ///
     /// **Lodging and waypoints**: no light window, so no `.windowMissing`.
     /// - arriveBy = `fixedArrival` on the stop's own day in the stop's own time zone when set (a constraint).
-    ///   Otherwise it is an estimate, the previous stop's `departAt` plus the drive, not a constraint, and `leaveBy` is
-    ///   the previous stop's `departAt`. With no previous stop or no known departure, both are nil.
+    ///   Otherwise it has no deadline of its own (`LeaveRule.flexible`) and is timed one of two ways:
+    ///   - **Inside a day** (the previous stop is on the same day): chained. `leaveBy` is the previous stop's `departAt`,
+    ///     arriveBy = that plus the drive, an estimate that is not a constraint, and no margin is taken. With no previous
+    ///     stop or no known departure, both are nil.
+    ///   - **Opening a day** (the previous stop is on an earlier day, or there is none) under the morning rule: timed
+    ///     backward from the next bound stop of its own day, so it is not chained from the evening before. That stop's
+    ///     leave-by is when this one must be left, so arriveBy = that minus the dwell and leaveBy = arriveBy − drive − margin.
+    ///     Several flexible stops in a row are timed back in turn. `departAt` is nil (nothing is known beyond "by then"), and
+    ///     so is every time when the day has no bound stop to time it from. With the evening-before setting the stop is chained.
     /// - departAt = arrival + dwell. A lodging with dwell 0 is "overnight": `departAt` is nil, and the next stop is free
     ///   whenever its own leave-by says.
     ///
     /// **Drives**
-    /// - leaveBy = arriveBy − drive (supplied leg, else a straight-line estimate marked `.driveEstimated`).
-    /// - The previous stop frees you at its `departAt`. Leaving earlier gives `.driveDoesNotFit`. Checked across days too, so
-    ///   an overnight drive is verified rather than assumed. A nil `departAt` (overnight lodging, missing window) is not checked.
+    /// - leaveBy = arriveBy − drive − margin, with margin = `LiveSchedule.safetyMargin(forDriveSeconds:)` (5 minutes + 10 % of
+    ///   the drive: the very function Go uses, so a leg has one leave-by in the plan and on the day). The drive is the supplied
+    ///   leg, else a straight-line estimate marked `.driveEstimated`. A stop with no deadline of its own takes no margin.
+    /// - The previous stop frees you at its `departAt`. Leaving earlier, margin included, gives `.driveDoesNotFit`; the spare
+    ///   (`spareSeconds`) is leaveBy − that time. Checked across days too, so an overnight drive is verified rather than
+    ///   assumed. A nil `departAt` (overnight lodging, missing window) is not checked and has no spare.
     /// - **Start place**: the trip's first stop gets its drive from `start` (leg key `start.id → first.id`), `fromStart = true`,
     ///   and a leaveBy. With no start place its leaveBy is nil. The start is never checked for fit: you leave when you like.
-    /// - For a stop whose previous stop is on an earlier day, the trip's transfer timing into that day applies. Morning is
-    ///   as above. `.eveningBefore`: leaveBy = the previous stop's `departAt` (nil when unknown), and the drive does not fit
-    ///   only when leaveBy + drive is after this stop's arriveBy. If the previous stop is an overnight lodging the evening
-    ///   option has no meaning (you are already asleep there), so the morning rule applies.
+    /// - For a stop whose previous stop is on an earlier day, the trip's transfer timing into that day applies, and
+    ///   `transferTiming` reports the rule actually used. Morning is as above. `.eveningBefore`: leaveBy = the previous stop's
+    ///   `departAt` (nil when unknown), and the drive does not fit only when leaveBy + drive + margin is after this stop's
+    ///   arriveBy: it must end a margin before. If the previous stop is an overnight lodging the evening option has no
+    ///   meaning (you are already asleep there), so the morning rule applies and `transferTiming` says `.morning`.
     /// - `.outOfOrder` when, on the same day, this window starts before the previous stop's window.
     public func schedule(trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg]) -> TripSchedule {
         run(stops: Self.ordered(trip.stops), trip: trip, start: start, windows: windows, legs: legs)
@@ -45,13 +56,61 @@ public struct Scheduler: Sendable {
         }.map(\.element)
     }
 
+    /// A flexible stop timed backward from the bound stop that follows it in its day.
+    private struct BackTimed {
+        var arriveBy: Date
+        /// nil when there is no drive into the stop (the trip's first stop with no start place).
+        var leaveBy: Date?
+        var margin: TimeInterval
+    }
+
     private func run(stops: [Stop], trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg]) -> TripSchedule {
         var result: [StopSchedule] = []
         var previous: (stop: Stop, window: TimeSpan?, departAt: Date?)?
-        for stop in stops {
+        var backTimed: [UUID: BackTimed] = [:]
+        /// The drive into `stops[index]`: supplied, else estimated; nil for the trip's first stop with no start place.
+        func leg(into index: Int) -> Leg? {
+            let stop = stops[index]
+            if index > 0 {
+                let from = stops[index - 1]
+                return legs[LegKey(from.id, stop.id)] ?? Leg.estimate(from: from.place.coordinate, to: stop.place.coordinate)
+            }
+            guard let start else { return nil }
+            return legs[LegKey(start.id, stop.id)] ?? Leg.estimate(from: start.coordinate, to: stop.place.coordinate)
+        }
+        func isFlexible(_ stop: Stop) -> Bool {
+            stop.kind != .light && Self.timing(for: stop, trip: trip, window: nil).constraint == nil
+        }
+        /// Times the run of flexible stops that starts at `index` (a day's first stop) from the bound stop after it, if any.
+        func timeBack(from index: Int) {
+            let day = stops[index].dayIndex
+            var end = index
+            while end < stops.count, stops[end].dayIndex == day, isFlexible(stops[end]) { end += 1 }
+            guard end < stops.count, stops[end].dayIndex == day else { return }
+            let bound = stops[end]
+            let boundWindow = bound.kind == .light ? windows[bound.id] : nil
+            guard let constraint = Self.timing(for: bound, trip: trip, window: boundWindow).constraint, let into = leg(into: end) else { return }
+            var latestLeave = constraint.addingTimeInterval(-into.seconds - LiveSchedule.safetyMargin(forDriveSeconds: into.seconds))
+            for k in stride(from: end - 1, through: index, by: -1) {
+                let dwell = TimeInterval(max(0, stops[k].dwellMinutes)) * 60
+                let arriveBy = latestLeave.addingTimeInterval(-dwell)
+                var entry = BackTimed(arriveBy: arriveBy, leaveBy: nil, margin: 0)
+                if let drive = leg(into: k) {
+                    entry.margin = LiveSchedule.safetyMargin(forDriveSeconds: drive.seconds)
+                    entry.leaveBy = arriveBy.addingTimeInterval(-drive.seconds - entry.margin)
+                    latestLeave = entry.leaveBy!
+                }
+                backTimed[stops[k].id] = entry
+            }
+        }
+
+        for (index, stop) in stops.enumerated() {
             let window = stop.kind == .light ? windows[stop.id] : nil
             var issues: [ScheduleIssue] = []
             var leaveBy: Date?
+            var margin: TimeInterval = 0
+            var rule: LeaveRule?
+            var spare: TimeInterval?
             var leg: Leg?
             var fromStart = false
             var timing: TransferTiming?
@@ -68,27 +127,60 @@ public struct Scheduler: Sendable {
             }
             if leg?.isEstimate == true { issues.append(.driveEstimated) }
 
+            // The previous stop is an overnight lodging: the evening option has no meaning, so the morning rule is the one used
+            // and the one reported.
+            let overnightLodging = previous.map { $0.stop.kind == .lodging && $0.departAt == nil } ?? false
+            if timing == .eveningBefore, overnightLodging { timing = .morning }
+            let opensDay = previous.map { $0.stop.dayIndex < stop.dayIndex } ?? true
+            let eveningBefore = timing == .eveningBefore
+            var timedBack = false
+            if opensDay, !eveningBefore, times.constraint == nil, isFlexible(stop) { timeBack(from: index) }
+            if let entry = backTimed[stop.id] {
+                timedBack = true
+                arriveBy = entry.arriveBy
+            }
+
             if let leg {
                 let freeAt = previous?.departAt
-                let overnightLodging = previous.map { $0.stop.kind == .lodging && $0.departAt == nil } ?? false
+                let legMargin = LiveSchedule.safetyMargin(forDriveSeconds: leg.seconds)
                 if let constraint = times.constraint {
-                    if timing == .eveningBefore, !overnightLodging {
-                        // The drive starts when the previous stop frees you; it must be done by this stop's arrival.
+                    margin = legMargin
+                    if eveningBefore {
+                        // The drive starts when the previous stop frees you; it must be done a margin before this stop's arrival.
+                        rule = .eveningBefore
                         if let freeAt {
                             leaveBy = freeAt
-                            let done = freeAt.addingTimeInterval(leg.seconds)
+                            let done = freeAt.addingTimeInterval(leg.seconds + legMargin)
                             if done > constraint { issues.append(.driveDoesNotFit(shortBySeconds: done.timeIntervalSince(constraint))) }
                         }
                     } else {
-                        leaveBy = constraint.addingTimeInterval(-leg.seconds)
-                        if let freeAt, leaveBy! < freeAt {
-                            issues.append(.driveDoesNotFit(shortBySeconds: freeAt.timeIntervalSince(leaveBy!)))
+                        let latest = constraint.addingTimeInterval(-leg.seconds - legMargin)
+                        leaveBy = latest
+                        if let freeAt {
+                            rule = .deadline
+                            spare = latest.timeIntervalSince(freeAt)
+                            if latest < freeAt { issues.append(.driveDoesNotFit(shortBySeconds: freeAt.timeIntervalSince(latest))) }
+                        } else {
+                            rule = .afterOvernight
                         }
                     }
-                } else if stop.kind != .light, let freeAt {
-                    // A flexible stop: you go when the previous stop frees you, and arrive after the drive. An estimate only.
-                    leaveBy = freeAt
-                    arriveBy = freeAt.addingTimeInterval(leg.seconds)
+                } else if timedBack, let entry = backTimed[stop.id] {
+                    // A flexible stop that opens its day: the latest time to leave, from the stop it leads to.
+                    rule = .flexible
+                    margin = entry.margin
+                    leaveBy = entry.leaveBy
+                    if let freeAt, let latest = entry.leaveBy, latest < freeAt {
+                        issues.append(.driveDoesNotFit(shortBySeconds: freeAt.timeIntervalSince(latest)))
+                    }
+                } else {
+                    rule = .flexible
+                    // A flexible stop inside a day, or one chained from the evening before: you go when the previous stop frees
+                    // you, and arrive after the drive. An estimate only, and no margin. A day opener under the morning rule with
+                    // nothing bound to time it from has no times at all.
+                    if stop.kind != .light, let freeAt, !(opensDay && !eveningBefore) {
+                        leaveBy = freeAt
+                        arriveBy = freeAt.addingTimeInterval(leg.seconds)
+                    }
                 }
             }
             if let previous, let window, let prevWindow = previous.window,
@@ -96,10 +188,11 @@ public struct Scheduler: Sendable {
                 issues.append(.outOfOrder)
             }
 
-            let departAt = Self.departAt(for: stop, window: window, arrival: arriveBy)
+            let departAt = timedBack ? nil : Self.departAt(for: stop, window: window, arrival: arriveBy)
             result.append(StopSchedule(stopID: stop.id, kind: stop.kind, window: window, setUpBy: times.setUpBy, arriveBy: arriveBy,
                                        leaveBy: leaveBy, departAt: departAt, legFromPrevious: leg, fromStart: fromStart,
-                                       walkInKnown: stop.place.walkInMinutes != nil, issues: issues, transferTiming: timing))
+                                       walkInKnown: stop.place.walkInMinutes != nil, issues: issues, transferTiming: timing,
+                                       safetyMargin: margin, leaveRule: rule, spareSeconds: spare))
             previous = (stop, window, departAt)
         }
         return TripSchedule(stops: result)

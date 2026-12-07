@@ -16,7 +16,8 @@ struct GoRenderCase: Sendable {
     var zone: TimeZone { TimeZone(identifier: "America/Denver")! }
     var clock: GoClock { .frozen(now) }
 
-    /// 16:30 in Denver on 24 Oct 2026, so the samples' times read like an evening.
+    /// A fixed evening clock, 16:30 in Denver on 24 Oct 2026, for cases built without a sample. Each `GoSample` is rendered at its own
+    /// `renderNow`, the moment it is about (the windows are the light engine's, E23).
     static let now = ISO8601DateFormatter().date(from: "2026-10-24T22:30:00Z")!
 
     static func sample(_ s: GoSample) -> GoRenderCase {

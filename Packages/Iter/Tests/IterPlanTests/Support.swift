@@ -77,3 +77,12 @@ let scheduler = Scheduler()
 func schedule(_ trip: Trip, start: Place? = nil, windows: SessionWindows? = nil, legs: [LegKey: Leg] = [:]) -> TripSchedule {
     scheduler.schedule(trip: trip, start: start, windows: windows ?? standardWindows(trip), legs: legs)
 }
+
+/// A clock time on `testDay` (plus `day` days) in UTC, to the second.
+func clock(_ h: Int, _ m: Int, _ s: Int = 0, day: Int = 0) -> Date {
+    testDay.adding(days: day).start(in: utc).addingTimeInterval(TimeInterval(h * 3600 + m * 60 + s))
+}
+
+/// The safety margin written out: 5 minutes plus 10 % of the drive. Deliberately not `LiveSchedule.safetyMargin`, so a test
+/// that compares the two is a test.
+func margin(_ driveSeconds: TimeInterval) -> TimeInterval { 300 + 0.1 * driveSeconds }
