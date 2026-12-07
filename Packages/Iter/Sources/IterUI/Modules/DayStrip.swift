@@ -60,15 +60,30 @@ public struct DayStrip: View {
         #endif
     }
 
+    /// Cells are 8 apart, or 6 apart while they would otherwise be under 84 wide; and never under 81 wide, so a strip that cannot show
+    /// `visibleCount` days at that width scrolls sideways.
+    static func geometry(containerWidth: CGFloat, visibleCount: Int) -> (cell: CGFloat, gap: CGFloat) {
+        let n = CGFloat(max(visibleCount, 1))
+        let wide = (containerWidth - (n - 1) * 8) / n
+        let gap: CGFloat = wide < 84 ? 6 : 8
+        return (max(81, (containerWidth - (n - 1) * gap) / n), gap)
+    }
+
     /// The strip's cells: four across while the text size is moderate, two across at the largest sizes.
-    private var visibleCount: Int { typeSize >= .accessibility1 ? 2 : 4 }
+    private var visibleCount: Int { min(days.count, typeSize >= .accessibility1 ? 2 : 4) }
 
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(days) { day in
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    if i > 0 {
+                        // The gap between two cells, sized from the strip's width like the cells.
+                        Color.clear.frame(height: 0)
+                            .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).gap }
+                    }
                     cell(day)
-                        .containerRelativeFrame(.horizontal, count: min(max(days.count, 1), visibleCount), spacing: 8)
+                        .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).cell }
+                        .iterProbe("day.cell.\(i)")
                 }
             }
             .scrollTargetLayout()
@@ -77,6 +92,8 @@ public struct DayStrip: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// A cell: the date and the count on the left, 8 pt from the leading edge; the day's best score in a ramp dot at the bottom trailing
+    /// corner, inset 6; the count and the dot never closer than 4 pt.
     private func cell(_ day: Day) -> some View {
         let selected = selection == day.id
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -86,14 +103,22 @@ public struct DayStrip: View {
                 if day.isToday {
                     Circle().fill(IterText.primary).frame(width: 4, height: 4).accessibilityHidden(true)
                 }
-                Text(day.subtitle).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                HStack(alignment: .center, spacing: 0) {
+                    Text(day.subtitle).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize().iterProbe("day.count.\(day.id)")
+                    Spacer(minLength: 4)
+                    marker(day).iterProbe("day.dot.\(day.id)")
+                }
+                .padding(.trailing, 6)
+                .padding(.bottom, 6)
                 if typeSize >= .accessibility1, let score = day.bestScore, !day.hasConflict {
                     Text(bestText(score)).font(IterFont.caption.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
                 }
             }
-            .padding(8)
+            .padding(.leading, 8)
+            .padding(.top, 8)
             .frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .topLeading)
-            .overlay(alignment: .bottomTrailing) { marker(day).padding(6) }
+            .fixedSize(horizontal: false, vertical: true)
             .background { shape.fill(selected ? AnyShapeStyle(IterTone.card) : AnyShapeStyle(.fill.tertiary)) }
             .overlay { if selected { shape.strokeBorder(IterTone.ink, lineWidth: IterStroke.regular) } }
             .contentShape(shape)

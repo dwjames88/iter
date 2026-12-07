@@ -24,6 +24,9 @@ struct SnapshotVariant: Sendable {
     static let increaseContrast = SnapshotVariant(name: "contrast-12h", contrast: .increased)
     static let ax3 = SnapshotVariant(name: "ax3-12h", typeSize: .accessibility3, heightScale: 2.6)
     static let clock24 = SnapshotVariant(name: "light-24h", locale: Locale(identifier: "en_GB"))
+    /// The text sizes at which the action tiles change layout (DESIGN 4.6). iOS only: the Mac does not scale text.
+    static let xLarge = SnapshotVariant(name: "xl-12h", typeSize: .xLarge, heightScale: 1.4)
+    static let xxLarge = SnapshotVariant(name: "xxl-12h", typeSize: .xxLarge, heightScale: 1.6)
 
     /// What every component is drawn in: light, dark, Increase Contrast, the AX3 text size, and the 24-hour clock (the
     /// others use the 12-hour clock). The Mac does not scale text, so AX3 is drawn on iOS only; on the Mac the same

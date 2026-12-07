@@ -31,18 +31,20 @@ private struct ModulePreview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                ActionTileRow([ActionTile("Add to Trip", systemImage: "plus", emphasis: .prominent),
-                               ActionTile("Saved", systemImage: "bookmark", isDone: true, doneSystemImage: "bookmark.fill"),
-                               ActionTile("Directions", systemImage: "location.fill"), ActionTile("More", systemImage: "ellipsis")])
+                ActionTileRow {
+                    ActionTile("Add to Trip", systemImage: "plus", emphasis: .prominent)
+                    ActionTile("Saved", systemImage: "bookmark", isDone: true, doneSystemImage: "bookmark.fill")
+                    ActionTile("Directions", systemImage: "location.fill")
+                    ActionTileMenu("More", systemImage: "ellipsis") { Button("Share") {} }
+                }
                 FactPairs([.init("Dates", "Dec 8 – 11"), .init("Stops", "9"), .init("Driving", "9 h 55 min"), .init("Distance", "433 mi")])
                 DayStrip([.init(id: 0, title: "Tue 8", subtitle: "2 stops", bestScore: 68), .init(id: 1, title: "Wed 9", subtitle: "3 stops", bestScore: 79),
                           .init(id: 2, title: "Thu 10", subtitle: "2 stops", bestScore: 82), .init(id: 3, title: "Fri 11", subtitle: "2 stops", bestScore: nil, hasConflict: true)],
                          selection: $day)
-                ModuleCard(title: "Light This Week") {
-                    WeekGrid(columns: Self.columns, rows: [.init(kind: .goldenMorning, cells: [58, 81, 82, 75, 27, 82, 83].map { WeekGrid.Cell(score: $0) }),
-                                                           .init(kind: .goldenEvening, cells: [36, 78, 75, 74, 43, 71, 81].map { WeekGrid.Cell(score: $0, isLowConfidence: $0 < 50) })],
-                             selection: $selection)
-                }
+                WeekGridModule(title: "Light This Week", legend: "Dashed outline: low confidence", columns: Self.columns,
+                               rows: [.init(kind: .goldenMorning, cells: [58, 81, 82, 75, 27, 82, 83].map { WeekGrid.Cell(score: $0) }),
+                                      .init(kind: .goldenEvening, cells: [36, 78, 75, 74, 43, 71, 81].map { WeekGrid.Cell(score: $0, isLowConfidence: $0 < 50) })],
+                               selection: $selection)
                 ModuleCard(title: "Sky at Sunrise") { CloudBars(high: 0.44, mid: 0, low: 0.49) }
             }
             .padding()

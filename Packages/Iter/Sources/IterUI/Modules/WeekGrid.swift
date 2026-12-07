@@ -1,24 +1,23 @@
 import IterModel
 import SwiftUI
 
-/// "Light This Week": a row each for sunrise, sunset and night, seven days across, every cell a score on its ramp fill
-/// (DESIGN 4.6). The tile is 26 [20] pt, corner 7; weekday over date above. Selected is a 1.5 pt ink outline; a low-confidence cell
-/// is dashed; no forecast is an en dash; loading is a quiet tile.
+/// "Light This Week": a row each for sunrise, sunset and night, seven days across, every cell a score on its ramp fill (DESIGN 4.6).
 ///
-/// **Every cell is a button with a hit area of at least 44 × 44 pt on iOS and 28 × 28 on the Mac** (`IterSize.hitTargetPlatform`);
-/// the tile keeps its visual size, centred in it. (DESIGN.md's checklist item 37 chose 32 × 26 cells on iOS and the Mac; the
-/// full-size targets replace that choice.) Seven columns of 44 do not fit beside a label column on any phone, so there are three
-/// layouts, tried in this order:
+/// **Stacked (iPhone, iPad sidebar).** The weekday over the date above seven equal columns (48.3 pt each on a 402 pt phone, 44.4 on a
+/// 375). Per window: a label line 18 high (the symbol and the word in `footnote`), 4 pt, then a row of tiles 28 high and the column's
+/// width less 4, corner 8, the score in `subheadline` bold; 12 pt before the next window's label, so each label reads with the row it
+/// names. **Every cell is a button whose target is its whole column wide and 44 pt tall, centred on its tile**; the targets run into the
+/// label line above, which is not interactive, and never into each other.
 ///
-/// 1. **Columns**: a label column (74 [66] pt, or 26 with symbols only in a narrow panel) beside seven equal columns. Where it fits:
-///    the Mac, the iPad, and a phone held wide.
-/// 2. **Stacked**: each row's label (symbol and name) on its own line above its row of seven cells, which then span the whole
-///    width (44.4 pt each in a 375 pt phone's module). The phones.
-/// 3. **Scrolling**: a pinned symbols-only label column and a row of cells that scrolls sideways. From `accessibility1`, or when
-///    the text is too large for the others.
+/// **Label column (Mac, and any panel wide enough for it).** A 66 pt label column (26 with the symbols alone in a narrow panel) beside
+/// the seven columns; row pitch 28 on the Mac with a 22 pt tile, 44 on iOS with the 28 pt tile.
 ///
-/// VoiceOver reads it as a table: the grid says how many rows and columns it has, each row is a group named for its window, and
-/// each cell reads "Wednesday, sunset, 78, medium confidence" (column header, row header, value).
+/// The layouts are tried in this order: the label column, the stacked form, then a pinned symbols-only label column and a row of cells
+/// that scrolls sideways (from `accessibility1`, or when the text is too large for the others). Put the grid in a `ModuleCard` with
+/// `minContentWidth: WeekGrid.minimumStackedWidth` so the module's side padding gives way before a column goes under 44.
+///
+/// VoiceOver reads a table: the grid says how many rows and columns it has, each row is a group named for its window, and each cell
+/// reads "Wednesday, sunset, 78, medium confidence" (column header, row header, value).
 public struct WeekGrid: View {
     public struct Column: Identifiable, Hashable, Sendable {
         public var id: Int
@@ -88,16 +87,18 @@ public struct WeekGrid: View {
 
     // Sizes that grow with the text, so no score or weekday is ever cut.
     #if os(macOS)
-    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 20
-    private static let labelWidth: CGFloat = 66
+    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 22
+    private static let labelWidth: CGFloat = 66, columnsRowPitch: CGFloat = 28, corner: CGFloat = 7
     #else
-    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 26
-    private static let labelWidth: CGFloat = 74
+    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 28
+    private static let labelWidth: CGFloat = 74, columnsRowPitch: CGFloat = 44, corner: CGFloat = 8
     #endif
     @ScaledMetric(relativeTo: .footnote) private var narrowLabel: CGFloat = 26
-    @ScaledMetric(relativeTo: .footnote) private var labelLineHeight: CGFloat = 20
-    private static let corner: CGFloat = 7
-    private static let columnGap: CGFloat = 4
+    @ScaledMetric(relativeTo: .footnote) private var labelLine: CGFloat = 18
+    /// The tile is its column less 4: 2 pt each side.
+    private static let tileInset: CGFloat = 2
+    /// 4 pt between a window's label and its tiles; 12 between a row's tiles and the next label; 6 under the weekday header.
+    private static let labelToTiles: CGFloat = 4, rowToLabel: CGFloat = 12, headerToFirst: CGFloat = 6
 
     public init(columns: [Column], rows: [Row], isNarrow: Bool = false, title: String? = nil, selection: Binding<Selection?>) {
         self.columns = columns
@@ -110,20 +111,27 @@ public struct WeekGrid: View {
     /// The smallest hit area of a cell: 44 pt on iOS, 28 on the Mac.
     public static var minimumHitSize: CGFloat { IterSize.hitTargetPlatform }
 
-    /// A row's height: the hit area, or the tile if the text has made it taller.
-    private var rowHeight: CGFloat { max(Self.minimumHitSize, tileHeight) }
+    /// The width of seven columns at the smallest hit width: what the module around a stacked grid must keep (308 on iOS).
+    public static var minimumStackedWidth: CGFloat { 7 * minimumHitSize }
+
+    /// A cell's hit area: its column wide and at least `minimumHitSize` tall, centred on its tile.
+    static func hitRect(tile cell: CGRect) -> CGRect {
+        let h = max(cell.height, minimumHitSize)
+        return CGRect(x: cell.minX, y: cell.midY - h / 2, width: cell.width, height: h)
+    }
+
+    private struct HitShape: Shape {
+        func path(in rect: CGRect) -> Path { Path(WeekGrid.hitRect(tile: rect)) }
+    }
+
+    private var hundredWidth: CGFloat {
+        ceil(FontMeasure.width("100", token: Self.scoreToken, dynamicTypeSize: typeSize))
+    }
 
     private static let scoreToken = TypographyToken("week/score", .subheadline, .bold, .standard, monoDigits: true, mac: .init(.subheadline, .bold), "A cell's score.")
 
-    private var hundredWidth: CGFloat { ceil(FontMeasure.width("100", token: Self.scoreToken, dynamicTypeSize: typeSize)) }
-
-    /// The narrowest a cell may be: its hit area, or what "100" needs at this text size with 2 pt each side inside the tile and 2 pt
-    /// between tiles.
-    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + 8) }
-
-    /// The tile's widest: 48 pt, so on a phone the tile fills its cell less 4 pt and the first and last tiles are flush with the label and the
-    /// module's padding; or what "100" needs at this text size with 5 pt each side.
-    private var tileMaxWidth: CGFloat { max(48, hundredWidth + 10) }
+    /// A cell's narrowest width: its hit width, or what "100" needs at this text size with 4 pt each side of the score.
+    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + 4 + 2 * Self.tileInset + 4) }
 
     private var symbolsOnly: Bool { isNarrow || typeSize >= .accessibility1 }
     private var labelColumnWidth: CGFloat { symbolsOnly ? narrowLabel : Self.labelWidth }
@@ -147,49 +155,54 @@ public struct WeekGrid: View {
 
     /// 1. A label column beside seven equal columns.
     private var columnsLayout: some View {
-        HStack(alignment: .top, spacing: Self.columnGap) {
+        HStack(alignment: .top, spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
                 header.hidden()
-                ForEach(rows) { row in label(row.kind, showName: !symbolsOnly).frame(height: rowHeight) }
+                ForEach(rows) { row in label(row.kind, showName: !symbolsOnly).frame(height: Self.columnsRowPitch) }
             }
             .frame(width: labelColumnWidth, alignment: .leading)
-            cells(equalWidth: true).padding(.trailing, -Self.columnGap / 2)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: nil) } }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { r, row in tileRow(row, rowIndex: r, fixedWidth: nil).frame(height: Self.columnsRowPitch) }
+            }
         }
+        .iterProbe("week.grid")
     }
 
-    /// 2. Each label on its own line above its row of cells, which span the whole width.
+    /// 2. Each window's label on its own line, 4 pt above its tiles and 12 below the row before it; the cells span the whole width.
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The cells' hit areas reach 2 pt past the content edge on each side, so the first and last tiles are flush with the
-            // label and with the module's padding, and a 375 pt phone's 311 pt are seven cells of 44.9.
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: nil) } }
-                ForEach(rows) { row in
-                    label(row.kind, showName: true).frame(height: labelLineHeight).padding(.top, 4)
-                        .padding(.leading, Self.columnGap / 2)
-                    tileRow(row, fixedWidth: nil)
-                }
+            HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: nil) } }.iterProbe("week.header")
+            ForEach(Array(rows.enumerated()), id: \.element.id) { r, row in
+                label(row.kind, showName: true)
+                    .frame(height: labelLine)
+                    .iterProbe("week.label.\(r)")
+                    .padding(.leading, Self.tileInset)
+                    .padding(.top, r == 0 ? Self.headerToFirst : Self.rowToLabel)
+                    .padding(.bottom, Self.labelToTiles)
+                tileRow(row, rowIndex: r, fixedWidth: nil)
             }
-            .padding(.horizontal, -Self.columnGap / 2)
         }
+        .iterProbe("week.grid")
     }
 
     /// 3. A pinned label column of symbols and a row of cells that scrolls sideways.
     private var scrolling: some View {
-        HStack(alignment: .top, spacing: Self.columnGap) {
+        HStack(alignment: .top, spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
                 header.hidden()
-                ForEach(rows) { row in label(row.kind, showName: false).frame(height: rowHeight) }
+                ForEach(rows) { row in label(row.kind, showName: false).frame(height: max(Self.minimumHitSize, tileHeight)) }
             }
             .frame(width: narrowLabel, alignment: .leading)
-            ScrollView(.horizontal, showsIndicators: false) { cells(equalWidth: false).fixedSize(horizontal: true, vertical: false) }
-        }
-    }
-
-    private func cells(equalWidth: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: equalWidth ? nil : cellMin) } }
-            ForEach(rows) { row in tileRow(row, fixedWidth: equalWidth ? nil : cellMin) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: cellMin) } }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { r, row in
+                        tileRow(row, rowIndex: r, fixedWidth: cellMin).frame(height: max(Self.minimumHitSize, tileHeight))
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
         }
     }
 
@@ -214,10 +227,10 @@ public struct WeekGrid: View {
         .accessibilityHidden(true)
     }
 
-    private func tileRow(_ row: Row, fixedWidth: CGFloat?) -> some View {
+    private func tileRow(_ row: Row, rowIndex: Int, fixedWidth: CGFloat?) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(row.cells.enumerated()), id: \.offset) { i, cell in
-                if i < columns.count { cellButton(cell, column: columns[i], kind: row.kind, fixedWidth: fixedWidth) }
+                if i < columns.count { cellButton(cell, column: columns[i], kind: row.kind, fixedWidth: fixedWidth, name: "week.tile.\(rowIndex).\(i)") }
             }
         }
     }
@@ -231,19 +244,22 @@ public struct WeekGrid: View {
         .accessibilityHidden(true)
     }
 
-    /// A cell: a button whose hit area is the whole cell (`minimumHitSize` high, at least as wide), the tile centred in it.
-    private func cellButton(_ cell: Cell, column: Column, kind: LightWindowKind, fixedWidth: CGFloat?) -> some View {
+    /// A cell: a button whose hit area is its whole column and at least `minimumHitSize` tall, centred on the tile. The tile is
+    /// the column less 4 and 28 [22] high; the hit area reaches 8 pt above and below it on iOS, into the label line above (which is not
+    /// interactive) and the gap below, never into the next row's.
+    private func cellButton(_ cell: Cell, column: Column, kind: LightWindowKind, fixedWidth: CGFloat?, name: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         let selected = selection == Selection(column: column.id, kind: kind)
         return Button { selection = Selection(column: column.id, kind: kind) } label: {
             tile(cell, shape: shape, selected: selected)
-                .frame(maxWidth: tileMaxWidth, minHeight: tileHeight, maxHeight: tileHeight)
+                .frame(maxWidth: .infinity, minHeight: tileHeight, maxHeight: tileHeight)
                 .iterFocusRing(cornerRadius: Self.corner)
-                .padding(.horizontal, Self.columnGap / 2)
-                .frame(width: fixedWidth, height: rowHeight)
-                .frame(minWidth: fixedWidth == nil ? cellMin : nil, maxWidth: fixedWidth == nil ? .infinity : nil, minHeight: rowHeight)
-                .overlay { if showsHitAreas { Rectangle().strokeBorder(Color(red: 0.85, green: 0, blue: 0.55).opacity(0.8), lineWidth: 1) } }
-                .contentShape(Rectangle())
+                .padding(.horizontal, Self.tileInset)
+                .iterProbe(name)
+                .frame(width: fixedWidth, height: tileHeight)
+                .frame(minWidth: fixedWidth == nil ? cellMin : nil, maxWidth: fixedWidth == nil ? .infinity : nil)
+                .overlay { if showsHitAreas { HitShape().stroke(Color(red: 0.85, green: 0, blue: 0.55).opacity(0.8), lineWidth: 1) } }
+                .contentShape(HitShape())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()

@@ -53,7 +53,7 @@ public struct CloudBars: View {
                         Text(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? "–")
                             .font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
                     }
-                    bar(layer).frame(height: 8)
+                    bar(layer).frame(height: 8).iterProbe("cloud.track.\(layer.height.rawValue)")
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(label(layer.height)), \(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? String(localized: "no data", bundle: .module, locale: locale, comment: "VoiceOver: no value"))")
@@ -82,7 +82,7 @@ public struct CloudBars: View {
             ForEach(layers) { layer in
                 GridRow {
                     Text(label(layer.height)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1)
-                    bar(layer).frame(height: 8).frame(minWidth: 48)
+                    bar(layer).frame(height: 8).frame(minWidth: 48).iterProbe("cloud.track.\(layer.height.rawValue)")
                     value(layer)
                 }
                 .accessibilityElement(children: .ignore)
