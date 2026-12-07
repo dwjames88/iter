@@ -230,13 +230,15 @@ import IterStore
         #expect(await settled(model))
         let leave = try #require(model.startPlace?.firstLeaveBy)
         #expect(leave != estimate)
-        // arrive-by (window start - set-up - walk-in) minus the drive.
+        // arrive-by (window start - set-up - walk-in) minus the drive and the safety margin (5 min + 10% of the drive, E21).
         let place = h.spot("horseshoe-bend")
         let window = try #require(LightEngine(ephemeris: Astronomy()).sessionWindow(for: place, kind: .goldenEvening, on: h.day))
         let arrive = window.start.addingTimeInterval(-(20 + 25) * 60)
         let first = try #require(model.driveRows.first)
         #expect(first.fromStart && first.fromName == "Home Base")
-        #expect(leave == arrive.addingTimeInterval(-(first.seconds ?? 0)))
+        let margin = LiveSchedule.safetyMargin(forDriveSeconds: first.seconds ?? 0)
+        #expect(leave == arrive.addingTimeInterval(-(first.seconds ?? 0) - margin))
+        #expect(first.marginSeconds == margin && first.rule == .afterOvernight && first.spareSeconds == nil && first.fit == nil)
         #expect(first.leaveBy == leave)
         // The first drive is a transfer card on day 1 with no morning or evening choice.
         let transfer = try #require(model.transferRows.first { $0.day == 0 })

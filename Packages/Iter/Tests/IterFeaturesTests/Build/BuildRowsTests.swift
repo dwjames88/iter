@@ -39,12 +39,14 @@ import IterStore
         #expect(lodging.score == nil)
         model.setTransferTiming(intoDay: 1, to: .eveningBefore)
         let transfer = try #require(model.transferRows.first { $0.day == 1 })
+        // The picker shows what was asked; the scheduler used the morning rule, because you sleep in the lodging (E8 b).
         #expect(transfer.timing == .eveningBefore)
-        #expect(transfer.drive?.transferTiming == .eveningBefore)
+        #expect(transfer.effectiveTiming == .morning)
+        #expect(transfer.drive?.transferTiming == .morning)
         let night = try #require(transfer.overnight)
-        // Evening before: you sleep near the destination, Monument Valley.
-        #expect(night.place == model.stop(named: "Monument Valley")?.locality || night.place == "Monument Valley")
-        #expect(night.findHotelsURL?.absoluteString.hasPrefix("maps://?q=Hotels&sll=") == true)
+        // So you sleep where the lodging is, not near the destination, Monument Valley.
+        #expect(night.place == "Page, AZ")
+        #expect(night.findHotelsURL?.absoluteString.hasPrefix("maps://?q=Hotels&sll=36.91") == true)
         // The overnight sits in the foot of day 0 only when the next day has no transfer card; here it has one.
         let footer = try #require(model.rows.last { $0.day == 0 })
         if case .footer(let day, let overnight) = footer.kind { #expect(day == 0 && overnight == nil) } else { Issue.record("no footer") }

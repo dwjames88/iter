@@ -1,4 +1,5 @@
 import Foundation
+import IterAstro
 import IterModel
 import IterPlan
 import IterSky
@@ -186,11 +187,22 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
     public var scoreIsImproving: Bool
     public var note: String
     public var issues: [BuildIssue]
+    /// When the stop's session window starts: the time a timeline stop row shows (DESIGN 4.4). nil for a lodging or waypoint
+    /// and for a window the sun does not make.
+    public var windowStart: Date?
+    /// When the stop's session window ends: "Sunrise · until 8:07 AM".
+    public var windowEnd: Date?
+    /// `StopSchedule.setUpBy`: the window start minus the set-up buffer. Light stops with a window only.
+    public var setUpBy: Date?
+    /// A stop with no deadline of its own (a lodging with no fixed arrival, a waypoint): when you get there if you leave when
+    /// the leave row says, `leaveBy` + the drive. The row reads "about 5:19 PM". nil for every other stop.
+    public var arriveAbout: Date?
 
     public init(id: UUID, placeID: UUID, number: Int, name: String, locality: String, coordinate: Coordinate, kind: StopKind,
                 session: LightWindowKind, timeZone: TimeZone, time: Date?, timeLabel: BuildStopTimeLabel, parkAt: Date?,
                 walkInMinutes: Int?, setUpBufferMinutes: Int, dwellMinutes: Int, shootUntil: Date?, fixedArrival: LocalTime?,
-                options: [BuildWindowOption], score: Int?, scoreIsImproving: Bool, note: String, issues: [BuildIssue]) {
+                options: [BuildWindowOption], score: Int?, scoreIsImproving: Bool, note: String, issues: [BuildIssue],
+                windowStart: Date? = nil, windowEnd: Date? = nil, setUpBy: Date? = nil, arriveAbout: Date? = nil) {
         self.id = id
         self.placeID = placeID
         self.number = number
@@ -213,6 +225,10 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
         self.scoreIsImproving = scoreIsImproving
         self.note = note
         self.issues = issues
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.setUpBy = setUpBy
+        self.arriveAbout = arriveAbout
     }
 }
 
@@ -268,15 +284,67 @@ public struct BuildDrive: Equatable, Sendable, Identifiable {
     public var leaveZone: TimeZone
     public var issue: BuildIssue?
     public var note: String
-    /// For a transfer into a day: Morning or Evening Before.
+    /// For a transfer into a day: Morning or Evening Before, the rule the scheduler actually used (`StopSchedule.transferTiming`):
+    /// after an overnight lodging it is `.morning` whatever the trip asks for.
     public var transferTiming: TransferTiming?
+    /// `leaveBy` + the drive: when you park if you leave at leave-by. nil without a leave-by or a drive time. For a stop with no
+    /// deadline of its own this is "about" when you arrive.
+    public var arrive: Date?
+    /// The safety margin the scheduler took (`StopSchedule.safetyMargin`: 5 min + 10% of the drive, the same function Go uses).
+    /// 0 where it took none (a stop chained from the previous stop). For a flexible stop that opens a day it is the margin worked
+    /// into its latest leave-by; the Park row of a `.flexible` drive does not show it ("Arrive about", DESIGN 4.4).
+    public var marginSeconds: TimeInterval
+    /// When you must have parked: `StopSchedule.arriveBy`. `leaveBy` + the drive + `marginSeconds` for a stop timed from a deadline.
+    public var parkBy: Date?
+    /// `leaveBy` − the time the previous stop frees you. nil wherever the scheduler makes no such check (`rule`).
+    public var spareSeconds: TimeInterval?
+    /// Which rule timed the drive; says whether there is a spare and a fit word. nil only when there is no drive.
+    public var rule: LeaveRule?
 
     public var id: UUID { toStopID }
     public var fits: Bool { issue == nil }
 
+    /// A spare under this is Tight (DESIGN 6.4; the engine has no such line, this design's is 10 min).
+    public static let tightBelow: TimeInterval = 600
+
+    /// The fit word: only where the scheduler checked a deadline. `.doesNotFit` is the engine's `.driveDoesNotFit`, whatever the rule
+    /// (an evening-before drive shows it only when the engine raises it); `.fits` and `.tight` need a spare, so only `.deadline`.
+    public var fit: BuildFit? {
+        if case .driveDoesNotFit(let short)? = issue { return .doesNotFit(shortBySeconds: short) }
+        guard rule == .deadline, let spareSeconds else { return nil }
+        return spareSeconds < Self.tightBelow ? .tight(spareSeconds: spareSeconds) : .fits(spareSeconds: spareSeconds)
+    }
+
+    /// The drive's duration as the timeline shows it: the difference of the leave and park times as displayed (each cut to the
+    /// minute), so a row's time is the time above plus this (DESIGN 6.1). Rounded to the nearest minute when the drive stands alone.
+    public var shownMinutes: Int? {
+        if let leaveBy, let arrive { return BuildClock.minutes(from: leaveBy, to: arrive) }
+        return seconds.map { Int(($0 / 60).rounded()) }
+    }
+
+    /// When the previous stop frees you (`leaveBy` − `spareSeconds`): the time on the timeline's Spare row. nil wherever there is no spare.
+    public var freeAt: Date? {
+        guard let leaveBy, let spareSeconds else { return nil }
+        return leaveBy.addingTimeInterval(-spareSeconds)
+    }
+
+    /// The spare as the timeline shows it: the difference of the Spare row's time (`freeAt`) and the leave time as displayed, so
+    /// "Spare 5 h 50 min" is 8:07 AM to 1:57 PM on the page. nil wherever there is no spare.
+    public var shownSpareMinutes: Int? {
+        guard let freeAt, let leaveBy else { return nil }
+        return BuildClock.minutes(from: freeAt, to: leaveBy)
+    }
+
+    /// The margin as the timeline shows it, the time between the Park row and the next, as displayed. nil with no margin.
+    public var shownMarginMinutes: Int? {
+        guard marginSeconds > 0, let arrive, let parkBy else { return nil }
+        return BuildClock.minutes(from: arrive, to: parkBy)
+    }
+
     public init(toStopID: UUID, fromName: String, fromLocality: String, fromStart: Bool, state: DriveLegState, seconds: TimeInterval?,
                 meters: Double?, isEstimate: Bool, basis: DriveBasis?, leaveBy: Date?, leaveZone: TimeZone, issue: BuildIssue?,
-                note: String, transferTiming: TransferTiming?) {
+                note: String, transferTiming: TransferTiming?, arrive: Date? = nil, marginSeconds: TimeInterval = 0, parkBy: Date? = nil,
+                spareSeconds: TimeInterval? = nil, rule: LeaveRule? = nil) {
         self.toStopID = toStopID
         self.fromName = fromName
         self.fromLocality = fromLocality
@@ -291,7 +359,30 @@ public struct BuildDrive: Equatable, Sendable, Identifiable {
         self.issue = issue
         self.note = note
         self.transferTiming = transferTiming
+        self.arrive = arrive
+        self.marginSeconds = marginSeconds
+        self.parkBy = parkBy
+        self.spareSeconds = spareSeconds
+        self.rule = rule
     }
+}
+
+/// The word beside a leave: only where the scheduler checked a deadline (DESIGN 6.3, 6.4).
+public enum BuildFit: Equatable, Sendable {
+    /// Spare of 10 min or more.
+    case fits(spareSeconds: TimeInterval)
+    /// Spare under 10 min, 0 or more: "Tight · 4 min spare".
+    case tight(spareSeconds: TimeInterval)
+    /// The engine's `.driveDoesNotFit(shortBySeconds:)`.
+    case doesNotFit(shortBySeconds: TimeInterval)
+}
+
+/// Clock times as the screens show them: the engine's instant cut to the minute (7:25:47 shows as 7:25).
+enum BuildClock {
+    /// The minute an instant shows in. Whole-minute zone offsets leave the cut the same in every zone.
+    static func minute(_ date: Date) -> Int { Int((date.timeIntervalSince1970 / 60).rounded(.down)) }
+    /// The difference of two instants as displayed.
+    static func minutes(from a: Date, to b: Date) -> Int { minute(b) - minute(a) }
 }
 
 /// Where you sleep, with what the Find Hotels button needs.
@@ -316,6 +407,58 @@ public struct BuildOvernight: Equatable, Sendable, Identifiable {
     public var findHotelsURL: URL? { URL(string: "maps://?q=Hotels&sll=\(coordinate.latitude),\(coordinate.longitude)") }
 }
 
+/// The day's light for the light bar: the morning events at the day's first light stop and the evening events at its last, each
+/// with the stop it came from, so a label never disagrees with the stop row beneath it (DESIGN 2.5, O25). The events are the
+/// light engine's, read off each stop's windows for the day (`LightEngine.windows`: blue morning starts at civil dawn and ends at
+/// sunrise, golden morning ends with the sun 6° up, golden evening starts with the sun 6° down and ends at sunset, blue evening
+/// ends at civil dusk). An event the sun does not produce that day (polar day or night) is nil.
+public struct DayLightSpans: Equatable, Sendable {
+    public struct Morning: Equatable, Sendable {
+        public var stopID: UUID
+        public var timeZone: TimeZone
+        /// The sun 6° below the horizon, rising.
+        public var civilDawn: Date?
+        public var sunrise: Date?
+        /// The sun 6° above the horizon, rising: the end of the sunrise window.
+        public var sixDegreesUp: Date?
+
+        public init(stopID: UUID, timeZone: TimeZone, civilDawn: Date?, sunrise: Date?, sixDegreesUp: Date?) {
+            self.stopID = stopID
+            self.timeZone = timeZone
+            self.civilDawn = civilDawn
+            self.sunrise = sunrise
+            self.sixDegreesUp = sixDegreesUp
+        }
+    }
+
+    public struct Evening: Equatable, Sendable {
+        public var stopID: UUID
+        public var timeZone: TimeZone
+        /// The sun 6° above the horizon, setting: the start of the sunset window.
+        public var sixDegreesDown: Date?
+        public var sunset: Date?
+        /// The sun 6° below the horizon, setting.
+        public var civilDusk: Date?
+
+        public init(stopID: UUID, timeZone: TimeZone, sixDegreesDown: Date?, sunset: Date?, civilDusk: Date?) {
+            self.stopID = stopID
+            self.timeZone = timeZone
+            self.sixDegreesDown = sixDegreesDown
+            self.sunset = sunset
+            self.civilDusk = civilDusk
+        }
+    }
+
+    /// nil when the day has no light stop with windows.
+    public var morning: Morning?
+    public var evening: Evening?
+
+    public init(morning: Morning? = nil, evening: Evening? = nil) {
+        self.morning = morning
+        self.evening = evening
+    }
+}
+
 /// A day card's header.
 public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var index: Int
@@ -324,14 +467,28 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var sunset: Date?
     public var timeZone: TimeZone
     public var stopCount: Int
+    /// Every leg driven that day, as the engine has it: the drives between the day's stops, the drive into its first stop when
+    /// that is made in the morning (or from the start place), and the next day's drive into its first stop when that is made the
+    /// evening before. "Evening before" is the rule the scheduler actually used (`StopSchedule.transferTiming`), not the trip's setting.
     public var drivingSeconds: TimeInterval
+    /// The same legs as the timeline shows them (`BuildDrive.shownMinutes`): the sum of the durations shown, which is what the
+    /// day's Driving reads so the rows add up (DESIGN 6.1).
+    public var drivingShownMinutes: Int
     public var hasEstimatedDrive: Bool
     public var conflictCount: Int
     public var best: BuildBestWindow?
+    /// The light bar's events (E7, O25).
+    public var light: DayLightSpans
+    /// The moon's illuminated fraction, 0 to 1, as `DayLight.moonPhase` has it for the day (the phase at the start of the night
+    /// window, or local noon with none). nil for a day with no stops.
+    public var moonIllumination: Double?
+    public var moonPhaseName: MoonPhase.Name?
     public var id: Int { index }
 
     public init(index: Int, date: LocalDay, sunrise: Date?, sunset: Date?, timeZone: TimeZone, stopCount: Int,
-                drivingSeconds: TimeInterval, hasEstimatedDrive: Bool, conflictCount: Int, best: BuildBestWindow?) {
+                drivingSeconds: TimeInterval, hasEstimatedDrive: Bool, conflictCount: Int, best: BuildBestWindow?,
+                drivingShownMinutes: Int? = nil, light: DayLightSpans = DayLightSpans(), moonIllumination: Double? = nil,
+                moonPhaseName: MoonPhase.Name? = nil) {
         self.index = index
         self.date = date
         self.sunrise = sunrise
@@ -342,6 +499,10 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
         self.hasEstimatedDrive = hasEstimatedDrive
         self.conflictCount = conflictCount
         self.best = best
+        self.drivingShownMinutes = drivingShownMinutes ?? Int((drivingSeconds / 60).rounded())
+        self.light = light
+        self.moonIllumination = moonIllumination
+        self.moonPhaseName = moonPhaseName
     }
 }
 
@@ -371,18 +532,23 @@ public struct BuildSuggestion: Equatable, Sendable {
 public struct BuildTransfer: Equatable, Sendable {
     public var day: Int
     public var drive: BuildDrive?
-    /// The timing the Morning / Evening Before picker shows (always Morning for the first day).
+    /// The timing the Morning / Evening Before picker shows: the trip's setting (always Morning for the first day).
     public var timing: TransferTiming
     /// Whether the picker applies (a day after the first).
     public var canChooseTiming: Bool
+    /// The rule the scheduler actually used for this drive, which the transfer sentence is built from (E8): the setting, except
+    /// after an overnight lodging, where it is Morning whatever the picker says. The picker keeps showing `timing`.
+    public var effectiveTiming: TransferTiming
     /// Where you slept the night before this day's drive, shown in the card.
     public var overnight: BuildOvernight?
 
-    public init(day: Int, drive: BuildDrive?, timing: TransferTiming, canChooseTiming: Bool, overnight: BuildOvernight?) {
+    public init(day: Int, drive: BuildDrive?, timing: TransferTiming, canChooseTiming: Bool, overnight: BuildOvernight?,
+                effectiveTiming: TransferTiming? = nil) {
         self.day = day
         self.drive = drive
         self.timing = timing
         self.canChooseTiming = canChooseTiming
+        self.effectiveTiming = effectiveTiming ?? drive?.transferTiming ?? timing
         self.overnight = overnight
     }
 }
@@ -411,6 +577,24 @@ public struct BuildRow: Identifiable, Equatable, Sendable {
         self.day = day
         self.kind = kind
         self.position = position
+    }
+}
+
+extension BuildRow {
+    /// The drive this row carries, for a drive row or a transfer card.
+    public var drive: BuildDrive? {
+        switch kind {
+        case .drive(let drive): drive
+        case .transfer(let transfer): transfer.drive
+        default: nil
+        }
+    }
+
+    /// The trip's driving as the timeline shows it: the sum of the durations shown on every drive row (`BuildDrive.shownMinutes`),
+    /// so the rows add up to the total the header reads (DESIGN 6.1). The engine's own sum (`BuildHeader.drivingSeconds`) can
+    /// differ by a minute or two, because each shown duration is the difference of two clock times cut to the minute.
+    public static func drivingShownMinutes(of rows: [BuildRow]) -> Int {
+        rows.reduce(0) { $0 + ($1.drive?.shownMinutes ?? 0) }
     }
 }
 
