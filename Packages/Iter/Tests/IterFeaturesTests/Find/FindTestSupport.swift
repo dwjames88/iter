@@ -55,18 +55,19 @@ struct Rig {
     let library: LibraryStore
     let undo = UndoManager()
     let preferences = Preferences.ephemeral()
-    let routing: FindFixtures.Routing
+    let routing: any RoutingProvider
     let model: FindModel
     let runner: any DiscoveryRunning
 
     static let fastFind = FindConfiguration(slowAfter: .milliseconds(150), tick: .milliseconds(20), driveTimeCount: 10, driveTimeConcurrency: 2,
                                             lookupTimeout: .seconds(2))
 
-    init(runner: (any DiscoveryRunning)? = nil, location: Coordinate? = FindFixtures.moab, routing: FindFixtures.Routing = .init(),
+    init(runner: (any DiscoveryRunning)? = nil, location: Coordinate? = FindFixtures.moab, routing: any RoutingProvider = FindFixtures.Routing(),
          placeSearch: any PlaceSearchProvider = FindFixtures.PlaceSearch(), geocoder: any IterSources.Geocoder = FindFixtures.FixtureGeocoder(),
          streetLevel: (any StreetLevelImageryProvider)? = FindFixtures.StreetLevel(coveredNear: FindFixtures.mesaArch),
          configuration: FindConfiguration = Rig.fastFind, undoable: Bool = false, scores: (any FindScoreSource)? = nil,
-         now: @escaping @Sendable () -> Date = { FindFixtures.retrievedAt }) throws {
+         now: @escaping @Sendable () -> Date = { FindFixtures.retrievedAt }, completer: (any SearchCompleting)? = nil,
+         recents: RecentSearches? = nil) throws {
         library = LibraryStore(container: try IterStoreSchema.makeInMemoryContainer())
         undo.groupsByEvent = false
         if undoable { library.undoManager = undo }
@@ -77,7 +78,7 @@ struct Rig {
         let provider: any LocationProviding = location.map { FixedLocationProvider($0) as any LocationProviding } ?? InertLocationProvider()
         model = FindModel(discovery: used, placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: streetLevel,
                           magnetic: WorldMagneticModelProvider(), gridReference: MGRSProvider(), library: library, preferences: preferences,
-                          location: provider, now: now, configuration: configuration, scores: scores)
+                          location: provider, now: now, configuration: configuration, scores: scores, completer: completer, recents: recents)
     }
 
     /// One user action = one undo group (the app gets this from the run loop).

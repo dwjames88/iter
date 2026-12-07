@@ -54,7 +54,7 @@ struct FindModelResultsTests {
         #expect(rig.model.rows.allSatisfy { $0.drive?.basis == .straightLine })
         #expect(rig.model.rows.first?.drive?.text.contains("straight-line") == true)
         #expect(rig.model.rows.contains { $0.isFetchingDrive })
-        #expect(await waitUntil(.seconds(20)) { rig.model.rows.allSatisfy { $0.drive?.basis == .drive } })
+        #expect(await waitUntil(.seconds(20)) { rig.model.rows.allSatisfy { $0.drive?.basis.isRouted == true } })
         #expect(rig.model.rows.allSatisfy { !$0.isFetchingDrive })
         #expect(rig.model.rows.first?.drive?.text.hasSuffix("drive") == true)
         #expect(routing.calls == 6)
@@ -68,7 +68,7 @@ struct FindModelResultsTests {
         config.driveTimeCount = 3
         let rig = try Rig(routing: routing, configuration: config)
         await rig.search()
-        #expect(await waitUntil { rig.model.rows.filter { $0.drive?.basis == .drive }.count == 3 })
+        #expect(await waitUntil { rig.model.rows.filter { $0.drive?.basis.isRouted == true }.count == 3 })
         try await Task.sleep(for: .milliseconds(50))
         #expect(routing.calls == 3)
         #expect(rig.model.rows.filter { $0.drive?.basis == .straightLine }.count == 3)
@@ -90,11 +90,11 @@ struct FindModelResultsTests {
     @Test func aNewSearchDropsDriveTimesOfTheOldOne() async throws {
         let rig = try Rig()
         await rig.search()
-        #expect(await waitUntil { rig.model.rows.allSatisfy { $0.drive?.basis == .drive } })
+        #expect(await waitUntil { rig.model.rows.allSatisfy { $0.drive?.basis.isRouted == true } })
         rig.model.askIter()
         #expect(rig.model.rows.isEmpty)
         #expect(await waitUntil { rig.model.phase == .finished })
-        #expect(await waitUntil { rig.model.rows.allSatisfy { $0.drive?.basis == .drive } })
+        #expect(await waitUntil { rig.model.rows.allSatisfy { $0.drive?.basis.isRouted == true } })
     }
 
     @Test func withoutALocationNothingIsRoutedAndNoTimeIsClaimed() async throws {

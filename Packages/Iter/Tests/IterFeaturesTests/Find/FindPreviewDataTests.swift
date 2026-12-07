@@ -27,7 +27,7 @@ struct FindPreviewDataTests {
         #expect(m.rows.contains { $0.verification == .confirmed } && m.rows.contains { $0.verification == .singleSource })
         #expect(m.rows.first { $0.photo != nil }?.photo?.licenceName == "CC BY-SA 4.0")
         #expect(m.rows.first?.whyIsModelWritten == true)
-        #expect(m.rows.allSatisfy { $0.drive?.basis == .drive })
+        #expect(m.rows.allSatisfy { $0.drive?.basis.isRouted == true })
         #expect(m.chips.first { $0.role == .ai }?.state == .found(1))
     }
 

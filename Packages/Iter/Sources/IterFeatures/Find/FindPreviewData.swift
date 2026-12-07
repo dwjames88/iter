@@ -100,7 +100,7 @@ public enum FindPreviewData {
         case .results, .driveTimesPending:
             let m = make(TransformingRunner(engine: FindFixtures.engine(), transform: modelPlanned))
             await run(m)
-            if state == .results { _ = await settle { m.rows.allSatisfy { $0.drive?.basis == .drive } } }
+            if state == .results { _ = await settle { m.rows.allSatisfy { $0.drive?.basis.isRouted == true } } }
             else { _ = await settle { routing.calls >= 2 } }
             return m
         case .basicSearch:
