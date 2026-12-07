@@ -206,12 +206,22 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
     /// A stop with no deadline of its own (a lodging with no fixed arrival, a waypoint): when you get there if you leave when
     /// the leave row says, `leaveBy` + the drive. The row reads "about 5:19 PM". nil for every other stop.
     public var arriveAbout: Date?
+    /// When direct light is really on the place: the stop's window after the terrain skyline (E24, DESIGN 6.4, O27), from the stop's
+    /// conditions report for its day. **nil is unknown, never "takes nothing"**: a stop that is not a light stop, has no window, has no
+    /// report yet, or whose report has no terrain horizon. A stop whose skyline takes nothing has the full window (`windowStart` to
+    /// `windowEnd`) and `terrainLostSeconds == 0`. Only the words that say when the light ends read this; the plan's times
+    /// (`windowStart`, `setUpBy`, the leave-by, the spare) keep the sun's window.
+    public var effectiveWindow: TimeSpan?
+    /// What the skyline takes of the window, in seconds: a morning window's start is delayed, an evening window's end is cut. nil when
+    /// `effectiveWindow` is nil (unknown), 0 when the skyline takes nothing, else 30 s or more (the engine counts less as unchanged).
+    public var terrainLostSeconds: TimeInterval?
 
     public init(id: UUID, placeID: UUID, number: Int, name: String, locality: String, coordinate: Coordinate, kind: StopKind,
                 session: LightWindowKind, timeZone: TimeZone, time: Date?, timeLabel: BuildStopTimeLabel, parkAt: Date?,
                 walkInMinutes: Int?, setUpBufferMinutes: Int, dwellMinutes: Int, shootUntil: Date?, fixedArrival: LocalTime?,
                 options: [BuildWindowOption], score: Int?, scoreIsImproving: Bool, note: String, issues: [BuildIssue],
-                windowStart: Date? = nil, windowEnd: Date? = nil, setUpBy: Date? = nil, arriveAbout: Date? = nil) {
+                windowStart: Date? = nil, windowEnd: Date? = nil, setUpBy: Date? = nil, arriveAbout: Date? = nil,
+                effectiveWindow: TimeSpan? = nil, terrainLostSeconds: TimeInterval? = nil) {
         self.id = id
         self.placeID = placeID
         self.number = number
@@ -238,6 +248,57 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
         self.windowEnd = windowEnd
         self.setUpBy = setUpBy
         self.arriveAbout = arriveAbout
+        self.effectiveWindow = effectiveWindow
+        self.terrainLostSeconds = terrainLostSeconds
+    }
+
+    /// When the light ends, for the words that say so ("Golden hour · until 4:46 PM"): the terrain-adjusted end when there is one, else
+    /// the sun's. A morning window's end is the sun's either way, because a ridge delays the start.
+    public var lightEndsAt: Date? { effectiveWindow?.end ?? windowEnd }
+
+    /// The terrain line ("Ridge hides the first 8 min"), only when the skyline changes the window by at least a minute as the clock
+    /// times show it; nil otherwise, including when the terrain is unknown. The kit owns the words.
+    ///
+    /// **Rounding.** `minutes` is the difference of the two clock times as displayed, each cut to the minute like every time on the
+    /// screen (7:25:47 shows 7:25, 7:34:01 shows 7:34, so 9 min), not the duration rounded to the nearest minute (493 s is 8 min). So
+    /// the minutes agree with the clock times shown: the window's start or end, and where the light really starts or ends. `seconds` is
+    /// the engine's exact figure. A change that does not move the displayed minute (40 s lost inside one displayed minute) has no line.
+    public var terrainNote: BuildTerrainNote? {
+        guard let effectiveWindow, let terrainLostSeconds, terrainLostSeconds > 0, let windowStart, let windowEnd else { return nil }
+        let side: BuildTerrainSide, minutes: Int
+        if effectiveWindow.start > windowStart {
+            side = .start
+            minutes = BuildClock.minutes(from: windowStart, to: effectiveWindow.start)
+        } else if effectiveWindow.end < windowEnd {
+            side = .end
+            minutes = BuildClock.minutes(from: effectiveWindow.end, to: windowEnd)
+        } else {
+            return nil
+        }
+        return minutes >= 1 ? BuildTerrainNote(side: side, minutes: minutes, seconds: terrainLostSeconds) : nil
+    }
+}
+
+/// Which side of a window the skyline takes light from.
+public enum BuildTerrainSide: Equatable, Sendable {
+    /// A ridge delays the start of a morning window: "Ridge hides the first 8 min".
+    case start
+    /// A ridge takes the sun before the end of an evening window: "Ridge hides the last 10 min".
+    case end
+}
+
+/// The terrain line of a stop: which side lost light and how much.
+public struct BuildTerrainNote: Equatable, Sendable {
+    public var side: BuildTerrainSide
+    /// Whole minutes, the difference of the clock times shown (at least 1).
+    public var minutes: Int
+    /// The engine's figure, in seconds.
+    public var seconds: TimeInterval
+
+    public init(side: BuildTerrainSide, minutes: Int, seconds: TimeInterval) {
+        self.side = side
+        self.minutes = minutes
+        self.seconds = seconds
     }
 }
 
