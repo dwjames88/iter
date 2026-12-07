@@ -61,12 +61,28 @@ import Testing
         }
     }
 
+    /// Leave Mesa Arch (SAMPLE-DATA section 4): 4:14 PM − 20 min − 50 min − 10 min − 57 min = 1:57 PM, free at 8:07 AM, spare 5 h 50 min.
+    private struct Arithmetic: View {
+        var body: some View {
+            let z = S.denver
+            ModuleCard(title: "Leave Mesa Arch") {
+                LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60 + 40, marginRule: "5 min + 10% of the drive",
+                                      drive: 56 * 60 + 36, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
+            }
+            .frame(width: 330)
+        }
+    }
+
+    @Test func arithmetic() async throws {
+        try await ComponentSnapshot.assertMatches(Arithmetic(), name: "timeline-arithmetic", size: CGSize(width: 362, height: 300))
+    }
+
     @Test func thursday() async throws {
-        try await ComponentSnapshot.assertMatches(Thursday(), name: "timeline-thursday", size: CGSize(width: 402, height: 640))
+        try await ComponentSnapshot.assertMatches(Thursday(), name: "timeline-thursday", size: CGSize(width: 402, height: 640), axHeightScale: 3.4)
     }
 
     @Test func otherRows() async throws {
-        try await ComponentSnapshot.assertMatches(Others(), name: "timeline-others", size: CGSize(width: 402, height: 720))
+        try await ComponentSnapshot.assertMatches(Others(), name: "timeline-others", size: CGSize(width: 402, height: 720), axHeightScale: 3.4)
     }
 
     /// The lane holds the widest time the clock can show: "10:40 AM" in `body` semibold, never shortened.
@@ -78,6 +94,14 @@ import Testing
         #expect(abs(w12 - 76) <= 4 && abs(w24 - 52) <= 4, "iOS lane 12-hour \(w12), 24-hour \(w24)")
         #endif
         #expect(w12 > w24 + 10)
+    }
+
+    /// VoiceOver reads a leave and its drive as one element (DESIGN 4.4).
+    @Test func aLegIsOneSpokenSentence() {
+        let us = Locale(identifier: "en_US")
+        let said = TimelineSpeech.leg(leaveTitle: "Leave Mesa Arch", leaveBy: S.at(10, 13, 57, 28), zone: S.denver, destination: "Delicate Arch",
+                                      driveSeconds: 57 * 60, marginSeconds: 10 * 60, detail: .status(.fits), locale: us)
+        #expect(said.replacingOccurrences(of: "\u{202F}", with: " ") == "Leave Mesa Arch by 1:57 PM. Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits.")
     }
 
     /// Each row's time is the time above it plus the duration shown between them (DESIGN 6.1, acceptance 1).

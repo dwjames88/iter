@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@" : {
+      "comment" : "A clock time with its time zone, e.g. 3:59 PM PST / A score and its band word, e.g. 58 Good / A time followed by its day word, e.g. 6:08 AM tomorrow / Wind speed and direction, e.g. 11 mph WSW",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@"
+          }
+        }
+      }
+    },
+    "%@ %@ (was %@)" : {
+      "comment" : "A changed value in words, e.g. Sunset 74 (was 82)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@ (was %@)"
+          }
+        }
+      }
+    },
+    "%@ ago" : {
+      "comment" : "A countdown that has passed, e.g. 6 min ago",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ago"
+          }
+        }
+      }
+    },
     "%@ at %@" : {
       "comment" : "Day card: sunrise or sunset and its time, e.g. Sunset at 18:14",
       "extractionState" : "extracted_with_value",
@@ -21,6 +57,90 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ away"
+          }
+        }
+      }
+    },
+    "%@ by %@." : {
+      "comment" : "VoiceOver: a leave row, e.g. Leave Mesa Arch by 1:57 PM.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ by %@."
+          }
+        }
+      }
+    },
+    "%@ did not answer" : {
+      "comment" : "A search source failed, e.g. Wikipedia did not answer",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ did not answer"
+          }
+        }
+      }
+    },
+    "%@ h" : {
+      "comment" : "A duration in whole hours, e.g. 2 h",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ h"
+          }
+        }
+      }
+    },
+    "%@ h %@ min" : {
+      "comment" : "A duration in hours and minutes, e.g. 1 h 52 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ h %@ min"
+          }
+        }
+      }
+    },
+    "%@ h ago" : {
+      "comment" : "Age of a datum in hours, e.g. 5 h ago",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ h ago"
+          }
+        }
+      }
+    },
+    "%@ min" : {
+      "comment" : "A duration in minutes, e.g. 38 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ min"
+          }
+        }
+      }
+    },
+    "%@ min ago" : {
+      "comment" : "Age of a datum in minutes, e.g. 42 min ago",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ min ago"
           }
         }
       }
@@ -97,6 +217,30 @@
         }
       }
     },
+    "%@ · Not set up" : {
+      "comment" : "A source that needs a key, e.g. Google · Not set up (never shown as an error)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Not set up"
+          }
+        }
+      }
+    },
+    "%@ · run %@ · %@" : {
+      "comment" : "Source line: source, model run time, age, e.g. NOAA HRRR · run 5:00 PM · 42 min ago",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · run %@ · %@"
+          }
+        }
+      }
+    },
     "%@ • %@" : {
       "comment" : "Trip size in the builder header, e.g. 4 days • 6 stops / Drive time and distance between two stops",
       "extractionState" : "extracted_with_value",
@@ -133,6 +277,18 @@
         }
       }
     },
+    "%@, %@ %@" : {
+      "comment" : "VoiceOver: a window, its time and its day word, e.g. Sunrise, 7:24 AM tomorrow",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@ %@"
+          }
+        }
+      }
+    },
     "%@, Light Index %@" : {
       "comment" : "VoiceOver: window and score, e.g. Sunset, Light Index 38",
       "extractionState" : "extracted_with_value",
@@ -157,6 +313,30 @@
         }
       }
     },
+    "%@. %@%@" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. %@%@"
+          }
+        }
+      }
+    },
+    "%@° %@" : {
+      "comment" : "A bearing: degrees and a compass word, e.g. 119° ESE",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@° %@"
+          }
+        }
+      }
+    },
     "%@–%@" : {
       "comment" : "Plausible score range, e.g. 55–75 / A time range, e.g. 6:12 PM–6:48 PM",
       "extractionState" : "extracted_with_value",
@@ -165,6 +345,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@–%@"
+          }
+        }
+      }
+    },
+    "%lld days" : {
+      "comment" : "A duration of days, e.g. 3 days",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld days"
           }
         }
       }
@@ -225,6 +417,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ", score %@"
+          }
+        }
+      }
+    },
+    "= leave by" : {
+      "comment" : "Leave arithmetic: the result",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "= leave by"
           }
         }
       }
@@ -325,6 +529,18 @@
         }
       }
     },
+    "Arrive about" : {
+      "comment" : "Park row into a stop with no deadline",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrive about"
+          }
+        }
+      }
+    },
     "Astro" : {
       "comment" : "Place category",
       "extractionState" : "extracted_with_value",
@@ -333,6 +549,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Astro"
+          }
+        }
+      }
+    },
+    "At stop" : {
+      "comment" : "Go status: you are at the stop",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At stop"
           }
         }
       }
@@ -433,6 +661,18 @@
         }
       }
     },
+    "Confirmed · %lld sources" : {
+      "comment" : "Place verification: confirmed by this many sources, e.g. Confirmed · 2 sources",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed · %lld sources"
+          }
+        }
+      }
+    },
     "Curated" : {
       "comment" : "Place provenance",
       "extractionState" : "extracted_with_value",
@@ -465,6 +705,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desert"
+          }
+        }
+      }
+    },
+    "Does not fit · short %@" : {
+      "comment" : "Status: the leg does not fit, e.g. Does not fit · short 9 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does not fit · short %@"
+          }
+        }
+      }
+    },
+    "Drive %@ to %@, with a %@ margin." : {
+      "comment" : "VoiceOver: a drive row, e.g. Drive 57 minutes to Delicate Arch, with a 10 minute margin.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drive %@ to %@, with a %@ margin."
+          }
+        }
+      }
+    },
+    "Drive %@ to %@, with a %lld minute margin." : {
+      "comment" : "VoiceOver: a drive row, e.g. Drive 57 minutes to Delicate Arch, with a 10 minute margin.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drive %@ to %@, with a %lld minute margin."
+          }
+        }
+      }
+    },
+    "Drive %@ to %@." : {
+      "comment" : "VoiceOver: a drive row without a margin",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drive %@ to %@."
           }
         }
       }
@@ -541,6 +829,42 @@
         }
       }
     },
+    "E" : {
+      "comment" : "Compass letter: east",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E"
+          }
+        }
+      }
+    },
+    "Epic" : {
+      "comment" : "Score band word after a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Epic"
+          }
+        }
+      }
+    },
+    "Estimated · no road route" : {
+      "comment" : "Drive basis: a straight-line estimate",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated · no road route"
+          }
+        }
+      }
+    },
     "Evening Before" : {
       "comment" : "Transfer card picker item: drive the evening before, after the last session",
       "extractionState" : "extracted_with_value",
@@ -565,6 +889,30 @@
         }
       }
     },
+    "Evening before" : {
+      "comment" : "Leave row: an evening-before drive / Transfer drive rule: drive the evening before",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evening before"
+          }
+        }
+      }
+    },
+    "Fair" : {
+      "comment" : "Score band word after a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fair"
+          }
+        }
+      }
+    },
     "Find hotels" : {
       "comment" : "Button on an overnight: opens Apple Maps searching for hotels there",
       "extractionState" : "extracted_with_value",
@@ -573,6 +921,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find hotels"
+          }
+        }
+      }
+    },
+    "Fits" : {
+      "comment" : "Status: the leg fits with 10 minutes or more to spare",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fits"
           }
         }
       }
@@ -589,6 +949,18 @@
         }
       }
     },
+    "Free at" : {
+      "comment" : "Leave arithmetic: when the previous stop frees you",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free at"
+          }
+        }
+      }
+    },
     "Getting the latest conditions." : {
       "comment" : "Data state detail: loading",
       "extractionState" : "extracted_with_value",
@@ -597,6 +969,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Getting the latest conditions."
+          }
+        }
+      }
+    },
+    "Good" : {
+      "comment" : "Score band word after a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good"
           }
         }
       }
@@ -625,6 +1009,18 @@
         }
       }
     },
+    "Great" : {
+      "comment" : "Score band word after a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Great"
+          }
+        }
+      }
+    },
     "High" : {
       "comment" : "Confidence level",
       "extractionState" : "extracted_with_value",
@@ -645,6 +1041,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "High Confidence"
+          }
+        }
+      }
+    },
+    "High cloud" : {
+      "comment" : "Cloud cover label: high clouds",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High cloud"
+          }
+        }
+      }
+    },
+    "High confidence" : {
+      "comment" : "Confidence status",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High confidence"
           }
         }
       }
@@ -697,6 +1117,30 @@
         }
       }
     },
+    "Late · %@" : {
+      "comment" : "Go status: you would be ready after the window starts, e.g. Late · 6 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Late · %@"
+          }
+        }
+      }
+    },
+    "Latest time to leave" : {
+      "comment" : "Leave row: a leave with no deadline check after an overnight stay",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest time to leave"
+          }
+        }
+      }
+    },
     "Leave Now" : {
       "comment" : "Trip mode status / Trip mode: the departure time is now",
       "extractionState" : "extracted_with_value",
@@ -741,6 +1185,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leave by %@"
+          }
+        }
+      }
+    },
+    "Leave now" : {
+      "comment" : "Go status: at or after leave-by and still ready in time",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave now"
           }
         }
       }
@@ -793,6 +1249,30 @@
         }
       }
     },
+    "Low cloud" : {
+      "comment" : "Cloud cover label: low clouds",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low cloud"
+          }
+        }
+      }
+    },
+    "Low confidence" : {
+      "comment" : "Confidence status",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low confidence"
+          }
+        }
+      }
+    },
     "Medium" : {
       "comment" : "Confidence level",
       "extractionState" : "extracted_with_value",
@@ -813,6 +1293,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Medium Confidence"
+          }
+        }
+      }
+    },
+    "Medium confidence" : {
+      "comment" : "Confidence status",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium confidence"
+          }
+        }
+      }
+    },
+    "Mid cloud" : {
+      "comment" : "Cloud cover label: mid-level clouds",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mid cloud"
           }
         }
       }
@@ -853,6 +1357,30 @@
         }
       }
     },
+    "Missed" : {
+      "comment" : "Go status: you would reach the stop after the window ends",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed"
+          }
+        }
+      }
+    },
+    "More" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
     "Morning" : {
       "comment" : "Transfer card picker item: drive on the morning of the shoot",
       "extractionState" : "extracted_with_value",
@@ -873,6 +1401,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Morning Blue Hour"
+          }
+        }
+      }
+    },
+    "Morning Of" : {
+      "comment" : "Transfer rule menu item",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morning Of"
+          }
+        }
+      }
+    },
+    "N" : {
+      "comment" : "Compass letter: north",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N"
+          }
+        }
+      }
+    },
+    "Nearly time" : {
+      "comment" : "Go status: within 15 minutes of leave-by",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nearly time"
           }
         }
       }
@@ -961,6 +1525,30 @@
         }
       }
     },
+    "No fixed arrival" : {
+      "comment" : "Leave row: into a lodging or waypoint with no fixed time",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fixed arrival"
+          }
+        }
+      }
+    },
+    "No forecast" : {
+      "comment" : "Status word: nothing could score the window",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No forecast"
+          }
+        }
+      }
+    },
     "No live data" : {
       "comment" : "Live index unavailable",
       "extractionState" : "extracted_with_value",
@@ -1009,6 +1597,18 @@
         }
       }
     },
+    "Offline · last update %@" : {
+      "comment" : "Data status: no network, with the last update, e.g. Offline · last update 12:41 PM",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline · last update %@"
+          }
+        }
+      }
+    },
     "On Time" : {
       "comment" : "Trip mode status",
       "extractionState" : "extracted_with_value",
@@ -1017,6 +1617,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On Time"
+          }
+        }
+      }
+    },
+    "On time" : {
+      "comment" : "Go status: more than 15 minutes before leave-by",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On time"
           }
         }
       }
@@ -1057,6 +1669,18 @@
         }
       }
     },
+    "Out of coverage" : {
+      "comment" : "Data status: outside every source's coverage",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Out of coverage"
+          }
+        }
+      }
+    },
     "Overcast" : {
       "comment" : "Best light a spot is known for",
       "extractionState" : "extracted_with_value",
@@ -1093,6 +1717,42 @@
         }
       }
     },
+    "Park · %@ margin" : {
+      "comment" : "Park row: the margin before the walk, e.g. Park · 10 min margin",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park · %@ margin"
+          }
+        }
+      }
+    },
+    "Poor" : {
+      "comment" : "Score band word after a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poor"
+          }
+        }
+      }
+    },
+    "Quick forecast" : {
+      "comment" : "Data status: the forecast is still improving",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick forecast"
+          }
+        }
+      }
+    },
     "Running Late" : {
       "comment" : "Trip mode status",
       "extractionState" : "extracted_with_value",
@@ -1101,6 +1761,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Running Late"
+          }
+        }
+      }
+    },
+    "S" : {
+      "comment" : "Compass letter: south",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S"
+          }
+        }
+      }
+    },
+    "Sample" : {
+      "comment" : "Sample numbers",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "comment" : "A place in the library that no search verified",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "Score %@" : {
+      "comment" : "VoiceOver: a score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Score %@"
           }
         }
       }
@@ -1141,6 +1849,30 @@
         }
       }
     },
+    "Set up · %@" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up · %@"
+          }
+        }
+      }
+    },
+    "Share" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        }
+      }
+    },
     "Show this day on the map" : {
       "comment" : "Tooltip",
       "extractionState" : "extracted_with_value",
@@ -1149,6 +1881,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show this day on the map"
+          }
+        }
+      }
+    },
+    "Single source" : {
+      "comment" : "Place verification: one source only",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single source"
+          }
+        }
+      }
+    },
+    "Spare" : {
+      "comment" : "Leave arithmetic: the time between being free and having to leave",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spare"
+          }
+        }
+      }
+    },
+    "Spare %@" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spare %@"
           }
         }
       }
@@ -1185,6 +1953,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stale, as of %@"
+          }
+        }
+      }
+    },
+    "Stop %@, %@. %@ %@, starts %@" : {
+      "comment" : "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop %@, %@. %@ %@, starts %@"
           }
         }
       }
@@ -1273,6 +2053,18 @@
         }
       }
     },
+    "Tight · %@ spare" : {
+      "comment" : "Status: the leg fits with under 10 minutes to spare, e.g. Tight · 4 min spare",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tight · %@ spare"
+          }
+        }
+      }
+    },
     "Today" : {
       "comment" : "Relative day",
       "extractionState" : "extracted_with_value",
@@ -1297,6 +2089,18 @@
         }
       }
     },
+    "Transfer timing" : {
+      "comment" : "VoiceOver: the transfer rule menu",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer timing"
+          }
+        }
+      }
+    },
     "Trip days" : {
       "comment" : "Accessibility label of the day selector",
       "extractionState" : "extracted_with_value",
@@ -1317,6 +2121,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trip name"
+          }
+        }
+      }
+    },
+    "Typical traffic" : {
+      "comment" : "Drive basis: a road route with typical traffic",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typical traffic"
           }
         }
       }
@@ -1381,6 +2197,30 @@
         }
       }
     },
+    "W" : {
+      "comment" : "Compass letter: west",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W"
+          }
+        }
+      }
+    },
+    "Walk in · %@" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Walk in · %@"
+          }
+        }
+      }
+    },
     "Walk-in unknown" : {
       "comment" : "Walk from parking to the shooting spot is not known",
       "extractionState" : "extracted_with_value",
@@ -1425,6 +2265,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wildlife"
+          }
+        }
+      }
+    },
+    "Window starts" : {
+      "comment" : "Leave arithmetic: the light window's start",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window starts"
+          }
+        }
+      }
+    },
+    "With traffic" : {
+      "comment" : "Drive basis: a road route with live traffic",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With traffic"
           }
         }
       }
@@ -1513,6 +2377,30 @@
         }
       }
     },
+    "about %@" : {
+      "comment" : "An estimated clock time, e.g. about 5:19 PM / An estimated duration, e.g. about 25 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "about %@"
+          }
+        }
+      }
+    },
+    "arrive about %@" : {
+      "comment" : "Transfer drive the evening before: when you arrive, e.g. arrive about 6:40 PM",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arrive about %@"
+          }
+        }
+      }
+    },
     "before the shoot." : {
       "comment" : "Transfer card sentence, after the Morning timing picker",
       "extractionState" : "extracted_with_value",
@@ -1521,6 +2409,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "before the shoot."
+          }
+        }
+      }
+    },
+    "best %@" : {
+      "comment" : "A day's best score as text, e.g. best 82",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "best %@"
+          }
+        }
+      }
+    },
+    "confidence" : {
+      "comment" : "VoiceOver: word after Low, Medium, High",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confidence"
+          }
+        }
+      }
+    },
+    "conflict" : {
+      "comment" : "VoiceOver: a day with a schedule conflict",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "conflict"
           }
         }
       }
@@ -1573,6 +2497,78 @@
         }
       }
     },
+    "in %@" : {
+      "comment" : "A countdown, e.g. in 13 h 04 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %@"
+          }
+        }
+      }
+    },
+    "just now" : {
+      "comment" : "Age of a datum under a minute",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        }
+      }
+    },
+    "loading" : {
+      "comment" : "VoiceOver: a forecast is loading",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "loading"
+          }
+        }
+      }
+    },
+    "loading the score" : {
+      "comment" : "VoiceOver: the chip's score is loading",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "loading the score"
+          }
+        }
+      }
+    },
+    "low confidence" : {
+      "comment" : "VoiceOver: appended confidence",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "low confidence"
+          }
+        }
+      }
+    },
+    "no data" : {
+      "comment" : "VoiceOver: no value",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no data"
+          }
+        }
+      }
+    },
     "no effect" : {
       "comment" : "Factor row VoiceOver: zero contribution",
       "extractionState" : "extracted_with_value",
@@ -1581,6 +2577,186 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "no effect"
+          }
+        }
+      }
+    },
+    "no forecast" : {
+      "comment" : "VoiceOver: no forecast",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no forecast"
+          }
+        }
+      }
+    },
+    "now" : {
+      "comment" : "A countdown under a minute",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "now"
+          }
+        }
+      }
+    },
+    "score %@" : {
+      "comment" : "VoiceOver: the chip's score",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "score %@"
+          }
+        }
+      }
+    },
+    "stale" : {
+      "comment" : "VoiceOver: the forecast is out of date",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stale"
+          }
+        }
+      }
+    },
+    "today" : {
+      "comment" : "Day word",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today"
+          }
+        }
+      }
+    },
+    "tomorrow" : {
+      "comment" : "Day word",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tomorrow"
+          }
+        }
+      }
+    },
+    "tonight" : {
+      "comment" : "Day word for a night window today",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tonight"
+          }
+        }
+      }
+    },
+    "walk-in time not set" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "walk-in time not set"
+          }
+        }
+      }
+    },
+    "yesterday" : {
+      "comment" : "Day word",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday"
+          }
+        }
+      }
+    },
+    "·" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "·"
+          }
+        }
+      }
+    },
+    "–" : {
+      "comment" : "Iter UI kit string",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "–"
+          }
+        }
+      }
+    },
+    "− drive" : {
+      "comment" : "Leave arithmetic: subtract the drive",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "− drive"
+          }
+        }
+      }
+    },
+    "− margin" : {
+      "comment" : "Leave arithmetic: subtract the safety margin",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "− margin"
+          }
+        }
+      }
+    },
+    "− set up" : {
+      "comment" : "Leave arithmetic: subtract the set-up time",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "− set up"
+          }
+        }
+      }
+    },
+    "− walk in" : {
+      "comment" : "Leave arithmetic: subtract the walk-in time",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "− walk in"
           }
         }
       }

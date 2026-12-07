@@ -100,7 +100,8 @@ struct TimelineRowFrame<Content: View>: View {
         }
         .frame(minHeight: minHeight, alignment: .top)
         .background(alignment: .topLeading) { spineAndLane }
-        .accessibilityElement(children: .contain)
+        // A row reads as one line: the time, then what happens at it.
+        .accessibilityElement(children: .combine)
     }
 
     private func mid(_ height: CGFloat) -> CGFloat {
@@ -115,8 +116,8 @@ struct TimelineRowFrame<Content: View>: View {
             let h = g.size.height
             let y = mid(h)
             ZStack(alignment: .topLeading) {
-                spineLine(height: h, mid: y)
-                nodeView.position(x: spineX, y: y)
+                spineLine(height: h, mid: y).accessibilityHidden(true)
+                nodeView.position(x: spineX, y: y).accessibilityHidden(true)
                 if !collapsed, let time {
                     timeText(time, alignment: .trailing)
                         .frame(width: lane, alignment: .trailing)

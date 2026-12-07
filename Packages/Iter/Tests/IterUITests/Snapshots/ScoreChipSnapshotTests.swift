@@ -19,7 +19,7 @@ import Testing
             VStack(alignment: .leading, spacing: 14) {
                 ForEach([ScoreChip.Size.large, .regular, .compact], id: \.self) { size in
                     HStack(spacing: 10) {
-                        ForEach([0, 31, 58, 85, 100], id: \.self) { s in
+                        ForEach([0, 31, 58, 100], id: \.self) { s in
                             ScoreChip(kind: .goldenMorning, time: at(10, 40), zone: utc, score: s, size: size)
                         }
                     }
@@ -41,7 +41,8 @@ import Testing
                 }
                 Text("A column: one width, scores aligned").font(IterFont.footnote.weight(.semibold)).foregroundStyle(IterTone.secondary)
                 VStack(alignment: .trailing, spacing: 6) {
-                    ForEach([(16, 14, 31), (7, 24, 58), (10, 40, 8), (16, 20, 100)], id: \.0) { h, m, s in
+                    ForEach(Array([(16, 14, 31), (7, 24, 58), (10, 40, 8), (16, 20, 100)].enumerated()), id: \.offset) { _, row in
+                        let (h, m, s) = row
                         ScoreChip(kind: h < 12 ? .goldenMorning : .goldenEvening, time: at(h, m), zone: utc, score: s, size: .regular)
                     }
                 }

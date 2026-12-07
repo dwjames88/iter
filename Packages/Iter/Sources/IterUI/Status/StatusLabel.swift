@@ -56,10 +56,20 @@ public struct StatusLabel: View {
 
     public var body: some View {
         Label(title, systemImage: role.symbol)
-            .labelStyle(.titleAndIcon)
+            .labelStyle(StatusLabelStyle())
             .font(size.font.weight(role.weight))
             .foregroundStyle(role.style)
             // The symbol follows the text size; the word never truncates (a status is a fact, not a decoration).
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Title and icon with the icon leading and a 4 pt gap: the system's title-and-icon style leaves a wide one on the Mac.
+struct StatusLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
     }
 }

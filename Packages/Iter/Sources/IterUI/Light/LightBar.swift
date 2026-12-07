@@ -91,7 +91,7 @@ public struct LightBar: View {
     // MARK: Colours
 
     struct Palette {
-        let night, blue, golden, dayColor, ink, card, casing, secondary: Color
+        let night, blue, golden, dayColor, ink, card, casing, secondary, hairline: Color
         let high: Bool
         init(_ env: EnvironmentValues) {
             night = IterColor.resolve("sky/night", in: env)
@@ -102,6 +102,7 @@ public struct LightBar: View {
             card = IterColor.resolve("background/control", in: env)
             casing = IterColor.resolve("map/casing", in: env)
             secondary = IterColor.resolve("text/secondary", in: env)
+            hairline = IterColor.resolve("separator/default", in: env)
             high = env.iterContrast == .increased
         }
     }
@@ -152,6 +153,8 @@ public struct LightBar: View {
             if right > left { inner.fill(Path(CGRect(x: left, y: top, width: right - left, height: barHeight)), with: .color(seg.color)) }
             left = max(left, right)
         }
+        // The night segment is nearly the dark window's own colour: a hairline keeps the capsule a shape there.
+        if !c.high { context.stroke(capsule, with: .color(c.hairline), lineWidth: IterStroke.hairline) }
         if c.high {
             // Increase Contrast: a casing-colour divider at each segment boundary, and a 1 pt ink outline.
             for seg in segs.dropLast() {

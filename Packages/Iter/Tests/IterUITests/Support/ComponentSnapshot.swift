@@ -22,7 +22,7 @@ struct SnapshotVariant: Sendable {
     static let light = SnapshotVariant(name: "light-12h")
     static let dark = SnapshotVariant(name: "dark-12h", appearance: .dark)
     static let increaseContrast = SnapshotVariant(name: "contrast-12h", contrast: .increased)
-    static let ax3 = SnapshotVariant(name: "ax3-12h", typeSize: .accessibility3, heightScale: 2)
+    static let ax3 = SnapshotVariant(name: "ax3-12h", typeSize: .accessibility3, heightScale: 2.6)
     static let clock24 = SnapshotVariant(name: "light-24h", locale: Locale(identifier: "en_GB"))
 
     /// What every component is drawn in: light, dark, Increase Contrast, the AX3 text size, and the 24-hour clock (the
@@ -43,14 +43,18 @@ enum ComponentSnapshot {
         Snapshot.referenceDirectory(folder: folder).appendingPathComponent("\(name)-\(variant.name)\(Snapshot.suffix).png")
     }
 
-    static var isRecording: Bool { ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1" }
+    /// `ITER_SNAPSHOT_RECORD_COMPONENTS=1` writes only these references; `ITER_SNAPSHOT_RECORD=1` writes every snapshot test's.
+    static var isRecording: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["ITER_SNAPSHOT_RECORD_COMPONENTS"] == "1" || env["ITER_SNAPSHOT_RECORD"] == "1"
+    }
 
     /// Draws `view` on the paper ground in every variant and compares each with its reference. A missing reference is a
     /// failure, not a recording: record with `ITER_SNAPSHOT_RECORD=1`.
-    static func assertMatches(_ view: some View, name: String, size: CGSize, variants: [SnapshotVariant] = SnapshotVariant.standard,
+    static func assertMatches(_ view: some View, name: String, size: CGSize, axHeightScale: CGFloat? = nil, variants: [SnapshotVariant] = SnapshotVariant.standard,
                               tolerance: ImageDiff = ImageDiff(), sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for variant in variants {
-            let canvas = CGSize(width: size.width, height: ceil(size.height * variant.heightScale))
+            let canvas = CGSize(width: size.width, height: ceil(size.height * (variant.typeSize != nil ? (axHeightScale ?? variant.heightScale) : 1)))
             let staged = Stage { view }
             let actual = try await Snapshot.image(staged, appearance: variant.appearance, size: canvas, contrast: variant.contrast,
                                                   typeSize: variant.typeSize, locale: variant.locale)
@@ -83,6 +87,7 @@ enum ComponentSnapshot {
 
         var body: some View {
             content
+                .fixedSize(horizontal: false, vertical: true)   // the content's own height, never squeezed into the canvas
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(IterColor.resolve("background/window", in: env))

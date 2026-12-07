@@ -67,7 +67,7 @@ public struct LeaveRow: View {
         TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine,
                          minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
+                Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
                 if let detail { detail.view(locale: locale) }
             }
         }
@@ -407,7 +407,8 @@ public struct TransferRow: View {
 }
 
 /// The spoken sentence for a leave and its drive, which VoiceOver reads as one element (DESIGN 4.4): "Leave Mesa Arch by 1:57 PM.
-/// Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits."
+/// Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits." The margin is the one the Park row shows: the difference of the
+/// two times as displayed.
 public enum TimelineSpeech {
     public static func leg(leaveTitle: String, leaveBy: Date, zone: TimeZone, destination: String, driveSeconds: TimeInterval, marginSeconds: TimeInterval?,
                            detail: LeaveDetail?, locale: Locale = .current) -> String {
@@ -415,8 +416,8 @@ public enum TimelineSpeech {
         let drive = TimeText.duration(driveSeconds, width: .wide, locale: locale)
         var s = String(localized: "\(leaveTitle) by \(time).", bundle: .module, locale: locale, comment: "VoiceOver: a leave row, e.g. Leave Mesa Arch by 1:57 PM.")
         if let marginSeconds {
-            let m = TimeText.duration(marginSeconds, width: .wide, locale: locale)
-            s += " " + String(localized: "Drive \(drive) to \(destination), with a \(m) margin.", bundle: .module, locale: locale,
+            let m = Int((marginSeconds / 60).rounded())
+            s += " " + String(localized: "Drive \(drive) to \(destination), with a \(m) minute margin.", bundle: .module, locale: locale,
                               comment: "VoiceOver: a drive row, e.g. Drive 57 minutes to Delicate Arch, with a 10 minute margin.")
         } else {
             s += " " + String(localized: "Drive \(drive) to \(destination).", bundle: .module, locale: locale, comment: "VoiceOver: a drive row without a margin")
