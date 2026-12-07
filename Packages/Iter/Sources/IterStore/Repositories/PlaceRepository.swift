@@ -13,10 +13,23 @@ public struct PlaceRepository {
 
     public func value(id: UUID) -> Place? { store.placeRecord(id: id)?.value() }
 
-    /// Saved places plus every own place, one list, most recently changed first.
+    /// Saved places plus every own place, one list, most recently changed first. Places changed at the same instant (a fixed
+    /// clock, a bulk import, the sample seed) go by name (the Finder's order, so "Place 2" is before "Place 10"), then by id, so the
+    /// order is the same on every launch: ids are random per record and must never decide an order the user can see.
     public func savedPlaces() -> [PlaceRecord] {
-        store.savedAndUserPlaces()
-            .sorted { ($0.updatedAt, $0.id.uuidString) > ($1.updatedAt, $1.id.uuidString) }
+        store.savedAndUserPlaces().sorted { a, b in
+            if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }
+            return Self.nameThenID(a, b)
+        }
+    }
+
+    /// Name, then id: the tie-break for every list here that has equal timestamps.
+    static func nameThenID(_ a: PlaceRecord, _ b: PlaceRecord) -> Bool {
+        switch a.name.localizedStandardCompare(b.name) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a.id.uuidString < b.id.uuidString
+        }
     }
 
     public func savedValues() -> [Place] { savedPlaces().map { $0.value() } }
@@ -26,11 +39,14 @@ public struct PlaceRepository {
         store.savedAndUserPlaces().filter { $0.folder?.id == folder.id }.sorted(by: LibraryStore.placeOrder)
     }
 
-    /// Pinned places that are still saved (or your own), in the order they were pinned.
+    /// Pinned places that are still saved (or your own), in the order they were pinned; places pinned at the same instant go by name,
+    /// then id.
     public func pinned() -> [PlaceRecord] {
         let pinned = (try? store.context.fetch(FetchDescriptor<PlaceRecord>(predicate: #Predicate { $0.isPinned }))) ?? []
-        return pinned.filter { $0.isSaved || $0.origin == .user }.sorted {
-            ($0.pinnedAt ?? .distantFuture, $0.id.uuidString) < ($1.pinnedAt ?? .distantFuture, $1.id.uuidString)
+        return pinned.filter { $0.isSaved || $0.origin == .user }.sorted { a, b in
+            let (x, y) = (a.pinnedAt ?? .distantFuture, b.pinnedAt ?? .distantFuture)
+            if x != y { return x < y }
+            return Self.nameThenID(a, b)
         }
     }
 
