@@ -78,6 +78,26 @@ public struct SearchCompletion: Hashable, Sendable, Identifiable {
     }
 }
 
+/// Whether the completer can answer right now (DESIGN.md 2.2, "Completer failed or throttled" and "Offline"). `results` can only
+/// carry lists, so a failure has no way to speak on it; this is the one extra signal. A completer starts `.available`.
+public enum CompletionAvailability: Hashable, Sendable {
+    case available
+    case unavailable(Reason)
+
+    /// Why not. `FindModel` words each as DESIGN.md 2.2 does: `.failed` and `.throttled` read "Apple Maps suggestions are
+    /// unavailable right now."; `.offline` reads "Offline. Suggestions come from your library."
+    public enum Reason: String, Hashable, Sendable, CaseIterable {
+        /// The request failed (the platform's completer reported an error).
+        case failed
+        /// The platform is limiting requests (MapKit's throttling).
+        case throttled
+        /// There is no network.
+        case offline
+    }
+
+    public var isAvailable: Bool { self == .available }
+}
+
 /// Suggestions as the user types. Main-actor, like the model that drives it and like `MKLocalSearchCompleter`, which wants the
 /// main thread. The only thing called per keystroke (DESIGN.md section 10: no added debounce, nothing resolved until chosen).
 ///
@@ -104,4 +124,15 @@ public protocol SearchCompleting: AnyObject {
     /// Throws `SourceError` only (the provider rule in ProviderProtocols.swift), and `CancellationError` when the calling
     /// task is cancelled. The `Place` values are unsaved candidates (`origin` says where they came from, `isSaved` is false).
     func resolve(_ completion: SearchCompletion) async throws -> [Place]
+
+    /// Changes of `CompletionAvailability`, each element the new state (not a change to the last one). A completer publishes
+    /// `.unavailable(_:)` when a request fails or is throttled, and `.available` again when a later one answers (before that
+    /// answer's list goes out on `results`). The default never publishes, so a completer that cannot fail needs nothing: it
+    /// stays `.available`. Like `results`, one consumer reads it.
+    var availability: AsyncStream<CompletionAvailability> { get }
+}
+
+extension SearchCompleting {
+    /// A stream that has already finished: this completer never reports a problem.
+    public var availability: AsyncStream<CompletionAvailability> { AsyncStream { $0.finish() } }
 }
