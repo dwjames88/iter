@@ -280,3 +280,158 @@ public struct CompassReadout: Equatable, Sendable {
 public enum LiveLoad: Equatable, Sendable {
     case idle, loading, ready
 }
+
+// MARK: - Light this week (E15)
+
+/// An instant as the place sees it: the place's own calendar day and clock reading (cut to the minute, as the card shows
+/// times), and how many days that day is from today at the place on the model's clock. The formatter (12 or 24 hour, the
+/// day word) lives in the UI kit; these are the values it needs and the tests can fix.
+public struct PlaceMoment: Equatable, Hashable, Sendable {
+    public var instant: Date
+    /// The place's calendar day of the instant (not the device's, not UTC's).
+    public var day: LocalDay
+    /// 0 for today at the place, 1 for tomorrow, -1 for yesterday.
+    public var dayOffset: Int
+    /// 0...23 at the place.
+    public var hour: Int
+    public var minute: Int
+    public var zoneIdentifier: String
+
+    public init(_ instant: Date, now: Date, zone: TimeZone) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: instant)
+        self.instant = instant
+        day = LocalDay(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
+        dayOffset = LocalDay(now, in: zone).days(until: day)
+        hour = c.hour ?? 0
+        minute = c.minute ?? 0
+        zoneIdentifier = zone.identifier
+    }
+}
+
+/// One window on one day of the week grid. Either it has a score, or `load` says exactly why not; a missing score is never a 0.
+public struct WeekCell: Equatable, Identifiable, Sendable {
+    public enum Load: Equatable, Sendable {
+        /// The day's report has not arrived. The window time is still known (it is astronomy).
+        case loading
+        /// Scored.
+        case ready
+        /// The report is in and this window has no score, with the engine's reason (it is over, beyond the forecast, no forecast).
+        case unavailable(SkyUnavailable)
+        /// The sun makes no such window at this place on this day (polar day or night).
+        case noWindow
+    }
+
+    public var day: LocalDay
+    /// Days from today at the place.
+    public var dayOffset: Int
+    public var kind: LightWindowKind
+    public var id: String { "\(day.iso)|\(kind.rawValue)" }
+    public var load: Load
+    public var score: Int?
+    public var band: LightBand?
+    public var confidence: Confidence?
+    public var confidenceValue: Double?
+    /// The engine's low confidence: the cell is drawn dashed. False for a cell with no data (it is not "low", it is absent).
+    public var isLowConfidence: Bool
+    public var isStale: Bool
+    /// The window the sun gives, and after the terrain skyline when that changes it.
+    public var span: TimeSpan?
+    public var effectiveSpan: TimeSpan?
+    /// The window's start and end at the place.
+    public var start: PlaceMoment?
+    public var end: PlaceMoment?
+    /// The window is over on the model's clock, whatever the report's age says.
+    public var hasEnded: Bool
+    public var isToday: Bool
+    /// The cell the card is showing: the selected day, and the window the headline or the last chosen cell names.
+    public var isSelected: Bool
+    /// The place's next window: its own kind of window on the first day it has not ended.
+    public var isNext: Bool
+
+    public var hasScore: Bool { score != nil }
+}
+
+/// One window kind across the days of the grid.
+public struct WeekRow: Equatable, Identifiable, Sendable {
+    public var kind: LightWindowKind
+    public var id: LightWindowKind { kind }
+    public var cells: [WeekCell]
+}
+
+// MARK: - Where each figure came from (E16)
+
+/// One figure the card shows, where it came from, and how old that is on the model's clock. Built from the datum's own
+/// `Provenance` (through `SourceFact`); nothing here is read from a name. A figure no source supplied has no fact.
+public struct FreshnessFact: Equatable, Identifiable, Sendable {
+    public typealias Subject = SourceFact.Subject
+
+    public var subject: Subject
+    public var id: Subject { subject }
+    /// "Cloud layers", "Observed".
+    public var label: String
+    public var sourceID: SourceID
+    /// The name the app shows for the source.
+    public var sourceName: String
+    /// The model ("HRRR") when the datum names one.
+    public var model: String?
+    /// Who produced the datum and who served it, exactly as the engine says. Nil only for data recorded before origins existed.
+    public var origin: SourceOrigin?
+    /// The engine's military flag (`origin.tier == .military`, or the station adapter's flag when there is no origin): the shield.
+    public var isMilitary: Bool
+    /// The model run, or the observation time.
+    public var issuedAt: Date?
+    /// `issuedAt` at the place: its local clock reading and day relative to the model's clock.
+    public var issued: PlaceMoment?
+    public var fetchedAt: Date
+    /// Seconds on the model's clock since `fetchedAt` (forecast data) or since `issuedAt` (an observation); never negative.
+    public var age: TimeInterval
+    public var ageBasis: SourceFact.AgeBasis
+    /// Over its time to live on the model's clock (a forecast over 3 h, an observation over 90 min), or served stale by the engine.
+    public var isStale: Bool
+    public var distanceKm: Double?
+    /// The station's name and id for an observation.
+    public var detail: String?
+    public var alsoFrom: [SourceRef]
+    public var laterHoursFrom: [SourceRef]
+
+    public init(subject: Subject, label: String, sourceID: SourceID, sourceName: String, model: String?, origin: SourceOrigin?, isMilitary: Bool,
+                issuedAt: Date?, issued: PlaceMoment?, fetchedAt: Date, age: TimeInterval, ageBasis: SourceFact.AgeBasis, isStale: Bool,
+                distanceKm: Double? = nil, detail: String? = nil, alsoFrom: [SourceRef] = [], laterHoursFrom: [SourceRef] = []) {
+        self.subject = subject
+        self.label = label
+        self.sourceID = sourceID
+        self.sourceName = sourceName
+        self.model = model
+        self.origin = origin
+        self.isMilitary = isMilitary
+        self.issuedAt = issuedAt
+        self.issued = issued
+        self.fetchedAt = fetchedAt
+        self.age = age
+        self.ageBasis = ageBasis
+        self.isStale = isStale
+        self.distanceKm = distanceKm
+        self.detail = detail
+        self.alsoFrom = alsoFrom
+        self.laterHoursFrom = laterHoursFrom
+    }
+
+    /// The origin's tier, for grouping the sources (military first).
+    public var tier: SourceTier? { origin?.tier }
+
+    /// The name with the model after it when the name does not already say it: "MET Norway (MET Nordic)", "NOAA HRRR and GFS".
+    /// The same rule the older text lines use.
+    public var displayName: String {
+        if let model, !model.isEmpty, !sourceName.localizedCaseInsensitiveContains(model) { return "\(sourceName) (\(model))" }
+        return sourceName
+    }
+}
+
+/// The facts of one origin tier. `tier` is nil for facts whose datum carries no origin; that group comes last.
+public struct FreshnessGroup: Equatable, Identifiable, Sendable {
+    public var tier: SourceTier?
+    public var id: Int { tier?.rawValue ?? -1 }
+    public var facts: [FreshnessFact]
+}

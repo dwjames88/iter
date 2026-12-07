@@ -52,6 +52,20 @@ public final class ConditionsModel {
 
     public internal(set) var outlook: [OutlookRow] = []
     public internal(set) var whenToGo: WhenToGo?
+    /// The window the user chose in the week grid, on whatever day is selected; nil until one is chosen (the card then shows the
+    /// place's own window). The headline follows it.
+    public internal(set) var selectedWindow: LightWindowKind?
+    /// The windows of every outlook day whose report is held, the week grid's only input besides astronomy. Not a request: the
+    /// outlook the model already asks for fills it.
+    var weekWindows: [LocalDay: [LightWindow]] = [:]
+
+    /// Light this week (E15): sunrise, sunset and night across seven days, each cell with its score, confidence, window time and
+    /// load state, and which cell is next. Read from the reports the store holds; reading it asks for nothing and moves no day.
+    /// Computed from the model's clock on each read, so the next cell and the day offsets never go stale.
+    public var week: [WeekRow] {
+        ConditionsDerivation.week(place: place, now: now(), selectedDay: selectedDay, focus: selectedWindow ?? headline?.kind, outlookDays: outlookDays,
+                                  windows: weekWindows, geometry: { self.geometry(for: $0) })
+    }
 
     // MARK: The day
 
@@ -73,10 +87,31 @@ public final class ConditionsModel {
     // MARK: Provenance
 
     public internal(set) var sourceLines: [ProvenanceLine] = []
+    /// Where each figure of the selected day came from, before the clock is applied (E16).
+    var freshnessFacts: [SourceFact] = []
     public internal(set) var attributions: [AttributionText] = []
     /// "Forecast from 06:29, offline" when the forecast is not fresh because there is no network.
     public internal(set) var offlineNote: String?
     public internal(set) var generatedAt: Date?
+
+    /// One fact per figure the card shows (cloud by level, visibility, wind, precipitation, the nearby observation, the forecast and
+    /// the rest), each with the source's name, the model run or observation time at the place, its age and staleness on the model's
+    /// clock, and its origin with the engine's military flag (E16). Computed on each read so an age is never older than the clock.
+    public var freshness: [FreshnessFact] { ConditionsDerivation.freshness(freshnessFacts, now: now(), zone: place.timeZone) }
+
+    /// `freshness` grouped by origin tier, military first (the Sources module).
+    public var freshnessGroups: [FreshnessGroup] { ConditionsDerivation.groups(freshness) }
+
+    /// The fact for one figure, if a source supplied it.
+    public func freshness(for subject: FreshnessFact.Subject) -> FreshnessFact? { freshness.first { $0.subject == subject } }
+
+    /// The fact for the figure a score contributor was measured from ("Why 58": every row names its source); nil for one with no
+    /// single source, such as the moon.
+    public func freshness(forFactor factor: LightContributor.Factor) -> FreshnessFact? {
+        let all = freshness
+        for subject in ConditionsDerivation.subjects(for: factor) { if let f = all.first(where: { $0.subject == subject }) { return f } }
+        return nil
+    }
 
     // MARK: Now
 
@@ -89,6 +124,8 @@ public final class ConditionsModel {
     @ObservationIgnored let ephemeris: any Ephemeris
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let outlookDayCount: Int
+    @ObservationIgnored let sourceName: (SourceID) -> String
+    @ObservationIgnored private var geometryCache: [LocalDay: [(kind: LightWindowKind, span: TimeSpan)]] = [:]
     @ObservationIgnored var trackTask: Task<Void, Never>?
     @ObservationIgnored var trackGeneration = 0
     @ObservationIgnored var isTracking = false
@@ -98,12 +135,15 @@ public final class ConditionsModel {
     @ObservationIgnored var shownDay: LocalDay?
     @ObservationIgnored var report: SkyReport?
 
+    /// - Parameter sourceName: the name to show for a source id. The default is the source catalogue's, and the built-in sample
+    ///   source's; a report carries ids, not names.
     public init(place: Place, feed: any ConditionsFeed, ephemeris: any Ephemeris = Astronomy(), now: @escaping @Sendable () -> Date,
-                outlookDays: Int = 10, selectedDay: LocalDay? = nil) {
+                outlookDays: Int = 10, selectedDay: LocalDay? = nil, sourceName: @escaping (SourceID) -> String = ConditionsModel.catalogueName) {
         self.place = place
         self.feed = feed
         self.ephemeris = ephemeris
         self.now = now
+        self.sourceName = sourceName
         self.outlookDayCount = max(1, outlookDays)
         let today = LocalDay(now(), in: place.timeZone)
         let day = selectedDay ?? today
@@ -162,6 +202,28 @@ public final class ConditionsModel {
     }
 
     public func select(day: LocalDay) { selectedDay = day }
+
+    /// Chooses a cell of the week grid: selects its day (which asks for it at on-screen priority, once) and scrubs the compass to its
+    /// window, and the headline shows that window. A cell with no data can be chosen; the card then says why it has no score.
+    public func select(_ cell: WeekCell) {
+        selectedWindow = cell.kind
+        if cell.day == selectedDay { apply(readStates()) } else { selectedDay = cell.day }
+        scrub(toWindow: cell.kind)
+    }
+
+    /// The name the app shows for a source: the catalogue's, the built-in sample source's, else the id itself.
+    public nonisolated static func catalogueName(_ id: SourceID) -> String {
+        if id == SampleConditions.sourceID { return SampleConditions.descriptor.name }
+        return SourceCatalogue.descriptor(id)?.name ?? id.rawValue
+    }
+
+    /// The windows the sun gives on `day` at the place, with no weather: the astronomy under every cell. Cached by day.
+    func geometry(for day: LocalDay) -> [(kind: LightWindowKind, span: TimeSpan)] {
+        if let known = geometryCache[day] { return known }
+        let solved = LightEngine(ephemeris: ephemeris).windows(for: place, on: day)
+        geometryCache[day] = solved
+        return solved
+    }
 
     private func dayChanged() {
         feed.request(place, day: selectedDay, priority: .onScreen)
@@ -267,6 +329,9 @@ public final class ConditionsModel {
         let today = LocalDay(now(), in: place.timeZone)
         let rows = outlookDays.map { ConditionsDerivation.outlookRow(day: $0, today: today, selected: selectedDay, state: states[$0]) }
         if rows != outlook { outlook = rows }
+        var held: [LocalDay: [LightWindow]] = [:]
+        for day in outlookDays { if let report = states[day]?.report { held[day] = report.daylight.windows } }
+        if held != weekWindows { weekWindows = held }
         let best = ConditionsDerivation.whenToGo(rows)
         if best != whenToGo { whenToGo = best }
     }
@@ -277,7 +342,7 @@ public final class ConditionsModel {
         let at = now()
         set(\.status, ConditionsDerivation.status(r, now: at))
         // The score: keep what is shown until a different one arrives, then bump the revision so the screen can cross-fade.
-        let next = ConditionsDerivation.headline(r, intent: place.defaultIntent)
+        let next = ConditionsDerivation.headline(r, intent: place.defaultIntent, focus: selectedWindow)
         if let next {
             // Only a change the eye can see counts: a better tier with the same score and window just updates quietly.
             if let old = headline, old.value != next.value || old.kind != next.kind || old.confidence != next.confidence {
@@ -302,6 +367,7 @@ public final class ConditionsModel {
         set(\.comparison, ConditionsDerivation.comparison(r))
         set(\.gaps, ConditionsDerivation.gaps(r))
         set(\.sourceLines, r.provenanceLines)
+        set(\.freshnessFacts, r.sourceFacts(sourceName: sourceName))
         set(\.attributions, r.attributions)
         set(\.offlineNote, r.offlineNote)
         set(\.generatedAt, r.generatedAt)
@@ -323,6 +389,7 @@ public final class ConditionsModel {
         set(\.comparison, nil)
         set(\.gaps, [])
         set(\.sourceLines, [])
+        set(\.freshnessFacts, [])
         set(\.attributions, [])
         set(\.offlineNote, nil)
         set(\.generatedAt, nil)

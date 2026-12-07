@@ -226,12 +226,8 @@ struct ReportAssembler: Sendable {
             guard r.forecast.isStale else { return nil }
             return max(0, now.timeIntervalSince(p.fetchedAt))
         }
-        let groups: [(String, [HourlyField])] = [
-            ("Cloud layers", [.cloudLow, .cloudMid, .cloudHigh]), ("Cloud cover", [.cloudTotal]),
-            ("Precipitation", [.precipChance, .precipMm]), ("Visibility", [.visibilityKm]),
-            ("Humidity", [.rhPercent, .dewpointC]), ("Wind", [.windMs, .gustMs]), ("Smoke", [.smokeUgm3]),
-        ]
-        for (label, fields) in groups {
+        for group in SourceFact.figureGroups where group.inTextLines {
+            let (label, fields) = (group.label, group.fields)
             let provs = fields.compactMap { f in r.fieldProvenance.first { $0.field == f } }
             guard let first = provs.first else { continue }
             if label == "Cloud cover", let layers = r.fieldProvenance.first(where: { [.cloudLow, .cloudMid, .cloudHigh].contains($0.field) }),
@@ -313,5 +309,172 @@ extension DataState {
         case .fresh(let s), .stale(let s, _): s
         case .none: nil
         }
+    }
+}
+
+// MARK: - Where each figure came from, as values (E16)
+
+/// A source by id and by the name the app shows for it.
+public struct SourceRef: Hashable, Sendable {
+    public var id: SourceID
+    public var name: String
+
+    public init(id: SourceID, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// One figure of a `SkyReport` and where it came from, as values and not as a sentence: the source and its name, the model
+/// run (or the observation time), when it was fetched, who produced it, and whether that producer is military. The text lines
+/// in `SkyReport.provenanceLines` are written from the same provenance, so the two cannot disagree.
+///
+/// Nothing here depends on the clock: an age is `now - fetchedAt` (or `now - issuedAt` for an observation) and the caller
+/// supplies `now`. A figure no source supplied has no fact at all.
+public struct SourceFact: Hashable, Sendable {
+    /// The figure. One fact per subject at most.
+    public enum Subject: String, CaseIterable, Hashable, Sendable {
+        /// The composite forecast as a whole: the source of total cloud, dated by its oldest contributor.
+        case forecast
+        case cloudLayers, cloudCover, precipitation, visibility, humidity, wind, smoke, aerosol
+        case smokeOpticalDepth
+        /// The second forecast the first is compared with.
+        case comparison
+        /// The nearest station's report (else the nearest observation).
+        case observation
+        case alerts, aurora, smokeAnalysis, horizon
+    }
+
+    /// What the age of a fact counts from.
+    public enum AgeBasis: Hashable, Sendable {
+        /// From the moment it was fetched (forecasts, alerts, aurora, smoke, terrain).
+        case fetched
+        /// From the moment it was observed (`issuedAt`).
+        case observed
+    }
+
+    public var subject: Subject
+    /// "Cloud layers", "Observed": the words the text lines use for it.
+    public var label: String
+    public var source: SourceRef
+    /// The model ("HRRR") when the datum's provenance names one.
+    public var model: String?
+    /// Who produced it and who served it, exactly as the datum's provenance says. Never filled in from a name or from the
+    /// source's descriptor (a civil station served by a military-capable feed is not military).
+    public var origin: SourceOrigin?
+    /// The model run, or the observation time.
+    public var issuedAt: Date?
+    public var fetchedAt: Date
+    /// Grid point or station distance from the place.
+    public var distanceKm: Double?
+    /// The station's name and id for an observation.
+    public var detail: String?
+    /// Other sources that supplied another field of the same figure (the cloud-layer figure takes low, mid and high).
+    public var alsoFrom: [SourceRef]
+    /// Lesser sources that supplied only later hours of the figure.
+    public var laterHoursFrom: [SourceRef]
+    public var ageBasis: AgeBasis
+    /// Older than this and the data is stale: the report's forecast time to live, or the 90 minutes after which an
+    /// observation carries no weight. Nil when the engine sets no clock limit (it still says so through `isStaleInEngine`).
+    public var staleAfter: TimeInterval?
+    /// The engine served it from a cache past its time to live (`DataState.stale`).
+    public var isStaleInEngine: Bool
+    /// The engine's military flag for the datum: `origin.tier == .military`, or a station the adapter marked military when the
+    /// datum carries no origin (data recorded before origins existed).
+    public var isMilitary: Bool
+
+    public init(subject: Subject, label: String, source: SourceRef, model: String? = nil, origin: SourceOrigin? = nil, issuedAt: Date? = nil,
+                fetchedAt: Date, distanceKm: Double? = nil, detail: String? = nil, alsoFrom: [SourceRef] = [], laterHoursFrom: [SourceRef] = [],
+                ageBasis: AgeBasis = .fetched, staleAfter: TimeInterval? = nil, isStaleInEngine: Bool = false, isMilitary: Bool? = nil) {
+        self.subject = subject
+        self.label = label
+        self.source = source
+        self.model = model
+        self.origin = origin
+        self.issuedAt = issuedAt
+        self.fetchedAt = fetchedAt
+        self.distanceKm = distanceKm
+        self.detail = detail
+        self.alsoFrom = alsoFrom
+        self.laterHoursFrom = laterHoursFrom
+        self.ageBasis = ageBasis
+        self.staleAfter = staleAfter
+        self.isStaleInEngine = isStaleInEngine
+        self.isMilitary = isMilitary ?? (origin?.tier == .military)
+    }
+
+    /// The forecast figures: which hourly fields make each one, in the order a card lists them. `inTextLines` is whether the
+    /// older text lines (`SkyReport.provenanceLines`) carry that figure.
+    static let figureGroups: [(subject: Subject, label: String, fields: [HourlyField], inTextLines: Bool)] = [
+        (.cloudLayers, "Cloud layers", [.cloudLow, .cloudMid, .cloudHigh], true),
+        (.cloudCover, "Cloud cover", [.cloudTotal], true),
+        (.precipitation, "Precipitation", [.precipChance, .precipMm], true),
+        (.visibility, "Visibility", [.visibilityKm], true),
+        (.humidity, "Humidity", [.rhPercent, .dewpointC], true),
+        (.wind, "Wind", [.windMs, .gustMs], true),
+        (.smoke, "Smoke", [.smokeUgm3], true),
+        (.aerosol, "Aerosol", [.aod550], false),
+    ]
+}
+
+extension SkyReport {
+    /// Where every figure this report holds came from. `sourceName` turns a source id into the name to show (the registry's
+    /// name where the caller has a registry). Only figures a source supplied appear.
+    public func sourceFacts(sourceName: (SourceID) -> String) -> [SourceFact] {
+        func ref(_ id: SourceID) -> SourceRef { SourceRef(id: id, name: sourceName(id)) }
+        var out: [SourceFact] = []
+
+        // The forecast as a whole, then each figure.
+        if let p = forecast.provenance {
+            out.append(SourceFact(subject: .forecast, label: "Forecast", source: ref(p.source), model: p.model, origin: p.origin, issuedAt: p.issuedAt,
+                                  fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, staleAfter: forecastTTL, isStaleInEngine: forecast.isStale))
+        }
+        for group in SourceFact.figureGroups {
+            let provs = group.fields.compactMap { f in fieldProvenance.first { $0.field == f } }
+            guard let first = provs.first else { continue }
+            let head = first.provenance.source
+            let others = ReportAssembler.unique(provs.map(\.provenance.source)).filter { $0 != head }
+            let later = ReportAssembler.unique(provs.flatMap(\.contributors)).filter { $0 != head && !others.contains($0) }
+            let p = first.provenance
+            out.append(SourceFact(subject: group.subject, label: group.label, source: ref(head), model: p.model, origin: p.origin, issuedAt: p.issuedAt,
+                                  fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, alsoFrom: others.map(ref), laterHoursFrom: later.map(ref),
+                                  staleAfter: forecastTTL, isStaleInEngine: forecast.isStale))
+        }
+        if let od = smoke.opticalDepth {
+            let p = od.provenance
+            out.append(SourceFact(subject: .smokeOpticalDepth, label: "Smoke optical depth", source: ref(p.source), model: p.model, origin: p.origin,
+                                  issuedAt: p.issuedAt, fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, staleAfter: forecastTTL, isStaleInEngine: forecast.isStale))
+        }
+        if let c = comparison {
+            let p = c.provenance
+            out.append(SourceFact(subject: .comparison, label: "Compared with", source: ref(c.source), model: p.model, origin: p.origin, issuedAt: p.issuedAt,
+                                  fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, staleAfter: forecastTTL, isStaleInEngine: forecast.isStale))
+        }
+
+        // The nearby observation: the nearest station report, else the first observation, as the card shows it.
+        if let nearest = stationReports.value?.min(by: { $0.value.distanceKm < $1.value.distanceKm }) {
+            let s = nearest.value, p = nearest.provenance
+            let name = s.stationName.map { "\($0) (\(s.stationID))" } ?? s.stationID
+            out.append(SourceFact(subject: .observation, label: "Observed", source: ref(p.source), model: p.model, origin: p.origin, issuedAt: s.observedAt,
+                                  fetchedAt: p.fetchedAt, distanceKm: s.distanceKm, detail: name, ageBasis: .observed,
+                                  staleAfter: LiveSkyIndex.observationLifetime, isStaleInEngine: stationReports.isStale,
+                                  isMilitary: s.isMilitary || p.origin?.tier == .military))
+        } else if let first = observations.value?.first {
+            let o = first.value, p = first.provenance
+            out.append(SourceFact(subject: .observation, label: "Observed", source: ref(p.source), model: p.model, origin: p.origin, issuedAt: o.time,
+                                  fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, detail: o.stationName, ageBasis: .observed,
+                                  staleAfter: LiveSkyIndex.observationLifetime, isStaleInEngine: observations.isStale))
+        }
+
+        func add<T: Sendable>(_ subject: SourceFact.Subject, _ label: String, _ state: DataState<T>) {
+            guard let p = state.provenance else { return }
+            out.append(SourceFact(subject: subject, label: label, source: ref(p.source), model: p.model, origin: p.origin, issuedAt: p.issuedAt,
+                                  fetchedAt: p.fetchedAt, distanceKm: p.distanceKm, isStaleInEngine: state.isStale))
+        }
+        add(.alerts, "Alerts", alerts)
+        add(.aurora, "Aurora", aurora)
+        add(.smokeAnalysis, "Smoke analysis", smoke.analysis)
+        add(.horizon, "Horizon", horizon)
+        return out
     }
 }
