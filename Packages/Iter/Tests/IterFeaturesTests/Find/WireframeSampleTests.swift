@@ -122,6 +122,8 @@ import IterConditions
     @Test func viewpointsNearCanyonlandsGivesTheSheetsTwoRows() async throws {
         let c = try Self.container()
         let find = c.makeFindModel(configuration: Self.fast)
+        // The order is set when every score has come in, never by the bounded wait passing while the sample store is still computing.
+        find.sortSettleWait = .seconds(3600)
         find.text = "viewpoints near Canyonlands"
         find.submit()
         #expect(await waitUntil(.seconds(30)) {
@@ -172,7 +174,8 @@ import IterConditions
         #expect(CuratedSpots.all.allSatisfy { !$0.name.localizedCaseInsensitiveContains("Trailhead") }, "the catalogue has no Mesa Arch Trailhead")
         let raw = try #require(c.makeSearchCompleter()).self as? SampleCompleter
         #expect(raw?.completions(for: "mesa", region: nil).map(\.title) == ["Mesa Arch"], "what the sample completer itself returns")
-        try await Task.sleep(for: .milliseconds(100))
+        // The completer's list for "mesa" has reached the model (the signal), and its one row repeats the Saved row, so it was dropped.
+        #expect(await waitUntil(.seconds(10)) { find.completionListsReceived >= 1 })
         #expect(find.completions.isEmpty, "that completion repeats the Saved row, so it is dropped")
     }
 }

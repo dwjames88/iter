@@ -214,7 +214,8 @@ import IterDiscovery
         r.model.searchHere()
         #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         r.model.select(try #require(r.model.rows.first?.id))
-        try await Task.sleep(for: .milliseconds(150))
+        #expect(!r.model.zoneTasks.isEmpty, "the lookup is under way")
+        #expect(await waitUntil(.seconds(10)) { r.model.zoneTasks.isEmpty }, "the lookup ended, with no answer")
         #expect(r.model.rows.first?.zone?.basis == .estimate)
     }
 }

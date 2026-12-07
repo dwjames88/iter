@@ -143,15 +143,17 @@ import IterStore
     @Test func withNoLocationThereIsNoDriveAndNothingIsRouted() async throws {
         let f = try Fixture(location: nil)
         f.model.setVisiblePlaces(Set(f.model.homePlaces.map(\.id)))
-        try await Task.sleep(for: .milliseconds(60))
+        // Nothing can be pending: with no origin `requestVisible` returns before it makes a route task, so there is nothing to wait for.
         #expect(f.model.homePlaces.allSatisfy { $0.drive == nil } && f.routing.routeDestinations.isEmpty)
         #expect(f.scores.requests.count == 5, "scores do not need a location")
     }
 
     @Test func aRouterThatCannotAnswerLeavesTheLabelledEstimateNotAZero() async throws {
         let f = try Fixture(answer: { _, _ in nil })
-        f.model.setVisiblePlaces(Set(f.model.homePlaces.prefix(2).map(\.id)))
-        try await Task.sleep(for: .milliseconds(100))
+        let ids = Set(f.model.homePlaces.prefix(2).map(\.id))
+        f.model.setVisiblePlaces(ids)
+        // The signal: both routes were asked for and the model recorded that neither could be answered.
+        #expect(await waitUntil(.seconds(10)) { f.model.failedRoutes == ids })
         for row in f.model.homePlaces.prefix(2) { #expect(row.drive?.basis == .straightLine && (row.drive?.minutes ?? 0) >= 1 && row.drive?.meters == nil) }
     }
 

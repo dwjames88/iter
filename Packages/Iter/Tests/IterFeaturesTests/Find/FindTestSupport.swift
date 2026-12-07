@@ -79,6 +79,9 @@ struct Rig {
         model = FindModel(discovery: used, placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: streetLevel,
                           magnetic: WorldMagneticModelProvider(), gridReference: MGRSProvider(), library: library, preferences: preferences,
                           location: provider, now: now, configuration: configuration, scores: scores, completer: completer, recents: recents)
+        // The bounded wait of the sort never passes by itself in a test: the order is set when what it needs has arrived, or when a test
+        // lets the wait pass through `sortSettleDelay`. Nothing here depends on how long a test takes.
+        model.sortSettleWait = .seconds(3600)
         // The old screens' rules: the engine's order and each place's own window (the Maps-style Results are the default).
         if classic {
             model.sort = nil

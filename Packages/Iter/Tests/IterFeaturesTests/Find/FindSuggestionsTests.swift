@@ -167,8 +167,10 @@ import IterConditions
         #expect(await waitUntil(.seconds(10)) { r.model.completions.count == 1 })
         r.model.text = ""
         #expect(r.model.completions.isEmpty && r.model.localMatches.isEmpty)
+        let received = r.model.completionListsReceived
         completer.publish([completion("Keyhole Arch")])
-        try await Task.sleep(for: .milliseconds(80))
+        // The signal that the model has dealt with the late list (and dropped it), not a sleep.
+        #expect(await waitUntil(.seconds(10)) { r.model.completionListsReceived == received + 1 })
         #expect(r.model.completions.isEmpty, "that list was for text that is gone")
     }
 
@@ -183,10 +185,10 @@ import IterConditions
 
     @Test func aCompleterThatSaysNothingAboutAvailabilityIsAvailableAndPublishesNothing() async throws {
         let stream = SilentCompleter().availability
-        let count = await withTimeout(.seconds(5)) { () -> Int in var n = 0; for await _ in stream { n += 1 }; return n }
+        let count = await withTimeout(.seconds(30)) { () -> Int in var n = 0; for await _ in stream { n += 1 }; return n }
         #expect(count == 0, "the default stream has finished with no element; a bounded wait proves it does not hang")
         #expect(SampleCompleter().availability.makeAsyncIterator() is AsyncStream<CompletionAvailability>.Iterator)
-        let sample = await withTimeout(.seconds(5)) { () -> Int in var n = 0; for await _ in await SampleCompleter().availability { n += 1 }; return n }
+        let sample = await withTimeout(.seconds(30)) { () -> Int in var n = 0; for await _ in await SampleCompleter().availability { n += 1 }; return n }
         #expect(sample == 0, "the sample completer needs no change: it conforms through the default")
         #expect(CompletionAvailability.available.isAvailable && !CompletionAvailability.unavailable(.failed).isAvailable)
     }

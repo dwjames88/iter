@@ -15,11 +15,19 @@ import IterDiscovery
     nonisolated static let clock = Date(timeIntervalSince1970: 1_796_692_800)
     static let tomorrow = LocalDay(year: 2026, month: 12, day: 8)
 
-    private func rig(_ fake: FakeFindScores, routing: any RoutingProvider = FindFixtures.Routing(), wait: Duration = .seconds(60),
+    /// The bounded wait of the sort passes only when the test opens `gate` (after waiting for the timer to be running): no test sleeps.
+    private func rig(_ fake: FakeFindScores, routing: any RoutingProvider = FindFixtures.Routing(), gate: Gate = Gate(),
                      runner: (any DiscoveryRunning)? = nil, location: Coordinate? = FindFixtures.moab) throws -> Rig {
         let r = try Rig(runner: runner, location: location, routing: routing, scores: fake, now: { Self.clock })
-        r.model.sortSettleWait = wait
+        r.model.sortSettleDelay = { _ in await gate.wait() }
         return r
+    }
+
+    /// Lets the bounded wait pass: waits (bounded) for the timer to be running, then opens the gate.
+    private func letTheWaitPass(_ gate: Gate) async -> Bool {
+        guard await waitUntil(.seconds(30), { gate.waiting >= 1 }) else { return false }
+        gate.open()
+        return true
     }
 
     /// A complete report for `place` on `day` scoring every window `value`; nil value: a report in which nothing could be scored.
@@ -98,12 +106,15 @@ import IterDiscovery
     // MARK: The bounded wait
 
     @Test func aRowThatNeverAnswersDoesNotHoldTheOrderBeyondTheWait() async throws {
-        let fake = FakeFindScores()
-        let r = try rig(fake, wait: .milliseconds(150))
+        let fake = FakeFindScores(), gate = Gate()
+        let r = try rig(fake, gate: gate)
         await r.search()
         let engineOrder = r.model.rows.map(\.id)
         try answer(r, fake, row: engineOrder[3], 80)
         try answer(r, fake, row: engineOrder[1], 30)
+        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == engineOrder[3] }?.score?.value == 80 && r.model.rows.first { $0.id == engineOrder[1] }?.score?.value == 30 })
+        #expect(r.model.sortPhase == .ordering && r.model.rows.map(\.id) == engineOrder, "four rows have not answered and the wait has not passed")
+        #expect(await letTheWaitPass(gate), "the bounded wait is running")
         #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted }, "the wait passed")
         let order = r.model.rows.map(\.id)
         #expect(Array(order.prefix(2)) == [engineOrder[3], engineOrder[1]], "scored rows first, highest first")
@@ -111,14 +122,16 @@ import IterDiscovery
     }
 
     @Test func aScoreThatComesAfterTheOrderIsSetMovesNothingAndSortNowMovesItOnce() async throws {
-        let fake = FakeFindScores()
-        let r = try rig(fake, wait: .milliseconds(100))
+        let fake = FakeFindScores(), gate = Gate()
+        let r = try rig(fake, gate: gate)
         await r.search()
         let engineOrder = r.model.rows.map(\.id)
         try answer(r, fake, row: engineOrder[0], 50)
+        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == engineOrder[0] }?.score?.value == 50 })
+        #expect(await letTheWaitPass(gate))
         #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
         let settled = r.model.rows.map(\.id)
-        #expect(!r.model.isOrderStale || settled.first == engineOrder[0])
+        #expect(settled.first == engineOrder[0], "the one scored row is first")
         // The last row to be asked for now answers, higher than everything.
         let late = try #require(settled.last)
         try answer(r, fake, row: late, 99)
@@ -133,38 +146,47 @@ import IterDiscovery
 
     @Test func rowsThatArriveLaterAreInsertedBySortWithoutMovingTheRowsAbove() async throws {
         let runner = ControlledRunner()
-        let fake = FakeFindScores()
+        let fake = FakeFindScores(), gate = Gate()
+        let values = ["Aztec Butte Overlook": 50, "Grand View Point Overlook": 80, "Buck Canyon Overlook": 20, "Mesa Arch": 99, "Whale Rock": 10, "Green River Overlook": 65]
         fake.script = { place, day in
-            let value = ["Aztec Butte Overlook": 50, "Grand View Point Overlook": 80, "Buck Canyon Overlook": 20, "Mesa Arch": 99, "Whale Rock": 10,
-                         "Green River Overlook": 65][place.name]
+            let value = values[place.name]
             return .ready(ConditionsFixtures.report(ConditionsFixtures.report(day: day, place: place), scores: value.map { [.goldenMorning: $0, .goldenEvening: $0] } ?? [:]))
         }
-        let r = try rig(fake, wait: .milliseconds(120), runner: runner)
+        let r = try rig(fake, gate: gate, runner: runner)
         r.model.text = FindFixtures.query
         r.model.askIter()
         let result = try await FindFixtures.engine().run(DiscoveryRequest(text: FindFixtures.query)).finishedResult()
-        let names = result.places.map(\.name)
-        #expect(names.count == 6)
+        #expect(result.places.count == 6)
         let first = Array(result.places.prefix(3)), all = result.places
         runner.send(.partial(first), to: 0)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 3 })
-        // While the search runs, the order is set only by the wait: nothing moved yet.
-        #expect(r.model.rows.map(\.name) == first.map(\.name) || r.model.sortPhase == .sorted)
+        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 3 && r.model.rows.allSatisfy { $0.score?.value != nil } })
+        // Every score is in, but the search is still running: only the bounded wait orders the rows, and it has not passed.
+        let arrival = r.model.rows.map(\.id)
+        #expect(r.model.sortPhase == .ordering && Set(r.model.rows.map(\.name)) == Set(first.map(\.name)))
+        #expect(await letTheWaitPass(gate), "the bounded wait is running")
         #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted }, "the bounded wait passed with the search still running")
         let above = r.model.rows.map(\.id)
-        #expect(above.count == 3)
+        #expect(above.count == 3 && Set(above) == Set(arrival))
+        #expect(above.map { id in r.model.rows.first { $0.id == id }?.score?.value } == first.compactMap { values[$0.name] }.sorted(by: >), "Best Light among the three that were there")
         runner.send(.partial(all), to: 0)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 6 })
+        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 6 && r.model.rows.allSatisfy { $0.score?.value != nil } })
         let after = r.model.rows.map(\.id)
         #expect(Array(after.prefix(3)) == above, "the three rows already there did not move: the new ones went below them (no score yet when they arrived)")
-        #expect(await waitUntil(.seconds(10)) { r.model.isOrderStale }, "Mesa Arch (99) belongs above them once its score is in: the Sort Now link says so")
-        #expect(Array(r.model.rows.map(\.id).prefix(3)) == above && r.model.sortPhase == .sorted)
+        #expect(r.model.sortPhase == .sorted && r.model.isOrderStale, "the new rows score higher than some of the three: the Sort Now link says so")
+        // A late score for a settled row: when the search ends nothing is ordered again, so it moves nothing either.
+        let buck = try #require(r.model.rows.first { $0.name == "Buck Canyon Overlook" })
+        let target = try #require(r.model.scoreTargets[buck.id])
+        fake.set(.ready(report(target.place, day: target.day, 95)), place: target.place.id, day: target.day)
+        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == buck.id }?.score?.value == 95 })
         runner.send(.finished(result), to: 0)
         #expect(await waitUntil(.seconds(10)) { r.model.phase == .finished })
-        #expect(r.model.rows.filter { above.contains($0.id) }.map(\.id) == above, "finishing the search moves none of them either")
-        // The Sort Now link says the order differs from what Best Light would give; one tap sets it.
+        #expect(r.model.rows.map(\.id) == after, "finishing the search orders nothing again: no row moved")
+        #expect(r.model.sortPhase == .sorted && r.model.isOrderStale)
+        // One tap sets the order by the scores as they are now.
         r.model.sortNow()
-        #expect(r.model.rows.map(\.name) == ["Mesa Arch", "Grand View Point Overlook", "Green River Overlook", "Aztec Butte Overlook", "Buck Canyon Overlook", "Whale Rock"])
+        var latest = values
+        latest["Buck Canyon Overlook"] = 95
+        #expect(r.model.rows.map(\.name) == latest.sorted { $0.value > $1.value }.map(\.key), "by the scores as they are now")
         #expect(!r.model.isOrderStale)
     }
 
