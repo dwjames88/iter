@@ -1,0 +1,53 @@
+"""Ownership check for BUILD-PLAN.md phases 1 and 2: every file has at most one owner, and in phase 2 none in scope has none.
+Run: python3 docs/redesign/ownership-check.py
+"""
+import subprocess, fnmatch, sys
+import os; root=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+files=subprocess.run(['git','-C',root,'ls-files','--cached','--others','--exclude-standard'],capture_output=True,text=True).stdout.split('\n')
+files=[f for f in files if f]
+S='Packages/Iter/Sources/'; T='Packages/Iter/Tests/'
+def m(f,pat):
+    if pat.endswith('/**'): return f.startswith(pat[:-2])
+    if '*' in pat and '/' in f[len(pat.rsplit('/',1)[0])+1:] : return False
+    return fnmatch.fnmatchcase(f,pat)
+def check(name, owners, new, scope):
+    allf=files+[n for n in new if n not in files]
+    claim={}
+    for o,(inc,exc) in owners.items():
+        for f in allf:
+            if any(m(f,p) for p in inc) and not any(m(f,p) for p in exc):
+                claim.setdefault(f,[]).append(o)
+    dbl={f:o for f,o in claim.items() if len(o)>1}
+    print(f'== {name}: {len(claim)} files claimed; two owners: {len(dbl)}')
+    for f,o in sorted(dbl.items())[:20]: print('   ',f,o)
+    un=[f for f in allf if any(m(f,p) for p in scope) and f not in claim]
+    print(f'   in scope with no owner: {len(un)}')
+    for f in un[:40]: print('   ',f)
+    miss=[n for n in new if n not in claim]
+    print('   new files unclaimed:', miss)
+p1={
+ 'M1':([S+'IterMap/Core/**',S+'IterMap/iOS/**',T+'IterMapTests/**',S+'IterFeatures/Map/**',T+'IterFeaturesTests/Map/**','Packages/Iter/Package.swift'],[]),
+ 'M2':([S+'IterMap/Mac/**',S+'IterMap/Overlays/**',S+'IterMap/Controls/**'],[]),
+ 'U':(['Design/tokens.json','Design/TOKENS.md',S+'IterUI/Tokens/**',S+'IterUI/Score/**',S+'IterUI/Text/**',S+'IterUI/Status/**',S+'IterUI/Rows/**',S+'IterUI/Timeline/**',S+'IterUI/Light/**',S+'IterUI/Modules/**',S+'IterUI/Resources/**',T+'IterUITests/**'],[]),
+ 'N':([S+'IterSources/Providers/SearchCompleting.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/LaunchOptions.swift',S+'IterFeatures/App/AppContainer+Live.swift',S+'IterFeatures/App/IterPerf.swift',S+'IterFeatures/Sample/SampleCompleter.swift',T+'IterFeaturesTests/App/**',T+'IterFeaturesTests/Sample/**'],[]),
+ 'P':([S+'IterPlan/Schedule/Scheduler.swift',S+'IterPlan/Schedule/ScheduleTypes.swift',S+'IterFeatures/Build/BuildValues.swift',S+'IterFeatures/Build/BuildRowFactory.swift',S+'IterGoActivity/GoSnapshotSamples.swift',T+'IterPlanTests/**',T+'IterFeaturesTests/Build/**',T+'IterGoActivityTests/**',T+'IterGoTests/**',T+'IterScreensTests/Build/**',T+'IterScreensTests/Go*.swift','Tests/Hosted/iOS/Go/**'],[]),
+ 'F1':([S+'IterFeatures/Find/FindModel.swift',S+'IterFeatures/Find/FindScores.swift',S+'IterFeatures/Find/FindTypes.swift',S+'IterFeatures/Find/FindModel+Results.swift',S+'IterFeatures/Find/RecentSearches.swift',S+'IterFeatures/Library/LibraryRows.swift',S+'IterFeatures/Library/LibraryModel.swift',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**'],[]),
+ 'C1':([S+'IterFeatures/Conditions/ConditionsModel.swift',S+'IterFeatures/Conditions/ConditionsDerivation.swift',S+'IterFeatures/Conditions/ConditionsTypes.swift',S+'IterConditions/ReportAssembler.swift',T+'IterFeaturesTests/Conditions/**',T+'IterConditionsTests/**'],[]),
+ 'T':(['scripts/**','Rig/**'],[]),
+ 'S':([S+'IterScreens/Panel/**',T+'IterScreensTests/Panel/**'],[]),
+ 'I':(['iOS/Sources/Shell2/**','iOS/Sources/App/IterIOSApp.swift','project-ios.yml','Tests/Hosted/iOS/Shell2/**'],[]),
+ 'A':(['Mac/Sources/Shell2/**','Mac/Sources/App/AppShell.swift','project.yml','Tests/Hosted/Mac/Shell2Tests.swift'],[]),
+}
+new1=[S+'IterSources/Providers/SearchCompleting.swift',S+'IterFeatures/App/IterPerf.swift',S+'IterFeatures/Sample/SampleCompleter.swift',S+'IterFeatures/Find/RecentSearches.swift',S+'IterMap/Core/IterMapCoordinator.swift',S+'IterMap/iOS/IterMapView.swift',S+'IterMap/Mac/IterMapView.swift',S+'IterMap/Overlays/RouteOverlay.swift',S+'IterMap/Controls/MapControlCluster.swift',S+'IterFeatures/Map/MapSession.swift',S+'IterScreens/Panel/HomeView.swift',T+'IterGoTests/GoSampleLightTests.swift','iOS/Sources/Shell2/PhoneShell2.swift','Mac/Sources/Shell2/MainWindow2.swift','Tests/Hosted/Mac/Shell2Tests.swift',S+'IterUI/Status/StatusLabel.swift']
+check('PHASE 1', p1, new1, [])
+p2={
+ 'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
+ 'C':([S+'IterFeatures/Conditions/**',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Conditions/**',T+'IterFeaturesTests/Conditions/**',T+'IterScreensTests/Conditions/**'],[]),
+ 'B':([S+'IterFeatures/Build/**',S+'IterUI/Text/TripText.swift',S+'IterScreens/Panel/Trip*',S+'IterScreens/Build/**',S+'IterScreens/Phone/**',S+'IterScreens/Library/Sheets.swift',S+'IterScreens/Sheets/**',T+'IterFeaturesTests/Build/**',T+'IterScreensTests/Build/**',T+'IterScreensTests/Phone/**',T+'IterScreensTests/Sheets/**',T+'IterPlanTests/**'],[T+'IterPlanTests/LiveScheduleTests.swift',T+'IterPlanTests/LiveScheduleGoTests.swift']),
+ 'G':([S+'IterPlan/Live/LiveSchedule.swift',S+'IterFeatures/Go/**',S+'IterScreens/Panel/Go*',S+'IterScreens/Go/**','iOS/Sources/Go/**',T+'IterPlanTests/LiveSchedule*Tests.swift',T+'IterGoTests/**',T+'IterFeaturesTests/Go/**',T+'IterFeaturesTests/Go*.swift',T+'IterScreensTests/Go*.swift','Tests/Hosted/iOS/Go/**','Tests/Hosted/iOS/GoWiring/**'],[]),
+ 'X':(['iOS/Sources/**','Mac/Sources/**',S+'IterMap/**',S+'IterFeatures/Map/**',S+'IterFeatures/App/**',S+'IterFeatures/Sample/**',S+'IterFeatures/Settings/**',S+'IterFeatures/Sharing/**',S+'IterScreens/Panel/PanelRoot*',S+'IterScreens/Panel/Support/**',S+'IterScreens/Maps/**',S+'IterScreens/*.swift',S+'IterUI/**','Tests/Hosted/**',T+'IterUITests/**',T+'IterMapTests/**',T+'IterFeaturesTests/App/**',T+'IterFeaturesTests/Map/**',T+'IterFeaturesTests/Sample/**',T+'IterFeaturesTests/Settings/**',T+'IterFeaturesTests/Sharing/**',T+'IterScreensTests/Maps/**',T+'IterScreensTests/Panel/**',T+'IterScreensTests/Support/**',T+'IterScreensTests/HarnessTests.swift',T+'IterScreensTests/SampleDataTextTests.swift','project.yml','project-ios.yml','Packages/Iter/Package.swift'],['iOS/Sources/Go/**',S+'IterUI/Text/TripText.swift','Tests/Hosted/iOS/Go/**','Tests/Hosted/iOS/GoWiring/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Panel/Trip*',S+'IterScreens/Panel/Go*']),
+ 'T':(['scripts/**','Rig/**'],[]),
+}
+new2=[S+'IterScreens/Panel/HomeView.swift',S+'IterScreens/Panel/SuggestionsView.swift',S+'IterScreens/Panel/ResultsView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/Modules/NextLight.swift',S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelStyle.swift',S+'IterScreens/Sheets/ScoreLegendSheet.swift',S+'IterMap/Core/IterMapCoordinator.swift',S+'IterFeatures/Map/MapSession.swift','iOS/Sources/Shell2/PhoneShell2.swift','Mac/Sources/Shell2/MainWindow2.swift',T+'IterScreensTests/Panel/HomeTests.swift',S+'IterUI/Status/StatusLabel.swift',S+'IterFeatures/Find/RecentSearches.swift']
+scope2=[S+'IterScreens/**',S+'IterUI/**',S+'IterFeatures/**',S+'IterMap/**','Mac/Sources/**','iOS/Sources/**','Tests/Hosted/**',T+'IterScreensTests/**',T+'IterUITests/**',T+'IterFeaturesTests/**',T+'IterPlanTests/**',T+'IterGoTests/**']
+check('PHASE 2', p2, new2, scope2)

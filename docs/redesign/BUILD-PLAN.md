@@ -1,0 +1,336 @@
+# Iter redesign: build plan
+
+Written 6 December 2026, revised the same day after [REVIEW-1.md](REVIEW-1.md) and [REVIEW-2.md](REVIEW-2.md). It turns [DESIGN.md](DESIGN.md) into phases. Each phase lists its workers, the files each worker owns (no file has two owners in a phase), what the phase deletes, and the commands that prove it. Section numbers such as "2.4" and item numbers such as "E7" and "P6" refer to DESIGN.md. Script names and switches are the rig's real ones, from [RIG.md](RIG.md).
+
+## Rules for every phase
+
+1. **Toolchain.** Every script pins Xcode 27.2 through `DEVELOPER_DIR` (RIG.md section 1). The default toolchain on this Mac is a beta.
+2. **Floor.** Deployment targets stay macOS 26.0 and iOS 26.0. Anything newer sits behind `#available` with the fallback DESIGN.md names. Each phase ends with a build and a hosted test run on the **iOS 26.5** runtime (iPhone 17 Pro) as well as 27.2.
+3. **Never the real app or the real store.** Mac work uses the render copy (`com.dwjames.iter.render`) through `scripts/shot-mac.sh` and `scripts/smoke-mac.sh`, whose window is never visible. iOS work uses the rig's own simulators ("Iter Shots *"), booted without Simulator.app, always with an in-memory store and sample data.
+4. **The engine is read-only except for exactly these files**, each named by an engine item in DESIGN.md 1.6 and each with one owner. Nothing else in `IterModel`, `IterAstro`, `IterSky`, `IterStore`, `IterAI`, `IterDiscovery`, `IterSync`, `IterUpdater`, `IterPlan`, `IterSources`, `IterSourcesLive`, `IterConditions`, `IterGo` or `IterGoActivity` is touched. (`IterFeatures` is the view-model layer; its E items are in the phase tables.)
+
+   | File | Item | Owner, phase |
+   |---|---|---|
+   | `IterSources/Providers/SearchCompleting.swift` (new) | E2, the protocol | N, phase 1 |
+   | `IterPlan/Schedule/Scheduler.swift`, `ScheduleTypes.swift` | E8, E21 | P, phase 1 |
+   | `IterGoActivity/GoSnapshotSamples.swift` | E23 | P, phase 1 |
+   | `IterConditions/ReportAssembler.swift` | E16 | C1, phase 1 |
+   | `IterPlan/Live/LiveSchedule.swift` | E22 | G, phase 2 |
+   | `IterSourcesLive/Apple/MapKitSearchCompleter.swift` (new), `MapKitPlaceSearch.swift` | E2 (the adapter), E3 | Q, phase 3 |
+   | `IterGo/Handoff/NavigationHandoff.swift` | E9 | H, phase 3 |
+   | `IterGo/Notifications/**` (wording, and the one new trigger of DESIGN.md 7.3) | 7.3 | O, phase 4 |
+5. **A replacement removes what it replaces** in the same phase, with its tests and its tracked snapshots (`git rm`). No screen is left reachable by two paths after phase 2.
+6. **A phase is closed** when its commands pass, its renders exist and have been looked at, and its gates hold. A worker reports the command output, not a summary of it.
+7. **Renders are looked at.** `scripts/shot-mac.sh` and `scripts/shot-ios.sh` draw glass, map tiles and annotations. Their limits are RIG.md section 9. `scripts/shot-mac.sh` captures at the display's scale, which is **1x on this Mac**: a 1280 × 820 pt window gives a 1280 × 820 px PNG, so a position read from a Mac shot is in points, and from a wireframe PNG (2x) in half-points. Mac shots also show an inactive window. The 27.2 iPhone is the two-display "Duo" shape, so phone layout is judged on iPhone 17 Pro with `ITER_SHOT_RUNTIME="iOS 26.5"`. The iPad is the iPad Pro 13-inch on 26.5, which is the size wireframe 11 is drawn at. Nothing taps, scrolls or drags.
+8. **One sample.** Every screen compared with a wireframe is launched in sample mode with the fixed clock, so its numbers are those of [wireframes/SAMPLE-DATA.md](wireframes/SAMPLE-DATA.md).
+
+## The key screens and the switches that render them
+
+**Switches that exist today** (RIG.md): `-IterInMemoryStore`, `-IterSampleDataEnabled`, `-IterFirstRun`, `-IterLocation`, `-IterSeedTrip`, `-IterAppearance light|dark`, `-IterWindowSize WxH`, `-IterSheetDetent peek|half|full`, `-IterFindQuery <text>`, `-IterFindSelect first|saved`, `-IterOpenPlace first`, `-IterSection`, `-IterTab`, `-IterGoSampleRun`, `-IterSeedPins N`, `-IterSeedPinsSpan`, `-IterMapCamera lat,lon,span`, `-IterPanBench [seconds]`, `-IterSmokeQuitAfter`.
+
+**Switches the redesign adds** (worker N in phase 1 unless a phase is named):
+
+| Switch | Values | Effect |
+|---|---|---|
+| `-IterShell` | `new`, `old` | Phase 1 only. Removed in phase 2 |
+| `-IterNow` | an ISO 8601 time | Fixes the clock handed to `AppContainer.sample(options:now:)` (E20). Without it the sample trip starts "tomorrow" from the launch time and the sample scores move with the date |
+| `-IterPanel` | `home`, `suggest`, `results`, `place`, `trip`, `go` | The panel's state at launch |
+| `-IterSheetDetent` | `small`, `medium`, `large` | iPhone. The rig's `peek`, `half`, `full` stay as aliases for good, so `scripts/shot-set.sh` keeps working |
+| `-IterGoSample` | a `GoSample` case, for example `leaveSoon` | Shows the Go tray from `GoSample.<case>.snapshot(now: renderNow)` (E20) |
+| `-IterInspector` | `YES`, `NO` | Mac and iPad: the trip inspector |
+| `-IterClock` | `12`, `24` | Overrides the clock format for a render |
+| `-IterSearchField` | `system`, `hosted` | Phase 1 only: which search field the iPhone sheet uses, for the trial. Removed when the phase closes |
+| `-IterState` | `loading`, `empty`, `offline`, `stale`, `nolocation` | Phase 2: puts the shown screen in that state, from the models' preview states |
+| `-IterMapMode`, `-IterLayer` | `explore`, `driving`, `satellite`; `radar`, `cloud`, `daylight`, `light` | Phase 3 |
+
+The rig's own screen switches are **kept and re-pointed**, not deleted, so that `scripts/shot-set.sh <folder>` produces the "after" set under the same file names as `docs/redesign/baseline/`: `-IterTab find` and `-IterSection find` open Home (Results when `-IterFindQuery` is given); `-IterSection trip` opens the seeded trip; `-IterSection trips` and `places` open Home's See All lists; `-IterFindSelect` and `-IterOpenPlace` open the place card; `-IterTab go -IterGoSampleRun YES` starts Go.
+
+**The sample launch** used for every comparison with a wireframe:
+
+```
+SAMPLE="-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES"
+```
+(`shot-ios.sh` and `shot-mac.sh` add the in-memory store, sample data and no first-run guide themselves.)
+
+The six key screens, each rendered in every phase from 1 on:
+
+| # | Screen | Switches after `$SAMPLE` | Wireframe |
+|---|---|---|---|
+| K1 | Home at three detents | `-IterPanel home -IterSheetDetent small` / `medium` / `large` | 01, 02, 03 |
+| K2 | Suggestions while typing | `-IterPanel suggest -IterFindQuery arch` | 04 |
+| K3 | Results with pins | `-IterPanel results -IterFindQuery "viewpoints near Canyonlands"` | 09 (sidebar) |
+| K4 | Place card | `-IterPanel place -IterFindQuery "viewpoints near Canyonlands" -IterFindSelect saved -IterSheetDetent large` | 05, 09, 14 |
+| K5 | Trip day timeline | `-IterPanel trip -IterSheetDetent large` (Mac and iPad: `-IterInspector YES`) | 06, 10, 11 |
+| K6 | Go tray | `-IterPanel go -IterGoSample leaveSoon -IterSheetDetent small` and `medium` (no `$SAMPLE`: the Go sample carries its own clock) | 07, 08 |
+
+**How to render them:**
+
+```
+# iPhone, the true phone shape (iPhone 17 Pro on iOS 26.5), and the 27.2 runtime (Duo shape)
+ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/shots/k4-place.png $SAMPLE -IterShell new -IterPanel place -IterFindSelect saved -IterSheetDetent large
+scripts/shot-ios.sh iphone dark  build/shots/k4-place-dark-27.png $SAMPLE -IterShell new -IterPanel place -IterFindSelect saved -IterSheetDetent large
+
+# iPad (iPad Pro 13-inch (M5) on iOS 26.5; the 27.2 runtime has no iPad)
+scripts/shot-ios.sh ipad light build/shots/k5-ipad-trip.png $SAMPLE -IterShell new -IterPanel trip -IterInspector YES
+
+# Mac window: glass, tiles and pins drawn; never visible; 1x; inactive-window look
+scripts/shot-mac.sh build/shots/k5-mac-trip.png -- $SAMPLE -IterShell new -IterPanel trip -IterInspector YES
+scripts/shot-mac.sh --size 761x600 build/shots/k4-mac-min.png -- $SAMPLE -IterShell new -IterPanel place -IterFindQuery "viewpoints near Canyonlands" -IterFindSelect saved
+
+# the before/after set, same names as docs/redesign/baseline/
+scripts/shot-set.sh build/after
+```
+
+Contrast and text size on the simulator are set with `xcrun simctl ui <udid> increase_contrast enabled` and `content_size accessibility-extra-extra-extra-large` on the rig's own device before a shot; phase 5 adds a `--matrix` option to `shot-set.sh` for that.
+
+---
+
+## Phase 0. The rig (built)
+
+The rig worker's phase, already in the tree: the Xcode pin, `shot-mac.sh`, `shot-ios.sh`, `shot-set.sh`, `bench-launch.sh`, `bench-pins.sh`, the `Rig/` folder, and the baseline images in `docs/redesign/baseline/`. RIG.md is its report. Two things from the first draft of this plan are still to do and stay with that worker:
+
+| Worker | Owns | Still to do |
+|---|---|---|
+| T (rig) | `scripts/**`, `Rig/**`, `Packages/Iter/Tests/*/Support/**`, `Tests/Hosted/*/Support/**`, `TESTING.md`, `TESTING-iOS.md`, `docs/PERFORMANCE.md`, `docs/redesign/RIG.md` | 1. `IterScreensTests` and the hosted Mac tests compare against references and write only with `ITER_SNAPSHOT_RECORD=1` (today they rewrite tracked PNGs under `Design/snapshots/` on every run). 2. A reference sidecar records the macOS build each PNG was made on; a compare against a reference from another build reports "reference from another OS build" and skips, instead of failing on text rasterisation. 3. `docs/PERFORMANCE.md` rewritten around the rig's baselines |
+
+**To-dos 1 and 2 close before phase 1 starts.** They are the only work in the test `Support/` folders. From phase 1 on, T owns `scripts/**` and `Rig/**` only, and each test bundle's `Support/` folder goes with that bundle's owner in the phase tables.
+
+**Snapshots.** The 64 failing component checks are 32 names recorded on 23 Nov, before macOS 27.2.1. Only the components that survive the redesign are re-recorded (DESIGN.md 4.7, "Keep as is": `WindowSymbol`, `ConfidenceIndicator`, `DataStateView`, `FactorRow`, `SourceLine`, the token swatches). The others are left failing-by-drift for one phase and are deleted with their components in phase 2; they are not re-recorded, because that would write references for views about to be removed. From phase 1, new references go to `Design/snapshots/redesign/`, never into `Design/snapshots/rebuild/`.
+
+**Deletes:** nothing.
+
+**Proves it.**
+```
+cd Packages/Iter && swift test --filter IterUITests        # surviving components pass; the rest listed as known drift
+swift test --filter IterScreensTests && git status --short  # no tracked PNG changed
+scripts/bench-launch.sh                                     # Find: window appeared 386 ms, content ready 523 ms; trip 1,013 ms (RIG.md baselines)
+scripts/bench-pins.sh                                       # 0, 40, 500, 2,000 pins on the current app: p95 8.3, 18.8, 789, 6,768 ms
+ITER_BENCH=1 swift test -c release --filter EngineBenchmark # the five engine figures
+```
+
+---
+
+## Phase 1. Thin shell: the structure, on sample data
+
+**Goal.** See the new structure in the simulator before anything else is built: one map, one panel, the six key screens, in sample mode at the fixed clock, so each can be laid beside its wireframe and compared number for number. That means the values the screens show must exist first: the view-model and engine items behind every number in the wireframes are built in wave A, the screens over them in wave B, the shells in wave C. Search runs through the sample catalogue; nothing can be edited yet; the camera only frames what is shown. The new shell runs only with `-IterShell new`; the app the owner has keeps its screens, but its trip times change, because E21 (the margin) and E23 (the Go sample) are engine changes and are meant to.
+
+It also takes the largest risks first: `MKMapView` under the system sheet, sidebar and inspector (DESIGN.md 3.7), 2,000 pins (P6, P7), the system search field in the sheet (overrule 5), and a 12-hour clock in every layout.
+
+Three waves, because later workers build on earlier ones. Inside wave A one ordering matters: N lands `SearchCompleting.swift` (a protocol and one value type) first, and F1 and the sample completer build on it.
+
+| Wave | Worker | Owns (creates unless marked) | Builds |
+|---|---|---|---|
+| A | **M1 (map core, iOS host)** | `Packages/Iter/Sources/IterMap/Core/**`, `IterMap/iOS/**`, `Packages/Iter/Tests/IterMapTests/**`, `Packages/Iter/Sources/IterFeatures/Map/**`, new `Tests/IterFeaturesTests/Map/**`, `Packages/Iter/Package.swift` (edit: the new target) | E1 `MapSession`. The shared coordinator: annotation classes and the bitmap cache of 3.2, clustering identifiers of 3.3, the diffing of annotations and overlays. The iOS `UIViewRepresentable` host. A debug handle the rig's `-IterSeedPins` and `-IterPanBench` can drive. P6 and P7 |
+| A | **M2 (Mac host, overlays, controls)** | `IterMap/Mac/**`, `IterMap/Overlays/**`, `IterMap/Controls/**` | The `NSViewRepresentable` host and its safe-area insets (3.7), with the check that the Apple Maps mark moves. Route, area and leg-direction overlays. The control cluster of 3.5 on both platforms (location, 3D, compass, zoom work; Map Modes shows a stub menu). The mark's bottom inset on iPhone |
+| A | **U (UI kit)** | `Design/tokens.json`, `Design/TOKENS.md`, `IterUI/Tokens/**`, `IterUI/Score/**`, `IterUI/Text/**`, and new `IterUI/Status/**`, `IterUI/Rows/**`, `IterUI/Timeline/**`, `IterUI/Light/**`, `IterUI/Modules/**`, `IterUI/Resources/**` (the five custom symbols); `Packages/Iter/Tests/IterUITests/**` | The token changes of section 5 (`scripts/tokens.sh`), `ScoreChip` reworked with its clock-format widths (4.1), `StatusLabel`, `PlaceRow`, `TripRow`, the timeline rows, `LightBar`, `WeekGrid`, `CloudBars`, `ActionTile`, `FactPairs`, `ModuleCard`, `DayStrip`, the formats of 6.1 and the transfer sentence of E8 (c), each with component snapshots in light, dark, Increase Contrast, AX3, and a 12-hour and a 24-hour clock |
+| A | **N (navigation and sample)** | `IterSources/Providers/SearchCompleting.swift` (new), `IterFeatures/App/AppNavigator.swift`, `AppRoute.swift`, `LaunchOptions.swift`, `AppContainer+Live.swift` (the clock and the sample completer only), new `IterFeatures/App/IterPerf.swift`, new `IterFeatures/Sample/SampleCompleter.swift`; `Tests/IterFeaturesTests/App/**`, `Tests/IterFeaturesTests/Sample/**` | E2 (the protocol half, first), E13, E12, E20, and every new switch in the table above. M1 and M2 read the switches; they do not own the file |
+| A | **P (plan and trip values)** | `IterPlan/Schedule/Scheduler.swift`, `ScheduleTypes.swift`; `IterFeatures/Build/BuildValues.swift`, `BuildRowFactory.swift`; `IterGoActivity/GoSnapshotSamples.swift`; `Tests/IterPlanTests/**`, `Tests/IterFeaturesTests/Build/**`, `Tests/IterGoActivityTests/**`, `Tests/IterGoTests/**` (new `GoSampleLightTests.swift`, and expectations that quote a plan or fixture time), `Tests/IterScreensTests/Build/**` and `Go*.swift`, `Tests/Hosted/iOS/Go/**` (expectations only) | E21 (the margin in the plan), E8 (a) and (b), E7, E17, E23, with the tests each item names. Re-records the old Trip Builder and Go references that the two engine changes move; they are deleted in phases 2 and 4 |
+| A | **F1 (find and library values)** | `IterFeatures/Find/FindModel.swift`, `FindScores.swift`, `FindTypes.swift`, `FindModel+Results.swift`, new `RecentSearches.swift`; `IterFeatures/Library/LibraryRows.swift`, `LibraryModel.swift`; `Tests/IterFeaturesTests/Find/**`, `Tests/IterFeaturesTests/Library/**` | E4 (completions and local matches in `FindModel`, fed by whatever `SearchCompleting` the container holds), E5, E6, E18, E19 |
+| A | **C1 (conditions values)** | `IterFeatures/Conditions/ConditionsModel.swift`, `ConditionsDerivation.swift`, `ConditionsTypes.swift`; `IterConditions/ReportAssembler.swift`; `Tests/IterFeaturesTests/Conditions/**`, `Tests/IterConditionsTests/**` | E15, E16 |
+| A | **T (rig)** | `scripts/**`, `Rig/**` | Re-points `-IterSeedPins` and `-IterPanBench` at M1's debug handle when `-IterShell new`; maps the rig's screen switches onto `-IterPanel`; adds the six K screens to `shot-set.sh` as a second list, named `key-…` |
+| B | **S (screens)** | new `IterScreens/Panel/**` (`HomeView`, `SuggestionsView`, `ResultsView`, `PlaceCardView`, `TripView`, `GoTrayView`, `PanelRoot`, `Panel/Support/**`), new `Packages/Iter/Tests/IterScreensTests/Panel/**` | The six screens as values-in views, laid out to section 2 and section 7.1, bound read-only to the models in sample mode with the wave A values. Buttons exist; most do nothing yet |
+| C | **I (iOS shell)** | new `iOS/Sources/Shell2/**` (`PhoneShell2`, `PadShell2`, `SheetSearchField`), `iOS/Sources/App/IterIOSApp.swift` (edit: the switch), `project-ios.yml` (edit: link `IterMap`), new `Tests/Hosted/iOS/Shell2/**` | The persistent sheet with the detents of 1.2; the iPad split view and inspector of 1.3 (the sidebar hides under 1180 pt); the map created once. **Both search routes**, switchable with `-IterSearchField system|hosted`, for the trial below |
+| C | **A (Mac shell)** | new `Mac/Sources/Shell2/**` (`MainWindow2`, `SidebarPanel`, `PlaceCardHost`, `TripInspector`), `Mac/Sources/App/AppShell.swift` (edit: the switch), `project.yml` (edit: link `IterMap`), new `Tests/Hosted/Mac/Shell2Tests.swift` | The window of 1.4: sidebar panel, map detail, floating card with the docking rule, inspector, the toolbar of 2.10 |
+
+**Deletes:** nothing. This phase only adds screens. (The switch is the one temporary second path; phase 2 removes it.)
+
+**Proves it.**
+```
+cd Packages/Iter && swift build
+swift test --filter IterMapTests --filter IterUITests --filter IterFeaturesTests --filter IterScreensTests
+swift test --filter IterPlanTests --filter IterGoTests --filter IterGoActivityTests --filter IterConditionsTests   # E7, E8, E15 to E19, E21, E23
+scripts/tokens.sh check
+scripts/render.sh && scripts/smoke-mac.sh --no-build -- -IterShell new -IterPanel home
+scripts/test-mac.sh --only Shell2Tests
+scripts/test-ios.sh                                         # 27.2;  ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh  for the floor
+scripts/shot-set.sh build/phase1 all key-                   # the K screens (named key-…), Mac, iPhone (26.5 and 27.2) and iPad, light and dark
+ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k5-24h.png $SAMPLE -IterShell new -IterPanel trip -IterSheetDetent large -IterClock 24
+ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k1-hosted.png $SAMPLE -IterShell new -IterPanel home -IterSheetDetent small -IterSearchField hosted
+ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k2-hosted.png $SAMPLE -IterShell new -IterPanel suggest -IterFindQuery arch -IterSearchField hosted
+scripts/bench-pins.sh         # Mac render copy: current app and new shell, 0 / 40 / 500 / 2,000 pins, same run
+scripts/bench-pins.sh --ios   # the same on the simulator
+grep -rn "_variant\|NSSelectorFromString\|setValue(.*forKey: \"_" Packages/Iter/Sources/IterMap Packages/Iter/Sources/IterScreens/Panel Mac/Sources/Shell2 iOS/Sources/Shell2   # nothing
+```
+
+**Look at:** each K PNG beside its wireframe, and each number against SAMPLE-DATA.md. Check by eye: one map behind everything; the Apple Maps mark above the small sheet and above the Go tray; the mark right of the Mac card; nothing under the Dynamic Island; chip widths equal down a column; the timeline lane holding "10:40 AM"; no clipped text at the default size.
+
+**Decided in this phase, by trying both:** the search field. K1 and K2 are rendered with `.searchable(placement: .toolbarPrincipal)` and with the hosted `UISearchBar`. The system route is kept if it passes the four checks of DESIGN.md overrule 5; otherwise the hosted bar. The loser's code is deleted before the phase closes.
+
+**Gates.**
+- **Map gate.** P7 at 2,000 pins. P6 as a **relative** gate from one run of `scripts/bench-pins.sh` (and `--ios`) on this Mac: the new map's p95 frame interval at 2,000 pins is no worse than the current app's at 40 pins in the same run, and no more than 1.5 × its own at 40 pins. The absolute budget (p95 ≤ 16.7 ms, hitches under 5 ms per second) is measured on a real iPhone when one can be installed on; that is blocked today on the owner signing in to Xcode, and it does not hold this phase. If P6 or P7 fails after one round of tuning, M1 switches to the model-side clusterer (DESIGN.md 3.3, point 6) in phase 2; no screen changes. If the Mac mark does not follow the insets, the Mac map ends at the sidebar's edge (3.7).
+- **Structure gate.** The lead looks at the six screens beside the wireframes and shows them to the owner. Phase 2 proceeds on the lead's judgement unless the owner objects.
+- P3 (iPhone launch) is recorded as the baseline.
+
+---
+
+## Phase 2. Live data in all four stages; the old app comes out
+
+**Goal.** The new shell is the only shell. Search, Library, the place card, the trip and Go run on the real models and can be edited. Everything the old shells and screens did still works, in its new home (DESIGN.md 1.5).
+
+Workers run in parallel; the views and the values they show exist from phase 1 and the models exist already.
+
+| Worker | Owns | Does |
+|---|---|---|
+| **F (find and library)** | `IterFeatures/Find/**`, `IterFeatures/Library/**`, `IterScreens/Panel/Home*`, `Suggestions*`, `Results*`, `IterScreens/Find/**`, `IterScreens/Library/**` except `Sheets.swift`; `Tests/IterFeaturesTests/Find/**`, `Library/**`, `Tests/IterScreensTests/Find/**`, `Library/**` | Makes Home, Suggestions (local rows and the sample completer until phase 3) and Results live and interactive on `FindModel` and `LibraryModel`. The window and day chips. Sort, filters, the Sources popover with its military mark. All states of 2.1 to 2.3. Removes `FindPinClusterer`, `FindCluster`, `FindMapContent.clusters` and `FindModel+QuickChoices.swift` (the quick choices become the chips) |
+| **C (place card)** | `IterFeatures/Conditions/**`, `IterScreens/Panel/PlaceCard*`, `IterScreens/Panel/Modules/**`, `IterScreens/Conditions/**`; `Tests/IterFeaturesTests/Conditions/**`, `Tests/IterScreensTests/Conditions/**` | Binds the modules of 2.4, including Why (3a) and the summary line. Ports the content of the old Conditions modules (factors, hourly, now, sources) into them. The military marks of 6.5. All states of 2.4. Add to Trip, Save, Edit, Share |
+| **B (trip)** | `IterFeatures/Build/**`, `IterUI/Text/TripText.swift`, `IterScreens/Panel/Trip*`, `IterScreens/Build/**`, `IterScreens/Phone/**`, `IterScreens/Library/Sheets.swift`, `IterScreens/Sheets/**`; `Tests/IterFeaturesTests/Build/**`, `Tests/IterScreensTests/Build/**`, `Phone/**`, new `Tests/IterScreensTests/Sheets/**`, `Tests/IterPlanTests/**` except `LiveSchedule*Tests.swift` | Makes the header, day strip and timeline live on `BuildModel`. Editing: window, set-up, walk-in, dwell, notes, reorder, add and remove stops, start place, undo. All states of 2.5. The modal sheets of 2.8 restyled (`IterScreens/Library/Sheets.swift` moves to `IterScreens/Sheets/`), and **the Score Legend sheet built there** from the Mac's `ScoreLegendView` |
+| **G (Go in the app)** | `IterPlan/Live/LiveSchedule.swift` (E22), `IterFeatures/Go/**`, `IterScreens/Panel/Go*`, `IterScreens/Go/**`, `iOS/Sources/Go/**`; `Tests/IterPlanTests/LiveSchedule*Tests.swift`, `Tests/IterGoTests/**`, `Tests/IterFeaturesTests/Go/**` and `Go*.swift`, `Tests/IterScreensTests/Go*.swift`, `Tests/Hosted/iOS/Go/**`, `Tests/Hosted/iOS/GoWiring/**` | **E22: Late, Missed and Leave now judged on arrival at the stop, with its tests.** Binds the tray and the medium and large content of 7.1 to `GoModel`: status first, by the state table of 7.1 (the clock word from `GoLeaveStatus`; the fit word from `GoStayInfo` only at a stop). Start Trip, the permission flow, End Trip, the undo row. The Go map framing (camera rule 13). `GoText` gains the day word and the vocabulary of 6.3 |
+| **X (shells and map wiring)** | `iOS/Sources/**` except `Go/`, `Mac/Sources/**`, `IterMap/**`, `IterFeatures/Map/**`, `IterFeatures/App/**`, `IterFeatures/Sample/**`, `Settings/**`, `Sharing/**`, the two files at the root of `IterScreens/`, `IterScreens/Panel/PanelRoot*`, `IterScreens/Panel/Support/**`, `IterScreens/Maps/**`, `IterUI/**` except `Text/TripText.swift`, `Tests/Hosted/**` except `iOS/Go/**` and `iOS/GoWiring/**`, `Tests/IterUITests/**`, `Tests/IterMapTests/**`, `Tests/IterFeaturesTests/App/**`, `Map/**`, `Sample/**`, `Settings/**` and `Sharing/**`, `Tests/IterScreensTests/Maps/**`, `Panel/**`, `Support/**` and its two root test files, `project.yml`, `project-ios.yml`, `Package.swift` | `Shell2` becomes the shell (folders renamed to `Shell`). `MapSession` wired to the four models: layers, selection both ways, the camera rules of 3.6, the framing area. Mac commands rewritten to section 8 (map-mode items stubbed until phase 3). `Mac/Sources/App/SmokeSwitches.swift` reads `-IterPanel` (and the rig's aliases). Settings, sharing, import, recovery, store failure and the updater re-attached unchanged. Deletes the old shells and the old UI kit below |
+| **T (rig)** | `scripts/**`, `Rig/**` | `-IterShell` removed from every script; `shot-set.sh` writes the after set |
+
+**Deletes** (with their tests and their PNGs under `Design/snapshots/rebuild/`):
+
+| Area | Files | By |
+|---|---|---|
+| iOS shell and tabs | `iOS/Sources/Shell/PhoneShell.swift`, `PadShell.swift`, `IOSShell.swift`; `iOS/Sources/Screens/FindTab.swift`, `TripsTab.swift`, `SavedTab.swift`, `PadDetail.swift`, `PhoneScreens.swift`, `PhoneSupport.swift` | X |
+| iOS Go tab | `iOS/Sources/Go/GoTab.swift` | G |
+| Mac shell | `Mac/Sources/Shell/DetailView.swift`, `WindowShell.swift`, `Routes.swift`, `Lazy.swift`; `Mac/Sources/Sidebar/SidebarView.swift`, `ScoreLegendView.swift` (after B has built the legend sheet in `IterScreens/Sheets/`); the old `MainWindow.swift` and `ShellCommands.swift` bodies | X |
+| Find screens | all of `IterScreens/Find/` | F |
+| Conditions screens | `IterScreens/Conditions/PlacePageScreen.swift`, `ConditionsEntry.swift`, `ConditionsPlanModules.swift`, `ConditionsSkyModules.swift`, `ConditionsAroundModules.swift`, `ConditionsParts.swift` (content ported into `Panel/Modules/`; `ConditionsFormat.swift` moves there) | C |
+| Trip screens | all of `IterScreens/Build/`; all of `IterScreens/Phone/` | B |
+| Library screens | `IterScreens/Library/AllTrips.swift`, `SavedPlaces.swift`, `LibraryEntry.swift`, `LibrarySupport.swift` (the folder goes once B has moved `Sheets.swift` out) | F |
+| Go screens | `IterScreens/Go/GoRootView.swift`, `GoSheetContent.swift`, `GoStartView.swift`, `GoFlow.swift`, `GoMapLayer.swift`, `GoMapCamera.swift`, `GoScheduleSection.swift`, `GoScreenContract.swift`, `GoSectionBridge.swift`, `GoUndoBanner.swift`, `GoPermissionRow.swift`, `Sections/GoHeroCard.swift`, `Sections/GoAlertsSection.swift`, `Sections/GoConditionsSection.swift`, `Sections/GoFreshnessNote.swift` (their content is ported into `Panel/Go*`). Kept and restyled: `Sections/GoText.swift`, `GoFinishedView.swift` | G |
+| Map leftovers | `IterScreens/Maps/DaylightLayer.swift` (ported into `IterMap`) | X |
+| UI kit | everything in the "Delete" column of DESIGN.md 4.7 | X (the files), with U's replacements already in place |
+| Engine leftovers | `FindPinClusterer`, `FindCluster`, `FindMapContent.clusters`, `FindModel+QuickChoices.swift` and their tests | F |
+| Switches | `-IterShell`, `-IterFindQuick`. The rig's screen switches (`-IterTab`, `-IterSection`, `-IterFindSelect`, `-IterOpenPlace`, `peek`/`half`/`full`) are **kept** as aliases of `-IterPanel` and the new detents | X, T |
+| Docs | banners on `Design/SCREENS.md` and `Design/COMPONENTS.md` saying they describe a removed app (the rewrite is phase 5) | X |
+
+`Preferences.mapStyle` is read through a shim until phase 3 migrates it (E11).
+
+**Proves it.**
+```
+cd Packages/Iter && swift build && swift test                 # every bundle; IterUITests no longer lists known drift
+grep -rn "FindPinClusterer\|PlacePageScreen\|TripBuilderPanel\|PhoneShell\b\|GlassGeometry\|_variant\|FindQuickChoice" Packages Mac iOS Widgets   # nothing
+grep -rn "\.font(\.system(size:" Packages/Iter/Sources Mac/Sources iOS/Sources Widgets/Sources                                   # nothing
+scripts/render.sh && scripts/smoke-mac.sh --no-build
+scripts/smoke-mac.sh --no-build -- -IterPanel trip -IterSeedTrip YES -IterInspector YES
+scripts/test-mac.sh
+scripts/test-ios.sh && ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh
+scripts/shot-set.sh build/after                               # the before/after set and the K screens; plus each state with -IterState
+scripts/bench-launch.sh                                       # gates P1, P2
+scripts/bench-pins.sh && scripts/bench-pins.sh --ios          # P6 again, with real result pins
+```
+Without `-IterSampleDataEnabled` the render copy uses the live sources with an in-memory store (AUDIT section 7): one hidden live run of a search and a place card, read from the log, proves the real wiring.
+
+**Ownership was checked by script** against the real file list for phases 1 and 2 (`python3 docs/redesign/ownership-check.py`): no file has two owners in either phase, and in phase 2 no file under the shells, `IterScreens`, `IterUI`, `IterFeatures`, `IterMap` or their tests is without one.
+
+**Hosted tests added:** one `MKMapView` per window for its whole life (acceptance 3.7-1); selection round trip (row to pin, pin to row); the camera does not move on a score refresh; back steps one level; every row of the "old screens to new homes" tables has a test that reaches its new home; the glass counter (P15) reads at most 2 on each key screen; every timeline row's time equals the one above plus the duration shown (2.5 acceptance 1), on the sample trip and on `BuildPreviewData.canyonCountry(.driveDoesNotFit)`.
+
+**Gates:** P1, P2 (launch no slower than the rig's baseline), P5, P10; P6 (relative) and P7.
+
+---
+
+## Phase 3. The Maps functions
+
+**Goal.** What makes it feel like Maps: live completion, recents, physical features, POI taps, pins and Move, Look Around, the Map Modes menu, light direction, imagery, the multi-stop hand-off, the full Mac menus.
+
+| Worker | Owns | Does |
+|---|---|---|
+| **Q (search)** | new `IterSourcesLive/Apple/MapKitSearchCompleter.swift`, `IterSourcesLive/Apple/MapKitPlaceSearch.swift`, `IterFeatures/Find/**`, `IterScreens/Panel/Suggestions*`, `Home*` (Recents and category chips), tests | E2 (the `MKLocalSearchCompleter` adapter; the protocol and `FindModel`'s side are in from phase 1), E3, E14. Suggestions complete (2.2) on live completions, highlights, the offline and throttled lines, Recents with delete and clear, category chips that search the visible map, Search This Area. Signposts for P4 |
+| **L (map layers)** | `IterMap/**`, `IterFeatures/Map/**`, `IterFeatures/App/Preferences.swift`, tests | E10, E11. The Map Modes menu (2.7) with persistence and migration from `mapStyle`. Light direction (3.4) driven by the card's day and window. Daylight ported. Imagery tile overlays with the timestamp plate and the states of 3.4; Radar disabled until approved. Leg labels. `selectableMapFeatures` on iOS; the long-press and context-menu pin drop; Move with the crosshair; What's Here on Mac |
+| **K (place extras)** | `IterScreens/Panel/PlaceCard*`, `IterScreens/Panel/Modules/**`, new `IterScreens/Look/**`, tests | Look Around preview and viewers and their failing states (2.9), Apple's place detail (2.8) with its fallback, share links with `place-id`, Copy Coordinates |
+| **H (hand-off)** | `IterGo/Handoff/**`, its tests | E9: the `/directions` URL with waypoints and `place-id`; `openMaps` kept for one stop |
+| **A (Mac)** | `Mac/Sources/**`, `Tests/Hosted/Mac/**` | Section 8 complete: every item, every shortcut, the context menus. iPad gets the same shortcuts |
+
+**Deletes:** the `mapStyle` shim and the Settings ▸ Map Style control (Mac and iOS); `FindSuggestions`' local-only path where the completer now supplies the rows; the old Add Spot mode banner code if any survived the port; `IterGo`'s legacy `?daddr=` URL builder.
+
+**Proves it.**
+```
+cd Packages/Iter && swift test --filter IterSourcesLiveTests --filter IterFeaturesTests --filter IterMapTests --filter IterGoTests --filter IterScreensTests
+scripts/test-mac.sh && scripts/test-ios.sh && ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh
+scripts/shot-set.sh build/phase3 all key-                       # the K screens again
+scripts/shot-ios.sh iphone light build/phase3/k4-satellite.png $SAMPLE -IterPanel place -IterFindSelect saved -IterMapMode satellite   # light direction over imagery
+scripts/shot-ios.sh iphone light build/phase3/k3-cloud.png $SAMPLE -IterPanel results -IterFindQuery "viewpoints near Canyonlands" -IterLayer cloud   # the timestamp plate
+log show --last 2m --predicate 'subsystem == "com.dwjames.iter" && category == "perf"' | grep search.   # P4 intervals
+```
+Package tests added: the completer adapter against a scripted `MKLocalSearchCompleter` double (publishes within 5 ms; no request per keystroke beyond `queryFragment`); "Half Dome" resolves to a physical feature in a recorded response; the hand-off URL for 1, 2, 9 and 16 stops (14 waypoints at most); recents keep ten and survive relaunch; the preference migration; each imagery state of 3.4 from a scripted tile loader.
+
+**Gates:** P4, P8, P9. Maps-parity items 1 to 16, 20 to 28 of MAPS-PARITY section 3 each have a test or a render named in the phase report (17 to 19 are owner decision O9).
+
+---
+
+## Phase 4. Go outside the app, and the iPad pass
+
+| Worker | Owns | Does |
+|---|---|---|
+| **W (widgets)** | `Widgets/Sources/**`, `Tests/Hosted/iOS/Go/**` | The Live Activity, Dynamic Island and widgets of 7.2 and 7.4: status first, self-updating countdowns and progress, the strip drawn to scale, tinted and clear appearances, the stale style, one activity per day. Removes the two deprecated `+` on `Text` |
+| **O (notifications)** | `IterGo/Notifications/**` (wording and the "drive got longer" trigger only), tests | 7.3: titles and bodies in the vocabulary of 6.3 with day words; the new trigger at +10 min |
+| **P (iPad)** | `iOS/Sources/Shell/Pad*`, `Tests/Hosted/iOS/Shell/Pad*` | The size-class rules of 1.3 at every iPad width (full, two-thirds, half, Slide Over), the sidebar auto-hide under 1180 pt, keyboard shortcuts, pointer hover, the Go tray as the sidebar's first section (7.1) |
+| **G (Go polish)** | `IterScreens/Panel/Go*`, `iOS/Sources/Go/**` | The finished summary, offline plate, Low Power wording, the next-best stop line |
+
+**Deletes:** the old widget view code replaced in `Widgets/Sources/Views/` (`GoParts.swift` pieces that drew the old chip and the old "Arrive in" layout); the old Go snapshots under `Design/snapshots/rebuild/go/`.
+
+**Proves it.**
+```
+ITER_SNAPSHOT_RECORD=1 scripts/test-ios.sh                    # writes Design/snapshots/redesign/go/* for every GoSample × presentation
+scripts/test-ios.sh && ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh
+cd Packages/Iter && swift test --filter IterGoTests --filter IterGoActivityTests
+scripts/shot-ios.sh ipad light build/phase4/ipad-go.png -IterPanel go -IterGoSample leaveSoon
+scripts/shot-ios.sh ipad light build/phase4/ipad-trip.png $SAMPLE -IterPanel trip -IterInspector YES
+```
+Renders to look at: every `GoSample` in the Lock Screen, compact, minimal and expanded presentations, in light, dark, tinted and clear, with `leaveSoon` laid beside wireframe 12; the iPad at four widths.
+
+**Cannot be proven headlessly** (goes on the owner's device checklist): a Live Activity running on the system, notification delivery and actions, background location on a real drive, the hand-off into Apple Maps.
+
+**Gates:** P14.
+
+---
+
+## Phase 5. Hardening: accessibility, performance, references, documents
+
+| Worker | Owns | Does |
+|---|---|---|
+| **V (verification)** | `Tests/Hosted/**`, `Packages/Iter/Tests/**/Snapshots/**`, `Design/snapshots/redesign/**` | The eight-state matrix (DESIGN.md section 9) for K1 to K6 on iPhone, K3 to K5 on Mac and iPad; AX5; a 12-hour and a 24-hour clock; Double-Length; one right-to-left language; iPhone landscape; Mac at 761 × 600, 960 × 640, 1280 × 820 and full screen. Records the final references. Runs the DESIGN-STANDARDS checklist on the renders and files each "no" |
+| **R (repairs)** | whatever V files, by ticket, one owner per file | Fixes |
+| **Z (performance)** | `IterMap/**`, `IterFeatures/App/IterPerf.swift`, `docs/PERFORMANCE.md` | All budgets P1 to P15 measured and written down with the commands; tuning where a budget is missed. The real-iPhone run of P6 if a phone can be installed on by then |
+| **T (rig)** | `scripts/**`, `Rig/**` | `shot-set.sh --matrix` |
+| **D (documents)** | `Design/GLASS-RULES.md`, `TOKENS.md`, `COMPONENTS.md`, `SCREENS.md`, `HIERARCHY.md`, `IOS-REFERENCE.md`, `FIGMA-MAP.md`, `README.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` | Rewrites them to match what was built; GLASS-RULES loses the private variant, the measured radii and the in-sheet tab bar; SCREENS and COMPONENTS are replaced, not patched |
+
+**Deletes:** `Design/snapshots/rebuild/` in full (the old app's renders) once `Design/snapshots/redesign/` is complete; `Design/snapshots/` top-level pre-rebuild renders and `Design/snapshots-before-firstlight/` if the owner agrees (they describe an app two generations old); any `#if` or dead type the earlier phases left. `docs/redesign/baseline/` is kept: it is the "before".
+
+**Proves it.**
+```
+scripts/test.sh                                               # everything: both packages, Mac hosted, iOS on 27.2 and 26.5
+scripts/bench-launch.sh
+scripts/bench-pins.sh && scripts/bench-pins.sh --ios
+scripts/shot-set.sh build/final all --matrix                  # the eight states, AX5, both clocks, Double-Length, Arabic
+ITER_BENCH=1 swift test -c release --filter EngineBenchmark
+```
+
+**Gates:** every **gate** budget; every MUST on the checklist answered yes on a render; the owner's first-look checklist (TESTING.md, TESTING-iOS.md) done on a real Mac window and a real iPhone. That last step is a person's, and it is the first time drag, menus, hover and a running Live Activity are seen for real.
+
+---
+
+## What happens to the existing snapshot tests
+
+| Today | Becomes |
+|---|---|
+| `IterUITests`: 119 tests, 64 failing on macOS 27.2.1 by text rasterisation | Phase 0 re-records the survivors. Phase 1 adds the new components. Phase 2 deletes the tests of deleted components. From then on the bundle is a gate again |
+| `IterScreensTests`: 148 tests that write PNGs and compare nothing | Phase 0 makes them compare. Phase 1 adds `Panel/` screens, driven by the package's preview fixtures for state coverage (`FindPreviewData`, `ConditionsPreviewData`, `BuildPreviewData`, `GoSample`). Phase 2 deletes the old screen tests with their screens |
+| `Tests/Hosted/Mac` window snapshots (`mac-*`), which draw no glass or pins | Structure is judged on `scripts/shot-mac.sh` PNGs instead, which draw both. The hosted tests stay for behaviour (one map per window, selection, camera) and lose their role as pictures |
+| `Tests/Hosted/iOS` shell, Go, widget renders | Shell replaced in phases 1 and 2; Go and widgets in phase 4 |
+| References under `Design/snapshots/rebuild/` | Frozen; deleted in phase 5. New references under `Design/snapshots/redesign/` with the OS build recorded beside them |
+| `docs/redesign/baseline/` (the rig's before set) | Kept; `scripts/shot-set.sh build/after` writes the after set under the same names |
+| Tolerance | Unchanged, plus the "reference from another OS build" skip, so a system update shows as a warning to re-record, not as 64 failures |
+
+---
+
+## Risks
+
+| # | Risk | Sign | Answer |
+|---|---|---|---|
+| 1 | `MKMapView` in a representable does not sit cleanly under the system sheet, sidebar and inspector (safe areas, gestures passing through, the mark's position on either platform) | Phase 1 renders | It is the first thing built, by two workers (M1, M2). Fallbacks in DESIGN.md 3.7. If the sheet's background interaction does not reach a hosted `MKMapView` on 26.0, the map stays hosted but the sheet is presented from a UIKit container; the screens do not change |
+| 2 | MapKit clustering misses the relative frame gate or flickers at 2,000 pins; many `.required` annotations overlap | P6, P7 in phase 1 | Model-side clusterer, same annotation classes (3.3) |
+| 3 | The system search field misbehaves inside the sheet (it moves to the bottom toolbar on iOS 26, or shows a title row, or cannot report focus) | Phase 1 K1, K2, rendered both ways | First fallback: the hosted `UISearchBar` (already built for the trial). Second: `.searchable(placement: .navigationBarDrawer(displayMode: .always))` with an empty inline title; the small detent grows to fit |
+| 4 | Public regular glass on the Mac card is hard to read over bright imagery | `scripts/shot-mac.sh --dark` and light over Satellite in phase 3 | Explore is the default mode, which is the easy case. Fallback: opaque card. Decided at the owner's first look |
+| 5 | A 12-hour clock or a long locality breaks an alignment that held in the wireframes | Phase 1 K5 with both clocks; phase 5 matrix | Widths are measured from the widest time; second lines truncate at the tail; no fixed heights |
+| 6 | The 27.2 simulator offers only the "iPhone Duo" shape | Known | Phone layout is judged on iPhone 17 Pro on 26.5; both are rendered |
+| 7 | Launch slows because the map and panel are created together | P1, P2 at phase 2 | The panel's lists are lazy; conditions for off-screen rows are not requested; the map applies annotations after first frame |
+| 8 | Scope: phase 1 is no longer thin under the surface (ten workers; the values behind every wireframe number) and phase 2 holds most deletions | Either overruns | Phase 1's value items are small and each is tested on its own; if one lags, its screen shows the old value for that one figure and the phase report says which. In phase 2, if one stage lags, it ships its phase 1 view for one more phase and the old screen for that stage stays deleted, never restored |
+| 9 | Engine edits leak past the files in rule 4 | Diff review | Rule 4 is a closed list of files, each with one owner; a phase report lists every file touched outside `IterUI`, `IterScreens`, `IterMap`, `IterFeatures`, the shells and the widgets, and each must be on that list |
+| 10 | Directions and completer throttling during development | `MKError.loadingThrottled` in logs | Sample data by default; live runs are single, deliberate, and logged |
+| 11 | Several workers in one worktree | Conflicts | The ownership tables above; `Package.swift` and each project spec have exactly one owner per phase; the rig worker alone owns `scripts/` and `Rig/` |
+| 12 | Score accuracy (uncalibrated factors, no light pollution or seeing) is unchanged by a redesign | Owner expectation of "accurate" | The design shows the working (sources, ages, confidence, Why) and never hides a gap; calibration stays a data task on the roadmap, and the night card says which inputs are missing |
+| 13 | E21 and E23 change numbers the current app and its tests show (every trip leave-by moves earlier by the margin; the Go sample's times move) | Old tests and references fail in phase 1 | P owns those tests and re-records the old Trip Builder and Go references once; the changes are the point, and the CHANGELOG says so. E22 changes when Go says Late; its tests pin the three cases at two walk-in lengths |
+| 14 | The absolute frame budget is never measured because no phone can be installed on | The owner has not signed in to Xcode | The relative gate holds the phases; the real-iPhone run is on the owner's checklist and is the first item of phase 5 if it becomes possible |

@@ -1,0 +1,1641 @@
+# Iter redesign: design spec
+
+Written 6 December 2026 on branch `rebuild`. No source file was changed. This is the spec the builders follow. It rests on three documents in this folder, which are its ground truth:
+
+- [AUDIT.md](AUDIT.md): what exists, what to keep, what the app measures today.
+- [MAPS-PARITY.md](MAPS-PARITY.md): what Maps does and what the public APIs allow.
+- [DESIGN-STANDARDS.md](DESIGN-STANDARDS.md): the Liquid Glass and HIG rules (G1 to G38, T1 to T6, C1 to C4, A1 to A4), the Flighty teardown and the review checklist.
+
+Wireframes are in [wireframes/](wireframes/) as SVG at exact point sizes with a PNG beside each. They show structure and density in greyscale. They do not draw glass. Where a wireframe and this text disagree, this text wins.
+
+**Wireframes.**
+
+| File | Shows |
+|---|---|
+| `01-iphone-home-small`, `02-…-medium`, `03-…-large` | The iPhone sheet at each detent on Home |
+| `04-iphone-search-completions` | Suggestions while typing "mesa" |
+| `05-iphone-place-card` | The place card at the large detent |
+| `06-iphone-trip-day-timeline` | A trip day as a timeline |
+| `07-iphone-go-tray`, `08-iphone-go-medium` | Go: the tray, and the medium detent |
+| `09-mac-main-place-card` | Mac: results in the sidebar, the place card over the map, light direction |
+| `10-mac-trip-inspector` | Mac: Library in the sidebar, the trip in the inspector |
+| `11-ipad-trip` | iPad Pro 13-inch, portrait (1032 × 1376, the device the rig renders): sidebar hidden, the trip in the inspector |
+| `12-go-live-activity` | Lock Screen, Dynamic Island and widgets |
+| `13-components` | Score chip sizes and states, map pins, statuses, source lines, the light bar |
+| `14-mac-minimum-window-docked-card` | Mac at 761 × 600: the place card docked in the sidebar, narrow layout |
+
+`wireframes/generate.py` redraws them all (`python3 docs/redesign/wireframes/generate.py`).
+
+**Words used here.**
+- **Panel** means the one surface that holds search, Library, results and cards: the sheet on iPhone, the sidebar column on iPad and Mac.
+- **MUST** and **SHOULD** mean what they mean in DESIGN-STANDARDS.
+- **[26.0]** works at Iter's floor. **[27+]** needs `if #available(iOS 27, macOS 27, *)` and has a stated fallback.
+- **EST** is my estimate of a system metric. The build measures it and the layout does not depend on the exact value.
+- Sizes are points. "iOS" covers iPhone and iPad.
+
+**Sample data used in every wireframe.** One sheet, [wireframes/SAMPLE-DATA.md](wireframes/SAMPLE-DATA.md), holds every number drawn, and every number in it came out of the repository's own sample data run through the real engine, with the engine changes this spec makes (E8, E21, E23) applied where the sheet says so. Planning frames: the app's sample mode with the clock fixed at Mon 7 Dec 2026, 6:20 PM in Moab; the trip "Canyon Country" runs Tue 8 to Fri 11 Dec. Go frames: `GoSample.leaveSoon` as corrected by E23, Sat 24 Oct 2026, 4:17 PM. Formats are US English (12-hour clock, miles, Fahrenheit), as the simulator shows by default.
+
+---
+
+## 0. Direction and principles
+
+### 0.1 The design in one paragraph
+
+Iter opens on a map and never leaves it. One panel holds everything you type and everything you keep. Selecting a thing shows its card in that panel (or, on a wide Mac window, beside it) and the map re-frames around it. A trip is a timeline of one day at a time: when to leave, how long the drive is, when to set up, when the light is. Every time and score is large, exact, in tabular digits, and says its day, its source and its age. On the road the panel becomes a tray with one countdown and one button, and the Lock Screen carries the same line.
+
+### 0.2 Principles
+
+1. **One map per window.** It is created once and lives until the window closes. Nothing replaces it. Everything else floats over it.
+2. **One owner of camera and selection.** A single `MapSession` object per window holds what is selected, what is drawn and where the camera should go. Screens ask it; they never move a map themselves.
+3. **System surfaces first.** Sheet, sidebar, inspector, toolbar, menus, popovers and alerts are the system's, unpainted. Custom glass is two clusters at most: the map controls, and one more (the Mac place card, or the iPhone Search Here button).
+4. **The answer first, then the working.** Each card opens with one display number (a countdown or a score), then the facts behind it, then the sources.
+5. **Time is the axis.** Lists of stops are timelines. Rows are departure-board lines: one subject, one time, one score, columns aligned.
+6. **Never a number alone.** A score always travels with its window symbol, its time and its day word when the day is not today. Its source and age are on the card or one tap away.
+7. **Status is said three ways.** A symbol, a word and a role colour. Never colour alone, never a ramp colour.
+8. **Honest about gaps.** "No forecast", "Estimated", "Offline", "Stale, as of 6:29 AM" are states with their own design, not error pop-ups.
+9. **Nothing moves the map but the user's intent.** The camera rules in section 3.6 are a closed list.
+10. **Delete what is replaced.** Each build phase names the files it removes. No old path stays reachable.
+
+### 0.3 Where this spec overrules the lead, and why
+
+| # | Lead's direction | This spec | Why |
+|---|---|---|---|
+| 1 | The map layer was left open; MAPS-PARITY recommends staying on SwiftUI `Map` | **The map is `MKMapView`** in one representable per platform (`IterMapView`) | The 27.2 SwiftUI MapKit interface has no tile overlay at all (checked: no "tile" symbol), so weather imagery cannot be drawn there. `MKMapView` also brings collision-aware clustering with view reuse (`clusteringIdentifier`, `displayPriority`, `collisionMode`), `selectableMapFeatures` on iOS, and exact edge padding for framing. The cost is building the control stack ourselves, which section 3.5 specifies |
+| 2 | Clustering "proven at 2,000" | **MapKit's own clustering**, not Iter's grid. `FindPinClusterer` is removed | The grid ignores real pin sizes, which is why chips overlap today. MapKit clusters on actual view collisions. A model-side quadtree is the named fallback if the 2,000-pin gate fails (section 10) |
+| 3 | Mac: "the place card as a card over the map" | Kept, with one rule added: when the free map would be under 620 pt wide, the card **docks into the sidebar** (same view, pushed over the list) | At 1280 pt with the inspector open, a 360 pt card leaves a 200 pt sliver of map. A sliver is worse than a docked card |
+| 4 | iPad "follows the same structure" | On iPad the place card lives **in the sidebar column**, never as a floating card | At 26.0 there is no system floating panel on iPad, and DESIGN-STANDARDS 2.3 forbids a hand-built one. The iPadOS 26 sidebar already floats as glass over the map (img: `ios/sim/p7-ipad-trip.png`) |
+| 5 | iPhone: "the search field at its top" | The field is the system's: `.searchable(text:isPresented:placement: .toolbarPrincipal)` on the panel's root, so it sits in the sheet's own navigation bar with no title row. A hosted `UISearchBar` is the fallback, **decided by trying both in phase 1** (screens K1 and K2) | Changed after REVIEW-1 S15. The first draft chose the hosted bar because the default `.searchable` placement puts a title row above the field; `.toolbarPrincipal` (iOS 15) avoids that with a system component (G31). The hosted bar is taken only if the system route fails one of four checks: the field shows at the small detent with no title row; it stays at the top of the sheet rather than moving to the bottom toolbar on iOS 26; focusing it lets Iter raise the detent and Cancel restores it; it is gone on a pushed card |
+| 6 | "Weather imagery on the map if the audit's adapters can feed it" | Two layers only: **radar** (IEM NEXRAD, United States, off until the owner approves the licence) and **yesterday's cloud** (NASA MODIS true colour, labelled with its date). No geostationary cloud, no smoke polygons | Those two are the only adapters that serve Web Mercator `{z}/{x}/{y}` tiles an `MKTileOverlay` can draw. GIBS geostationary layers are EPSG:4326 WMTS and EUMETSAT is WMS; `SmokeAnalysis` keeps a polygon count but no geometry. Saying "live cloud" for a day-old image would break principle 8 |
+| 7 | "Large tabular numerals" | The display size is the system `largeTitle` in bold, tabular (34 pt iPhone, 26 pt Mac). No fixed 56 pt numerals | T1: text scales with Dynamic Type. A bold `largeTitle` beside 15 pt secondary text carries the hierarchy |
+| 8 | "Completions on screen within a tenth of a second of the keystroke settling" | Split into what Iter controls: local rows in the next frame; Apple's completions on screen within 100 ms **of the completer delivering them** | The completer waits and calls the network on its own schedule (MAPS-PARITY 4.6). A budget Iter cannot control is not a budget |
+| 9 | Maps parity item 17 (route alternates, steps list) and 19 (avoid tolls) | **Not built** in this rebuild. Real route lines and per-leg time and distance are | Maps does this better after hand-off, each alternate costs directions quota, and the engine throws steps away today. Listed as owner decision O9 |
+| 10 | "Tapping Apple's own points of interest where the platform allows" | iPhone and iPad: yes. **Mac: Control-click ▸ What's Here?** instead | macOS has no public API to select base-map features (MAPS-PARITY 4.2) |
+| 11 | "Mac menus and shortcuts that agree with Maps" | ⌘1 to ⌘4 become map modes and ⌘R becomes Directions, as in Maps. Refresh Conditions moves to ⇧⌘R | Iter no longer has sections to switch between, so ⌘1 to ⌘3 are free. Owner decision O6 records the ⌘R change |
+| 12 | G31 asks for the iPhone search field at the bottom of the screen | The field is at the top of the sheet | At the small detent the top of the sheet is the bottom of the screen, which is where Maps puts it. When the sheet is raised the field rises with it; a second field at the screen's bottom would be a duplicate |
+| 13 | MAPS-PARITY 9 and 11: the place card replaces the list in place, and swiping the card down steps back | The card is **pushed** in the panel's navigation stack; dragging the sheet down only changes the detent | A push gives the system's back button, its edge swipe and its title handling for nothing. A drag that sometimes resizes and sometimes navigates is a custom gesture on a system sheet; Close and Back each step exactly one level instead |
+
+Everything else in the lead's direction stands.
+
+### 0.4 The owner's goals and where each is met
+
+| Goal (22 Nov and 6 Dec 2026) | Where |
+|---|---|
+| Find places; use AI to search maps and other sources | 2.2 (Ask Iter row, completions), 2.3 (results with sources), 2.4 module 11 (why, citations) |
+| Google, Reddit and other sources | Listed as "Not set up" until the owner supplies access (O15); the Sources popover shows every source asked |
+| Good, free sources | Source lines on every figure (6.1, 6.2); Sources grouped by tier (6.5); radar waits on a licence (O8) |
+| **Military sources as much as possible** | 6.5: the shield and the origin label on every figure that came from one (source lines, the Now module's station, Why, Go's station line), Military listed first under Sources and in Settings, and the on-device military standards (MGRS, World Magnetic Model) named. More military models are O23 |
+| Weather and sky data for places | 2.4 modules 3 to 9 |
+| A trip-building experience | 2.5, 4.4 |
+| Trip mode with ETA, leave times, current weather, forecasting, live sky index | Section 7; the one definition of leave-by and spare in 6.4 |
+| Functions of Maps on Mac and iOS | Section 3, 2.7, 2.9, section 8; MAPS-PARITY section 3 item by item in BUILD-PLAN phase 3 |
+| The feeling of Flighty | 0.2 principles 4 to 7; 4.4 (timeline, Tight), 7.2 (Live Activity) |
+| Accurate | 6.4 (the engine's arithmetic, shown one tap from every time), 6.1 (durations that add up), SAMPLE-DATA.md (every wireframe number from the engine) |
+| Fast | Section 10 |
+| Full of details | 2.4 (twelve modules, Why), 3.4 (light direction, imagery) |
+| Liquid Glass by the HIG | Section 12 |
+
+---
+
+## 1. Structure per platform
+
+### 1.1 The pieces, all platforms
+
+| Piece | What it is | Owner type |
+|---|---|---|
+| **Map** | One `IterMapView` per window, full-bleed | `MapSession` (new, `IterFeatures/Map/`) |
+| **Panel** | Search field, then Home (Library), Suggestions, Results, and pushed cards | `AppNavigator` (extended: `path: [AppRoute]`, `detent`) |
+| **Place card** | One view, `PlaceCardView`, shown in the panel or in the Mac floating card | `FindModel` selection plus one `ConditionsModel` |
+| **Trip** | Header, day strip, one day's timeline | `BuildModel` |
+| **Go** | Tray, conditions, today's timeline | `GoModel` |
+| **Map controls** | One custom glass cluster | `MapSession` |
+
+### 1.2 iPhone
+
+One full-screen map. One system sheet, always presented, never dismissed (`interactiveDismissDisabled`). No tab bar.
+
+**Detents.**
+
+| Detent | API | Height | Shows |
+|---|---|---|---|
+| Small | `.height(smallDetent)` | 104 (EST: grabber zone 20, top row 48, gap 8, home-indicator clearance 28). Scales with Dynamic Type: `@ScaledMetric(relativeTo: .body)`, capped at 148 | The top row only: the search field on Home and Results; the title and one fact line on a card |
+| Small, Go running | `.height(goDetent)` | 204 (EST), capped at 280 | The Go tray (section 7.1) |
+| Medium | `.medium` | system, about half | Top row plus the first screenful |
+| Large | `.large` | system | Everything; the sheet goes edge to edge and near-opaque by itself |
+
+- `presentationBackgroundInteraction(.enabled(upThrough: .medium))`, `presentationDragIndicator(.visible)`. No `presentationBackground` (G3).
+- The sheet's content is a `NavigationStack(path:)` bound to `AppNavigator.path`.
+- **Which detent when.** Launch: medium. Focusing search: large. Submitting a search: medium. Tapping a list row: medium. Tapping a pin: the detent does not change (small stays small, and shows the name). Opening a trip: medium. Starting a trip: small (the tray). The user's own drag is never overridden afterwards.
+- **Modal work** (New Trip, Change Dates, Edit Place, Settings, Import, Apple's place detail) is a second, ordinary sheet over the panel. At most one at a time (G27). The panel is the app's main surface, not "a sheet" for that rule.
+- Landscape and compact height: `.medium` is unavailable there, so the detents are small and large. Nothing else changes.
+
+**How you move.**
+
+```
+Home ──type──▶ Suggestions ──Return or tap──▶ Results ──tap row or pin──▶ Place card
+  │                                               ▲                          │
+  │◀────────────── clear (x) ─────────────────────┘◀──────── back ───────────┘
+  ├──tap trip──▶ Trip (header, day strip, timeline) ──tap stop──▶ Place card (stop context)
+  ├──tap saved place or pin──▶ Place card
+  └──Start Trip──▶ Go becomes the root; Search button pushes Home on top of it
+```
+
+Back steps exactly one level. Swiping the sheet down never navigates; it only changes the detent.
+
+### 1.3 iPad
+
+Layout follows the size class.
+
+- **Compact width** (Slide Over, narrow windows): the iPhone layout, unchanged.
+- **Regular width:** `NavigationSplitView` with two columns. The sidebar column is the panel (`navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)`). The detail is the map, full-bleed under the sidebar. A trip opens in `.inspector` on the trailing edge (`inspectorColumnWidth(min: 380, ideal: 400, max: 480)`).
+- The place card pushes inside the sidebar column.
+- When a trip opens and the window is under 1180 pt wide (sidebar 360 + inspector 400 would leave under 420 pt of map), `columnVisibility` becomes `.detailOnly`; the sidebar button brings it back over the map. That covers every iPad in portrait, the 13-inch included. Wireframe: `11-ipad-trip`.
+- Search is `.searchable(text:placement: .sidebar, prompt:)`. While the sidebar is hidden, the leading toolbar group shows the sidebar button and a Search button; Search shows the sidebar and focuses the field (⌘F does the same).
+- Go runs on iPad as it does today; its tray is the first section of the sidebar column.
+- [27+] Nothing in the layout needs 27. `presentationPlacement(.leading)` is not used (owner decision O1).
+
+### 1.4 Mac
+
+One window scene. `NavigationSplitView` (sidebar, detail) plus `.inspector`.
+
+| | Min | Ideal | Max | Token |
+|---|---:|---:|---:|---|
+| Window | 761 × 600 | 1280 × 820 | none | `layout/windowMinWidth`, `windowMinHeight` (unchanged) |
+| Sidebar | 280 | 300 | 360 | `layout/sidebarMin`, `sidebarIdeal` 280→300, `sidebarMax` 320→360 |
+| Inspector (trip) | 380 | 440 | 560 | `layout/inspectorMin` 280→380, `inspectorIdeal` 320→440, `inspectorMax` 420→560 |
+| Place card | 360 fixed | | | `layout/placeCardWidth` (new) |
+| Free map for a floating card | 620 | | | `layout/placeCardFreeMapMin` (new) |
+
+- **Sidebar** = the panel: `.searchable(text:placement: .sidebar)`, then a `List` with `.listStyle(.sidebar)`. Search results replace the Library in the same list, as in Maps for Mac.
+- **Detail** = the map, under the toolbar, the sidebar and the inspector (`.ignoresSafeArea()`), with the map's safe-area insets set from them (section 3.7).
+- **Place card** floats at the map's top-leading corner: 12 pt from the sidebar's trailing edge, 12 pt under the toolbar, 360 wide, as tall as its content up to 12 pt above the window bottom, scrolling inside. When `detailWidth − inspectorWidth < 620` it docks: the same view pushes into the sidebar list's place, with a back button. Wireframe: `09-mac-main-place-card`.
+- **Trip** = the inspector. The sidebar keeps showing the Library with the open trip selected. A stop's detail pushes inside the inspector (`NavigationStack` in the inspector), so the timeline and the map stay visible. Wireframe: `10-mac-trip-inspector`.
+- **Toolbar:** section 2.10. **Menus:** section 8.
+- Opening the inspector in a window under 1040 pt wide collapses the sidebar (`columnVisibility = .detailOnly`); closing the inspector restores it. The user can re-open the sidebar at any time.
+- Test sizes: 761 × 600, 960 × 640, 1280 × 820, 1728 × 1117 (full screen).
+
+### 1.5 Old screens to new homes
+
+"Removed" means the screen is not carried over and its file is deleted in the phase shown in BUILD-PLAN.md.
+
+**Mac**
+
+| Old surface (AUDIT section 3) | New home |
+|---|---|
+| Main window: sidebar with Find, All Trips, Saved Places | Sidebar panel: search, then Library (Trips, Saved Places, Recents). The three section rows are **removed**: there is one map, so there is nothing to switch between |
+| Sidebar search field (custom glass capsule) | **Removed.** `.searchable(placement: .sidebar)` (G5, G31) |
+| Sidebar bottom bar: legend popover and + menu | **Removed.** + is a toolbar menu and File menu items (G25). The legend is Help ▸ Score Legend and a row in the Map Modes menu |
+| Find: full-bleed map with a floating glass card | The map, plus results in the sidebar |
+| Find: results card (order, filters, sources, lookup) | Results in the sidebar (section 2.3). Sources is a popover from the results header |
+| Find: place card | `PlaceCardView` in the floating card (section 2.4) |
+| Find: own spot card, Add Spot, Adjust Location, Move tip | Place card for an own spot; Drop Pin and Move (section 2.9) |
+| All Trips (grid of trip cards) | **Removed as a page.** Trips are rows in the Library with folders as disclosure groups. Reason: a full page takes the map away |
+| Trip: route map plus Trip Builder inspector | The map plus the trip inspector (section 2.5). Day cards and stop cards become a timeline |
+| Trip Builder header, meta row, day selector, day cards, stop cards, drive rows | Trip header, day strip, timeline rows (section 4) |
+| Add Stop popover; set-up popover; stop context menu | Add Stop: a popover from the timeline's Add Stop row, or drag from the sidebar. Set-up and walk-in: fields in the stop's detail. Context menu: kept |
+| Saved Places (map plus list card) | Library ▸ Saved Places rows; pins always on the map |
+| Place page (Conditions), a full page | **Removed as a page.** Its modules move into the place card (section 2.4). Reason: it replaced the map (rough spot 4) |
+| Sheets: New Trip, Change Dates, Edit Place | Kept as system sheets, restyled as grouped forms (section 2.8) |
+| Recovery notice; store-failure window | Kept unchanged |
+| Import confirmation, notices, Reset alert, file panels | Kept unchanged |
+| Settings: General, Search, Sources & Credits, Keys, Updates | Kept. General gains Units and Time Format; Map Style moves out to the Map Modes menu |
+| Update window | Kept unchanged |
+| Menus | Rewritten (section 8). The menu named "Go" is **removed** |
+
+**iPhone**
+
+| Old surface | New home |
+|---|---|
+| Shell: map plus sheet with a tab bar inside (Find, Trips, Saved, Go) | Map plus sheet; **tab bar removed** (resolves D6 and G20) |
+| Find tab: idle with Today, Tomorrow, Near You | Home. The three quick choices become the window and day chips on Results (section 2.3) and the category chips on Home |
+| Find tab: searching, results, lookup, Add target | Suggestions and Results |
+| Place card pushed in the sheet; place page at full height | One place card (section 2.4); the page is **removed** |
+| Trips tab: list, folder, trip builder, Start Trip bar | Home ▸ Trips; Trip (section 2.5). The floating Start Trip bar is **removed**; Start Trip sits in the trip header |
+| Saved tab | Home ▸ Saved Places |
+| Go tab: start, running, finished, End Trip dialog | Go as the sheet's root while a trip runs (section 7). Start is the Start Trip button on a trip |
+| Settings sheet | Kept; opened from the More button beside the search field |
+| First-run guide | Kept; three pages rewritten for the new structure |
+| Sheets: New Trip, Change Dates, Place editor; recovery; store failure | Kept |
+| Sharing | Kept unchanged |
+| Live Activity, Dynamic Island, Next Stop widget | Kept, restyled (section 7) |
+
+**iPad**
+
+| Old surface | New home |
+|---|---|
+| Split view sidebar with Find, Trips, Saved Places, Go, Settings | Sidebar panel as on the Mac. Settings moves to the More button |
+| Find: map with floating card, search in the navigation bar | Map; search and results in the sidebar |
+| Trip: route map plus inspector plus Start Trip bar | Map plus inspector; Start Trip in the trip header |
+| All Trips, Saved Places, place page, Go detail, Settings in the detail | Library rows; place card in the sidebar; Go tray in the sidebar; Settings as a sheet |
+| Compact width falls back to the phone shell | Unchanged |
+
+### 1.6 What the view models must add
+
+The engine stays as it is except for these. Nothing else in the 41,000 lines changes.
+
+| # | Where | Add | Needed by |
+|---|---|---|---|
+| E1 | `IterFeatures/Map/MapSession.swift` (new) | `@MainActor @Observable final class MapSession`: `selection: MapSelection?` (`.place(id)`, `.stop(tripID, stopID)`, `.dropped`, `.appleFeature(MapFeatureRef)`), `layers: MapLayers` (results, saved, trip, go, dropped pin, light direction, area outline, imagery), `command: CameraCommand?` with a serial number, `visibleRegion`, `insets`, `mode: MapMode`, `tracking: TrackingMode`, `heading`. Value types only; no MapKit import | Everything in section 3 |
+| E2 | `IterSources/Providers/SearchCompleting.swift` (new; phase 1) and `IterSourcesLive/Apple/MapKitSearchCompleter.swift` (new; phase 3) | `protocol SearchCompleting` (`update(fragment:region:)`, `results: AsyncStream<[SearchCompletion]>`, `resolve(_:) async throws -> [Place]`) and its `MKLocalSearchCompleter` adapter. `SearchCompletion`: `id`, `title`, `subtitle`, `titleHighlights`, `subtitleHighlights`, `kind` (`.place`, `.query`). The protocol and the value type land first, in phase 1, because the sample completer (E20) and `FindModel` (E4) build on them | Suggestions |
+| E3 | `IterSourcesLive/Apple/MapKitPlaceSearch.swift` | Add `.physicalFeature` to `resultTypes`; set `regionPriority` | "Half Dome" finds the dome |
+| E4 | `IterFeatures/Find/FindModel.swift` | `completions: [SearchCompletion]`, `localMatches: [PlaceMatch]`, `select(_ completion:)`. Feed the completer on every change of `text` with no added debounce | Suggestions |
+| E5 | `IterFeatures/Find/RecentSearches.swift` (new) | `RecentSearches` (ten entries, `UserDefaults`, no schema change): `entries`, `record(_:)`, `remove(_:)`, `clear()` | Home ▸ Recents |
+| E6 | `IterFeatures/Find/FindScores.swift` | `FindScore` gains `day: LocalDay`, `end: Date`, `band: LightBand?`, `asOf: Date?`, `source: SourceID?`, `isStale: Bool`. `FindModel` gains `scoreTarget: FindScoreTarget` (`day: LocalDay?`, `kind: LightWindowKind?`). A nil day means "next": the first day on which the window has not ended in the place's zone. A nil kind means the place's own intent window, as `FindScore.headline` picks it today | Chips that say their day, window and age |
+| E7 | `IterFeatures/Build/BuildValues.swift`, `BuildRowFactory.swift` (values only) | `BuildDrive.arrive: Date?` (= `leaveBy` + the drive: when you park if you leave at leave-by). `BuildDrive.marginSeconds` (= `StopSchedule.safetyMargin`, E21). `BuildDrive.parkBy` (= `StopSchedule.arriveBy`). `BuildDrive.spareSeconds: TimeInterval?` = `StopSchedule.leaveBy` − the previous stop's `StopSchedule.departAt`, and **nil** wherever the scheduler makes no such check: the trip's first stop; a leave after an overnight stay (the effective morning rule); a stop with no constraint (`Scheduler.StopTiming.constraint == nil`: a lodging with no fixed arrival, a waypoint); an evening-before drive. `BuildDrive.rule: LeaveRule` says which of those applies (`.deadline`, `.afterOvernight`, `.flexible`, `.eveningBefore`). `BuildStop.windowStart`, `windowEnd`, `setUpBy`. `BuildDayHeader.light: DayLightSpans`: the morning events (civil dawn, sunrise, +6° up) at the day's first light stop and the evening events (+6° down, sunset, civil dusk) at its last, each with the stop it came from. `BuildDayHeader.drivingSeconds` counts every leg driven that day. Definitions: section 6.4 | Timeline, spare, Tight, light bar |
+| E8 | `IterPlan/Schedule/Scheduler.swift`, `ScheduleTypes.swift`; `IterUI/Text/TripText.swift`; tests in `Tests/IterPlanTests/SchedulerTests.swift` | (a) A lodging or waypoint that opens a day is timed backward from the next bound stop of its own day: it must be left by that stop's leave-by, so its own arrive-by is that minus its dwell and its leave-by that minus the drive and the margin. Today it is chained from the previous day's last stop: the sample trip's Friday fuel stop reads "arrive 19:02" on Thursday and puts 2 h 06 min of Friday's driving on Thursday. (b) `StopSchedule.transferTiming` reports the rule actually used: `.morning` when the previous stop is an overnight lodging, whatever the trip's setting (today it reports `.eveningBefore` for Thursday's Mesa Arch, which was scheduled by the morning rule). (c) The transfer sentence is built from parts from that effective rule, not concatenated: "Leave by 6:08 AM · Thu, Dec 10" (rough spot 12) | Timeline |
+| E9 | `IterGo/Handoff/NavigationHandoff.swift` | Build `https://maps.apple.com/directions?destination=…&waypoint=…&mode=driving` with the rest of today's stops as waypoints (14 at most) and `place-id` when the MapKit identifier is known. Keep `openMaps` as the fallback for one stop | Navigate, Directions |
+| E10 | `IterFeatures/Map/ImageryCatalog.swift` (new) | The drawable layers: those with `scheme == .xyz`, filtered by coverage at the map centre, each with `validTime(now:)` and its attribution. `MapSession.layers.imagery: ImageryChoice?` | Weather imagery |
+| E11 | `IterFeatures/App/Preferences.swift` | `mapMode` (`explore`, `driving`, `satellite`; replaces `mapStyle`, default `explore`; old `hybrid` and `satellite` migrate to `satellite`, old `standard` to `explore`), `satelliteLabels` (default true), `scorePinsBy`, `showLightDirection`, `imageryLayerID`, `units`, `timeFormat` | Map Modes menu, formats |
+| E12 | `IterFeatures/App/IterPerf.swift` (new) | `os.signpost` intervals and events named in section 10, plus a frame-time recorder protocol the shells implement | Budgets |
+| E13 | `IterFeatures/App/AppNavigator.swift`, `AppRoute.swift` | `path: [AppRoute]`, `detent: PanelDetent`; routes `.results`, `.stop(trip: UUID, stop: UUID)`, `.go`, `.allTrips`, `.savedPlaces` | Panel navigation |
+| E14 | `IterFeatures/Find/FindModel+Selection.swift` | `whatsHere(at: Coordinate) async -> Place?` (reverse geocode plus nearest POI within 150 m) and `selectAppleFeature(_ ref: MapFeatureRef)` | Mac What's Here, iOS POI taps |
+| E15 | `IterFeatures/Conditions/ConditionsModel.swift`, `ConditionsDerivation.swift`, `ConditionsTypes.swift` | `ConditionsModel.week: [WeekRow]`: one row each for golden morning, golden evening and night, seven days each, every cell with score, confidence and load state. Read from the reports the feed already holds for the outlook days (`report.daylight.windows`); no new request and no change of `selectedDay` to fill it. Selecting a cell calls `select(day:)` and `scrub(toWindow:)` | Light This Week (REVIEW-1 S1) |
+| E16 | `IterConditions/ReportAssembler.swift` (expose what it already has), `IterFeatures/Conditions/ConditionsTypes.swift` | `ConditionsModel.freshness: [FreshnessFact]`: `label`, `sourceID`, `sourceName`, `origin: SourceOrigin?`, `issuedAt: Date?`, `fetchedAt: Date`, `isStale`. Built from `Provenance`, beside today's pre-formatted `ProvenanceLine` strings ("run 12Z"), which the new screens do not use | Source lines with a local run time, an age and a military mark (S1, S2) |
+| E17 | `IterFeatures/Build/BuildValues.swift`, `BuildRowFactory.swift` | `BuildDayHeader.moonIllumination: Double` and `moonPhaseName`, from the `DayLight` the model already computes for the day | The day's Moon figure (S1) |
+| E18 | `IterFeatures/Find/FindTypes.swift`, `FindModel+Results.swift` | `DriveTime.meters: Double?` (the route's road distance) and two more `FindDriveBasis` cases, `.typicalTraffic` and `.liveTraffic`, from `Route.isTrafficAware` | "38 min drive · 28 mi" in Find rows (S1). Until the router answers, a row shows the straight-line distance with the word "away" |
+| E19 | `IterFeatures/Library/LibraryRows.swift`, `LibraryModel.swift` | `PlaceRow` gains `origin`, `isSaved`, `score: FindScore?` and `drive: DriveTime?`, filled through the same `FindScoreSource` and router queue that Find rows use, for rows on screen only | Scores and drive times on Home and in the Mac sidebar; own spots kept out of Home |
+| E20 | `IterFeatures/Sample/SampleCompleter.swift` (new), `IterFeatures/App/LaunchOptions.swift`, `AppContainer+Live.swift` | A `SearchCompleting` (E2) for sample mode that completes from the curated catalogue's names. `-IterNow <ISO 8601 time>` fixes the clock handed to the sample services in `AppContainer+Live.swift` (`SampleServices.make(now:)`). `-IterGoSample <case>` shows the Go tray from `GoSample.<case>.snapshot(now: renderNow)`. With `-IterNow`, sample mode also seeds two recent searches ("viewpoints near Canyonlands", "Dead Horse Point") | Phase 1 screens that match the wireframes number for number (S9) |
+| E21 | `IterPlan/Schedule/Scheduler.swift`, `ScheduleTypes.swift`; tests in `Tests/IterPlanTests/SchedulerTests.swift`, `SchedulerV2Tests.swift` | **One leave-by everywhere.** `Scheduler.run` subtracts the same safety margin Go subtracts: `leaveBy = constraint − leg.seconds − LiveSchedule.safetyMargin(forDriveSeconds: leg.seconds)` (the one function, 5 min + 10% of the drive, already in `IterPlan`). `driveDoesNotFit` is judged against that leave-by; an evening-before drive must be done a margin before the arrive-by. A flexible stop gets no margin. New field `StopSchedule.safetyMargin: TimeInterval`. Tests: for every stop with a deadline in the sample trip, `leaveBy + leg + margin == arriveBy`; the plan's leave-by equals `LiveSchedule`'s for the same leg and drive time; a leg whose free time falls inside the margin reports `driveDoesNotFit` | The same leave-by, spare and fit word in the plan and in Go (O21) |
+| E22 | `IterPlan/Live/LiveSchedule.swift`; tests in `Tests/IterPlanTests/LiveScheduleTests.swift`, `LiveScheduleGoTests.swift` | **Go counts the walk-in.** Today Late and Missed compare the car-park arrival with `setUpBy` and the window's end, so the walk-in is free: at Delicate Arch (50 min walk-in) Go says "Leave now" until you would reach the arch 30 min into a 42-minute window. Change: `atStop = departing + drive + walkIn`; Missed when `atStop > window.end`; Late when `atStop > setUpBy`, with `late(by:)` = `atStop + setUp − window.start` (how long after the window starts you are ready) and `arrivesAfterSetUpBy` = `atStop − setUpBy`; "Leave now" lasts from leave-by until then, which is exactly the margin. `LiveStop.projectedArrival` stays the car-park time and a new `LiveStop.projectedReady` carries `atStop + setUp`. Tests: the three cases at an 8 min and a 50 min walk-in; "Leave now" lasts exactly the margin; a stop with no walk-in behaves as today | Late, Missed and Leave now that are true at the stop (O24) |
+| E23 | `IterGoActivity/GoSnapshotSamples.swift`; tests in `Tests/IterGoActivityTests/`, and a new `Tests/IterGoTests/GoSampleLightTests.swift` (that bundle can see `IterSky`) | **The Go sample agrees with the light engine.** Today the fixture lays Mesa Arch's blue evening 22 min after its sunset and makes every golden window 60 min; `LightEngine` starts blue evening at sunset. Change: every window in the fixture is the engine's for the fixture's place and date (Mesa Arch, Sat 24 Oct 2026: golden evening 5:52 to 6:29 PM, blue evening 6:29 to 6:56 PM); the frame's sunset is fixed at that time and each case moves `renderNow` instead (`leaveSoon`: 4:17 PM, so "leave in 11 min" stands). The fixture's own copy of the margin is asserted equal to `LiveSchedule.safetyMargin`. The new test asserts each fixture window against `LightEngine.sessionWindow` within 60 s | Go screenshots the owner can check (O26) |
+
+Not added, and designed around: smoke polygons (no geometry kept), route steps and alternates (O9), light pollution and seeing (still stubs; the night score says so in its "why"), the walk back to the car (the scheduler frees you at the window's end and starts the next drive at once; O20), a spare figure in Go when you are not at a stop (`StayCost` exists only at a stop; 7.1 says what the tray shows instead), wind direction in Go (`GoWeatherInfo` has speed only).
+
+Nothing is added for military sources: the engine already carries what the screens show (`SourceTier.military`, `SourceOrigin.label`, `StationObservation.isMilitary` and `originLabel`, `GoSourceInfo.tier`, `SourceRow.isMilitaryOrigin`). Section 6.5 says where each appears.
+
+---
+
+## 2. Screens and states
+
+Type styles are named as in section 5.2. Unless a row says otherwise: margins are 16 (iPhone, iPad) and 12 (Mac); controls on the panel are `.bordered` or `.borderedProminent` buttons, never glass (G5); numbers are tabular.
+
+### 2.1 Home (Library)
+
+Wireframes: `01-iphone-home-small`, `02-iphone-home-medium`, `03-iphone-home-large`; Mac: the sidebar in `10-mac-trip-inspector`.
+
+**Layout, iPhone, top to bottom.**
+
+| Part | Geometry | Content and type | API |
+|---|---|---|---|
+| Grabber zone | 20 high | System grabber | `presentationDragIndicator(.visible)` |
+| Top row | 48 high; field fills, then 8, then a 44 circle | Search field, prompt "Places, spots or a request". More button (ellipsis): Settings, Sources & Credits, Score Legend, Import… | `.searchable(text:isPresented:placement: .toolbarPrincipal, prompt:)`; the More `Menu` is a trailing `ToolbarItem` (fallback: `SheetSearchField`, overrule 5) |
+| Sample row | 26 high, only in sample mode | Flask symbol, "Sample data · scores are made up" (`footnote`, secondary). The same words everywhere sample data shows | `Label` |
+| Go banner | 56 high, only when a trip is armed or paused | "Canyon Country · leave in 28 min" and Resume | `Button`, `.borderedProminent` |
+| Category chips | 12 below the top row; chips 36 high in a 44 high scroll row, 8 apart | One chip per `FeatureKind` the search understands, in this order: Viewpoints, Arches, Lakes, Waterfalls, Peaks, Beaches, Canyons, Lighthouses. Symbol plus word, `subheadline` medium. Tapping one fills the field with its word and searches the visible map (`FindModel.searchHere()` with that kind) | Horizontal `ScrollView`; `Button`, `.bordered`, `.buttonBorderShape(.capsule)` |
+| Next Trip card | 16 below; at least 104 high (it grows with its text), corner 16, padding 16, fill `background/module` on glass | Overline "Next Trip" and, trailing, what the countdown counts to: "Leave in" when the trip has a start place, else "First stop in" (`footnote` semibold, secondary). Name (`title2`, serif). Countdown (`title2` bold, tabular, trailing). A hairline, then labelled pairs (4.6) with stated shares of the width, 30% / 16% / 54%, because the third holds a place name: Dates "Dec 8 – 11"; Stops "9"; "First stop · 3:44 PM tomorrow" over "Horseshoe Bend" | `Button` with a plain style; `TimelineView(.everyMinute)` |
+| Section: Saved Places | Header 28 below: title `headline`, "See All" `subheadline` trailing | Saved places only (own spots that are just a lodging or a fuel stop stay under See All; E19). Order: pinned first, then nearest by drive time, then by name. Three rows at medium. Row: 64 high. 36 circle with the category symbol; name `headline`; "38 min drive · Canyonlands National Park, UT" `subheadline` secondary, tail-truncated so the drive time survives; regular score chip trailing; under the chip the day word, with the zone when it is not the device's ("tomorrow · PST"), `caption2` | `PlaceRow` (section 4.3) in a `LazyVStack` |
+| Section: Trips | Same header | Row 60 high: name `headline`; dates and stops `subheadline`; trailing "today", "tomorrow", or the start date in the 6.1 form, with its year when that is not the current year ("Jan 22, 2027"). A folder is a row with a chevron | `TripRow` |
+| Section: Recents | Same header with "Clear" | Row 48 high: clock symbol; query or place name `body`; "2 places · today" `footnote` | swipe to delete: `.swipeActions` |
+
+"See All" pushes the full list (folders as sections, edit mode for moving and deleting). On Mac and iPad the same content is a sidebar `List`: sections "Trips", "Saved Places", "Recents"; folders are `DisclosureGroup`s (two levels at most, G25); rows are 28 high single-line or 40 high two-line; a saved place is two lines, its name over "Sunrise 7:24 AM tomorrow", with a compact chip; "Show All 12" expands in place.
+
+**States.**
+
+| State | What shows |
+|---|---|
+| First launch, empty library | Top row and chips, then one `ContentUnavailableView`: "No trips or places yet", "Search for a place, or touch and hold the map to drop a pin." No fake rows |
+| Loading scores | Chips show the window symbol and time with "–" in place of the score and a slow pulse on the dash (none under Reduce Motion). Rows never jump: the chip's size is fixed |
+| No forecast | Chip in the no-forecast style (section 4.1) |
+| Offline | A single inline row under the top row: wifi-slash symbol, "Offline. Showing saved data.", `footnote`. Chips keep their last values with the stale mark |
+| Location denied | Drive times are absent (the row shows locality only). No banner here; the location button explains (section 3.5) |
+| Sample data | The sample row above |
+
+**Acceptance.**
+1. At the small detent only the grabber and the top row are visible; the Apple Maps mark and Legal link show 10 pt above the sheet.
+2. At medium the Next Trip card is fully visible without scrolling on a 402 × 874 screen.
+3. With no library, exactly one empty-state view shows and no section header.
+4. Every chip whose window is not today has a day word under it, or (compact chips) in the line beside it.
+5. Swiping a recent away removes it and it does not come back after relaunch.
+6. With `-IterNow 2026-12-07T18:20:00-07:00` and the sample library, the rows read as in wireframe 03: Mesa Arch 7:24 AM 58, Delicate Arch 4:14 PM 31, Goblin Valley 4:20 PM 46, each "tomorrow"; Eastern Sierra Autumn shows "Jan 22, 2027".
+
+**Category symbols.** One SF Symbol per kind, none shared with a light window (`sun.haze`, `sunrise`, `sunset`, `moon.haze`, `moon.stars`) or a status (4.2). A place row shows its `FeatureKind` symbol when it has one, else its `PlaceCategory` symbol.
+
+| `FeatureKind` | Symbol | | `PlaceCategory` | Symbol |
+|---|---|---|---|---|
+| viewpoint | `binoculars` | | landscape | `mountain.2` (kept) |
+| arch | custom `iter.arch` | | desert | custom `iter.butte` (replaces `sun.dust`, which reads as a light symbol) |
+| peak | `mountain.2` | | coast | `water.waves` (kept) |
+| lake | `water.waves` | | waterfall | `drop` (kept) |
+| waterfall | `drop` | | forest | `tree` (kept) |
+| beach | `beach.umbrella` | | urban | `building.2` (kept) |
+| canyon | custom `iter.canyon` | | architecture | `building.columns` (kept) |
+| lighthouse | `light.beacon.max` | | street | `figure.walk` (kept) |
+| glacier | `snowflake` | | wildlife | `pawprint` (kept) |
+| hot spring | `flame` | | astro | `star` (replaces `sparkles`, which Ask Iter uses) |
+| cave, bridge | custom `iter.cave`, `iter.bridge` | | | |
+| castle | `building.columns` | | | |
+
+The five custom symbols are template SVGs in the asset catalogue, drawn on the SF Symbols grid at the regular weight. Ask Iter uses `sparkle.magnifyingglass`. A military source is marked with `shield.lefthalf.filled`, as `SourceLine` does today.
+
+### 2.2 Suggestions (typing)
+
+Wireframe: `04-iphone-search-completions`.
+
+Focusing the field raises the sheet to large and shows Cancel in place of the More button. The list replaces Home with a cross-fade.
+
+| Order | Row | Geometry | Content | Source |
+|---|---|---|---|---|
+| 1 | Ask Iter | 60 high module, corner 14 | Sparkle symbol. "Ask Iter for **mesa** photo spots" (`body`). "Maps, OpenStreetMap, USGS and Wikipedia" (`footnote`): the sources that will be asked. Says "Basic search" when Apple Intelligence is off | `FindModel.suggestions.ask` |
+| 2 | Saved (header `footnote` semibold) | Rows 56 high | Your saved places and trips that match. Second line: "Sunrise 7:24 AM tomorrow" (window, time, day word). Compact chip trailing | `FindModel.localMatches` |
+| 3 | Apple Maps (header; "Sample Places" in sample mode, E20) | Rows 52 high | Title with the typed characters in bold (`titleHighlights`), subtitle `subheadline`. A query completion shows a magnifier and "Search Nearby" | `FindModel.completions` |
+| 4 | Coordinates | One row | When the text parses as a coordinate or MGRS: "Drop a pin at 38.3895, −109.8686" | existing coordinate parser |
+
+With an empty field the list is Recents, then the category chips as rows.
+
+- Return runs `FindModel.submit()`. Tapping the Ask row runs `askIter()`. Tapping a completion resolves it (one request) and goes to its place card, or to Results for a query completion.
+- Mac and iPad: the same rows in the sidebar list under the field. `.searchSuggestions` is not used, so the layout is the same everywhere.
+
+**States.** Completer has not answered yet: rows 1, 2 and 4 show at once; nothing spins. Completer failed or throttled: rows 1, 2 and 4 stay; a `footnote` line reads "Apple Maps suggestions are unavailable right now." Offline: the same line reads "Offline. Suggestions come from your library."
+
+**Acceptance.**
+1. After each keystroke, rows 1, 2 and 4 reflect the new text in the next frame (budget P4).
+2. Typing "mesa" with the sample completer shows "**Mesa** Arch Trailhead" with only "Mesa" bold.
+3. With the network off, saved matches still appear and the offline line shows.
+4. Esc (Mac) or Cancel (iPhone) restores Home with its scroll position.
+
+### 2.3 Results
+
+Wireframe: the sidebar in `09-mac-main-place-card`.
+
+| Part | iPhone | Mac | Content | API |
+|---|---|---|---|---|
+| Top row | as Home, the field shows the query with a clear button | search field with clear | | |
+| Header | 44 high | 28 high | "2 Places" (`headline`), area name (`subheadline`, secondary). Trailing: Sort menu (Best Light, Nearest, Shortest Drive), and Sources (a popover of source rows: name, origin with the shield for a military source, state word, count, reason) | `Menu`; `.popover` |
+| Chips | 36 high | 24 high | First: the window chip ("Sunrise", a menu: Place's Own Window, Sunrise, Sunset, Night). Second: the day chip ("Tomorrow", a menu: Next, Today, Tomorrow, a date picker). Then kind filters with counts ("Arch 1"). The row scrolls sideways | `Menu` in `.bordered` capsule; `Toggle` with `.toggleStyle(.button)` |
+| Search This Area | iPhone: a floating glass capsule over the map (section 3.5). Mac and iPad: a 26 high row here | | Shown only after the map has moved more than a third of its span away from the searched area; absent while the searched area is on screen | `Button` |
+| Rows | 72 high | 64 high | Name (`headline`). "38 min drive · 28 mi · Arch" (`subheadline`, secondary): drive first, then road distance (E18), then kind. "Single source" or "Confirmed · 2 sources" (`footnote`, secondary) with the verification symbol, and "· Saved" when it is. Regular chip trailing; the day word under it when not today | `PlaceRow` |
+| Foot | | | Labelled pairs on one aligned column (`footnote`): **Scores for** "Sunrise tomorrow, Tue, Dec 8"; **Forecast** "NOAA HRRR · 42 min ago"; **Searched** "5 sources in 2 s" | `Grid` |
+
+- Selecting a row selects its pin; tapping a pin scrolls the list to its row and highlights it (selection fill, never a coral outline).
+- While discovery runs, rows arrive as sources answer; the header reads "Searching… 3 of 5 sources". Rows already on screen never reorder under the pointer or finger: new rows append, and a "Sort Now" link appears if the final order differs.
+
+**States.**
+
+| State | What shows |
+|---|---|
+| Searching, nothing yet | Header with progress; three placeholder rows (`redacted(reason: .placeholder)`) |
+| No results | `ContentUnavailableView.search(text:)` plus two buttons: Search This Area, Ask Iter |
+| A source is down | Rows from the others; Sources shows a warning symbol; the foot adds "OpenStreetMap did not answer." |
+| All sources failed | `ContentUnavailableView`: "Search could not reach its sources", Try Again |
+| Offline | Saved matches only, under the offline row |
+| Drive time pending | "about 25 min" with the word "about" until the router answers; never a bare straight-line figure that reads as a drive |
+
+**Acceptance.**
+1. Return puts pins on the map and rows in the list in the same frame as the first results; the camera frames all results clear of the panel and controls.
+2. Changing the day chip to Tomorrow changes every chip's time, score and day word, and the foot line.
+3. Tapping a pin highlights its row and scrolls it into view.
+4. Clearing the field returns to Home; the pins of unsaved results leave the map.
+5. A result with low confidence shows the dashed chip, its pin shows the same dashed outline, and its third line says "Low confidence".
+6. With the sample clock, "viewpoints near Canyonlands" from Moab gives two rows as in wireframe 09: Mesa Arch 38 min · 28 mi · 7:24 AM · 58, and Dead Horse Point 22 min · 16 mi · 7:23 AM · 55.
+
+### 2.4 Place card
+
+Wireframes: `05-iphone-place-card`; Mac: the card in `09-mac-main-place-card`.
+
+One view, `PlaceCardView`, in three containers: the iPhone sheet (pushed), the iPad sidebar (pushed), the Mac floating card (or docked). It replaces both the old Find place card and the old Conditions page.
+
+**Chrome.**
+- iPhone and iPad: the system navigation bar inside the panel. Leading: back. Trailing: Share (`ShareLink`), Close (`Button(role: .close)`, returns to the root). The inline title is the place name, hidden while the large name is on screen (`toolbarTitleDisplayMode(.inline)`).
+- Mac floating card: Share and Close as two 28 pt plain circular buttons at the card's top-trailing corner (fills, not glass: they sit on the card's glass). Esc closes.
+- Small detent (iPhone): the title bar plus one line: compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h" (`subheadline`).
+
+**Body, top to bottom.** iPhone sizes, Mac in brackets. Every height is a **minimum**: a module is as tall as its content plus 16 [12] pt of padding on all four sides, and it grows with the text size. Nothing in a module is positioned from its bottom edge.
+
+| # | Module | Geometry | Content and type | Data |
+|---|---|---|---|---|
+| 1 | Header | large chip at the top-trailing corner; the name beside it, centred on the chip's height; then two full-width lines | Name (`title` bold, serif; Mac `title2`), wrapping to two lines beside the chip. Locality (`subheadline`, secondary), full width. Facts (`footnote`): kind or category, drive, road distance, then one word from 6.3: "Arch · 38 min drive · 28 mi · Single source" when opened from results (the result's verification), "Desert · 38 min drive · 28 mi · Saved" when opened from the library. Under the chip, trailing: the day word (`caption`) | `PlaceCard`, `FindScore` (E6), E18 |
+| 2 | Actions | tiles at least 56 [44] high, 8 apart, corner 12 [8] | Add to Trip (the one prominent action), Save or Saved, Directions, More. Symbol over word (`caption` semibold). **Layout:** four across when each tile is at least 72 pt wide and every label fits on one line; otherwise two rows of two (the docked Mac card, wireframe 14); from `accessibility3` one column of full-width rows, 44 pt or taller, with the word beside the symbol. More: Share, Edit, Move Pin, Look Around, Copy Coordinates, More from Apple Maps, Delete | `Button` `.borderedProminent` / `.bordered`, `.controlSize(.large)`; `ViewThatFits`; `Menu`. Add to Trip opens a menu of trips and days, with New Trip… last |
+| 3 | Next light | at least 184 [142] high, corner 16 [12] | Overline "Sunrise in" and, trailing, "tomorrow, Tue, Dec 8" (`footnote` semibold). **Display: "13 h 04 min"** (`display`). Trailing: "7:24 AM" (`timeLarge`). Status: confidence bars, "58 Good · High confidence"; trailing "golden until 8:05 AM" (`footnote`; on its own line in a narrow panel). Light bar for that day with the window outlined; the now tick only when the day is today. Foot: the source line "NOAA HRRR · run 5:00 PM · 42 min ago", and trailing **Why 58** with a chevron, which opens module 3a | `ConditionsModel.headline`, `windows`, `timeline`, `freshness` (E16) |
+| 3a | Why 58 | a disclosure under module 3 on iPhone and iPad; a popover from the link on Mac. Rows 44 [28] high | Title "Why 58". One `FactorRow` per contributor, in the engine's order: name, the measured value, a bar left or right of a centre line, and the signed points ("High and mid cloud · 45% · +23", "Low cloud · 50% · −20", "Ridge on the horizon · −6", "Rain chance · 17% · −3", "Haze · +2", "Visibility · 11 mi · +2"). Under them, each note in words ("The ridge ends this window 8 min early") and each confidence cause ("No light-pollution source", "No seeing source" on a night window). Foot: the source line for each field that fed a row. The rows are the engine's contributors; they are not presented as a sum | `WindowDetail.contributors`, `notes`, `causes`, `freshness`; the kept `FactorRow` |
+| 4 | Light this week | at least 198 [160] high | Three rows (Sunrise, Sunset, Night) by seven days. Columns are equal; the label column is 74 [66] wide, or 26 with symbols only in a narrow panel. Row pitch 32 [26]: each cell is a 26 [20] pt high ramp tile with the score inside a 32 [26] pt high target. Today's or the selected cell has an ink outline; low-confidence cells are dashed, with the legend line below inside the padding. Tapping a cell selects that day and window for modules 3, 5 and 6 and for the map's light direction. The day menu in module 3's overline does the same with a 44 pt target | `ConditionsModel.week` (E15) |
+| 5 | Sun and moon | at least 138 [104] high | "On Map" switch (draws light direction, section 3.4). Rows: Sunrise 7:24 AM · 119° ESE; Sunset 4:58 PM · 241° WSW; Moon 0%, new · rises 7:23 AM · 125° SE. At night adds Milky Way core: best 2:10 to 4:40 AM, 172° S. These are the events themselves; module 3 gives the window (6.4) | `ConditionsModel.compassDay`, `compass` |
+| 6 | Sky at the window | at least 198 [154] high | Title "Sky at Sunrise · 7:00 AM tomorrow" (the day word follows the time, 6.1). Then **the summary**: one or two short sentences in `subheadline`, built on the device from the two strongest contributors and the notes ("High cloud should catch colour. Low cloud may block the horizon."). When Apple Intelligence writes it instead, a line under it says "Written on this device by Apple Intelligence". Left: High, Mid, Low cloud as bars with percentages. Right: Visibility, Wind (speed, direction; gust in VoiceOver and at large), Rain, Temperature. Foot: the source line, and "MET Norway agrees" or "MET Norway differs by 30% cloud" | `ConditionsModel.hours` at the window, `windows`, `comparison`, `freshness` |
+| 7 | Hour by hour | at least 96 high, horizontal scroll | One column per hour for the selected day: time, cloud glyph, temperature, wind; the windows shaded | `hours` |
+| 8 | Now | shown when an observation under 90 min old exists | "Now at Canyonlands Field (KCNY) · 24 mi · 18 min ago": live score beside the forecast score, cloud, visibility, wind. When the station is military: the shield and the engine's origin label, "Hill AFB (KHIF) · Military airfield, via NOAA Aviation Weather Center" | `observation` (`isMilitary`, `originLabel`), `live` |
+| 9 | Worth knowing | rows at least 44 [28] high | Drive from here (time, distance, basis). Elevation. Coordinates (decimal and MGRS, tap to copy) and magnetic declination, each with its origin: "MGRS · military-origin standard, computed on device", "World Magnetic Model (NGA and UK DGC) · computed on device". Horizon: "The ridge ends the sunrise window 8 min early". Walk in. Smoke, aurora and alerts when present. Your notes | `PlaceCard.drive`, `Place.elevationMeters`, `horizon`, `smoke`, `aurora`, `alerts`, `SourceOrigin.label` |
+| 10 | Look | 200 high, corner concentric with the card | Look Around preview when a scene exists, else a licensed photo, else nothing. Tap opens the viewer (section 2.9) | `LookAroundAvailability`, `PlaceCard.photo` |
+| 11 | Why this place | | The reason line, with "Written on this device by Apple Intelligence" when the model wrote it. Citations as links | `PlaceCard.why`, `citations` |
+| 12 | Sources | | One source line per field (6.5), grouped Military, Government, Open data, On device, in `SourceTier` order, each with its run time and age; a warning symbol on a stale line; attribution text | `freshness` (E16), `attributions` |
+
+**Narrow panel** (under 300 pt of content width: the docked Mac card, Slide Over): the action tiles go two by two; in module 3 "golden until" drops to its own line and the light bar keeps only its sunrise and sunset labels; module 4 labels its rows with symbols alone. Wireframe 14.
+
+A stop opened from a trip shows the same card with a module 2a between 2 and 3: **This stop** (window picker, set-up minutes, walk-in minutes, dwell or shoot-until, note). Its action row reads Remove from Trip in place of Add to Trip.
+
+**States.**
+
+| State | What shows |
+|---|---|
+| Loading | Header and actions at once (they need no network). Modules 3 to 8 as placeholders of their final height. Nothing shifts when data lands |
+| Quick forecast | Module 3's foot reads "Quick forecast from MET Norway. NOAA loading…" and the chip carries the low-confidence dash until the full forecast replaces it |
+| Stale | Chip with the clock mark; foot "Stale, as of 6:29 AM"; a Refresh button in the foot |
+| Offline | Offline row under the header; modules show last good values with ages; module 8 hidden |
+| Out of coverage, or no forecast | Module 3 keeps the time and the light bar (computed on the device) and replaces the score with "No forecast for this place" and the reason; modules 6 to 8 hidden; sun and moon still work |
+| Past day | "This day has passed" and a Today button |
+| Location denied | Module 9's drive row reads "Turn on Location to see the drive from here", opening Settings |
+| Own spot | Header shows coordinates as the locality; More has Move Pin and Delete |
+
+**Acceptance.**
+1. With the network off and no cache, the header, actions, sun and moon and light bar still render with correct times.
+2. The countdown in module 3 and the chip's time name the same window; the day word appears whenever the window is not today.
+3. Tapping Wed 9 in the Sunset row of module 4 changes modules 3, 5 and 6 to Wednesday's sunset window and redraws the light direction on the map; the map does not move.
+4. Each module has at most one display-size number (T4). The card as a whole has two, in two modules: the header's large chip and module 3's countdown.
+5. Close returns to the list at the scroll position it had.
+6. At `accessibility1` the large chip moves under the name. From `accessibility3` the actions are one column of full-width rows. At AX5 no text is clipped and no module has a fixed height.
+7. "Why 58" lists the engine's contributors with their signed points, and every row names its source.
+8. With the sample clock the card for Mesa Arch reads as in wireframe 05: 7:24 AM, 58, "13 h 04 min", high cloud 44%, low cloud 49%.
+
+### 2.5 Trip
+
+Wireframes: `06-iphone-trip-day-timeline`, `10-mac-trip-inspector`, `11-ipad-trip`.
+
+| Part | iPhone [Mac] | Content and type | API |
+|---|---|---|---|
+| Bar | system bar in the panel; on Mac and iPad the inspector's top | Back (iPhone). Share menu (Share Trip…, Send to iPhone on Mac, Export…). More: Rename, Change Dates…, Set Start Place…, Duplicate, Move to Folder, Delete | `ShareLink`, `Menu` |
+| Header | name line 44 [30] high, then the facts | Name (`title` bold serif [`title2`]). **Start Trip** trailing, 112 × 44, prominent, on iOS when the trip's first day is today or tomorrow. Under the name, labelled pairs (4.6) on four equal columns: **Dates** "Dec 8 – 11"; **Stops** "9"; **Driving** "9 h 55 min"; **Distance** "433 mi" (with "about" when a leg is estimated) | `Button`, `.borderedProminent`; `Grid` |
+| Readiness line | at least 20 [16] high | One status: "Forecasts for all 9 stops" (check), or "2 stops waiting for a forecast", or "Offline pack built 5:55 PM" / "Offline pack could not be built" (warning). In sample mode it leads with the flask and "Sample data" | `conditionsProgress`, `BuildPackState` |
+| Day strip | cells at least 56 [44] high, equal width, 8 apart; scrolls sideways past four days | "Thu 10" (`subheadline` semibold), "2 stops" (`caption`), and the day's best score in a 20 [16] pt ramp dot at the bottom trailing corner. From `accessibility1` the dot is replaced by the score as text on a third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: card fill and a 1.5 pt ink outline | `ScrollView(.horizontal)`; `Button` |
+| Day title | | "Day 3 · Thu, Dec 10" (`headline`). Under it, labelled pairs: **Stops** "2"; **Driving** "1 h 35 min"; **Moon** "4%" (E17) | |
+| Light bar | 12 [10] high, full width | The day's light; this day's stop windows outlined. Each label under it is the event **at the stop whose window it marks**: the sunrise label is the first light stop's sunrise ("7:25 AM", Mesa Arch) and the sunset label the last light stop's sunset ("4:56 PM", Delicate Arch), so the bar never disagrees with the row beneath it. Between them "12 AM", "12 PM", "12 AM" | `LightBar` (section 4.5), E7 |
+| Timeline | section 4.4 | Rows: leave, drive, park (with its margin), walk in, set up, stop, spare, overnight | `TimelineRow` in a `LazyVStack`; drag to reorder with `.draggable` / `.dropDestination` |
+| Add Stop | 44 [32] high row at the day's end | Opens a list of saved places and "Search…" | `.popover` (Mac, iPad), pushed list (iPhone) |
+
+- Selecting a stop row selects its plate on the map and pushes the stop's place card (iPhone, iPad sidebar) or pushes it inside the inspector (Mac).
+- Selecting a drive row selects that leg on the map (thicker line) and frames it.
+- Changing a stop's window re-runs the schedule; times that change show the old value struck through beside the new one ("5:53 AM ~~6:08 AM~~"). The struck value stays until the trip is closed or the next edit, and Undo restores it; it does not vanish on a timer.
+- Other days' routes draw dimmed on the map; the day strip changes the active day.
+
+**States.**
+
+| State | What shows |
+|---|---|
+| Empty trip | `ContentUnavailableView`: "No stops yet", "Add a saved place, or search and choose Add to Trip." with an Add Stop button |
+| Drive times loading | Drive rows show "Working out the drive…" with the row's height reserved; leave-by times show "–:––" |
+| Drive failed | Row status "No drive time. Retrying at 2:02 PM." (warning) |
+| No road route | Row status "Estimated · no road route found"; the map leg is dashed |
+| Does not fit | Leave row status "Does not fit · short 9 min" (danger); the day cell shows the warning symbol; a suggestion row offers "Reorder this day: 0 conflicts instead of 1" with Apply |
+| Offline | Offline row; cached legs and scores with ages |
+| Sample data | The readiness line leads with the flask and "Sample data"; drive rows say "Estimated" |
+
+**Acceptance.**
+1. For every stop the rows read in time order, and each row's time equals the time above it plus the duration shown between them, to the minute (6.1).
+2. A leave whose spare is under 10 min reads "Tight · 4 min spare" with the warning symbol. Tapping it shows the arithmetic in the engine's terms (6.4), for example: "Night starts 6:33 PM − set up 20 min − walk in 10 min − margin 10 min − drive 51 min = leave by 5:02 PM. Free at 4:58 PM (the sunset window ends). Spare 4 min."
+3. A leave with no deadline check shows no fit word and no spare figure: "Latest time to leave" after an overnight stay; "No fixed arrival · arrive about 5:19 PM" into a lodging or waypoint with no fixed time; "Evening before · arrive about 6:40 PM" for an evening-before drive. None of them ever reads "0 min spare".
+4. The transfer between days reads "Leave by 6:08 AM · Thu, Dec 10" on the day of the shoot, never the evening before with a morning label.
+5. Selecting day 3 in the strip changes the timeline and the highlighted route in the same frame; the map re-frames only if day 3's stops are not all visible.
+6. Reordering a stop by drag can be undone with ⌘Z or shake.
+7. With the sample clock, Thu, Dec 10 reads as in wireframe 06: 6:08 AM, 38 min, 6:46 AM (9 min margin), 6:55 AM (walk in 10 min), 7:05 AM, 7:25 AM (82), spare 5 h 50 min, 1:57 PM Fits, 57 min, 2:54 PM (10 min margin), 3:04 PM (walk in 50 min), 3:54 PM, 4:14 PM (77); the day's driving reads 1 h 35 min and the bar's labels 7:25 AM and 4:56 PM.
+8. The leave-by on a trip row and Go's leave-by for the same leg and drive time are the same instant (E21).
+
+### 2.6 Go
+
+Section 7 holds the whole Go design: tray, sheet content, Live Activity, notifications and widgets.
+
+### 2.7 Map Modes menu
+
+One system `Menu` from the first map control. No custom chooser, so no extra glass.
+
+| Section | Items | Control |
+|---|---|---|
+| Map | Explore (standard, muted emphasis, realistic elevation), Driving (standard with traffic), Satellite (imagery with labels) | `Picker`, inline |
+| Score pins by | Next Window, Sunrise, Sunset, Night | `Picker`, inline |
+| Show | Labels (Satellite only, on by default), Light Direction, Daylight, Radar (United States), Yesterday's Cloud | `Toggle`s; Radar and Cloud exclude each other |
+| | Score Legend… | `Button`, opens a popover or sheet with the ramp and the status words |
+
+- Default mode: Explore. Reason: the HIG asks for muted emphasis when custom annotations must stand out (G34), and score pins read poorly over satellite colour. The old default (hybrid) remains one tap away, and the choice persists (O7).
+- Go no longer forces its own style; it uses the user's mode, muted at night as today.
+- Radar is disabled with the reason "Needs approval in Settings ▸ Sources" until the owner approves the IEM licence (O8).
+
+**Acceptance.** The menu opens from its button with the system's motion; choosing Satellite changes the map within one frame of dismissal and survives relaunch; with Radar on, a plate on the map names the layer and its valid time.
+
+### 2.8 Modal sheets
+
+All are system sheets with a grouped `Form`, Cancel leading and the confirming action trailing (G27), `.tint(nil)` at the root, no custom background.
+
+| Sheet | Fields | Confirm |
+|---|---|---|
+| New Trip | Name, start date, days (stepper), template (optional), first stop (pre-filled when opened from a place) | Create |
+| Change Dates | Start date, days; a warning row when stops would be dropped | Change |
+| Edit Place | Name, category, facing, walk-in minutes, notes, coordinates (own spots) | Save |
+| Add to Trip (iPhone only, when the menu would exceed eight items) | Trips, then days | tap to add |
+| Settings (iOS) | General, Search, Sources & Credits, Keys | Done |
+| Import | Summary of what the file holds; Replace or Keep Both | Import |
+| First run | Three pages: the map and the panel; a trip day; Go | Continue, then Done |
+| Score Legend | The ramp with band words, the chip's parts, the status words | Done |
+| Apple place detail | `mapItemDetailSheet(item:displaysMap: false)` for places that carry a MapKit identifier | system |
+
+Mac presents the same forms as window sheets, and Apple's place detail as `mapItemDetailPopover` anchored to the More button.
+
+**Acceptance.** Every sheet has exactly one of Cancel-and-confirm or Done; none opens another sheet; each is fully usable at AX5 and by keyboard alone.
+
+### 2.9 Pins, Move, Look Around, What's Here
+
+| Action | iPhone and iPad | Mac | Result |
+|---|---|---|---|
+| Drop a pin | Touch and hold the map (`UILongPressGestureRecognizer`, 0.5 s) | Control-click ▸ Drop Pin; ⇧⌘D drops at the centre | One temporary pin and its place card. A second drop replaces it unless it was saved |
+| Tap an Apple POI | `selectableMapFeatures = [.pointsOfInterest, .physicalFeatures]` | not available: Control-click ▸ What's Here? | The place card for that place, resolved with `MKMapItemRequest`; scores load as for any place |
+| Move | More ▸ Move Pin | same, or drag an own pin | A fixed crosshair at the visible map's centre while the map moves under it; a glass capsule at the top with the live coordinate, Cancel and Done. The panel drops to small. Esc cancels and restores the pin exactly |
+| Look Around | Tap the preview: `.lookAroundViewer(isPresented:initialScene:)`, full screen | ⌘K or tap: `MKLookAroundViewController` in an `NSViewControllerRepresentable`, in a resizable panel window | Closes with Esc or the system close control |
+
+| State | What shows |
+|---|---|
+| Look Around: no scene | The module and the menu item are absent, not disabled |
+| Look Around: the scene request fails or times out (5 s) | The module shows the licensed photo if there is one, else nothing. The menu item stays; choosing it shows "Look Around is not available here right now." as an inline notice on the card |
+| What's Here, or a tapped Apple POI, cannot be resolved (offline, throttled) | A dropped pin at the point with its coordinates as the name; the card says "Could not look this place up. Showing the point." Light, sun and moon still work |
+| Move while offline | Works; the locality updates when the network returns |
+
+**Acceptance.** Dropping two pins leaves one. Cancel in Move leaves the coordinate unchanged to the last decimal. Where no Look Around scene exists the module and the menu item are absent, not disabled.
+
+### 2.10 Mac toolbar
+
+Unified toolbar over the map, system glass. Window title: "Iter" is never shown; the title is the context ("Find", or the open trip's name, truncated by the system).
+
+| Group | Items | Notes |
+|---|---|---|
+| Leading | Sidebar toggle | system |
+| Trailing 1 | Add menu (plus): New Trip…, New Folder, Drop Pin | `ToolbarItem`, `Menu` |
+| Trailing 2 | Share (`ShareLink`; in a trip adds Send to iPhone and Export…) | `ToolbarSpacer(.fixed)` before it |
+| Trailing 3 | Inspector toggle | enabled when a trip is open |
+
+Three groups, no prominent item (the prominent action lives on the place card), every item mirrored in the menus (section 8). `visibilityPriority(.high)` on Share and the inspector toggle, behind `if #available(macOS 26.1, *)` (it is macOS 26.1 and iOS 27.0); on macOS 26.0 the system's own overflow applies.
+
+### 2.11 States that belong to the whole app
+
+| State | Where it shows | Words |
+|---|---|---|
+| Offline | One inline row at the top of the panel's content, and a plate on the map only in Go | "Offline. Showing saved data." |
+| Location not determined | The location button asks on first tap | system prompt |
+| Location denied | Tapping the location button shows an alert with Open Settings | "Iter cannot see your location. Turn it on in Settings to centre the map and show drive times." |
+| Map tiles unavailable | The map shows its own grid; pins, routes and the panel still work; in Go the offline plate adds "Download this area in Apple Maps before you leave" | |
+| Sample data | One flask row per panel root | "Sample data · scores are made up" |
+| Store failure, recovery | Unchanged views | |
+
+---
+
+## 3. The map layer
+
+### 3.1 The host
+
+- New package target **`IterMap`** (depends on `IterFeatures`, `IterUI`, MapKit). It holds `IterMapView`: a `UIViewRepresentable` (iOS) and `NSViewRepresentable` (Mac) over one `MKMapView`, with its coordinator as the delegate.
+- The view is created once per window by the shell and is never inside a navigation destination, a `TabView` page or a conditional branch.
+- It reads `MapSession` (E1) and applies **diffs**: annotations by stable id, overlays by id, configuration by mode. It writes back the visible region, the heading, the user's gestures and taps. It creates no value in `updateUIView` that changes every pass (the "fresh `Date()`" loop in MAPS-PARITY 4.1 must not return).
+- Modes map to configurations:
+
+| Mode | Configuration [26.0] |
+|---|---|
+| Explore | `MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)`; `pointOfInterestFilter` including only `.nationalPark`, `.park`, `.beach`, `.campground`, `.hiking`, `.nationalMonument`, `.landmark`, `.castle`, `.fortress`, and on [27+] `.scenicView`, `.visitorCenter`, `.rangerStation`, `.restArea`, `.picnicArea` |
+| Driving | `MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .default)` with `showsTraffic = true` set **on the configuration** (the `MKMapView` property is deprecated); POIs: fuel, EV charging, food, lodging, parking, and on [27+] `.restArea` |
+| Satellite | `MKHybridMapConfiguration(elevationStyle: .realistic)`, or `MKImageryMapConfiguration` when Show Labels is off |
+
+### 3.2 Annotations
+
+Every annotation view is an `MKAnnotationView` subclass whose `image` is a cached bitmap. The bitmap is rendered once from the SwiftUI pin view with `ImageRenderer` at the screen scale and cached by (kind, score, window symbol, time text, state, colour scheme, contrast, size bucket). Views are reused through `dequeueReusableAnnotationView(withIdentifier:for:)`. Pins are content: solid plates, no glass, no material (G1).
+
+Wireframe: `13-components`.
+
+| Annotation | Visual size | Anatomy | Selected | Cluster id / priority |
+|---|---|---|---|---|
+| **Result pin** | plate 52 × 28, corner 9, tail 6 | Ramp fill by score; window symbol 13 pt; score `subheadline` bold. 1 pt `map/casing` halo, 0.75 pt hairline. A 13 pt ink bookmark badge at the top-trailing corner when the place is saved | plate 112 × 32 with a 12-hour clock (96 with 24-hour): symbol, time, score; 1.5 pt ink ring, 3 pt casing; the name under it, or above it while light direction is drawn so the rays do not cross it (`caption2` semibold, casing halo, 160 wide at most, two lines) | `"result"`; `.defaultHigh` for the ten best-ranked, else `.defaultLow`; `collisionMode = .rectangle` |
+| Result, no score yet | same plate | "–" in place of the score | | same |
+| Result, low confidence | same plate | 1 pt dashed ink outline (dash 3 2) on the plate, in every state including selected, matching its row chip | | same |
+| **Saved place** (not a current result) | circle 28. It carries no score: a saved place shows a score plate only while it is also a search result (then it is the result pin with the bookmark badge). Owner decision O22 | `accent/emphasis` fill, white category symbol 13 pt, 1.5 pt casing | circle 36, ink ring, name under | `"saved"`; `.required` (`.defaultHigh` while a trip is open) |
+| **Own spot** | circle 28 | ink fill, white pin symbol | as saved; draggable on Mac (`isDraggable`) | `"saved"` |
+| **Dropped pin** | circle 28 | card fill, 2 pt ink ring, ink pin symbol | always selected | none; `.required` |
+| **Trip stop** (active day) | circle 28 | `accent/emphasis` fill, stop number `footnote` bold white; lodging shows a bed, the start place a house | circle 36, ink ring, name under | `"stop"`; `.required` |
+| Trip stop (other day) | circle 28 | `map/pinInactive` fill | | `"stop-dim"`; `.defaultHigh` |
+| **Result cluster** | capsule 58 × 28 | card fill, 1.25 pt ink outline; a 16 pt dot in the ramp colour of the best member; the count `subheadline` bold | not selectable: tap zooms | made by MapKit |
+| Saved or stop cluster | circle 32 | the member style with the count | tap zooms | made by MapKit |
+| **Leg label** | capsule 22 high | "1 h 28 min" and, when flagged, the status symbol and word. Only on the selected leg and on any leg that is Tight or does not fit | | none; `.required` |
+| **Leg direction** | circle 20 | card fill, 1 pt ink ring, an ink arrowhead pointing the way the leg is driven; one at the middle of each leg of the active day | | none; `.defaultHigh` |
+| **Light direction label** | capsule 22 high | window symbol, time, bearing: "7:24 AM · 119° ESE" | | none; `.defaultHigh` |
+| **Apple POI** (iOS) | system | `MKMapFeatureAnnotation`, drawn by MapKit | system | system |
+| **You** | system | `MKUserLocationView`, `showsUserLocation = true` | | system |
+
+- Touch: on iOS every annotation view's bounds are at least 44 × 44 with the bitmap centred (A1). On Mac the bounds are the visual size, never under 28 × 28.
+- At accessibility text sizes (`accessibility1` and up) pins render from a second size bucket at 1.25 ×.
+- A place that is a stop of the open trip draws only as the stop.
+- Two legs of one day never share a line: where their road paths coincide (out and back on the same road), the later leg is offset 5 pt to its right-hand side, so the order of the day reads from the direction marks.
+- Dark and light: pin bitmaps are keyed by colour scheme, and the map configuration is not. Acceptance: changing the appearance re-renders the visible pins within one frame and leaves the camera and the selection untouched.
+- `annotation.title` is set for VoiceOver ("Mesa Arch, sunrise 7:24 AM tomorrow, score 58, Good"); no system callout is shown (`canShowCallout = false`).
+
+### 3.3 Clustering
+
+1. MapKit clusters views that share a `clusteringIdentifier` when their frames collide. Different identifiers never merge; when they collide, the lower `displayPriority` hides.
+2. The selected annotation is taken out of clustering (`clusteringIdentifier = nil`, `.required`, `zPriority = .max`) for as long as it is selected. It is never absorbed.
+3. Saved places and own spots cluster only with each other, so a result cluster can never hide one. This is how "saved places are never clustered away" is met (O14).
+4. Tapping a cluster zooms to its members with the framing insets of 3.7. If the members would still collide at the closest zoom (within about 30 m of each other), the panel shows them as a list titled "3 places here" instead.
+5. Clusters re-form and split as MapKit decides during the gesture; Iter adds no animation of its own.
+6. Proven at 2,000 result pins by budgets P6 to P8 (section 10). If that gate fails on the reference devices, the fallback is a quadtree clusterer in `IterFeatures` feeding the same annotation classes with at most 250 annotations in the map at once. The fallback changes no screen.
+
+### 3.4 Overlays
+
+Bottom to top. All are `MKOverlay`s with renderers; none is a SwiftUI view.
+
+| Overlay | Geometry | Style | Level |
+|---|---|---|---|
+| **Weather imagery** | `MKTileOverlay` subclass fed by an `ImageryLayer` (E10); `canReplaceMapContent = false`; `minimumZ` and `maximumZ` from the layer | Radar alpha 0.6; Yesterday's Cloud alpha 0.75 | `.aboveRoads` |
+| Daylight | the existing terminator polygon and line (`DaylightTerminator`), ported to `MKPolygon` and `MKPolyline` | night side `sky/night` at 0.25; line 1 pt | `.aboveRoads` |
+| Search area | the area's rings as `MKPolygon` | no fill; 1.5 pt ink dashed 6 4 over a 4 pt casing | `.aboveRoads` |
+| **Route, active day** | one `MKPolyline` per leg from the stored road path | 7 pt `map/casing` under 4 pt `route/active`; the selected leg 5 pt | `.aboveRoads` |
+| Route, other days | same | 3 pt `route/inactive`, no casing | `.aboveRoads` |
+| Route, estimated | straight segment | the same widths, dashed 4 3 | `.aboveRoads` |
+| Go: driven part | the part of the leg behind you | `route/inactive` | `.aboveRoads` |
+| **Light direction** | `MKGeodesicPolyline`s from the selected place | below | `.aboveLabels` |
+
+**Light direction** draws for the selected place and the selected day when "On Map" is on:
+
+| Line | When | Style |
+|---|---|---|
+| Sunrise bearing | always | 2.5 pt `map/sun` over a 5.5 pt casing, solid |
+| Sunset bearing | always | same |
+| Sun now, or at the scrubbed time | sun above the horizon | 4 pt `map/sun`, solid, ending in a 10 pt sun dot |
+| Moonrise, moonset | moon illumination over 10 % | 2 pt `map/moon`, dashed 2 5 |
+| Milky Way core at its best time | night window selected and the core visible | 2 pt `map/moon`, dotted 1 4 |
+
+Each line runs from the place for 0.42 of the visible map's shorter side, recomputed when the camera settles (never during a gesture), and ends in a label annotation. The lines hide when the visible span exceeds 300 km, because they would mean nothing at that scale.
+
+**Imagery states.**
+
+| State | What shows |
+|---|---|
+| Loading | The plate reads "Radar · loading…"; the map is drawn without the layer |
+| A tile fails | That tile stays empty (`loadTile` returns no data; nothing is drawn in its place) |
+| The layer fails outright (3 tile failures in 10 s, or no valid time) | The layer turns itself off; the plate reads "Radar is not available right now" for 6 s with Retry, then leaves |
+| Out of date (radar frame over 20 min old; the cloud image not yesterday's) | The plate takes the warning role: "Radar · 12:20 PM · 41 min old" |
+| Offline | The toggles are disabled with "Needs a connection" |
+| Outside coverage | The toggle is disabled with the reason |
+
+**Imagery honesty.** While an imagery layer is on, a solid plate (card fill, `footnote`) sits at the map's top-leading corner inside the safe area: "Radar · 1:00 PM · IEM NEXRAD" or "Cloud · yesterday, Sun 6 Dec · NASA MODIS". Tapping it opens Sources. Outside a layer's coverage the toggle is disabled with the reason.
+
+### 3.5 Controls
+
+One `GlassEffectContainer` holds every map control on a platform (custom glass cluster 1 of 2). Each control is a SwiftUI `Button` with `.glassEffect(.regular.interactive(), in: .capsule)` or `.circle`; symbols are monochrome (G10). They act through `MapSession`.
+
+| Control | iPhone, iPad | Mac | Behaviour |
+|---|---|---|---|
+| Stack: Map Modes, Location, 2D/3D | One capsule, 44 wide, three 44 pt cells with hairline dividers. Top-trailing: 12 from the trailing safe edge, 8 under the top safe edge | Same capsule at 36 pt cells: 12 from the visible map's trailing edge, 12 under the toolbar | Map Modes opens the menu (2.7). Location cycles Off → Follow → Follow with Heading (Mac: Off → Follow), using `setUserTrackingMode`; its symbol is `location`, `location.fill`, `location.north.line.fill`. 2D/3D sets pitch 0 or 55 |
+| Compass | 44 circle, 8 under the stack, only while heading ≠ 0 | 36 circle above the zoom capsule | A needle rotated by the heading; tap returns to north. Appears and leaves with `glassEffectTransition(.materialize)` |
+| Zoom | none (pinch) | One capsule, two 36 pt cells (+, −), bottom-trailing, 12 above the bottom safe edge | `setCamera` at half or double the distance |
+| Scale | none | system: `showsScale = true` | |
+| Search This Area | A 44 high capsule, top centre, 8 under the top safe edge (custom glass cluster 2) | not on the map: a row in Results | Materialises when the map has moved off the searched area; runs `FindModel.searchHere()` |
+| Move banner | Replaces Search This Area while moving a pin | Same, top centre of the visible map; the place card hides while it shows | Coordinate, Cancel, Done |
+
+The built-in `MKMapView` controls are all off: `showsCompass = false` on both platforms; `showsUserTrackingButton = false` and `pitchButtonVisibility = .hidden` on iOS; `showsZoomControls = false` and `showsPitchControl = false` inside `#if os(macOS)` (they do not exist on iOS) so nothing is drawn twice.
+
+Glass count per screen: iPhone 2 (stack, Search This Area or Move banner). iPad 1. Mac 2 (controls, place card). Never more (G2).
+
+### 3.6 Camera rules
+
+`MapSession` sends a `CameraCommand` with a reason. `IterMapView` runs it with `setVisibleMapRect(_:edgePadding:animated:)` or `setCamera(_:animated:)`. Under Reduce Motion every command runs unanimated (G33).
+
+**What moves the map** (a closed list):
+
+| # | Event | Movement |
+|---|---|---|
+| 1 | First launch of a window | The last camera for that window if stored, else your location at a 60 km span, else the system default |
+| 2 | A search is submitted | Frame all results inside the framing insets. Skipped if every result is already visible |
+| 3 | A row is chosen in the panel | If the pin is outside the framing area: pan until it is inside, keeping the zoom. Never zoom out. If the span is over 200 km: zoom to a 20 km span around it |
+| 4 | A pin is tapped on the map | No movement, unless the panel or a control covers it: then the smallest pan that uncovers it |
+| 5 | The panel changes detent, or the Mac card appears | Only if the selected pin would be covered: the smallest pan that uncovers it |
+| 6 | A trip is opened | Fit the whole trip once |
+| 7 | A trip day is chosen | Fit that day, unless all of its stops are already visible |
+| 8 | A leg is chosen | Fit the leg |
+| 9 | A cluster is tapped | Zoom to its members |
+| 10 | The location button, ⌘L | Follow, as in 3.5 |
+| 11 | Zoom, rotate and pitch commands and keys | As commanded |
+| 12 | Move Pin starts | Centre the pin in the visible map |
+| 13 | Go, while following | Keep you and the next stop framed, re-framed at most every 10 s and only when you have moved 5 % of the span. A gesture stops following until Location is tapped |
+| 14 | A day or window is chosen on the place card | No movement; the light direction redraws |
+
+**What never moves the map:** data arriving (scores, drive times, conditions), a refresh, a timer or countdown tick, re-sorting, a filter chip, the Map Modes menu, opening or closing a modal sheet, hover, scrolling the panel, and the user's own detent drag when nothing is selected.
+
+### 3.7 Safe areas, the Apple Maps mark and the legal link
+
+The map view always fills the window. Its insets are set from the surfaces over it, so that MapKit places the mark and the Legal link itself and Iter never draws over them (G36).
+
+| Platform | Inset for the mark and Legal | Framing area for the camera |
+|---|---|---|
+| iPhone | `directionalLayoutMargins.bottom` = the **lowest resting detent of the panel's current root** + sheet inset + 10: 104 on Home, 204 (up to 280) while Go is the root. It changes only when the root changes or the text size changes, and it does not follow the sheet upward, so the mark sits 10 pt above the sheet's lowest resting position and is covered only while the sheet is raised, as the HIG allows. Wireframes 01 and 07 | The map above the sheet's current top when the detent is small or medium, less 16 on every side, less the control stack's column on the trailing side. At large the last medium area is kept |
+| iPad, regular | leading = sidebar width when the sidebar is shown; trailing = inspector width when shown | The map between them, less 16, less the control column |
+| Mac | `additionalSafeAreaInsets` on the `MKMapView`: top = toolbar height; left = sidebar width, plus card width + 12 while the floating card shows; right = inspector width | The same rectangle, less 16, less the control column |
+
+- The insets are read from the surfaces' real frames (a `GeometryReader` on each), not from constants.
+- That `MKMapView` on macOS places the mark by `additionalSafeAreaInsets` is the documented meaning of the property but was not run here. Check in phase 1 (`mac-find-place-card` render). If the mark does not move, the fallback is to end the map view at the sidebar's trailing edge on Mac; nothing else in the spec changes.
+
+**Acceptance for the map layer.**
+1. Moving between Home, Results, a place, a trip and Go never recreates the map (one `MKMapView` instance per window for the window's life, asserted in a hosted test).
+2. With the panel at any resting detent, the selected pin and its name are fully inside the framing area.
+3. The Apple Maps mark and Legal link are fully visible at the small detent on iPhone, on Home and while Go is running, and, on Mac, with the sidebar, the card and the inspector all showing.
+4. With 2,000 sample pins no two visible annotation frames overlap by more than 2 pt at five scripted camera positions.
+5. Dragging the map, then letting a score refresh arrive, leaves the camera where the user put it.
+6. The route for a leg with a stored road path follows the road; only "Estimated" legs are straight and dashed.
+
+---
+
+## 4. Components
+
+All in `IterUI` unless marked. Every component takes plain values, has a preview with sample data, and has a component snapshot in light, dark, Increase Contrast and one accessibility size.
+
+### 4.1 ScoreChip (reworked)
+
+One unit: window symbol, time, score, on the ramp fill. It is content, never glass.
+
+| Size | iOS, 24-hour / 12-hour | Mac, 24-hour / 12-hour | Layout | Type |
+|---|---|---|---|---|
+| Compact | 52 × 28, corner 9 | 48 × 24, corner 8 | symbol, score in a row; no time | symbol 13 [12]; score `subheadline` bold [11 pt bold] |
+| Regular | 86 / **104** × 40, corner 12 | 72 / **88** × 34, corner 10 | symbol over time at the leading side; score trailing | time `caption2` semibold (11) [`caption`, 10]; score `title3` bold (20) [15] |
+| Large | 124 / **146** × 56, corner 16 | 104 / **118** × 44, corner 13 | same | time `footnote` semibold (13) [11]; score `largeTitle` bold (34) [26] |
+
+- **Width.** A chip's width is fixed by the clock format, not by its own text, so chips in a column stay the same width and their scores line up: `ScoreChipMetrics.width(size:timeStyle:)` measures the widest time the format can show ("10:40 AM", or "20:40") once per text size and adds the padding and the score's two digits. The figures above are for the default text size. The time is never shortened and its type is never reduced to fit.
+- A compact chip has no time, so the line beside it must say the window, the time and the day ("Sunrise 7:24 AM tomorrow").
+- The chip scales with Dynamic Type up to `accessibility1` and is capped there (`dynamicTypeSize(...DynamicTypeSize.accessibility1)`); at larger sizes the row beside it also states the same facts as a line of text ("Sunrise 7:24 AM tomorrow · 58 Good"), which is the large-text alternative T1 asks for.
+- The time on a chip is the instant the window **starts** (6.4). The symbol names the window.
+- **Text colour** is chosen from the fill's luminance, in both appearances: ink `#1E0F0A` when the fill's relative luminance is 0.21 or more; black when it is 0.179 to 0.21; white below 0.179. This holds 4.5:1 at every score (section 5.5). It replaces the switch-score tokens.
+- **States.**
+
+| State | Drawing | Words nearby |
+|---|---|---|
+| Normal | fill, no stroke; a hairline when the score is under 45 | |
+| Loading | symbol and time, "–" for the score | |
+| No forecast | card fill, hairline, an en dash in the score's place at regular weight | "No forecast" |
+| Low confidence | 1 pt dashed ink outline (dash 3 2). No fading | "Low confidence" on cards and rows that have room |
+| Stale | a 12 pt clock badge at the top-trailing corner | "as of 6:29 AM" |
+| Selected (in a grid) | 1.5 pt ink outline | |
+| Increase Contrast | 1 pt ink outline on every chip | |
+
+- The **day word** is not inside the chip. It sits under it (`caption2`) on rows and cards whenever the window's day is not today in the place's zone, followed by the zone's abbreviation when that zone is not the device's ("tomorrow · PST"). The chip itself never carries a zone.
+- VoiceOver: one element, "Sunrise, 7:24 AM tomorrow, score 58, Good, high confidence".
+- API: `ScoreChip(kind:time:score:size:state:)`; `WindowSymbol` is kept as it is.
+
+### 4.2 StatusLabel (new)
+
+Symbol, word, role colour: `Label` with `.labelStyle(.titleAndIcon)`. `footnote` on timeline rows, `headline` in the Go tray and on the Lock Screen; semibold for warning and danger. The words are the list in 6.3 and nothing else.
+
+| Role | Symbol | Colour | Used for |
+|---|---|---|---|
+| ok | `checkmark.circle` | `text/primary` | Fits, On time, At stop, Confirmed |
+| warning | `exclamationmark.triangle` | `status/warning` | Tight, Nearly time, Leave now, Estimated, Stale, a source that did not answer |
+| danger | `xmark.octagon` | `status/danger` | Does not fit, Late, Missed, failed |
+| info | `info.circle` | `text/secondary` | No forecast, Offline, Sample, Quick forecast |
+
+### 4.3 PlaceRow and TripRow (new)
+
+| | iOS | Mac sidebar |
+|---|---|---|
+| PlaceRow | At least 64 high (72 in Results, with the third line). 36 circle with the category symbol; name `headline`; second line `subheadline` secondary; regular chip trailing with the day word under it | 40 high (64 in Results); no leading circle; compact chip (regular in Results) |
+| TripRow | At least 60 high. 36 circle with the route symbol; name `headline`; dates and stops `subheadline`; trailing "today", "tomorrow" or the start date | 44 high for the next trip (two lines), 28 for the rest |
+
+Rows are `Button`s with a plain style inside a `List` or `LazyVStack`; selection is the system list highlight in the sidebar and `selection/fill` in the iPhone sheet. Second lines truncate at the tail and put the most useful fact first.
+
+### 4.4 Timeline rows (new; replace the Trip Builder cards)
+
+A day is a column of rows on a spine. iOS sizes, Mac in brackets. The times and the spare figure are the scheduler's, defined once in 6.4.
+
+- **Lanes.** The time lane is as wide as the widest time the clock format can show at the current text size, measured once ("10:40 AM" in `body` semibold): 76 [60] with a 12-hour clock, 52 [42] with a 24-hour clock, at the default size. Times are right-aligned in it and are never shortened or set smaller to fit. The spine centre is 16 [14] after the lane; the spine is a 2 pt `separator/default` line. Content starts 20 [16] after the spine centre. From `accessibility2` the lane collapses and each time sits above its row's content.
+- **Rows.** Heights are minimums. Each row's time is the time above it plus the duration shown between them (6.1).
+
+| Row | Height | Time in the lane | Spine | Content |
+|---|---|---|---|---|
+| Leave | 52 [38] | `StopSchedule.leaveBy` (it includes the margin, E21), `body` semibold [13 semibold] | 10 pt ink dot | "Leave Mesa Arch" `headline`. Under it one line, by the leg's rule (E7): a StatusLabel from 6.3 when there is a deadline check (**Fits**, **Tight · 4 min spare**, **Does not fit · short 9 min**); otherwise secondary text with no symbol: "Latest time to leave" (after an overnight stay, or the trip's first stop from a start place), "No fixed arrival" (into a lodging or waypoint with no fixed time: you leave when the previous stop frees you), "Evening before" (an evening-before drive). When the day differs from the row above, the day word follows the time |
+| Drive | 36 [26] | none | dashed spine, a 22 [18] pt circle with the car symbol | "57 min · 41 mi" `subheadline` medium, secondary: the duration is the Park time minus the Leave time as displayed. Trailing: the basis, "With traffic", "Typical traffic", "Estimated" or "Sample" (`footnote`) |
+| Park | 34 [24] | `leaveBy` + the drive: when you park if you leave at leave-by, `subheadline` secondary | 7 pt ring | "Park · 10 min margin" `subheadline`: the margin is `StopSchedule.safetyMargin`, shown as the time between this row and the next. Into a stop with no deadline: "Arrive about" and no margin. With no walk-in recorded, a second line in secondary text: "walk-in time not set" |
+| Walk in | 34 [24] | `arriveBy` | ring | "Walk in · 50 min". Absent when the walk-in is zero or not set (Set up then starts at `arriveBy`) |
+| Set up | 34 [24] | `setUpBy` | ring | "Set up · 20 min" |
+| **Stop** | 80 [58]; taller when its second line wraps | `window.start`, `body` semibold | 26 [20] pt `accent/emphasis` plate with the stop number | A module (fill `background/module`, corner 14 [10]) that starts 7 [6] pt clear of the plate's outer edge. Name `headline`; then the window in words that say what happens at the time shown: "Sunrise · until 8:07 AM", "Golden hour · sunset 4:56 PM", "Blue hour · until 5:26 PM", "Night · until 9:31 PM" (`footnote` secondary). That line is never truncated: where it does not fit beside the chip it wraps at its separator ("Golden hour" / "sunset 4:56 PM") and the row grows. **Compact** chip trailing (the lane already shows the window's start, so the chip repeats no time) |
+| Spare | 34 [24] | the previous stop's `departAt` | ring | "Spare 5 h 50 min", secondary: `leaveBy − departAt`. Shown when it is 10 min or more; a smaller spare is the Tight status on the Leave row instead. Absent where the leg has no deadline check |
+| Fixed-time lodging or waypoint | 80 [58] | its fixed arrival | plate with a bed, or the waypoint's symbol | "Lodging in Moab · by 9:30 PM". The leg into it is Leave, Drive and Park with its margin, as for any deadline |
+| Flexible lodging or waypoint | 80 [58] | "about" and the estimated arrival | the same plate | "Fuel in Hanksville · no fixed time · 20 min stop". No margin row, no spare, no fit word |
+| Overnight | 80 [58] | arrive time | plate with a bed | "Lodging in Moab", "Overnight"; a Find Hotels link when the day ends with no lodging stop |
+| Transfer | as Leave plus Drive | | | By the effective rule (E8): "Leave by 6:08 AM · Thu, Dec 10" then the drive (morning of); or "Evening before · arrive about 6:40 PM" on the previous day (evening before). A menu chooses Evening Before or Morning Of |
+
+- The scheduler does not model the walk back to the car, so the timeline has no walk-out row (O20).
+- Status from E7, only where `rule == .deadline`: Fits is `spareSeconds ≥ 600`; Tight is `0 ≤ spareSeconds < 600`; Does not fit is the scheduler's `.driveDoesNotFit(shortBySeconds:)`. An evening-before drive shows Does not fit only when the scheduler raises that issue (the drive would end inside the margin before the next morning's arrive-by); otherwise it has no fit word.
+- The arithmetic opens from the status, or from the Leave row when there is none, as a popover (Mac, iPad) or a disclosure under the row (iPhone). It lists, in the engine's order, each part labelled: window start; − set up; − walk in; − **margin** ("5 min + 10% of the drive"); − drive; = leave by; the time the previous stop frees you; spare.
+- Reorder: stop rows drag (`.draggable`, `.dropDestination`); the handle is the whole row on Mac and an Edit mode on iPhone.
+- VoiceOver reads a leave and its drive as one element: "Leave Mesa Arch by 1:57 PM. Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits."
+
+### 4.5 LightBar (new)
+
+A capsule 12 [10] high showing one local day, midnight to midnight, in the place's zone.
+
+- Segments, from the engine's sun events: night `sky/night` until civil dawn; blue hour `sky/blueHour` to sunrise; golden hour `sky/golden` until the sun is 6° up; day `sky/day`; golden hour from 6° to sunset; blue hour to civil dusk; night. On a place card the events are the place's. On a trip day the morning events are the first light stop's and the evening events the last light stop's (E7), so each label agrees with the stop row it sits above.
+- Window outlines: each of the stop's or place's windows as a rounded rectangle 4 pt taller than the bar each side, 1.5 pt ink over a 3.5 pt card-colour casing so it reads on night and day segments alike.
+- Now: a 2 pt ink tick over a 4 pt casing, 5 pt taller than the bar each side, **only when the bar's day is today**.
+- Labels under it (`caption2` [`caption`]), three forms:
+  - **sun** (place card, trip day): "12 AM", the sunrise symbol and time under the sunrise, "12 PM", the sunset symbol and time under the sunset, "12 AM". In a narrow panel only the sunrise and sunset labels.
+  - **hours** (where the sun times are stated elsewhere): "12 AM", "6 AM", "12 PM", "6 PM", "12 AM"; with a 24-hour clock "00", "06", "12", "18", "24".
+  - none (Go, where the tray carries the times).
+- VoiceOver summary: "Light on Thursday, December 10. Sunrise 7:25 AM at Mesa Arch, golden hour until 8:07 AM. Golden hour from 4:14 PM at Delicate Arch, sunset 4:56 PM."
+- It is drawn in a `Canvas`; it never animates except the now tick, which moves once a minute.
+
+### 4.6 Other components
+
+| Component | Anatomy and size | States | API |
+|---|---|---|---|
+| ActionTile | at least 56 [44] high, equal widths, 8 apart, corner 12 [8]; symbol over word (`caption` semibold). Four across, two by two, or one column by the rule in 2.4 module 2 | prominent (one per row), normal, disabled, done ("Saved" with a filled symbol) | `Button` with `.borderedProminent` or `.bordered`, `.controlSize(.large)`, a custom `LabelStyle` for the stacked layout; `ViewThatFits` |
+| FactPairs | labelled values on aligned columns: a `caption` label over a `subheadline` semibold tabular value [10 over 11 on Mac]; columns are equal; the one exception is the Next Trip card, whose shares are stated in 2.1; at least 37 [28] high. From `accessibility1` the pairs stack as rows, label leading and value trailing | | `Grid`. Used wherever a plain run of dot-joined facts would otherwise stand: the trip header, the day title, the Next Trip card, the Go tray, the Results foot, the Sky module in Go |
+| DayStrip | section 2.5 | selected, conflict, today (a dot under the date) | |
+| WeekGrid | label column 74 [66], or 26 with symbols only in a narrow panel; seven equal columns; row pitch 32 [26] with a 26 [20] pt tile, corner 7; weekday over date above | selected, low confidence, no forecast (an en dash), loading | `Grid` |
+| CloudBars | three rows: label, an 8 pt bar, percentage | no data: an empty bar and "–" | |
+| ModuleCard | fill `background/module` (on glass: `.fill.tertiary`); corner `radius/module`; padding 16 [12]; title `footnote` semibold secondary with no upper-casing | | `.background(.fill.tertiary, in: .rect(cornerRadius:))` when `isOnGlass` |
+| FreshnessLine | "NOAA HRRR · run 5:00 PM · 42 min ago" `footnote` secondary: source, the model run in the place's local time, age. A shield and the origin label lead it when the source is military (6.5). A warning symbol when stale | fresh, stale, offline, quick, sample (flask) | the kept `SourceLine`, fed by `FreshnessFact` (E16) |
+| ConfidenceBars | the kept `ConfidenceIndicator` | low, medium, high | |
+| SheetSearchField (iOS shell) | the fallback of overrule 5 only | idle, focused, with text | `UISearchBar` |
+| MapControlStack (`IterMap`) | section 3.5 | | |
+
+### 4.7 What happens to today's `IterUI`
+
+| Keep as is | Rework | Delete (replaced, with its snapshots) |
+|---|---|---|
+| `Tokens/*` except as below; `Score/WindowSymbol`; `Text/DataText`, `InflectedCount`, `LightText`, `TimeText`, `TripText`; `Conditions/ConfidenceIndicator`, `DataStateView`, `FactorRow`, `SourceLine`; `Controls/PlatformStyles`, `StaticFields`; `TripBuilder/LightWindowPicker` | `Score/ScoreChip`, `ScoreChipMetrics` (sizes, text rule, states); `Tokens/IterFont` (text styles only, no fixed sizes); `Tokens/IterRamp` (text colour by luminance); `Controls/GlassFill` (`isOnGlass` fills turn opaque under Reduce Transparency); `TripBuilder/TripBuilderText` (folded into `Text/TripText`) | `Controls/GlassCircleButtonStyle`, `MapControlStack`, `PlaceActionStyle`; `Sidebar/*` (all five); `Go/GoCard`, `LeaveByCard`, `LiveSkyCard`, `NextStopCard`; `Tokens/GlassGeometry`; `TripBuilder/AddStopButton`, `BuilderType`, `DayCardBackground`, `DayCardHeader`, `DaySelector`, `DriveBadge`, `DriveSegmentRow`, `FindHotelsButton`, `NotePlaceholder`, `NumberBadge`, `OvernightNote`, `StopCard`, `TimeLabelColumn`, `TripHeaderCard`, `TripMetaRow` |
+
+---
+
+## 5. Tokens
+
+`Design/tokens.json` stays the single source. This section lists exactly what changes in it and in `Design/TOKENS.md`. Everything not listed stays.
+
+### 5.1 Colour
+
+| Token | Change | Light | Dark |
+|---|---|---|---|
+| `light/rampText/switchScore/light`, `/dark` | **Removed.** Text colour comes from the fill's luminance (4.1) | | |
+| `light/rampText/onBright` | **New.** Chip text on mid-luminance fills | `#000000` | `#000000` |
+| `map/casing` | **New.** Halo under pins, routes and light lines | `#FFFFFF` | `#150C0A` |
+| `map/plate` | **New.** Fill of clusters, labels and the imagery plate | `#FFFDF9` | `#1F1512` |
+| `event/lowConfidenceOpacity` | **Removed.** Low confidence is a dashed outline and a word | | |
+| `accent/primaryHC`, `accent/textHC` | **New.** Increase Contrast variants | `#A82E08` | `#FFA883` |
+| `text/secondaryHC` | **New** | `#4A3B33` | `#D9C9BD` |
+| `status/warningHC` | **New** | `#5B2A94` | `#DDBFFF` |
+| `status/dangerHC` | **New** | `#7F0B46` | `#FFA3C8` |
+| `accent/emphasisHC` | **New.** Stop plates, saved pins, prominent buttons under Increase Contrast | `#8A2607` | `#FFA883` |
+| `route/activeHC` | **New.** The active day's route | `#A82E08` | `#FFA883` |
+| `map/moonHC` | **New.** Moon lines | `#3B4763` | `#E3E9F7` |
+| `map/pinInactiveHC` | **New.** Other-day stop plates | `#5E4E45` | `#B9A99E` |
+| `light/ramp/*`, `sky/*` | No second set of colours: they encode a value. Under Increase Contrast every chip, ramp tile and pin plate gains a 1 pt ink outline, the light bar a 1 pt ink outline, and each of its segment boundaries a 1 pt casing-colour divider | | |
+| Every other colour token | Keeps its value under Increase Contrast unless listed above; the pair is carried in a `highContrast` DTCG extension; `IterColor.color(for:)` resolves it from `colorSchemeContrast` | | |
+
+Role rules that change:
+- Stop plates and saved pins use `accent/emphasis`, not `accent/primary`, so their white numerals and symbols clear 4.5:1.
+- The First Light paper (`background/window`) is no longer painted behind the panel, the sidebar, the inspector or sheets. Those are system glass (G3). Paper remains the ground of Settings-free full pages (recovery, store failure) and of widgets.
+- On glass, module fills are `.fill.tertiary` and text is `.primary` and `.secondary` (vibrant). `text/*` tokens are for opaque grounds: widgets, the Live Activity, map plates, Mac sheets.
+
+### 5.2 Type
+
+Text styles only. No fixed sizes anywhere (the 57 `.font(.system(size:))` call sites go). Sizes below are the system defaults at the default text size; iOS scales with Dynamic Type, macOS does not.
+
+| Token | Text style | Weight, design | iOS | Mac | Used for |
+|---|---|---|---:|---:|---|
+| `type/display` | `largeTitle` | bold, tabular | 34 | 26 | the one display number of a module |
+| `type/name` | `title` (iOS), `title2` (Mac) | bold (iOS), semibold (Mac), serif | 28 | 17 | place and trip names on their own card |
+| `type/nameSmall` | `title2` | semibold, serif | 22 | 17 | the Next Trip card |
+| `type/timeLarge` | `title2` | semibold, tabular | 22 | 17 | a clock time beside a display number |
+| `type/headline` | `headline` | semibold | 17 | 13 | row titles, section titles |
+| `type/body` | `body` | regular; semibold tabular for timeline times | 17 | 13 | |
+| `type/subheadline` | `subheadline` | regular | 15 | 11 | second lines |
+| `type/footnote` | `footnote` | regular; semibold for module titles | 13 | 10 | facts, sources, statuses |
+| `type/caption` | `caption` | regular or semibold | 12 | 10 | action tile labels |
+| `type/caption2` | `caption2` | regular or semibold | 11 | 10 | day word under a chip, hour labels, chip time |
+
+Removed tokens: `type/title/spot`, `type/title/section`, `type/score/*`, `type/time`, `type/timeSmall`, `type/event/*`, `type/moduleTitle`, `type/secondary`, `type/callout`, `type/bodyEmphasis`, `type/captionStrong`, and the `event/score/*` and `event/time/*` sizes. New York is used only by `type/name` and `type/nameSmall`, through `.fontDesign(.serif)`. Every number uses `.monospacedDigit()`; a number that changes in place uses `contentTransition(.numericText())`.
+
+Smallest text: 11 pt on iOS, 10 pt on Mac (T2).
+
+### 5.3 Spacing, sizes, radii, strokes
+
+| Token | Change |
+|---|---|
+| `space/*`, `grid/*` | unchanged. The 8 pt grid and 16 pt inset hold; Mac content uses 12 |
+| `grid/row/single`, `/double` | Mac only from now on (28 and 40 for sidebar rows come from the system list). **New** `grid/row/touch` = 44 for iOS rows |
+| `size/hitTarget` | **Renamed** `size/hitTargetMac` = 28. **New** `size/hitTargetTouch` = 44 |
+| `size/control/height`, `heightLarge` | **Removed.** Controls use `controlSize` |
+| `size/mapPin`, `mapPinSelected` | unchanged (28, 36). **New** `size/pinPlate` 52 × 28, `size/pinPlateSelected` 96 × 32 with a 24-hour clock and 112 × 32 with a 12-hour clock, `size/clusterPlate` 58 × 28, `size/legDirection` 20 |
+| `event/height/*`, `radius/*`, `padding/*`, `gap/*` | **Replaced** by the chip metrics of 4.1: `chip/compact`, `chip/regular`, `chip/large`, each with a height, corner, paddings and type for iOS and Mac. The width is not a token: it is measured from the widest time the clock format can show (4.1) |
+| `radius/badge` 6, `control` 8, `card` 12 | unchanged, for standalone content shapes |
+| `radius/panel` 16 | **Removed.** Floating panels use `ConcentricRectangle` |
+| `radius/module` | **New**: 16 iOS, 12 Mac |
+| `layout/*` | the changes in 1.4 |
+| `stroke/focusRingWidth`, `focusRingOffset` | used only on custom controls (the timeline rows, the week grid cells); system controls draw their own |
+| `timeline/spineGap`, `timeline/contentGap` | **New**: 16, 20 (iOS); 14, 16 (Mac). The lane's width is not a token: it is measured from the widest time the clock format can show (76 and 60 with a 12-hour clock, 52 and 42 with a 24-hour clock, at the default size) |
+| `module/padding` | **New**: 16 iOS, 12 Mac, on all four sides of every module; module heights are minimums |
+| `lightBar/height` | **New**: 12 iOS, 10 Mac |
+
+Radii are derived, not picked (G12): the Mac place card is `.rect(corners: .concentric, isUniform: true)` inside `containerShape` of the window; imagery inside a card is concentric with the card; modules inside a system panel use `radius/module`, which is a fixed content shape. `GlassGeometry.cardCorner` 27.5 and the measured 32, 37, 39 to 52 values are deleted from code; they may stay in tests as expectations only.
+
+### 5.4 Motion and haptics
+
+| Token | Value | Used for |
+|---|---|---|
+| `motion/quick` | 0.2 s ease-out | fills, selection, struck-through old values |
+| `motion/standard` | system `.snappy` | panel content changes, row insertion |
+| `motion/camera` | 0.45 s, MapKit's own curve | every camera command |
+| `motion/numeric` | `contentTransition(.numericText())` | countdowns and scores changing in place |
+
+- Glass appears with `glassEffectTransition(.materialize)` and reshapes with `glassEffectID` in one namespace (G32). No opacity fades on glass.
+- Push inside the panel is the system's. Modal sheets use `matchedTransitionSource` with `.navigationTransition(.zoom(sourceID:in:))` on iOS (G28); Mac uses the system sheet motion.
+- Reduce Motion: camera commands are unanimated, numeric transitions are off, the loading pulse is off. `accessibilityPrefersCrossFadeTransitions` [26.4, behind `#available`] selects a cross-fade for panel pushes.
+- Reduce Bright Effects [26.4]: Iter has no shimmer or flash to remove.
+- Nothing animates for more than 0.5 s, and every animation can be interrupted.
+
+| Haptic (iOS) | When | API |
+|---|---|---|
+| selection | a day, a window chip or a week-grid cell changes | `sensoryFeedback(.selection, trigger:)` |
+| light impact | a pin drops; Move commits | `.impact(weight: .light)` |
+| success | Add to Trip, Save, Start Trip | `.success` |
+| warning | an edit makes a leg not fit | `.warning` |
+
+No haptic is added to detent snaps (whether the system gives one is unverified; adding one could double it).
+
+### 5.5 Contrast of every pair this spec introduces
+
+WCAG 2.x ratios, computed for this spec from the hex values. Text needs 4.5:1 (3:1 when 18 pt or bold); graphics need 3:1.
+
+| Pair | Light | Dark | Needs |
+|---|---:|---:|---|
+| Chip text on the ramp, worst score (rule of 4.1) | 4.62 (score 96) | 4.58 (score 66.5) | 4.5 |
+| Chip text on the ramp at 0, 50, 100 | 18.62, 13.03, 4.66 | 18.06, 6.76, 7.25 | 4.5 |
+| Old rule, for the record (white on dark 100; best of ink or white at dark 70) | | 2.57; 4.32 | fails |
+| White on `accent/emphasis` (stop plate numerals, saved pin symbol, prominent button label) | 6.00 | 8.30 (ink on `#FF8A5C`) | 4.5 |
+| White on `map/pinInactive` (other-day plate) | 4.51 | 4.91 | 3 (bold) |
+| Ink on `map/plate` (cluster count, leg label, light label, imagery plate) | 18.33 | 16.48 | 4.5 |
+| Selection ring (ink) against `map/casing` | 18.62 | 17.78 | 3 |
+| `route/active` against `map/casing` | 4.40 | 8.30 | 3 |
+| `map/moon` line against `map/casing` | 5.35 | 12.73 | 3 |
+| `status/warning` on card, on module | 6.44, 5.56 | 8.14, 7.64 | 4.5 |
+| `status/danger` on card, on module | 7.40, 6.39 | 7.24, 6.79 | 4.5 |
+| `status/warning` on `selection/fill` | 5.44 | | 4.5 |
+| `text/secondary` on module | 5.56 | 7.41 | 4.5 |
+| `status/noForecast` on card | 4.99 | 6.39 | 4.5 |
+| Light bar: ink tick on `sky/day`; ink outline on `sky/golden` | 14.12; 10.02 | | 3 |
+| Light bar, dark: cream tick on `sky/day`; cream outline on `sky/golden` | | 3.52; 2.70 | 3 |
+| Light bar outline with its casing (ink beside card colour) | 18.33 | 16.48 | 3 |
+| `accent/primaryHC` on paper; white on it | 6.52; 6.86 | 10.27 | 4.5 |
+| `text/secondaryHC` on paper | 10.15 | 11.98 | 4.5 |
+| White on `accent/emphasisHC` (ink on it in dark) | 8.89 | 10.27 | 4.5 |
+| `route/activeHC` against `map/casing` | 6.86 | 10.27 | 3 |
+| `map/moonHC` against `map/casing` | 9.26 | 15.86 | 3 |
+| White on `map/pinInactiveHC` (ink on it in dark) | 7.92 | 8.48 | 4.5 |
+| `status/warningHC`, `status/dangerHC` on paper | 9.05; 9.78 | 11.91; 10.40 | 4.5 |
+| Live Activity: white, and secondary `#D8CCC3`, on black | | 21.00; 13.34 | 4.5 |
+
+The dark light-bar outline on the golden segment alone is 2.70:1, which is why the outline always carries its casing; with the casing the pair is 16.48:1. Text and symbols on system glass use the system's vibrant styles, whose contrast the system manages; they are checked on renders over the four test backdrops of G34, not by arithmetic.
+
+---
+
+## 6. Numbers and words
+
+### 6.1 Formats
+
+Formats follow the system's region and clock. The examples are US English, as in the wireframes; the second example in a row is the 24-hour, metric form.
+
+| Thing | Format | Examples | API |
+|---|---|---|---|
+| Clock time | Hour and minute in the **place's** time zone, the engine's instant cut to the minute. 24-hour or 12-hour follows the system unless Settings ▸ General ▸ Time Format overrides it. **Every layout holds the widest 12-hour time, "10:40 AM", without shortening it or setting it smaller** (4.1, 4.4). The zone's abbreviation follows when the place's zone is not the device's; beside a chip it goes with the day word | 7:24 AM · 07:24 · 3:59 PM PST | `Date.FormatStyle(time: .shortened)` with the zone set |
+| Day word | Relative to today **in the place's zone**: today, tonight (night windows), tomorrow; then the weekday for 2 to 6 days; then weekday, month, day | today · tomorrow · Sat · Sat, Dec 12 | `LocalDay` plus a formatter in `Text/TimeText` |
+| Time with day | The day word follows the time whenever the day is not today. Always on leave-by times in Go | Leave by 6:08 AM tomorrow | |
+| Date | Weekday, month, day; the year only when it is not the current year | Thu, Dec 10 · Fri, Jan 22, 2027 | `Date.FormatStyle` |
+| Date range | Month and days; the year only when it is not the current year | Dec 8 – 11 · Jan 22 – 24, 2027 | `Date.IntervalFormatStyle` |
+| Duration | Minutes under an hour; hours and minutes above, minutes zero-padded only in countdowns and spare; days above 48 h. Rounded to the nearest minute when it stands alone | 38 min · 1 h 52 min · 13 h 04 min · 3 days | `Duration.UnitsFormatStyle`, narrow width |
+| **Durations on a timeline** | A duration shown between two clock times is the difference of those two times **as displayed**, so every row adds up. A day's or a trip's total is the sum of the durations shown | 6:08 AM, 38 min, 6:46 AM, 9 min margin, 6:55 AM (the engine's figures are 38 min 22 s and 8 min 50 s). The trip reads 9 h 55 min; the engine's own sum is 9 h 57 min | `Text/TripText` |
+| Countdown | "in" plus a duration in text; the bare duration as a display number under an overline that says what it counts to. Under one minute: "now". Past: "6 min ago" | Sunrise in / 13 h 04 min | `TimelineView(.everyMinute)` in the app; self-updating text in widgets |
+| Distance | Region units unless Settings overrides. One decimal under 10, whole above | 28 mi · 9.9 mi · 45 km | `Measurement.FormatStyle` |
+| Drive | Duration, then distance, then basis | 38 min · 28 mi · Estimated | |
+| Estimate | The word "about" before the number, never a tilde | about 25 min | |
+| Score | A whole number 0 to 100, no unit, no percent sign. Absent: an en dash | 58 · – | |
+| Band word | After the score on cards | 58 Good | Poor 0–39, Fair 40–57, Good 58–73, Great 74–87, Epic 88–100 (the engine's `LightBand`; the thresholds stay in `IterSky/SkyTypes.swift` only) |
+| Change | New value first, old value struck through after it, with words when it matters. It stays until the next edit or until the surface is closed | 5:53 AM ~~6:08 AM~~ · Sunset 74 (was 82) | |
+| Bearing | Whole degrees and a 16-point compass word | 119° ESE | |
+| Percentage | Whole number, in the region's form | 44% · 44 % | `FloatingPointFormatStyle.Percent` |
+| Temperature, wind | Region units, whole numbers | 32°F · 11 mph WSW · 0 °C · 5 m/s WSW | `Measurement.FormatStyle` |
+| Coordinates | Decimal degrees to four places; MGRS on the second line | 38.3890, −109.8677 | |
+| Source line | Source, then the model run in the place's local time when known, then age. Age: "just now" under 1 min, minutes under 2 h, hours under 48 h, then the date | NOAA HRRR · run 5:00 PM · 42 min ago | `FreshnessFact` (E16), `Text/DataText` |
+| Stale | "as of" and the clock time, with the day word when not today | Stale, as of 6:29 AM | |
+
+Stale limits are the engine's: a forecast over 3 h old, an observation over 90 min old, an ETA over 15 min old in Go.
+
+### 6.2 Where the source and age of a number live
+
+| Number | On the surface | One tap away |
+|---|---|---|
+| Score on a row or pin | window symbol, the window's start time, day word; dashed if low confidence; clock badge if stale | the place card |
+| Score on a place card | band, confidence, the source line in the same module | **Why 58** (2.4 module 3a): each contributor with its measured value, signed points and source |
+| Score on a trip stop | the compact chip; the stop's window in words | the stop's card, which carries the source line and Why |
+| Drive time | its basis word | the leg's arithmetic: router, departure time used, when it was fetched |
+| Leave-by, arrive, set up, spare | the status | the arithmetic (4.4), which also gives Go's leave-by and margin |
+| Live sky in Go | "Live" or "Forecast" beside it, the station and its age | Sources |
+| Results count | "3 sources in under 1 s" | Sources popover |
+
+### 6.3 Status vocabulary
+
+One word list, used everywhere, each with the role of 4.2. **A leg has the same fit word in the plan and in Go**: with E21 both subtract the same margin, so both read the same quantity (6.4). The figure can differ only when Go's drive time (live traffic) differs from the planned leg; Go's is then the current one. Go adds clock words as the leave-by approaches.
+
+| Situation | Word | Role | Engine source |
+|---|---|---|---|
+| **Fit of a leg** (plan, and Go at a stop) | | | |
+| Spare of 10 min or more | Fits | ok | 6.4; in Go `StayCost.latestDeparture − plannedDeparture` |
+| Spare under 10 min | Tight · 4 min spare | warning | the same |
+| The previous stop frees you after you must leave | Does not fit · short 9 min | danger | `ScheduleIssue.driveDoesNotFit(shortBySeconds:)`; in Go `StayCost.cutsShortBy` |
+| No deadline check (after an overnight stay; no fixed arrival; an evening-before drive that fits) | no fit word and no spare figure; "Latest time to leave", "No fixed arrival", "Evening before" in secondary text | | E7 `LeaveRule` |
+| **The clock** (Go only) | | | |
+| More than 15 min before leave-by | On time | ok | `LiveStatus.early` |
+| Within 15 min | Nearly time | warning | `.leaveSoon` |
+| At or after leave-by, and still ready in time | Leave now | warning | `.leaveNow`; it lasts exactly the margin (E22) |
+| Leaving now you are ready after the window starts | Late · 6 min | danger | `.late(by:)`: arrival at the stop + set up − window start (E22) |
+| Leaving now you reach the stop after the window ends | Missed | danger | `.missed` (E22) |
+| At the stop | At stop | ok | `.atStop` |
+| **Drive basis** | | | |
+| A road route with live traffic | With traffic | ok | `DriveBasis.trafficAware`, `ETASource.live` |
+| A road route with typical traffic | Typical traffic (the engine's label "Typical" is replaced by these two words) | info | `DriveBasis.typical` |
+| A straight-line estimate | Estimated · no road route | warning | `.estimate`, `.offlineEstimate` |
+| Sample numbers | Sample | info | |
+| **Data** | | | |
+| Forecast still improving | Quick forecast | info | |
+| Forecast older than its limit | Stale, as of 6:29 AM | warning | |
+| No network | Offline | info | |
+| Nothing could score the window | No forecast | info | |
+| Outside every source's coverage | Out of coverage | info | |
+| Confidence | Low, Medium, High confidence | info | |
+| Place verification | Confirmed · 2 sources; Single source | ok; info | |
+| A place in your library, where no search verified it | Saved | info | |
+| A search source failed | did not answer | warning | |
+| Reddit, Google | Not set up | info (never shown as an error) | |
+
+"With traffic" is used only where the engine has a traffic-aware figure; a leg planned days ahead reads "Typical traffic".
+
+Words Iter does not use, because they are another product's: Leave Soon, Time to Leave, Good to Know, Where's My…, Tight Connection.
+
+Copy rules: verb labels on buttons ("Add to Trip", "Start Trip", "Navigate"); title-style capitals for titles and buttons, sentence style for explanations; no full stop in a label; no all-capitals text (T6).
+
+### 6.4 Leave-by, ready and spare: the one definition
+
+One definition, used unchanged on the trip timeline, in the Go tray, on the Live Activity and in notifications. It is the scheduler's arithmetic with three corrections this spec makes to the engine, each an item in 1.6: the plan applies the safety margin Go applies (E21, decided by the lead, O21); Go counts the walk-in (E22, O24); a flexible stop that opens a day is timed from its own day (E8).
+
+**When a window starts** (`LightEngine.windows(for:on:)` in `IterSky/LightEngine.swift`; a stop's window is `LightEngine.sessionWindow(for:kind:on:)`, chosen by `Stop.session`). Unchanged:
+
+| Window (`LightWindowKind`) | The engine's name | Starts | Ends |
+|---|---|---|---|
+| `blueMorning` | Morning Blue Hour | civil dawn (sun 6° below) | sunrise |
+| `goldenMorning` | Sunrise | **sunrise** | the sun 6° up |
+| `goldenEvening` | Sunset | **the sun 6° up, coming down** (about 40 min before sunset) | sunset |
+| `blueEvening` | Evening Blue Hour | sunset | civil dusk |
+| `night` | Night | astronomical dusk | 3 h later, or astronomical dawn if sooner |
+
+So a "Sunrise" stop is timed to sunrise itself, and a "Sunset" stop is timed to the start of golden hour, not to sunset. The time on a chip, a pin and a timeline stop row is the window's start. Wherever a word stands beside that time it names what happens then: "Sunrise 7:24 AM", but "Golden hour 4:14 PM · sunset 4:56 PM". The sunset event itself is in the Sun and Moon module.
+
+**The plan** (`Scheduler.schedule(trip:start:windows:legs:)` and `Scheduler.timing(for:trip:window:)` in `IterPlan/Schedule/Scheduler.swift`), worked backward from the window:
+
+| Step | Engine symbol | Rule |
+|---|---|---|
+| Ready | `StopSchedule.window.start` | You are set up when the window starts |
+| Set up begins | `StopSchedule.setUpBy` | window start − `Stop.setUpBufferMinutes` (20 by default) |
+| Park by | `StopSchedule.arriveBy` | `setUpBy` − `Place.walkInMinutes` (0 when not recorded); or the stop's fixed arrival |
+| Safety margin | `StopSchedule.safetyMargin` = `LiveSchedule.safetyMargin(forDriveSeconds:)` | 5 min + 10% of the drive. One function, used by the plan and by Go (E21) |
+| **Leave by** | `StopSchedule.leaveBy` | `arriveBy` − margin − the drive (`Leg.seconds`) |
+| Free to leave a stop | `StopSchedule.departAt` | window start + dwell when a dwell is set, else the window's end. Nil after an overnight lodging |
+| **Spare** | `leaveBy` − the previous stop's `departAt` (`freeAt` in `Scheduler.run`) | The time between being free of one stop and having to leave for the next. Under 10 min is Tight. Negative is the engine's `.driveDoesNotFit(shortBySeconds:)` |
+
+Where there is no deadline there is no spare and no fit word (E7 `LeaveRule`):
+
+| Leg | What the scheduler does | What the row shows |
+|---|---|---|
+| The trip's first stop with no start place | no leave-by | the stop row only |
+| After an overnight stay (the previous stop is a lodging you slept at) | leave-by from the deadline, nothing to compare it with | "Latest time to leave" |
+| Into a lodging or waypoint with no fixed arrival | `leaveBy = freeAt`; arrival = that + the drive; no margin | "No fixed arrival", and the stop's time reads "about 5:19 PM" |
+| An evening-before drive | `leaveBy = freeAt`; the drive must end a margin before the next morning's arrive-by, else `.driveDoesNotFit` | "Evening before · arrive about 6:40 PM"; Does not fit only when the engine raises it |
+
+**On the day** (`LiveSchedule.make(…)` in `IterPlan/Live/LiveSchedule.swift`):
+
+| Step | Engine symbol | Rule |
+|---|---|---|
+| **Leave by** | `LiveStop.leaveBy` | `arriveBy` − margin − the drive (live, else offline estimate, else planned). The same expression as the plan's; with the same drive time it is the same instant |
+| Spare, at a stop | `StayCost.latestDeparture` − `StayCost.plannedDeparture` | The next stop's leave-by minus when the current stop frees you: the plan's spare, with Go's drive time. Negative is `StayCost.cutsShortBy` |
+| Spare, not at a stop | none: `StayCost` exists only while you are at a stop | Go shows the clock word (`LiveStop.status`) and the countdown to leave-by; it does not show a fit word or a spare figure (7.1) |
+| Arrival at the stop | `atStop` = departing + drive + walk-in (E22) | What Late and Missed are judged on |
+| Leave now | `.leaveNow` | now ≥ leave-by and `atStop ≤ setUpBy`. It lasts exactly the margin |
+| Late | `.late(by:)` | `atStop > setUpBy`. The figure is how long after the window starts you would be ready: `atStop + setUp − window.start` |
+| Missed | `.missed` | `atStop > window.end` |
+
+**Worked from the sample trip** (Thu, Dec 10; SAMPLE-DATA section 4): Delicate Arch's golden hour starts 4:14 PM. Set up 20 min: 3:54 PM. Walk in 50 min: park by 3:04 PM. Margin 10 min (5 min + 10% of a 57 min drive): park at 2:54 PM. Drive 57 min: **leave Mesa Arch by 1:57 PM**. Mesa Arch's sunrise window ends 8:07 AM, so you are free at 8:07 AM. **Spare 5 h 50 min: Fits.** On the day Go's leave-by for that leg is the same 1:57 PM unless traffic changes the drive.
+
+### 6.5 Military sources
+
+The owner asked for military sources "as much as possible". The engine ranks them first (`SourceTier.military` is the lowest tier value) and labels them (`SourceOrigin.label`, for example "Military-origin (US Air Force) via NOAA Aviation Weather Center"). The design makes that visible wherever a figure came from one. The mark is the symbol `shield.lefthalf.filled` plus the word "Military" (never the symbol alone), as `SourceLine` already draws.
+
+| Where | What shows | Engine field |
+|---|---|---|
+| Any source line (place card modules 3, 6, 12; Why; Go's freshness lines) | The shield, then the origin label before the source name, when `origin.tier == .military` | `FreshnessFact.origin` (E16), `SourceOrigin.label` |
+| Place card, Now (module 8) | "Hill AFB (KHIF) · Military airfield, via NOAA Aviation Weather Center · 18 min ago" | `StationObservation.isMilitary`, `originLabel` |
+| Place card, Worth knowing | "MGRS · military-origin standard, computed on device"; "World Magnetic Model (NGA and UK DGC) · computed on device" | `SourceOrigin.computedOnDevice`, `label` |
+| Place card, Sources (module 12), and Settings ▸ Sources & Credits | Sources grouped in tier order, **Military first**, then Government, Open data, Your key, On device; each group with its count | `SourceDescriptor.origin.tier`, `SourceRow.isMilitaryOrigin` |
+| Results ▸ Sources popover | The same shield and label on a source of military origin | `SourceChip.sourceID` → descriptor |
+| Go, weather and sky | The station line and the Sources list carry the shield when the observation is from a military airfield | `GoSourceInfo.tier`, `isMilitary` |
+| Why 58 | A contributor fed by a military observation says so in its source line | `FreshnessFact.origin` |
+
+Today the military share is: observations from military airfields through NOAA's aviation feed, and the two on-device standards. Adding a military forecast or aerosol model (the repository has probes for 557th Weather Wing, NAVGEM, NRL NAAPS, JTWC and USNO under `scripts/probes/military/`) is the owner's decision (O23); the design needs no change to show them.
+
+## 7. Go
+
+Wireframes: `07-iphone-go-tray`, `08-iphone-go-medium`, `12-go-live-activity`.
+
+### 7.1 The tray
+
+While a trip runs, Go is the root of the panel. The tray is the same at every detent; lower detents only add below it. Its times and words are the engine's (6.3, 6.4). Wireframes 07 and 08 draw `GoSample.leaveSoon` as corrected by E23: Sat 24 Oct 2026, 4:17 PM, heading for Mesa Arch's blue hour at 6:29 PM.
+
+| Line | Type | Content |
+|---|---|---|
+| **1. Status** | StatusLabel in `headline`, semibold, role colour. Trailing: "Live sky" (`footnote`) and a compact chip with the live score | The one word that says whether to move. It is the first line of the tray, above the countdown. Which word, and from which engine value, is in the table below |
+| 2. Overline | `footnote` semibold, secondary | what the number counts to |
+| 3. Display, with the primary button trailing (124 × 44, `.borderedProminent`) | `display` | the countdown |
+| 4. Leave-by line | `headline` | the clock time with its day word, and the stop: "by 4:28 PM today · Mesa Arch" |
+| 5. Facts | FactPairs (4.6), three equal columns | **Drive · live** "1 h 20 min" (the label says the basis: live, typical, estimated); **Arrive** "5:48 PM" (when you park, leaving at leave-by); the window by name, **Blue hour** "6:29 PM" |
+
+**The status line, by state.** A fit word needs a spare figure, and the engine gives Go one only while you are at a stop (`StayCost`). Where it gives none, the tray does not invent one.
+
+| State | Status shows | From |
+|---|---|---|
+| Not at a stop (armed, between stops, driving) | the clock word: On time, Nearly time, Leave now, Late · 6 min, Missed | `LiveSchedule.next.status` (`LiveStatus`) |
+| At a stop, a next leg with a deadline | the next leg's fit word: Fits, Tight · 4 min spare, or Does not fit · short 9 min; from "Nearly time" on, the clock word replaces it | `StayCost.latestDeparture − plannedDeparture`, `StayCost.cutsShortBy`; then `LiveStatus` |
+| At a stop, no next leg with a deadline (the next stop is a lodging with no fixed time, or this is the trip's last stop) | At stop | `LiveStatus.atStop` |
+
+| Phase (`GoPhase`, `LiveStatus`) | Status | Overline | Display | Leave-by line | Button |
+|---|---|---|---|---|---|
+| armed, more than 15 min before leave-by | On time | Leave in | 1 h 12 min | by 4:28 PM today · Mesa Arch | Navigate |
+| armed, the leave-by is not today | On time | Leave | 6:08 AM | tomorrow, Thu, Dec 10 · Mesa Arch | Navigate |
+| `leaveSoon` | Nearly time | Leave in | 11 min | by 4:28 PM today · Mesa Arch | Navigate |
+| `leaveNow` | Leave now | Margin left | 9 min, counting down from the margin (13 min) to the moment you would be late | set up by 6:09 PM · Mesa Arch | Navigate |
+| `late` | Late · 6 min | Ready | 6:35 PM | 6 min after blue hour starts at 6:29 PM · Mesa Arch | Navigate. Under the facts, the next-best stop when the engine offers one: "Or Delicate Arch tomorrow: leave by 3:23 PM" (`LiveAlternative`) |
+| `missed` | Missed | At the stop | 7:02 PM | after blue hour ends at 6:56 PM · Mesa Arch | Navigate; the next-best stop as above |
+| driving | the clock word; On time while you would be at the stop by set-up | Arrive in | 1 h 02 min | at 5:48 PM · Mesa Arch · 13 min before you need to park | Navigate |
+| at stop, before the window | At stop, or the next leg's fit word | Blue hour in | 22 min | starts 6:29 PM · Mesa Arch | Done Here (`.bordered`) |
+| at stop, in the window | the next leg's fit word ("Does not fit · leaving on time costs 9 min here" when `cutsShortBy` is set); else At stop | Light ends in | 18 min | until 6:56 PM · next: leave by 7:43 PM for Moab lodging | Done Here |
+| between stops, waiting (also the morning after an overnight stay) | On time; no fit word | Leave in | 11 h 20 min | by 6:08 AM tomorrow · Mesa Arch | Navigate |
+| paused | | Paused | | the trip name | Resume |
+| finished | | | | "Canyonlands Weekend is finished" · stops shot, best score | Close |
+
+- The late row's figures: leaving at 4:47 PM you park at 6:07 PM, reach the arch at 6:15 PM (walk in 8 min) and are ready at 6:35 PM (set up 20 min), 6 min after the window starts (E22).
+- The leave-by is the plan's leave-by (6.4). The arithmetic is one tap on the leave-by line, each part labelled: "Blue hour 6:29 PM − set up 20 min − walk in 8 min − margin 13 min − drive 1 h 20 min = leave by 4:28 PM."
+- The leave-by time **always** carries its day word (fixes rough spot 3).
+- When the freshness limit passes, the display stops counting: it shows the clock time instead ("4:28 PM") with "ETA from 3:59 PM" and the warning role, as `GoText` does today.
+- An automatic arrival or departure shows an inline row above the status for two minutes: "Arrived at Mesa Arch" with a Not Yet button. It is a row, not glass.
+- The primary button is on the panel, so it is `.borderedProminent`, not `.glassProminent` (fixes the glass-in-content departure in AUDIT section 5).
+
+**Below the tray.**
+
+| Detent | Adds |
+|---|---|
+| Medium | A row of three equal `.bordered` buttons: Leave Now (I'm Here while driving), Skip Stop, End Trip (confirms with a dialog). A "Sky at Mesa Arch" module: "Live 64 Good, steady" (`headline`), the regular chip with the window's time, and FactPairs on three equal columns: **Forecast** "60"; **Station KCNY** "6 min ago" (with the shield when the station is military); **Confidence** "Medium". "Today" with "2 stops left today", and a LightBar with the now tick and no labels |
+| Large | Weather now, here and at the stop (temperature, cloud, visibility, wind speed, rain, each with station and age). Today's full timeline with done rows dimmed and ticked. Alerts. Freshness: one source line each for location, ETA (with the distance: "Apple Maps, live · 51 mi · 2 min ago"), conditions and the offline pack. Permission rows when something is off. A Search button in the bar pushes Home over Go |
+
+**Small detent while Go runs** is the tray: 204 pt (EST), growing with the text size to 280 at most; beyond that the facts row moves to the medium detent. The map's bottom inset follows it (3.7), so the Apple Maps mark sits above the tray.
+
+**iPad.** The tray is the first section of the sidebar column, the same five lines at the sidebar's width (320 to 400), with the medium content under it in the same scroll; the map is beside it, not under it, so nothing is covered. There is no separate frame for it: it is the column of wireframe 08 from the tray's top down.
+
+**The map in Go** follows camera rule 13: you and the next stop, framed above the tray. The whole multi-day trip is never framed at the start of a run (fixes rough spot 11). The location dot is where you are: before you leave, that is the start of the leg. The driven part of the leg dims. The route never runs under the next stop's name. Offline, the route line and stops stay, the offline plate shows, and the tray's status reads "Offline · ETA is an estimate".
+
+**States.**
+
+| State | What shows |
+|---|---|
+| No trip running | Go is not in the panel. Start Trip is on a trip whose first day is today or tomorrow; the Next Trip card shows the countdown |
+| Location not granted | Start Trip asks, with one sentence: "Iter uses your location to time each leg and to know when you arrive." Without it Go runs on the plan's times and says "No location · using planned times" |
+| Notifications not granted | A permission row at large; Go still works |
+| Offline | above |
+| Low Power or battery under 20% | "Updating less often to save battery" in the freshness lines |
+| Sample run | the sample row above the status |
+
+**Acceptance.**
+1. At the small detent the tray shows the status, the overline, the display number, the leave-by line, the three facts and the button, with nothing clipped at the default text size and a 12-hour clock.
+2. The status is the tray's first line. At a stop, a next leg that reads Tight on the trip timeline reads Tight in the tray, with the same spare when the drive time is the same. Away from a stop the tray shows the clock word and never a spare figure.
+3. A leave-by that falls tomorrow reads "tomorrow" beside its time.
+4. With the ETA older than 15 minutes the display shows a clock time, not a countdown.
+5. The map shows you and the next stop above the tray; the next stop's plate is never under the tray; the Apple Maps mark and Legal link are fully visible above the tray.
+6. Navigate opens Apple Maps with the next stop as the destination and the rest of today's stops as waypoints.
+7. With `-IterGoSample leaveSoon` (after E23) the tray reads as in wireframe 07: Nearly time, 11 min, by 4:28 PM today · Mesa Arch, 1 h 20 min, 5:48 PM, 6:29 PM, live sky 64.
+8. At a 50 min walk-in, "Late" shows as soon as leaving now would put you at the stop after set-up should begin; "Leave now" lasts exactly the margin (E22).
+
+### 7.2 Live Activity and Dynamic Island
+
+One activity per day of the trip, started when the run is armed within 8 hours of the first leave-by and ended one hour after the day's last window (within the HIG's eight-hour guidance; a multi-day trip gets a new activity each day). Views read `GoSnapshot` only.
+
+| Presentation | Size | Content |
+|---|---|---|
+| **Lock Screen and banner** | at least 160 high | Leading: the status (StatusLabel, `subheadline` semibold); overline (`footnote` semibold); display countdown (`largeTitle` bold); "by 4:28 PM today · Mesa Arch" (`subheadline`). Trailing: large score chip, and under it "Live, steady · 4 min old" (`caption`). Bottom: a strip from now to the end of the window, **drawn to scale in time**, with marks at leave, arrive and window start, each labelled with its full clock time in `caption` ("4:28 PM leave", "5:48 PM arrive", "6:29 PM blue hour"; the first label starts at its mark, the second ends at its mark, the third ends at the strip's end, so they never collide); the window span is in its ramp colour; the strip's progress advances by itself |
+| **Compact leading** | fits 52 wide | window symbol and the score (two digits, `subheadline` bold) |
+| **Compact trailing** | fits 56 wide | the countdown, `subheadline` semibold, tabular |
+| **Minimal** | inside a 28 pt circle | a ring that fills toward the next event, with the minutes inside when under 100, else the window symbol |
+| **Expanded** | 160 high | Leading region: stop name (`headline`), the window and its time ("Blue hour 6:29 PM"). Trailing region: "Live 64" (`headline` bold), "forecast 60 · steady". Bottom region: one line with the status and the leave-by with its day word ("Nearly time · leave by 4:28 PM today"), then the display countdown and a Navigate button (white capsule, the one accent-free action; it opens the app's hand-off link) |
+
+- Every leave-by on these surfaces carries its day word, and every clock time its AM or PM in a 12-hour format (6.1).
+- Countdowns and progress use self-updating text and `ProgressView(timerInterval:)`, so they tick with no update from the app. The preferred text is `Text(.currentDate, format: .offset(to:allowedFields:maxFieldCount:sign:))` (iOS 18) limited to hours and minutes with `sign: .never`; the declaration is in the SDK, the exact text it prints was not run here, and the fallback is `Text(timerInterval:countsDown:showsHours:)`.
+- Key text is medium weight or heavier. Margins are concentric with the island. Every presentation works in the tinted and clear appearances: the display number is `widgetAccentable()`, the chip falls back to an outline with the score.
+- After `staleDate` the chip loses its fill, gains the clock badge, and the caption reads "as of 3:59 PM".
+- The same views serve StandBy, CarPlay's Live Activity area and the Mac menu bar (where iPhone activities appear); the compact pair must read there too.
+- The deprecated `+` on `Text` at `GoWidgetViews.swift:252-253` is replaced by string interpolation.
+
+### 7.3 Notifications
+
+Local only, as today. Words change; triggers do not.
+
+| Notification | When | Title | Body | Actions |
+|---|---|---|---|---|
+| Nearly time | leave-by − 15 min (`LiveSchedule.leaveSoonLead`) | Leave in 15 min | Mesa Arch · leave by 4:28 PM · 1 h 20 min drive · blue hour 6:29 PM | Navigate |
+| Leave now | at leave-by | Leave now for Mesa Arch | 1 h 20 min drive · park by 6:01 PM · set up by 6:09 PM | Navigate |
+| Drive got longer | the live ETA grows by 10 min or more | Leave by 4:16 PM (was 4:28 PM) | Traffic added 11 min to the drive to Mesa Arch | Navigate |
+| Late | when the status becomes `late` (E22) | Late for Mesa Arch · 6 min | Leaving now you are ready 6 min after blue hour starts at 6:29 PM | Navigate |
+| Sky changed | the score moves 15 or more, or changes band | Blue hour at Mesa Arch now 72 (was 45) | High cloud moving in · live, 6 min old | Open |
+| Window starting | at set-up time, at the stop, optional | Blue hour in 20 min | 6:29 PM at Mesa Arch | |
+
+Every time carries its day word when it is not today. Interruption level stays `.active`. Identifiers stay stable per stop and kind so a new ETA replaces the pending request.
+
+### 7.4 Widgets
+
+| Family | Content |
+|---|---|
+| `systemSmall` (158 × 158) | Overline; display countdown (`title` bold, `widgetAccentable`); "by 4:28 PM today"; stop name; "Blue hour 6:29 PM"; compact chip at the top-trailing corner |
+| `accessoryRectangular` | "Leave in 11 min" (`headline`); "by 4:28 PM today"; "Mesa Arch · live 64" |
+| `accessoryInline` | "Leave 4:28 PM today · Mesa Arch" |
+| `accessoryCircular` | the minimal ring |
+
+With no trip running they show the next trip: its name, "starts tomorrow", and the first leave-by. With no trips: "No trip planned" and nothing else. A timeline entry is written at each leave-by, as today.
+
+---
+
+## 8. Mac menus and keyboard shortcuts
+
+Every toolbar command is here (G16). Shortcuts that Maps has keep Maps' keys. Standard shortcuts keep their standard meaning. Items are disabled, not hidden, when they do not apply. Built with `.commands`: `CommandGroup(replacing:)` for standard groups, `CommandMenu` for Place and Trip.
+
+| Menu | Item | Keys | Same as Maps | Notes |
+|---|---|---|---|---|
+| **Iter** | About Iter | | | |
+| | Check for Updates… | | | kept |
+| | Settings… | ⌘, | yes | |
+| **File** | New Trip… | ⌘N | | |
+| | New Folder | ⇧⌘N | | in Trips or Saved Places, by focus |
+| | Import… | ⌘O | | `.iter` files |
+| | Export Trip… | ⇧⌘E | | |
+| | Export Library… | | | |
+| | Share ▸ | | yes | system share menu; holds Send to iPhone |
+| | Close | ⌘W | yes | |
+| **Edit** | Undo, Redo | ⌘Z, ⇧⌘Z | yes | library and trip edits |
+| | Cut, Copy, Paste, Delete, Select All | standard | yes | |
+| | Copy Coordinates | ⌥⌘C | | selected place |
+| | Search | ⌘F | yes | focuses the sidebar field |
+| | Search This Area | ⇧⌘F | | |
+| | Drop Pin | ⇧⌘D | yes | at the map centre |
+| **View** | Explore | ⌘1 | yes | |
+| | Driving | ⌘2 | yes | |
+| | Satellite | ⌘4 | yes | ⌘3 is left free: Maps uses it for Transit, which Iter does not have |
+| | Show Labels | | yes | Satellite only |
+| | Show 3D Map | ⌘D | yes | |
+| | Show Light Direction | ⌥⌘L | | |
+| | Show Daylight | | | |
+| | Show Radar; Show Yesterday's Cloud | | | |
+| | Score Pins By ▸ Next Window, Sunrise, Sunset, Night | | | |
+| | Zoom In, Zoom Out | ⌘+, ⌘− | yes | |
+| | Rotate Left, Rotate Right | ⌥←, ⌥→ | yes | |
+| | Snap to North | ⇧⌘↑ | yes | |
+| | Go to Current Location | ⌘L | yes | |
+| | Back | ⌘[ | | one level in the panel; Esc does the same |
+| | Show Sidebar / Hide Sidebar | ⌃⌘S | yes | |
+| | Show Trip Inspector / Hide Trip Inspector | ⌥⌘I | | |
+| | Enter Full Screen | ⌃⌘F | yes | system |
+| **Place** | Add to Trip ▸ | | | trips, then days, then New Trip… |
+| | Save Place / Remove from Saved | ⌘S | | "Save" keeps its meaning: it saves the selected place |
+| | Directions | ⌘R | yes | opens Apple Maps with the place, or the rest of the day when a stop is selected |
+| | Look Around | ⌘K | yes | |
+| | More from Apple Maps | | | system place detail |
+| | Refresh Conditions | ⇧⌘R | | was ⌘R (O6) |
+| | Previous Day, Next Day | ⌥⌘←, ⌥⌘→ | | the card's day, or the trip's day when the inspector has focus |
+| | Move Pin | | | own spots and dropped pins |
+| | Edit Place… | | | |
+| | What's Here? | | | also in the map's context menu |
+| **Trip** | Add Stop… | ⌘T | | |
+| | Previous Stop, Next Stop | ↑, ↓ | | when the timeline has focus |
+| | Change Dates… | | | kept |
+| | Set Start Place… | | | |
+| | Send to iPhone | | | kept |
+| | Duplicate Trip | | | no key: ⌘D is Show 3D Map, as in Maps |
+| | Delete Trip | ⌘⌫ | | with the trip selected in the sidebar |
+| **Window** | standard | | yes | |
+| **Help** | Iter Help | ⌘? | yes | |
+| | Score Legend | | | |
+| | Data Sources and Credits | | | opens Settings ▸ Sources |
+| **Debug** (debug builds) | Seed Sample Trip, Show Layout Grid, Load 2,000 Sample Pins | | | the third is new |
+
+Mouse and trackpad on the map: double-click zooms in, ⌥-double-click zooms out, as in Maps (MapKit's default). Control-click on the map: Drop Pin, What's Here?, Search This Area, Copy Coordinates. Control-click on a pin or row: the Place items. Control-click on a trip row: the Trip items.
+
+The same shortcuts work on iPad with a keyboard (`.keyboardShortcut` on the shared commands).
+
+Removed: the menu named "Go" (Find ⌘1, Trips ⌘2, Saved ⌘3) and View ▸ Map Style ▸ Hybrid, Standard, Satellite.
+
+---
+
+## 9. Accessibility, per surface
+
+Applies everywhere: system text styles (T1); 11 pt minimum on iOS and 10 pt on Mac (T2); 44 pt targets on iOS and 28 pt on Mac (A1); no meaning by colour alone (C2); every symbol labelled (A2); headings carry `.isHeader`.
+
+| Surface | VoiceOver | Dynamic Type (iOS) | Reduce Transparency | Increase Contrast | Reduce Motion | Keyboard (Mac, iPad) |
+|---|---|---|---|---|---|---|
+| **Map** | The map is one container. Rotor: Places (pins in rank order), Stops (in trip order). A pin reads "Mesa Arch, sunrise 7:24 AM tomorrow, score 58, Good". A cluster reads "12 places, best score 80. Double-tap to zoom." Routes and light lines are not elements; their facts are on the cards | Pins switch to the 1.25 × bucket at `accessibility1` | Pins and plates are opaque already | Pins gain a 1 pt ink outline; routes use `route/activeHC`; the casing widens by 1 pt | Camera commands are unanimated | Tab moves through pins in rank order when the map has focus; arrows pan; ⌘+ and ⌘− zoom |
+| **Map controls** | "Map modes, menu", "Location, off. Double-tap to follow", "3D, off", "Compass, heading 34 degrees. Double-tap for north" | Symbols follow `imageScale`; buttons grow to 52 pt at accessibility sizes | System glass frosts by itself | System glass gains its border | Materialise becomes a fade | Each has a menu item with a shortcut |
+| **Panel (sheet, sidebar)** | Reading order: search, chips, sections. The grabber is operable ("Sheet, half height. Swipe up or down to resize") | Rows grow; no row, card or module has a fixed height. From `accessibility1` the chip moves under the text and the row states the same facts as text; FactPairs stack as rows; the Next Trip card puts its countdown under the name | `isOnGlass` fills (`.fill.tertiary`) become `background/module`, opaque | Module fills gain a hairline; secondary text uses the HC token on opaque grounds | Content changes cross-fade | Full keyboard access; ⌘F focuses search; arrows move through rows; Return opens; Esc goes back one level |
+| **Suggestions** | Each row reads title, subtitle and kind ("Apple Maps suggestion"). Bold highlights are not announced | Subtitles wrap to two lines | as panel | as panel | | arrows and Return from the field |
+| **Place card** | Header reads name, locality, then the chip sentence. Module 3: "Sunrise tomorrow, Tuesday, December 8, 7:24 AM, in 13 hours 4 minutes. Score 58, Good, high confidence. NOAA HRRR, 42 minutes old." The week grid is a table with row and column headers; each cell reads "Wednesday, sunset, 78, medium confidence". The LightBar has a summary. The action tiles read their word | The large chip moves under the name at `accessibility1`. The actions are four across while each tile is 72 pt or wider and its label fits, else two rows of two; from `accessibility3` one column of full-width rows with the word beside the symbol. The week grid scrolls sideways with the label column pinned. Module heights follow their content | as panel; the Mac card's glass frosts by itself | chips outlined; dashed low-confidence outline stays distinct from the solid outline | numeric transitions off | Tab order follows the reading order; ⌘S, ⌘R, ⌘K act on it |
+| **Timeline** | A leave and its drive are one element (4.4). A stop reads "Stop 6, Mesa Arch. Sunrise window starts 7:25 AM, until 8:07 AM. Score 82, Great." Custom actions: Move Up, Move Down, Remove. Status is spoken as its word | The time lane is as wide as the widest time in the current clock format and text size; from `accessibility2` the time moves above the row content and the lane collapses. The day strip's score dot becomes text ("best 82") from `accessibility1` | as panel | spine and nodes use `text/primary` | struck-through old values appear without motion | ↑ and ↓ move through stops; ⌥⌘↑ and ⌥⌘↓ reorder; Delete removes, with undo |
+| **Go tray** | The tray is one summary element first ("Nearly time. Leave in 11 minutes, by 4:28 PM today, for Mesa Arch. Drive 1 hour 20 minutes, arrive 5:48 PM. Blue hour 6:29 PM."), then the button. The countdown is not announced every minute; a change of status is, as an announcement | The small detent grows to 280 at most; beyond that the facts row moves to the medium detent. The status stays the first line at every size | as panel | as panel | | not on Mac |
+| **Live Activity, widgets** | Each presentation has one label with the same sentence as the tray | System-managed sizes; text never under 11 pt | system | The chip falls back to outline plus number in tinted and clear | Animations are the system's, under 2 s | |
+| **Modal sheets** | Standard forms | Standard | Standard | Standard | Standard | Return confirms, Esc cancels |
+| **Menus, toolbar** | Standard; every toolbar item has a label | | | | | all commands reachable |
+
+Tests that go with this (run on renders in the build plan): one key screen (K5, the trip) with a 12-hour and with a 24-hour clock in phase 1; each of the six key screens in eight states (light, dark, Reduce Transparency, Increase Contrast, Reduce Motion, Differentiate Without Colour, glass fully tinted, glass clear); iOS at AX5; the Double-Length pseudo-language; one right-to-left language. Right-to-left mirrors the panel and the timeline (the time lane moves to the trailing side); the map, the LightBar (time still runs left to right) and clock digits do not mirror.
+
+---
+
+## 10. Performance budgets
+
+Each budget has a number, the build it applies to, and how it is measured. Release builds on this Mac unless a row says otherwise. "Signpost" means an `os.signpost` interval or event from `IterPerf` (E12). The rig's scripts are the measuring tools: `scripts/bench-launch.sh` and `scripts/bench-pins.sh` ([RIG.md](RIG.md) sections 5 and 6), whose baselines on the current app are quoted below. Budgets marked **gate** stop a phase from closing.
+
+| # | Budget | Number | Measured by |
+|---|---|---|---|
+| P1 **gate** | Mac, launch, Find | From `open`, median of 10 after a warm-up: window appeared ≤ 400 ms (today 386) and content ready ≤ 540 ms (today 523, range 507 to 596). The audit's "410 to 434 ms" is the window-appeared moment plus its polling, so it is the same measurement | `scripts/bench-launch.sh` |
+| P2 **gate** | Mac, launch, seeded trip | Content ready (the timeline rows are loaded), median of 10: ≤ 1,040 ms (today 1,013, range 988 to 1,054) | `scripts/bench-launch.sh` |
+| P3 | iPhone, launch to first interactive frame | Recorded in phase 1 on the headless simulator; later phases stay within +10 % of it. Device target 800 ms (EST) | Signpost `launch.ready` against process start |
+| P4 **gate** | Typing | Each keystroke reaches `queryFragment` in the same run-loop turn (no added debounce). Local rows (Ask, saved matches, coordinates) are on screen within 50 ms of the keystroke. Apple's completions are on screen within 100 ms of the completer's callback | Signposts `search.key`, `search.local.shown`, `search.completer.callback`, `search.completions.shown`; a package test with a scripted completer asserts the model publishes in under 5 ms |
+| P5 | Selecting a pin or row | The card's header and actions are on screen within 100 ms; they need no network | Signposts `select.begin`, `card.header.shown` |
+| P6 **gate** | Panning with 2,000 pins | **Relative, on the same machine in the same run** (`scripts/bench-pins.sh` for the Mac render copy and `--ios` for the simulator, sizes 0, 40, 500, 2,000): the new map at 2,000 pins has a 95th-percentile frame interval (a) no worse than the **current app at 40 pins** (Mac baseline today: 18.8 ms, 60 fps; the current app at 2,000 pins is 6,768 ms) and (b) no more than 1.5 × its own figure at 40 pins. Simulator and render-copy frame times show how much worse a load is, not what a phone does, so they carry no absolute number. **Absolute, on a real iPhone when one can be installed on** (blocked today on the owner signing in to Xcode): p95 ≤ 16.7 ms, no frame over 50 ms, hitch time under 5 ms per second, by Instruments ▸ Animation Hitches | `scripts/bench-pins.sh` prints `iter-pan: pins=N … interval-ms median=.. p95=.. max=.. hitch-ms-per-s=..`; the rig's `-IterSeedPins N` and `-IterPanBench` are re-pointed at the new map in phase 1 |
+| P7 **gate** | Pins never pile up | With 2,000 pins, at five scripted camera positions no two visible annotation frames overlap by more than 2 pt, and the selected pin is in no cluster. `.required` annotations (stops, saved places, leg labels, the dropped pin) are included in the check | A hosted test walks `mapView.annotations(in:)`, reads each view's frame and asserts |
+| P8 | Handing 2,000 pins to the map | ≤ 150 ms of main-thread time, once | Signpost `map.annotations.apply` |
+| P9 | Pin bitmaps | First render of a new pin image ≤ 2 ms on average; the cache holds at most 600 images | Signpost `map.pin.render`; a counter in the debug overlay |
+| P10 | Changing the trip day | Timeline and route change within 100 ms and in one publish | Signpost `trip.day.change`; `BuildModel.rowsPublishCount` rises by exactly one |
+| P11 | Idle | With the map still and a card open, the app uses under 2 % of one core averaged over 10 s | `top -l` sample in the smoke script; guards against a render loop |
+| P12 | Engine | The five `EngineBenchmark` figures stay within 10 % of today's (AUDIT section 6) | `ITER_BENCH=1 swift test -c release --filter EngineBenchmark` |
+| P13 | Memory | With 2,000 pins on the map, resident memory is at most 60 MB above the empty map (EST; recorded in phase 2 and then held) | `footprint` on the render copy |
+| P14 | Go | A new snapshot reaches the tray in the next frame; the Live Activity is updated at most once a minute | Existing Go tests; signpost `go.snapshot.shown` |
+| P15 | Glass | At most two custom glass clusters per screen; no glass view inside a scrolling list | Every custom glass surface is made through one of two wrapper views (`MapControlCluster`, `FloatingGlassPanel`); in Debug and rig builds each adds itself to a per-window counter on appear and removes itself on disappear, and the rig's content-ready line prints `glass=N`. A hosted test asserts N ≤ 2 for each key screen. Code review covers the scrolling-list rule |
+
+Rules that keep the numbers:
+- No directions request for a row that is not on screen; at most two in flight (unchanged).
+- The completer is the only thing called per keystroke. A suggestion is resolved only when chosen.
+- `MapSession` publishes annotation changes as diffs; scores arriving update the bitmap of the pins concerned, never the whole set.
+- Light-direction lines and imagery timestamps are recomputed when the camera settles, never during a gesture.
+- Nothing in a view body creates a `Date()`, a formatter or a random id.
+
+---
+
+## 11. Owner decisions
+
+Each has the default the build uses until the owner says otherwise.
+
+| # | Decision | Default | What the other choice costs or buys |
+|---|---|---|---|
+| O1 | **Minimum OS.** Stay at 26.0 or move to 27.0 | **Stay at 26.0.** Nothing in this spec needs 27. Three niceties are used behind availability checks: toolbar `visibilityPriority` (macOS 26.1), new POI categories in the Explore filter, `accessibilityPrefersCrossFadeTransitions` (26.4) | 27 would allow `presentationPlacement(.leading)` for an iPad floating panel and remove a few branches; 26 users would lose the app |
+| O2 | **The private Mac glass variant** (`_variant` 17) | **Removed.** The Mac card uses public `.glassEffect(.regular, …)` | Keeping it risks a silent change on any macOS update and breaks G4 |
+| O3 | **The iPhone tab bar inside the sheet** (D6) | **Removed.** One sheet, search at the top, Library below, Go as the root while a trip runs | Keeping tabs keeps the G20 conflict and the duplicated headers |
+| O4 | **Dark-mode chip contrast and fixed chip text** | **Fixed:** text colour by luminance (4.5:1 at every score), chip text in text styles from 11 pt | The old look has white on bright orange at 2.57:1 |
+| O5 | **Measured radii against concentric shapes** | **Concentric** in code; the measured values survive only as test expectations | |
+| O6 | **⌘R** | **Directions**, as in Maps. Refresh Conditions moves to ⇧⌘R. ⌘1, ⌘2, ⌘4 are map modes | Keeping ⌘R for Refresh disagrees with Maps |
+| O7 | **Default map mode** | **Explore** (muted standard). Satellite stays one keystroke away and the choice persists | Hybrid as default looks richer but pins and routes read worse on it |
+| O8 | **Radar on the map** (IEM NEXRAD licence) | **Off** and disabled until approved in Settings ▸ Sources. Yesterday's Cloud (NASA) is available | Approving it adds live precipitation over the United States |
+| O9 | **Route alternates, the steps list, avoid tolls and highways** | **Not built.** Directions hands off to Apple Maps | Building them needs engine changes (keep `MKRoute.steps`, request alternates) and more directions quota |
+| O10 | **New York (serif) for place and trip names** | **Kept**, for those two uses only. All numbers and all other text are SF | Dropping it makes Iter plainer and loses the First Light voice |
+| O11 | **Units and time format** | **Follow the system**, with overrides in Settings ▸ General | |
+| O12 | **Go on iPad** | **Kept** as today (the tray in the sidebar) | Removing it simplifies the iPad shell |
+| O13 | **Light direction on the map** | **On** by default when a place is selected | Off is calmer; it is the detail photographers ask for |
+| O14 | **Saved places at low zoom** | They group with each other (a count badge) rather than overlap | Never grouping them means overlapping pins in dense libraries |
+| O15 | **Reddit and Google** (D2, D3) | **Unchanged:** off, listed as "Not set up" in Sources, never as an error | Needs the owner's credentials |
+| O16 | **Developer team** (D1) | **Free team assumed:** local Live Activity updates, `.active` notifications | A paid team allows push updates and time-sensitive alerts |
+| O17 | **Component snapshot references** | **Re-recorded once** on macOS 27.2.1 in phase 0, then compared | Without it there is no visual gate |
+| O18 | **The first-run guide** | **Kept**, three pages rewritten | Could be dropped: the new Home explains itself |
+| O19 | **What a "Sunrise" or "Sunset" stop is timed to** (REVIEW-1 B1) | **The engine's windows, unchanged** (6.4): a Sunrise stop is ready at sunrise; a Sunset stop is ready when golden hour starts (the sun 6° up, about 40 min before sunset); blue hours and night are their own windows a stop can choose. Chips and pins show the window's start | Timing a Sunrise stop to blue hour instead (30 min earlier) or a Sunset stop to sunset itself changes every leave-by; it is a change in `LightEngine`, not in the design |
+| O20 | **What "spare" measures** (B1) | **The engine's quantity**: leave-by minus the time the previous stop frees you. Under 10 min reads Tight (the 10 min line is this design's; the engine has none). No spare figure and no fit word where there is no deadline check: after an overnight stay, into a stop with no fixed arrival, on an evening-before drive (lead's decision after REVIEW-2 S1). The walk back to the car is not counted | Counting the walk out, or measuring slack before the window instead, needs scheduler changes |
+| O21 | **The safety margin** | **One leave-by everywhere** (lead's decision, 6 Dec): the plan subtracts the same margin Go subtracts, 5 min + 10% of the drive, from one function (E21). Every place that shows a leave-by can show the margin as a labelled part of its arithmetic, and the timeline shows it as the Park row's "10 min margin" | Without it the time read the night before is later than the time Go gives on the day. A different margin (a flat 10 min, or none) is one constant |
+| O22 | **Saved places on the map** (M1) | A saved place that is not a search result is a 28 pt circle with its category symbol and no score | Showing the next window's score on every saved pin is livelier and costs a conditions request per saved place on screen |
+| O23 | **More military sources** (S2) | **None added in this redesign.** What the engine already has is marked wherever it shows (6.5) | The repository has probes for 557th Weather Wing, NAVGEM, NRL NAAPS, JTWC and USNO. Each is an adapter in the engine; the design shows any of them with no change |
+| O24 | **Go and the walk-in** (REVIEW-2 S3) | **Fixed in the engine** (lead's decision): Late, Missed and "Leave now" are judged on arrival at the stop itself, drive plus walk-in (E22) | Leaving it as it is, Go says "Leave now" long after a stop with a long walk-in can still be made |
+| O25 | **The light bar on a trip day** (REVIEW-2 S6) | Morning events from the day's first light stop, evening events from its last, so each label matches the stop row under it | One place for the whole bar is simpler to explain and can disagree with a row by a minute or two |
+| O26 | **The Go sample** (REVIEW-2 M1) | **Corrected to the light engine** (lead's decision): every window in `GoSample` is `LightEngine`'s for its place and date (E23) | A hand-laid fixture makes every Go screenshot look wrong to anyone who checks a sunset time |
+
+---
+
+## 12. The DESIGN-STANDARDS checklist against this spec
+
+Answered against the spec. "Render" means the answer must be confirmed on a rendered screen in the phase named in BUILD-PLAN.md; the spec alone cannot prove it.
+
+**Glass**
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Is every glass surface a control or navigation element floating above content? | Yes. Glass: system sheet, sidebar, inspector, toolbar, menus, popovers; the map control cluster; Search This Area and the Move banner; the Mac place card (a floating panel, G7). Rows, modules, chips, pins and the timeline are content |
+| 2 | At most two custom glass clusters? | Yes: 3.5 counts them per platform. P15 counts them at run time |
+| 3 | No custom background behind system bars, sheets or popovers? | Yes. `presentationBackground` and the paper ground behind panels are removed (5.1) |
+| 4 | All glass public API? | Yes. `_variant` goes (O2); the grep in G4 must return nothing |
+| 5 | No glass on glass? | Yes. Buttons on the panel and on the Mac card are `.bordered` or `.borderedProminent`; modules are fills. The hosted search bar is a system field, not glass |
+| 6 | Neighbouring custom glass in one container? | Yes: one `GlassEffectContainer` for all map controls |
+| 7 | Text-bearing glass regular? | Yes: the Mac card is `.regular`. Render: legibility over satellite snow |
+| 8 | Clear glass only over media? | Yes, by not using clear glass at all. The Look Around preview has no overlaid controls of Iter's |
+| 9 | At most one tinted control, colour on the background? | Yes: one `.borderedProminent` per view (Add to Trip, Start Trip, Navigate); none of the glass controls is tinted |
+| 10 | Bar glyphs monochrome? | Yes: no `.tint` on toolbar or map controls |
+| 11 | Nested corners concentric? | **Partly, by choice.** Floating glass (the Mac card, the map controls) and imagery inside a card are concentric by rule (5.3). Modules, tiles and chips inside a system panel keep fixed radii (16, 14, 12): they are content shapes, and the sheet's own corner is the system's and changes with the detent. Render at 400% |
+
+**Layout**
+
+| # | Question | Answer |
+|---|---|---|
+| 12 | Three or fewer toolbar groups, no text sharing a background with symbols? | Yes (2.10) |
+| 13 | At most one prominent bar action, trailing? | Yes: none in the toolbar |
+| 14 | (Mac) Every toolbar command in the menu bar with a shortcut? | **Partly.** Every toolbar command has a menu item (section 8). The Add menu's items have keys; Share has a menu and no key, as in Maps and Safari |
+| 15 | Tab bar only navigates, every tab reachable? | Not applicable: there is no tab bar (O3) |
+| 16 | Content under sidebar and inspector; nothing important at the bottom of a sidebar or Mac window? | Yes. The sidebar's bottom bar is removed; the place card's sources foot is information, not an action |
+| 17 | System sheets with a grabber, system detents, no custom background, correct Cancel and Done? | Yes (1.2, 2.8). The small detent is a custom height, which G26 allows |
+| 18 | Layout follows the size class? | Yes (1.3) |
+| 19 | Mac window works at 761 × 600? | Yes by rule (1.4: the sidebar collapses under 1040 with the inspector open; the card docks under 620 of free map). Render at the four test sizes |
+
+**Type**
+
+| # | Question | Answer |
+|---|---|---|
+| 20 | All text in system text styles, none under 11 pt (iOS) or 10 pt (Mac)? | Yes (5.2). The chip's 7 to 10 pt text is gone |
+| 21 | At AX5 nothing clips or overlaps? | Yes by rule after REVIEW-1: every module, card, tile and row height is a minimum; the time lane and the chip are sized from the widest time; the action tiles, FactPairs, the day strip and the Next Trip card have stated large-size layouts (2.4, 4.4, 4.6, section 9). Render, with a 12-hour clock |
+| 22 | Tabular digits for times, durations, distances, scores, countdowns? | Yes |
+| 23 | Exactly one display-size number per module? | Yes per module: place card module 3 (the countdown), the Go tray, the Live Activity. The place card as a whole has two, in two modules (the header's large chip and the countdown); 2.4 acceptance 4 now says so |
+| 24 | Section headers title-style? | Yes |
+| 25 | Survives double-length and right-to-left? | Yes by rule (rows grow, second lines truncate at the tail, timeline mirrors). Render |
+
+**Colour**
+
+| # | Question | Answer |
+|---|---|---|
+| 26 | Body text 4.5:1, large or bold 3:1, light and dark? | Yes for every pair in 5.5. Text on system glass is the system's vibrancy: render over the four backdrops |
+| 27 | Every state survives greyscale and Differentiate Without Colour? | Yes: the wireframes are greyscale and every state is still told apart (dashed outline on chips and on pins, clock badge, status symbols and words) |
+| 28 | Low confidence by a mark or word? | Yes: dashed outline plus the words; opacity is no longer used |
+| 29 | Custom colours switch under Increase Contrast? | Yes: accent, emphasis, secondary text, status, route, moon line and inactive plate have HC values; the ramp and the sky colours keep theirs and gain outlines (5.1) |
+| 30 | Coral only for the one action, selection, route and sun? | Yes. Selection on the map is ink, not coral; scores and statuses never use it |
+| 31 | Widgets keep their key number in tinted and clear? | Yes: `widgetAccentable` on the display number (7.2, 7.4) |
+
+**Motion**
+
+| # | Question | Answer |
+|---|---|---|
+| 32 | Glass appears by morphing or materialising? | Yes (5.4) |
+| 33 | Reduce Motion turns flights and count-ups into instant changes? | Yes (3.6, 5.4) |
+| 34 | Sheet and popover motion starts from its control? | Yes on iOS (zoom transition from the source); system motion on Mac |
+| 35 | Every animation interruptible? | Yes: none is over 0.5 s and none blocks input |
+| 36 | No custom shimmer or flash? | Yes: the only custom pulse (loading dash) is off under Reduce Motion and is not a brightness flash |
+
+**Accessibility**
+
+| # | Question | Answer |
+|---|---|---|
+| 37 | iOS targets 44 pt, Mac 28 pt? | **Partly, by choice.** Every control is 44 pt (iOS) or 28 pt (Mac) except the week grid's cells: 32 pt high on iOS, 26 pt on Mac, seven across. The same choice is always reachable through a full-size control, the day menu in module 3's overline, and by VoiceOver as a table |
+| 38 | VoiceOver names every icon and reads a chip as one sentence? | Yes (4.1, section 9) |
+| 39 | Headings have the trait and follow reading order? | Yes |
+| 40 | Custom translucent surfaces opaque under Reduce Transparency? | Yes: `isOnGlass` fills (4.7) |
+| 41 | Readable with the glass setting at both ends? | Render, in phase 5 |
+| 42 | Charts have a spoken summary? | Yes: LightBar, week grid as a table, cloud bars as values |
+
+**Map**
+
+| # | Question | Answer |
+|---|---|---|
+| 43 | Map interactive everywhere, nothing non-interactive permanently over it? | Yes. Plates over the map (imagery, leg labels) are tappable |
+| 44 | Every map control legible over city, desert, snow and night? | Render: regular interactive glass, monochrome symbols |
+| 45 | Selected pin distinct by outline or colour, not scale alone? | Yes: ink ring plus casing, plus the expanded plate and the name |
+| 46 | Overlapping pins cluster and expand on zoom? | Yes (3.3); P7 tests it |
+| 47 | Apple Maps mark and Legal link visible above the sheet's lowest position? | Yes by rule (3.7): the inset follows the lowest resting detent of the current root, so it holds while Go runs. Render; the Mac inset is the one unverified mechanism, with a fallback |
+| 48 | Selected spot never under the sheet or a control? | Yes: camera rules 3 to 5 and the framing area |
+
+**Density of detail**
+
+| # | Question | Answer |
+|---|---|---|
+| 49 | Rows read like departure-board lines? | Yes: PlaceRow, TripRow, timeline rows; times and chips align on fixed lanes |
+| 50 | Every number shows its source and age, or has one tap to it? | Yes (6.2). "Why 58" is designed (2.4 module 3a); a trip stop's chip reaches its source through the stop's card |
+| 51 | Changed values shown as deltas in words? | Yes (6.1 Change): a struck-through old value stays until the next edit or until the surface closes; notifications say "Leave by 4:16 PM (was 4:28 PM)" |
+| 52 | Small detent shows only the current phase's one line? | Yes for the search field and for a card (the title and one fact line). **Partly** for Go: the tray at small is five lines, status first. Accepted: it is the navigation-tray pattern the lead asked for, and its first three lines are the one fact |
+| 53 | Tight or impossible leg flagged in words with its arithmetic one tap away? | Yes (2.5, 4.4) |
+| 54 | A countdown wherever time is the question? | Yes: Next Trip card, place card module 3, Go tray, Live Activity, widgets |
+| 55 | Nothing copied from Flighty? | Yes: no artwork, names or copy; statuses avoid its phrases (6.3); the hues are Iter's violet and raspberry; layouts come from system components |
+
+### What this spec could not verify
+
+1. That `MKMapView` on macOS moves the Apple Maps mark with `additionalSafeAreaInsets` (3.7). Fallback stated.
+2. That MapKit's clustering holds the frame budget at 2,000 pins on the reference devices (P6). Fallback stated (3.3).
+3. Whether `.searchable(placement: .toolbarPrincipal)` behaves in the persistent sheet (overrule 5's four checks), and the height of its row, and so the small detent's height (1.2). Phase 1 tries it against the hosted `UISearchBar`; the detent is computed from the measured row, not from the 104 pt estimate.
+4. The exact text `Text(.currentDate, format: .offset(…, sign: .never))` prints in a Live Activity (7.2). Fallback stated.
+5. That `mapItemDetailSheet` over the persistent sheet looks right on iPhone (2.8). Fallback: the row opens Apple Maps at `place?place-id=`.
+6. How the public regular glass of the Mac card reads over bright satellite imagery (checklist 7). Fallback: an opaque card in `background/content` with a shadow, which is a content-layer card and breaks no rule.
+7. That the iPhone's `directionalLayoutMargins` move the Apple Maps mark (no header says so); checked in phase 1 on K1 and K6.
+8. That many `.required` annotations (stops, saved places, leg labels) keep the P7 overlap under 2 pt; P7 now includes them.
+9. iPhone landscape. The system decides how a sheet is presented in compact height; the rule is in 1.2 (small and large detents only), no frame is drawn, and phase 1 renders it.
+10. Nothing here was seen on a device or with real glass; the wireframes show structure only.
+
+---
+
+## Changes after REVIEW-1 and REVIEW-2
+
+### After REVIEW-1
+
+Every finding in [REVIEW-1.md](REVIEW-1.md), with what changed or why it was not taken. The lead's decisions on B1, S2, S3, S5, S9, S13, S14, S15 and the structure gate are followed. Where REVIEW-2 changed an answer again (the margin, the sample numbers), the REVIEW-2 table below is the current one.
+
+#### Blocker
+
+| Id | What changed |
+|---|---|
+| B1 | One definition, taken from the engine and stated once in **6.4** with file and symbol: `Scheduler.schedule` and `Scheduler.timing` (`IterPlan/Schedule/Scheduler.swift`), `LightEngine.windows` (`IterSky/LightEngine.swift`), `LiveSchedule.make` (`IterPlan/Live/LiveSchedule.swift`). Ready is the window's start; spare is leave-by minus the time the previous stop frees you; a Sunset stop is timed to the start of golden hour. E7, 4.4, 2.5, 6.3, 7.1 to 7.4 and the acceptance tests use it. The invented "ready 16:08 against 16:12" reading is gone. Owner decisions O19, O20, O21. Every sample timeline was redone from the scheduler's own output (SAMPLE-DATA.md section 4) and each row adds up. Found on the way and recorded: Go's leave-by is earlier than the plan's by a safety margin of 5 min + 10% of the drive (O21, risk 13) |
+
+#### Should fix
+
+| Id | What changed |
+|---|---|
+| S1 | Added E15 (week rows), E16 (structured freshness with local run time and origin), E17 (the day's moon), E18 (road distance and traffic basis in Find), each with an owner in BUILD-PLAN phase 2; also E19 (scores and drives on library rows) and E20 (sample completer, fixed clock, Go sample switch) |
+| S2 | New section 6.5 and goal table 0.4. Military origin shows on source lines, the Now module's station, Why, the Sources popover, Settings and Go, with the shield and the engine's own label; Military is the first group under Sources. Owner decision O23 for more military models. Frame 13 draws the mark |
+| S3 | The chip and the timeline lane are sized from the widest time the clock format can show (4.1, 4.4, 5.3): regular chip 104 wide and lane 76 wide with a 12-hour clock. Nothing is shrunk. The timeline stop row uses the compact chip, since the lane already carries the window's time. All wireframes are redrawn with a 12-hour clock; phase 1 renders K5 with both clocks |
+| S4 | 3.7: the mark's inset follows the lowest resting detent of the panel's current root, so it rises to clear the Go tray. Acceptance 3.7-3 and 7.1-5; frame 07 |
+| S5 | One vocabulary (6.3): the fit words Fits, Tight and Does not fit are the same in the plan and in Go, from the same engine quantity; Go adds clock words from "Nearly time" on. The status is the tray's first line, in `headline` (7.1), and leads the Lock Screen presentation (7.2) |
+| S6 | Every module, card, tile and row height is a minimum, with 16 [12] pt of padding on all sides (2.4, 4.6, 5.3). Frames 05 and 09 redrawn; legends sit inside the padding |
+| S7 | Large-size layouts stated: action tiles four across, two by two, or one column from `accessibility3` (2.4 module 2); FactPairs stack; the Next Trip card grows; the day strip's dot becomes text from `accessibility1` (2.5, section 9) |
+| S8 | A symbol per `FeatureKind` and `PlaceCategory`, none shared with a window or a status (2.1). Category chips are the kinds the search understands; "Trailheads" and "Dark Sky" are gone because the engine has no such kind. Frames 02 and 03 redrawn |
+| S9 | One sheet, `wireframes/SAMPLE-DATA.md`, produced by running the repository's sample mode through the real scheduler and light engine at a fixed clock; Go frames use `GoSample.leaveSoon`. All frames redrawn from it. Two sources, not one, for the reason the sheet gives: the repository has no single fixture covering planning and Go, and its three preview fixtures disagree with each other. BUILD-PLAN renders the K screens with the same clock (`-IterNow`) |
+| S10 | "Why 58" designed as module 3a of the place card (factors with signed points, notes, confidence causes, sources). A one- or two-sentence summary built from the contributors leads the Sky module, labelled when a model writes it |
+| S11 | New component FactPairs (4.6) replaces the dot-joined runs in the trip header, the day title, the Next Trip card, the Go tray, the Results foot and Go's sky module. The day's sunrise and sunset moved onto the light bar's own labels. Dot-joined text remains only on secondary second lines |
+| S12 | BUILD-PLAN: `project.yml` to the Mac shell worker and `project-ios.yml` to the iOS shell worker in phase 1; all switches to N, with the map workers as readers; `PanelRoot` and `Panel/Support` to X in phase 2; `IterUI/Text/TripText.swift` to B in phase 2 |
+| S13 | Taken as proposed: M1 (map core, iOS host, clustering, the bench handle, P6 and P7) and M2 (Mac host and insets, overlays, controls, the mark checks), with separate folders |
+| S14 | P6 is relative on the simulator and the render copy: against the current app at 40 pins and against the new map's own 40-pin figure, in one run of `scripts/bench-pins.sh`. The absolute 16.7 ms budget is for a real iPhone when one can be installed on |
+| S15 | The system route is now the default: `.searchable(placement: .toolbarPrincipal)`. The hosted `UISearchBar` is the fallback. Settled by trying both in phase 1 on K1 and K2 against four stated checks (overrule 5, BUILD-PLAN phase 1) |
+
+#### Minor
+
+| Id | What changed, or why not |
+|---|---|
+| M1 | The spec stands and the wireframes changed: a saved place that is not a result is a circle with its category symbol (3.2). Whether saved pins should carry scores is owner decision O22 |
+| M2 | A compact chip's row states the window, time and day in its second line ("Sunrise 7:24 AM tomorrow"); 2.1 acceptance 4 says so. Frames 04 and 10 |
+| M3 | No now tick on a day that is not today (4.5). Frames 05, 09, 14 |
+| M4 | No moon lines at 0% (the sample moon). Frame 09 |
+| M5 | The low-confidence pin is dashed in every state (3.2). Frame 13 |
+| M6 | Search This Area shows only after the map has moved off the searched area (2.3); the compass only while the map is rotated (3.5). Frames 09 and 10 |
+| M7 | The readiness line is drawn in 06, 10 and 11. The walk-out row is removed: the scheduler does not model it (4.4, O20) |
+| M8 | The stop module starts 7 [6] pt clear of the plate (4.4) |
+| M9 | The status is its own line now; the uneven separator is gone |
+| M10 | Caret, clipped caption, strip scale (to scale in time, 7.2), route under the label (7.1), and leg order (direction marks and an offset for shared roads, 3.2) all corrected |
+| M11 | Formats and words unified in 6.1 and 6.3: "tomorrow", "Stale, as of", "No forecast", Estimated as warning, an en dash at regular weight, start dates instead of "in 19 weeks", "With traffic" only for a traffic-aware figure, "Typical traffic" replacing the engine's "Typical" |
+| M12 | 2.4 acceptance 4 and 6 rewritten; P1 uses the rig's numbers in both documents; checklist 37 now says the week grid's cells are 32 pt targets and names the full-size alternative |
+| M13 | `showsTraffic` on the configuration; `.restArea` marked [27+]; `visibilityPriority` behind macOS 26.1; `showsZoomControls` and `showsPitchControl` inside `#if os(macOS)` |
+| M14 | Device names are the rig's; the four Go files and `FindModel+QuickChoices.swift` are in phase 2's deletions; `SmokeSwitches.swift` is X's; P15 is a counter in the two glass wrapper views |
+| M15 | States added for imagery (3.4), Look Around and What's Here (2.9). Frame 14 is the Mac at 761 × 600 with the card docked. **Not drawn:** the iPad Go tray (it is the column of frame 08 beside the map, described in 7.1) and iPhone landscape (how the system presents a sheet in compact height could not be checked without running; the rule is in 1.2 and phase 5 renders it) |
+| M16 | Drive figures are the sample router's own (38 min and 28 mi to Mesa Arch, 56 min and 41 mi on to Delicate Arch); the invented return leg is gone |
+
+#### Notes
+
+| Id | |
+|---|---|
+| N1, N2 | Listed as overrules 12 and 13 in 0.3 |
+| N3 | Unchanged (O14) |
+| N4 | B1 → O19 to O21; S2 → O23; S3 → both clocks hold, samples drawn in 12-hour as the US simulator shows; M1 → O22 |
+| N5 | Agreed; nothing to change |
+| N6 | The ratios in 5.5 were computed for this spec from the hex values; four more were added for the new high-contrast tokens (checklist 29) |
+
+Review table 1 items not otherwise covered: what a category chip does is in 2.1; a dark-and-light acceptance test is in 3.2; a trip stop's chip reaches its age through the stop's card (6.2). Two Flighty patterns stay out, as DESIGN-STANDARDS marks them "later": a shareable trip ETA (it needs a server or a share extension) and a flourish on the finished summary.
+
+### After REVIEW-2
+
+Every finding in [REVIEW-2.md](REVIEW-2.md). The lead's decisions of 6 December are followed and recorded as owner decisions with those defaults: one leave-by everywhere (O21), no fit word without a deadline (O20), Go counts the walk-in (O24), the Go sample corrected (O26).
+
+#### Should fix
+
+| Id | What changed |
+|---|---|
+| S1 | E7: `spareSeconds` is nil, and `LeaveRule` says why, for a stop with no constraint, an evening-before drive and a leave after an overnight stay. 4.4 and 6.4 say what each row shows instead ("No fixed arrival", "Evening before", "Latest time to leave"); 2.5 acceptance 3. SAMPLE-DATA explains the Friday fuel stop |
+| S2 | First half gone with O21: E21 makes the plan subtract Go's margin, so the same leg has the same leave-by, spare and fit word in both (6.3, 6.4, 2.5 acceptance 8). Second half: 7.1 has a table of what the status shows in each state and from which engine value; away from a stop it is the clock word from `LiveStatus` and never a spare figure. Acceptance 7.1-2 rewritten |
+| S3 | E22: `LiveSchedule` judges Late, Missed and Leave now on arrival at the stop (drive plus walk-in), with tests; owner G in phase 2. 6.3, 6.4, 7.1 and 7.3 reworded and their figures redone. BUILD-PLAN rule 4 now lists exactly the engine files the E items name |
+| S4 | E2's protocol (`IterSources/Providers/SearchCompleting.swift`) moves to worker N in phase 1; the MapKit adapter stays with Q in phase 3 |
+| S5 | BUILD-PLAN: `Tests/Hosted/iOS/Go/**` to G in phase 2; phase 0's two test-support to-dos close before phase 1 starts and each test bundle's `Support/` then goes with the bundle's owner; the Score Legend sheet is B's to build; `IterScreens/Library/` is F's except `Sheets.swift`, which is B's. Ownership of phases 1 and 2 re-checked file by file |
+| S6 | Frame 11: the stop's second line wraps instead of clipping (4.4 says it is never truncated). The trip day's light bar takes its sunrise label from the first light stop and its sunset label from the last (2.5, 4.5, E7, O25), so frames 06, 10 and 11 read 4:56 PM above Delicate Arch |
+
+#### Minor
+
+| Id | What changed, or why not |
+|---|---|
+| M1 | E23 corrects the fixture to the light engine's windows (blue hour 6:29 to 6:56 PM), with a test against `LightEngine`; frames 07, 08 and 12 and section 7 are redrawn from it |
+| M2 | FactPairs are equal columns everywhere (Go tray now three, sky module three); the one exception, the Next Trip card, has its shares stated in 2.1 |
+| M3 | "Sky at Sunrise · 7:00 AM tomorrow" |
+| M4 | "Curated" is gone: the card's facts line ends "Single source" from results and "Saved" from the library, and "Saved" is in 6.3 |
+| M5 | One form everywhere: "Sample data · scores are made up" |
+| M6 | The Delicate Arch pin and label moved clear of the control stack (frames 01, 02) |
+| M7 | Frame 14: both rays sit inside the visible map and carry their time labels. The same collision with the search-area outline is fixed in frame 09 |
+| M8 | "today" on the Lock Screen, the expanded island and the rectangular widget; AM and PM on the strip labels (7.2, 7.4, frame 12) |
+| M9 | Frame 13: pins on two evenly pitched rows; the status samples share four columns |
+| M10 | The no-forecast dash is drawn at regular weight |
+| M11 | The stop module starts 7 pt (6 on Mac) clear of the plate's outer edge, stroke included |
+| M12 | "Jan 22, 2027" (2.1, frame 03) |
+| M13 | 6.4 no longer says the design adds nothing to the scheduler: it lists E8, E21 and E22. SAMPLE-DATA says which frames assume which engine item |
+| M14 | E8 makes `StopSchedule.transferTiming` report the rule actually used, and the transfer sentence reads that; SAMPLE-DATA corrected |
+| M15 | Frame 11 is redrawn at the rig's iPad, the 13-inch in portrait (1032 × 1376). That exposed a wrong threshold: the sidebar now hides when a trip opens under 1180 pt of width, not 1024 (1.3) |
+| M16 | "Between stops, waiting" shows On time and no fit word (7.1) |
+
+#### Notes
+
+| Id | |
+|---|---|
+| N1 | BUILD-PLAN rule 7: `scripts/shot-mac.sh` captures at the display's scale, which is 1x on this Mac |
+| N2 | Nothing to change |
+| N3 | E20 now names `AppContainer+Live.swift` (`SampleServices.make(now:)`) as where the clock is handed over |
+
+Two things changed that REVIEW-2 did not ask for, because the lead asked that phase 1 screens match the wireframes number for number. The engine items whose values those screens show (E4 to E8, E15 to E19, E21, E23) move into phase 1 under three new workers. And the trip's driving total is the sum of the durations shown (9 h 55 min; the engine's own sum is 9 h 57 min), by the rule in 6.1.

@@ -1,0 +1,179 @@
+import Foundation
+import IterModel
+import IterAstro
+import IterSky
+import IterPlan
+import IterStore
+import IterSources
+import IterConditions
+import IterGoActivity
+@testable import IterFeatures
+
+let denver = TimeZone(identifier: "America/Denver")!
+func fmt(_ d: Date?, _ zone: TimeZone = denver, _ f: String = "EEE d MMM HH:mm:ss") -> String {
+    guard let d else { return "nil" }
+    let df = DateFormatter(); df.locale = Locale(identifier: "en_GB"); df.timeZone = zone; df.dateFormat = f
+    return df.string(from: d)
+}
+func hm(_ s: TimeInterval?) -> String { guard let s else { return "nil" }; let m = Int((s / 60).rounded()); return m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60)) min" : "\(m) min" }
+func km(_ m: Double?) -> String { guard let m else { return "nil" }; return String(format: "%.1f km", m / 1000) }
+func pct(_ x: Double?) -> String { x.map { String(format: "%.0f%%", $0 * 100) } ?? "nil" }
+
+// Mon 7 Dec 2026 18:20 MST
+let fixedNow = ISO8601DateFormatter().date(from: "2026-12-08T01:20:00Z")!
+let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+
+@MainActor func run() async throws {
+    var options = LaunchOptions()
+    options.fixedLocation = moab
+    options.seedTrip = true
+    let c = try AppContainer.sample(options: options, now: { fixedNow }, seed: true)
+    print("NOW", fmt(fixedNow))
+    print("\n== LIBRARY TRIPS")
+    let trips = c.library.trips.values()
+    for t in trips {
+        print(t.name, "start", t.startDay.iso, "days", t.dayCount, "stops", t.stops.count, "pinned", t.isPinned, "folder", t.folderID as Any, "startPlace", t.startPlaceID as Any)
+    }
+    print("\n== SAVED PLACES")
+    let saved = c.library.places.savedPlaces().map { $0.value() }
+    let engine = LightEngine(ephemeris: Astronomy())
+    let today = LocalDay(fixedNow, in: denver)
+    for p in saved {
+        let leg = Leg.estimate(from: moab, to: p.coordinate)
+        print("\n", p.name, "|", p.locality, "| cat", p.category, "| walkIn", p.walkInMinutes as Any, "| elev", p.elevationMeters as Any, "| zone", p.timeZoneIdentifier, "| pinned", p.isPinned, "| folder", p.folderID as Any, "| intent", p.defaultIntent, "| session", p.defaultSession, "| facing", p.facing as Any)
+        print("   from Moab:", hm(leg.seconds), km(leg.meters), String(format: "straight %.1f km", moab.distance(to: p.coordinate) / 1000))
+        for off in 0...1 {
+            let day = today.adding(days: off)
+            let r = await c.conditionsService.report(for: p, day: day, waitFor: .complete)
+            let ws = r.daylight.windows.map { "\($0.kind.rawValue) \(fmt($0.span.start, p.timeZone, "HH:mm"))-\(fmt($0.span.end, p.timeZone, "HH:mm")) score=\($0.score.map(String.init) ?? "nil") conf=\($0.assessment.skyScore.map { "\($0.confidence)" } ?? "nil")" }
+            print("   ", day.iso, "tier", r.tier, ws.joined(separator: " | "))
+            if let fs = FindScore.make(state: .ready(r), place: p, now: fixedNow) { print("      FindScore:", fs.kind, fmt(fs.start, p.timeZone, "HH:mm"), fs.value as Any, fs.confidence as Any) }
+        }
+    }
+
+    print("\n== TRIP: Canyon Country (Scheduler)")
+    guard let trip = trips.first(where: { $0.name == SampleLibrary.tripName }) else { return }
+    print("transferTimings", trip.transferTimings, "notes:", trip.notes)
+    let scheduler = Scheduler()
+    let windows = scheduler.sessionWindows(for: trip, engine: engine)
+    let ordered = trip.stops.enumerated().sorted { a, b in a.element.dayIndex != b.element.dayIndex ? a.element.dayIndex < b.element.dayIndex : a.offset < b.offset }.map(\.element)
+    var legs: [LegKey: Leg] = [:]
+    for (a, b) in zip(ordered, ordered.dropFirst()) { legs[LegKey(a.id, b.id)] = Leg.estimate(from: a.place.coordinate, to: b.place.coordinate) }
+    let schedule = scheduler.schedule(trip: trip, start: nil, windows: windows, legs: legs)
+    var prevDepart: Date?
+    var totalS = 0.0, totalM = 0.0
+    for (i, stop) in ordered.enumerated() {
+        let s = schedule.schedule(for: stop.id)!
+        let z = stop.place.timeZone
+        let day = trip.day(stop.dayIndex)
+        print("\n#\(i + 1) day\(stop.dayIndex) \(day.iso) | \(stop.place.name) | \(stop.place.locality) | \(stop.kind) | session \(stop.session.rawValue) | setUp \(stop.setUpBufferMinutes) | walkIn \(stop.place.walkInMinutes as Any) | dwell \(stop.dwellMinutes) | fixed \(stop.fixedArrival as Any) | zone \(z.identifier)")
+        print("   coord", stop.place.coordinate.latitude, stop.place.coordinate.longitude, "note:", stop.driveNote)
+        if let leg = s.legFromPrevious { print("   leg", hm(leg.seconds), "(\(Int(leg.seconds)) s)", km(leg.meters), "estimate", leg.isEstimate); totalS += leg.seconds; totalM += leg.meters }
+        print("   leaveBy", fmt(s.leaveBy, z), "| arriveBy", fmt(s.arriveBy, z), "| setUpBy", fmt(s.setUpBy, z), "| window", fmt(s.window?.start, z), "-", fmt(s.window?.end, z, "HH:mm:ss"), "| departAt", fmt(s.departAt, z))
+        if let lb = s.leaveBy, let pd = prevDepart { print("   SPARE (leaveBy - prev departAt):", hm(lb.timeIntervalSince(pd)), "(\(Int(lb.timeIntervalSince(pd))) s)") } else { print("   SPARE: n/a (prev departAt \(fmt(prevDepart)))") }
+        print("   issues", s.issues, "transfer", s.transferTiming as Any, "walkInKnown", s.walkInKnown)
+        let r = await c.conditionsService.report(for: stop.place, day: day, waitFor: .complete)
+        let ws = r.daylight.windows.map { "\($0.kind.rawValue) \(fmt($0.span.start, z, "HH:mm"))-\(fmt($0.span.end, z, "HH:mm")) \($0.score.map(String.init) ?? "nil")" }
+        print("   light:", ws.joined(separator: " | "))
+        let sun = r.daylight.sun
+        print("   sun: civilDawn", fmt(sun.civilDawn, z, "HH:mm:ss"), "sunrise", fmt(sun.sunrise, z, "HH:mm:ss"), "gmEnd", fmt(sun.goldenMorningEnd, z, "HH:mm:ss"), "geStart", fmt(sun.goldenEveningStart, z, "HH:mm:ss"), "sunset", fmt(sun.sunset, z, "HH:mm:ss"), "civilDusk", fmt(sun.civilDusk, z, "HH:mm:ss"), "astroDusk", fmt(sun.astronomicalDusk, z, "HH:mm:ss"), "| moon illum", pct(r.daylight.moonPhase.illumination), r.daylight.moonPhase.name, "rise", fmt(r.daylight.moon.rise, z, "HH:mm"), "set", fmt(r.daylight.moon.set, z, "HH:mm"))
+        prevDepart = s.departAt
+    }
+    print("\nTOTAL driving (all legs)", hm(totalS), km(totalM))
+
+    print("\n== TRIP via BuildModel")
+    let bm = c.makeBuildModel(tripID: trip.id)
+    bm.open()
+    for _ in 0..<80 { try await Task.sleep(for: .milliseconds(250)); if !bm.isLoadingDrives, bm.header != nil, bm.conditionsProgress.isComplete { break } }
+    if let h = bm.header { print("header:", h.name, h.startDay.iso, h.endDay.iso, "days", h.dayCount, "stops", h.stopCount, "driving", hm(h.drivingSeconds), km(h.drivingMeters), "incl estimate", h.drivingIncludesEstimate, "issues", h.issueCount) }
+    print("progress:", bm.conditionsProgress.text, "| loadingDrives", bm.isLoadingDrives)
+    for d in bm.dayItems { print("day", d.index, d.date.iso, "stops", d.stopCount, "primary", d.primarySession as Any, "best", d.bestScore as Any, "conflict", d.hasConflict) }
+    for row in bm.rows {
+        switch row.kind {
+        case .stop(let s): print("  ROW stop d\(row.day) #\(s.number) \(s.name) kind \(s.kind) session \(s.session.rawValue) time \(fmt(s.time, s.timeZone, "HH:mm")) label \(s.timeLabel) parkAt \(fmt(s.parkAt, s.timeZone, "HH:mm")) walkIn \(s.walkInMinutes as Any) setUp \(s.setUpBufferMinutes) shootUntil \(fmt(s.shootUntil, s.timeZone, "HH:mm")) score \(s.score as Any) issues \(s.issues)")
+        case .drive(let d): print("  ROW drive d\(row.day) from \(d.fromName) -> \(hm(d.seconds)) \(km(d.meters)) est \(d.isEstimate) basis \(d.basis.map { $0.label } ?? "nil") leaveBy \(fmt(d.leaveBy, d.leaveZone, "EEE HH:mm")) issue \(d.issue as Any) transfer \(d.transferTiming as Any) state \(d.state)")
+        default: print("  ROW d\(row.day)", String(describing: row.kind).prefix(260))
+        }
+    }
+
+    print("\n== FIND: viewpoints near Canyonlands")
+    let fm = c.makeFindModel()
+    fm.text = "viewpoints near Canyonlands"
+    fm.askIter()
+    for _ in 0..<120 { try await Task.sleep(for: .milliseconds(250)); if fm.phase == .finished, fm.rows.allSatisfy({ !$0.isFetchingDrive && $0.score?.isLoading != true }) { break } }
+    print("phase", fm.phase, "| area", fm.area?.name as Any, fm.area?.basisText as Any, "| progress", fm.progress)
+    for ch in fm.chips { print("  chip", ch.name, ch.role, ch.state, ch.text, ch.reason as Any) }
+    for r in fm.rows {
+        print("  row", r.name, "|", r.kindsText, "| dist", r.distanceKm as Any, r.distanceBasis, "| drive", r.drive?.minutes as Any, r.drive?.basis as Any, "|", r.verificationLabel, r.sourceNames, "| score", r.score.map { "\($0.kind.rawValue) \(fmt($0.start, $0.timeZone, "EEE HH:mm")) \($0.value as Any) \($0.confidence as Any)" } ?? "nil", "| saved", r.isSaved, "| why:", r.why ?? "")
+    }
+    print("  filters", fm.kindFilters.map { "\($0.title) \($0.count)" })
+
+    print("\n== CONDITIONS: Mesa Arch")
+    guard let mesa = CuratedSpots.spot(id: "mesa-arch") else { return }
+    let z = mesa.timeZone
+    for off in 0...7 {
+        let day = today.adding(days: off)
+        let r = await c.conditionsService.report(for: mesa, day: day, waitFor: .complete)
+        let ws = r.daylight.windows.map { "\($0.kind.rawValue) \(fmt($0.span.start, z, "HH:mm"))-\(fmt($0.span.end, z, "HH:mm")) \($0.score.map(String.init) ?? "nil") \($0.assessment.skyScore.map { "\($0.confidence)" } ?? "")" }
+        print(day.iso, "tier", r.tier, "|", ws.joined(separator: " | "), "| moon", pct(r.daylight.moonPhase.illumination))
+    }
+    let cm = c.makeConditionsModel(place: mesa, selectedDay: today.adding(days: 1))
+    cm.start()
+    for _ in 0..<60 { try await Task.sleep(for: .milliseconds(250)); if cm.headline != nil, !cm.hours.isEmpty { break } }
+    print("headline", cm.headline as Any)
+    print("status", cm.status)
+    for w in cm.windows { print("  window", w.kind.rawValue, fmt(w.span.start, z, "HH:mm:ss"), fmt(w.span.end, z, "HH:mm:ss"), "score", w.score as Any, w.band as Any, w.confidence as Any, "range", w.range as Any, "causes", w.causes, "notes", w.notes, "flags", w.flags, "source", w.source as Any); for k in w.contributors { print("      contributor", k) } }
+    do { let cd = cm.compassDay; print("compass sunrise", fmt(cd.sunrise?.time, z, "HH:mm:ss"), cd.sunrise?.azimuth as Any, "sunset", fmt(cd.sunset?.time, z, "HH:mm:ss"), cd.sunset?.azimuth as Any, "moonrise", fmt(cd.moonrise?.time, z, "HH:mm"), cd.moonrise?.azimuth as Any, "moonset", fmt(cd.moonset?.time, z, "HH:mm"), cd.moonset?.azimuth as Any, "illum", pct(cd.moonIllumination), cd.moonPhaseName, "mw", cd.milkyWay as Any) }
+    for h in cm.hours.prefix(30) { print("  hour", fmt(h.time, z, "EEE HH:mm"), "T", h.tempC.map { String(format: "%.1f", $0) } ?? "", "low", pct(h.cloudLow), "mid", pct(h.cloudMid), "high", pct(h.cloudHigh), "tot", pct(h.cloudTotal), "precip", pct(h.precipChance), "wind", h.windMs.map { String(format: "%.1f", $0) } ?? "", "dir", h.windDirDeg.map { String(format: "%.0f", $0) } ?? "", "gust", h.gustMs.map { String(format: "%.1f", $0) } ?? "", "vis", h.visibilityKm.map { String(format: "%.1f", $0) } ?? "") }
+    print("observation", cm.observation as Any)
+    print("sourceLines", cm.sourceLines)
+    print("comparison", cm.comparison as Any)
+    print("generatedAt", fmt(cm.generatedAt), "outlook:")
+    for o in cm.outlook { print("  ", o.day.iso, o.bestKind as Any, o.score as Any, o.band as Any, o.confidence as Any, o.opacity) }
+    print("horizon", cm.horizon as Any)
+    print("gaps", cm.gaps)
+    await cm.loadLive()
+    print("live", cm.live)
+
+    print("\n== GO SAMPLES")
+    for s in [GoSample.armedEarly, .leaveSoon, .leaveNow, .drivingOnTime, .drivingLate, .atStopShooting, .atStopStayCost, .betweenStops] {
+        let snap = s.snapshot(now: s.renderNow)
+        print("\n--", s.rawValue, "renderNow", fmt(s.renderNow))
+        dump(snap, maxDepth: 4)
+    }
+}
+
+@MainActor func queries() async throws {
+    var options = LaunchOptions(); options.fixedLocation = moab; options.seedTrip = true
+    let c = try AppContainer.sample(options: options, now: { fixedNow }, seed: true)
+    let today = LocalDay(fixedNow, in: denver)
+    for q in ["viewpoints near Canyonlands", "viewpoints near Canyonlands, Utah", "arches near Moab", "photo spots near Moab", "Moab", "sunrise spots near Moab", "viewpoints near Moab", "Utah", "spots in Utah", "Arches National Park", "mesa", "Mesa Arch", "desert near Moab"] {
+        let fm = c.makeFindModel()
+        fm.text = q
+        print("\nQ:", q, "| suggestions", fm.suggestions)
+        fm.askIter()
+        for _ in 0..<60 { try await Task.sleep(for: .milliseconds(200)); if fm.phase == .finished, fm.rows.allSatisfy({ !$0.isFetchingDrive }) { break } }
+        print("   phase", fm.phase, "area", fm.area?.name as Any, "rows", fm.rows.count, "progress", fm.progress.done, fm.progress.total)
+        for r in fm.rows {
+            var sc = ""
+            if let p = fm.rows.first(where: { $0.id == r.id }).map({ _ in r }) , let place = c.library.places.value(id: UUID(uuidString: r.id) ?? UUID()) ?? CuratedSpots.all.first(where: { $0.name == r.name }) {
+                let rep = await c.conditionsService.report(for: place, day: today.adding(days: 1), waitFor: .complete)
+                if let fs = FindScore.make(state: .ready(rep), place: place, now: fixedNow) { sc = "tomorrow \(fs.kind.rawValue) \(fmt(fs.start, place.timeZone, "HH:mm")) \(fs.value as Any) \(fs.confidence as Any) locality \(place.locality) walkIn \(place.walkInMinutes as Any)" }
+                _ = p
+            }
+            print("     ", r.name, "|", r.kindsText, "|", String(format: "%.1f km", r.distanceKm ?? -1), "| drive", r.drive?.minutes as Any, r.drive.map { "\($0.basis)" } ?? "", "|", r.verificationLabel, "|", sc)
+        }
+    }
+}
+func goFixture() {
+    let engine = LightEngine(ephemeris: Astronomy())
+    let day = LocalDay(year: 2026, month: 10, day: 24)
+    for (name, lat, lon) in [("Mesa Arch (fixture)", 38.3873, -109.8695), ("Dead Horse (fixture)", 38.4837, -109.7410)] {
+        let place = Place(name: name, coordinate: Coordinate(latitude: lat, longitude: lon), timeZoneIdentifier: "America/Denver", category: .desert, origin: .user)
+        for (k, s) in engine.windows(for: place, on: day) { print(name, "ALL", k.rawValue, fmt(s.start, denver, "HH:mm:ss"), fmt(s.end, denver, "HH:mm:ss")) }
+        for k in [LightWindowKind.goldenEvening, .blueEvening, .night] {
+            let w = engine.sessionWindow(for: place, kind: k, on: day); print(name, k.rawValue, fmt(w?.start, denver, "HH:mm:ss"), fmt(w?.end, denver, "HH:mm:ss"))
+        }
+    }
+}
+if CommandLine.arguments.contains("go") { goFixture() } else if CommandLine.arguments.contains("queries") { try await queries() } else { try await run() }

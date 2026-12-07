@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="402" height="874" viewBox="0 0 402 874">
+<title>iPhone · Search · suggestions while typing</title>
+<defs><clipPath id="c1"><rect x="0" y="0" width="402" height="874" rx="0"/></clipPath></defs>
+<g clip-path="url(#c1)">
+<rect x="0" y="0" width="402" height="874" rx="0" fill="#e3e3e3"/>
+<path d="M-20.1,65.55 C120.6,-10.925 261.3,152.95 422.1,54.625" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,191.188 C120.6,114.713 261.3,278.588 422.1,180.263" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,316.825 C120.6,240.35 261.3,404.225 422.1,305.9" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,442.463 C120.6,365.988 261.3,529.863 422.1,431.538" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,568.1 C120.6,491.625 261.3,655.5 422.1,557.175" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,693.738 C120.6,617.263 261.3,781.138 422.1,682.812" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,819.375 C120.6,742.9 261.3,906.775 422.1,808.45" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60.3,-10.925 C201,196.65 40.2,415.15 211.05,568.1 S331.65,764.75 251.25,895.85" fill="none" stroke="#cfcfcf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-10.05,327.75 C140.7,273.125 251.25,458.85 412.05,360.525" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M301.5,-10.925 C261.3,218.5 341.7,469.775 281.4,884.925" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="96" y="262" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="500" fill="#5c5c5c" text-anchor="middle" stroke="#e3e3e3" stroke-width="2.5" paint-order="stroke">Canyonlands National Park</text>
+<text x="250" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="500" fill="#5c5c5c" text-anchor="middle" stroke="#e3e3e3" stroke-width="2.5" paint-order="stroke">Arches National Park</text>
+<circle cx="150" cy="300" r="14" fill="#5c5c5c" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M144.6,303.9 L146.7,303.9 L147.6,297.0 L152.4,297.0 L153.3,303.9 L155.4,303.9" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="328" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#111111" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">Mesa Arch</text>
+<circle cx="278" cy="150" r="14" fill="#5c5c5c" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M272.6,153.9 L274.7,153.9 L275.6,147.0 L280.4,147.0 L281.3,153.9 L283.4,153.9" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="278" y="178" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#111111" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">Delicate Arch</text>
+<circle cx="290" cy="232" r="14" fill="#5c5c5c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="290" cy="230.2" r="2.52" fill="none" stroke="#ffffff" stroke-width="1.2"/>
+<path d="M290,232.72 L290,237.1" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="290" y="260" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#111111" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">Lodging in Moab</text>
+<rect x="346" y="62" width="44" height="132" rx="22" fill="#fafafa" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M360.8,79.05 L365.48,76.8 L370.52,79.05 L375.2,76.8 L375.2,88.95 L370.52,91.2 L365.48,88.95 L360.8,91.2 Z M365.48,76.8 L365.48,88.95 M370.52,79.05 L370.52,91.2" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M375.2,120.8 L360.8,127.55 L367.55,128.45 L368.45,135.2 Z" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linejoin="round"/>
+<line x1="356" y1="106" x2="380" y2="106" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="368" y="175.6" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11.16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">3D</text>
+<line x1="356" y1="150" x2="380" y2="150" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<path d="M0,876 L0,100 Q0,62 38,62 L364,62 Q402,62 402,100 L402,876 Z" fill="#fafafa" stroke="#c9c9c9" stroke-width="1"/>
+<rect x="183" y="68" width="36" height="5" rx="2.5" fill="#c9c9c9"/>
+<rect x="16" y="82" width="300" height="44" rx="22" fill="#ededed"/>
+<circle cx="34.725" cy="102.725" r="4.675" fill="none" stroke="#5c5c5c" stroke-width="1.54545"/>
+<path d="M38.38,106.38 L42.8,110.8" fill="none" stroke="#5c5c5c" stroke-width="1.54545" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="54" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">arch</text>
+<line x1="93" y1="93" x2="93" y2="115" stroke="#111111" stroke-width="1.5" stroke-linecap="butt"/>
+<circle cx="296" cy="104" r="9" fill="#8e8e8e"/>
+<path d="M293.8,101.8 L298.2,106.2 M298.2,101.8 L293.8,106.2" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="386" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">Cancel</text>
+<rect x="16" y="138" width="370" height="60" rx="14" fill="#ededed"/>
+<path d="M40,160.0 L42.0,166.0 L48.0,168 L42.0,170.0 L40,176.0 L38.0,170.0 L32.0,168 L38.0,166.0 Z" fill="none" stroke="#111111" stroke-width="1.81818" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="164" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Ask Iter for </tspan><tspan font-weight="700">arch</tspan><tspan font-weight="400"> photo spots</tspan></text>
+<text x="64" y="184" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Basic search · Sample places</text>
+<text x="16" y="224" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Saved</text>
+<circle cx="34" cy="260" r="18" fill="#ededed"/>
+<path d="M30.25,254.0 L37.75,254.0 L37.75,266.0 L34,262.625 L30.25,266.0 Z" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="256" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Mesa </tspan><tspan font-weight="700">Arch</tspan></text>
+<text x="64" y="276" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sunrise 7:24 AM tomorrow</text>
+<rect x="334" y="246" width="52" height="28" rx="9" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M343.0,262.925 L356.0,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346.25,262.925 A3.25,3.25 0 0 1 352.75,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M349.5,257.725 L349.5,254.15 M347.875,255.775 L349.5,254.15 L351.125,255.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="377" y="265.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<line x1="64" y1="288" x2="386" y2="288" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<circle cx="34" cy="316" r="18" fill="#ededed"/>
+<path d="M30.25,310.0 L37.75,310.0 L37.75,322.0 L34,318.625 L30.25,322.0 Z" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="312" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Delicate </tspan><tspan font-weight="700">Arch</tspan></text>
+<text x="64" y="332" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Golden hour 4:14 PM tomorrow</text>
+<rect x="334" y="302" width="52" height="28" rx="9" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M343.0,318.925 L356.0,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M346.25,318.925 A3.25,3.25 0 0 1 352.75,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M349.5,310.15 L349.5,313.72499999999997 M347.875,312.09999999999997 L349.5,313.72499999999997 L351.125,312.09999999999997" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="377" y="321.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
+<line x1="64" y1="344" x2="386" y2="344" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="16" y="366" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sample Places</text>
+<circle cx="34" cy="400" r="18" fill="#ededed"/>
+<circle cx="34" cy="397.75" r="3.15" fill="none" stroke="#5c5c5c" stroke-width="1.36364"/>
+<path d="M34,400.9 L34,406.375" fill="none" stroke="#5c5c5c" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="396" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Mobius </tspan><tspan font-weight="700">Arch</tspan><tspan font-weight="400">, Alabama Hills</tspan></text>
+<text x="64" y="416" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lone Pine, CA</text>
+<line x1="64" y1="426" x2="386" y2="426" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<circle cx="34" cy="452" r="18" fill="#ededed"/>
+<circle cx="34" cy="449.75" r="3.15" fill="none" stroke="#5c5c5c" stroke-width="1.36364"/>
+<path d="M34,452.9 L34,458.375" fill="none" stroke="#5c5c5c" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="448" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Keyhole </tspan><tspan font-weight="700">Arch</tspan><tspan font-weight="400">, Pfeiffer Beach</tspan></text>
+<text x="64" y="468" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Big Sur, CA</text>
+<line x1="64" y1="478" x2="386" y2="478" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<circle cx="34" cy="504" r="18" fill="#ededed"/>
+<circle cx="32.875" cy="502.875" r="4.125" fill="none" stroke="#5c5c5c" stroke-width="1.36364"/>
+<path d="M36.1,506.1 L40.0,510.0" fill="none" stroke="#5c5c5c" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="500" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="700">arch</tspan><tspan font-weight="400">es</tspan></text>
+<text x="64" y="520" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search Nearby</text>
+<line x1="64" y1="530" x2="386" y2="530" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<rect x="0" y="538" width="402" height="336" rx="0" fill="#d9d9d9"/>
+<rect x="6.5" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="46" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="85.5" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="125" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="164.5" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="204" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="243.5" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="283" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="322.5" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="362" y="550" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="26.25" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="65.75" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="105.25" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="144.75" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="184.25" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="223.75" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="263.25" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="302.75" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="342.25" y="604" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="65.75" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="105.25" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="144.75" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="184.25" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="223.75" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="263.25" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="302.75" y="658" width="33.5" height="42" rx="6" fill="#ffffff"/>
+<rect x="4" y="712" width="88" height="42" rx="6" fill="#bdbdbd"/>
+<rect x="98" y="712" width="206" height="42" rx="6" fill="#ffffff"/>
+<rect x="310" y="712" width="88" height="42" rx="6" fill="#2b2b2b"/>
+<text x="354" y="739" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="400" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">search</text>
+<text x="201" y="739" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="400" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">space</text>
+<text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">6:20</text>
+<rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>
+<rect x="322" y="30" width="3.5" height="4" rx="1" fill="#111111"/>
+<rect x="327" y="27.5" width="3.5" height="6.5" rx="1" fill="#111111"/>
+<rect x="332" y="25" width="3.5" height="9" rx="1" fill="#111111"/>
+<rect x="337" y="22.5" width="3.5" height="11.5" rx="1" fill="#111111"/>
+<rect x="350" y="21.5" width="26" height="12.5" rx="4" fill="none" stroke="#111111" stroke-width="1"/>
+<rect x="352" y="23.5" width="20" height="8.5" rx="2" fill="#111111"/>
+<rect x="134" y="861" width="134" height="5" rx="2.5" fill="#111111"/>
+</svg>
