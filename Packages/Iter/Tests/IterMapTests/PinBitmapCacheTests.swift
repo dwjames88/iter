@@ -73,10 +73,10 @@ import Testing
     @Test func aResultPinsTailTipIsOnTheCoordinate() {
         let cache = PinBitmapCache()
         let pin = cache.pin(for: key(result()))
-        // 52 × 28 plate and a 6 pt tail, 4 pt of padding all round.
-        #expect(abs(pin.image.size.width - 60) < 0.5)
+        // 64 × 28 plate and a 6 pt tail, 4 pt of padding all round.
+        #expect(abs(pin.image.size.width - 72) < 0.5)
         #expect(abs(pin.image.size.height - 42) < 0.5)
-        #expect(abs(pin.anchor.x - 30) < 0.01 && abs(pin.anchor.y - 38) < 0.01)
+        #expect(abs(pin.anchor.x - 36) < 0.01 && abs(pin.anchor.y - 38) < 0.01)
         // The view is centred on the coordinate and moved up by half its height less the tail's depth below centre.
         #expect(abs(pin.centerOffset.x) < 0.01)
         #expect(abs(pin.centerOffset.y - (21 - 38)) < 0.01)
@@ -89,15 +89,28 @@ import Testing
         #expect(abs(pin.image.size.width - 36) < 0.5)   // 28 + 4 + 4
     }
 
-    @Test func theSelectedPlateIs112WideWithATwelveHourClockAnd96WithATwentyFourHourOne() {
+    @Test func theResultPlateIs64By28SoAScoreOf100Fits() {
+        #expect(PinMetrics.resultPlate == CGSize(width: 64, height: 28))
+        #expect(result().bodySize == CGSize(width: 64, height: 34))
+    }
+
+    @Test func theSelectedPlateIs128WideWithATwelveHourClockAnd106WithATwentyFourHourOne() {
         let cache = PinBitmapCache()
-        let twelve = cache.pin(for: key(result(selected: true, time: "7:24 AM", name: nil)))
-        let twentyFour = cache.pin(for: key(result(selected: true, time: "07:24", name: nil)))
-        // The canvas is the plate plus 6 pt each side; with a name it is the 160 wide name block when that is wider.
-        #expect(abs(twelve.image.size.width - 160 - 12) < 0.5 || abs(twelve.image.size.width - (112 + 12)) < 0.5)
-        #expect(result(selected: true, time: "7:24 AM").bodySize.width == 112)
-        #expect(result(selected: true, time: "07:24").bodySize.width == 96)
-        #expect(twelve.image.size.width >= twentyFour.image.size.width)
+        let twelve = cache.pin(for: key(result(selected: true, time: "7:24 AM", name: "")))
+        let twentyFour = cache.pin(for: key(result(selected: true, time: "07:24", name: "")))
+        // With no name the canvas is the plate plus 6 pt each side, and the plate is 32 high with its 6 pt tail.
+        #expect(abs(twelve.image.size.width - (128 + 12)) < 0.5 && abs(twentyFour.image.size.width - (106 + 12)) < 0.5)
+        #expect(abs(twelve.image.size.height - (32 + 6 + 12)) < 0.5)
+        #expect(result(selected: true, time: "7:24 AM").bodySize == CGSize(width: 128, height: 38))
+        #expect(result(selected: true, time: "07:24").bodySize == CGSize(width: 106, height: 38))
+        // The callout point (the tail's tip) is on the bottom of the body, in the middle of the canvas, however wide the plate is.
+        for pin in [twelve, twentyFour] {
+            #expect(abs(pin.anchor.x - pin.image.size.width / 2) < 0.01)
+            #expect(abs(pin.anchor.y - (pin.image.size.height - 6)) < 0.01)
+            #expect(abs(pin.centerOffset.x) < 0.01)
+            #expect(abs(pin.centerOffset.y - (pin.image.size.height / 2 - pin.anchor.y)) < 0.01)
+        }
+        #expect(twelve.image.size.width > twentyFour.image.size.width)
     }
 
     @Test func theLargeSizeBucketIs125TimesTheStandardOne() {

@@ -75,6 +75,8 @@ targets:
       - package: Iter
         product: IterFeatures
       - package: Iter
+        product: IterMap
+      - package: Iter
         product: IterUI
       - package: Iter
         product: IterModel

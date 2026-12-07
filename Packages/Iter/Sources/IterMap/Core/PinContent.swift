@@ -43,7 +43,7 @@ struct PinContent: Hashable, Sendable {
     /// Above the pin while the light-direction rays are drawn, so they do not cross it.
     var nameAbove = false
 
-    /// Plates in the 12-hour clock are 112 wide when selected, 96 in the 24-hour clock. A time with letters in it ("7:24 AM") is a
+    /// Plates in the 12-hour clock are 128 wide when selected, 106 in the 24-hour clock. A time with letters in it ("7:24 AM") is a
     /// 12-hour time.
     var usesTwelveHourClock: Bool {
         guard case .result(let r) = kind, let text = r.timeText else { return true }
