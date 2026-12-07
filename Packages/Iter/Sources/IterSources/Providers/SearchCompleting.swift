@@ -9,7 +9,8 @@ import IterModel
 /// Pure value; nothing in it needs MapKit.
 public struct SearchCompletion: Hashable, Sendable, Identifiable {
     /// What choosing the suggestion means (DESIGN.md 2.2): a `.place` resolves to a place and opens its card; a `.query` runs
-    /// as a search and opens Results ("Search Nearby" under the title, a magnifier instead of a pin).
+    /// as a search and opens Results. The row for a query draws a magnifier and "Search Nearby" itself, so its `subtitle` is
+    /// empty (an adapter blanks the platform's own).
     public enum Kind: String, Hashable, Sendable, CaseIterable {
         case place
         case query
@@ -48,8 +49,8 @@ public struct SearchCompletion: Hashable, Sendable, Identifiable {
         }
     }
 
-    /// `title` cut at the highlight ranges, in order, covering all of it. Ranges outside the text are clamped; empty runs are
-    /// dropped. "Mesa Arch Trailhead" with `0..<4` gives "Mesa" (highlighted) and " Arch Trailhead".
+    /// `title` cut at the highlight ranges, in order, covering all of it. Ranges outside the text are clamped; overlapping or touching
+    /// ranges become one run; empty runs are dropped. "Mesa Arch Trailhead" with `0..<4` gives "Mesa" (highlighted) and " Arch Trailhead".
     public var titleSegments: [Segment] { Self.segments(of: title, highlights: titleHighlights) }
     /// `subtitle` cut the same way.
     public var subtitleSegments: [Segment] { Self.segments(of: subtitle, highlights: subtitleHighlights) }
@@ -62,7 +63,8 @@ public struct SearchCompletion: Hashable, Sendable, Identifiable {
         for range in highlights.sorted(by: { $0.lowerBound < $1.lowerBound }) {
             let lower = min(max(range.lowerBound, clamped.last?.upperBound ?? 0), count)
             let upper = min(max(range.upperBound, lower), count)
-            if lower < upper { clamped.append(lower..<upper) }
+            guard lower < upper else { continue }
+            if let last = clamped.last, last.upperBound == lower { clamped[clamped.count - 1] = last.lowerBound..<upper } else { clamped.append(lower..<upper) }
         }
         var segments: [Segment] = []
         var cursor = 0
