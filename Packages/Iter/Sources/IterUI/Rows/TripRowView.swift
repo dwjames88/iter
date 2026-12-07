@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// A trip in a list: Home's trips, the Mac sidebar (DESIGN 4.3: "TripRow"). Named `TripRowView` because IterFeatures has a
+/// A trip in a list: Home's trips, the Mac sidebar (DESIGN 4.3: "TripRow").  Named `TripRowView` because IterFeatures has a
 /// `TripRow` model value.
 ///
-/// **Phone**: at least 60 high; a 36 circle with the route symbol; the name in `headline`; dates and stops in `subheadline`;
-/// trailing "today", "tomorrow" or the start date. **Sidebar** (Mac): 44 high for the next trip, which has two lines, and 28 for
+/// **Phone**: at least 60 high; a 36 pt circle with the route symbol; the name in `headline`, one line, tail-shortened; dates and
+/// stops in `subheadline`, one line; trailing, on the name's line, "today", "tomorrow" or the start date with its year when that is not
+/// the current year ("Jan 22, 2027", `RowText.tripStart`). **Sidebar** (Mac): 44 high for the next trip, which has two lines, and 28 for
 /// the rest, which have one. A `Button` with the plain style; text is `IterText` (vibrant on glass, the text tokens on an opaque ground).
+/// From `accessibility1` the lines may wrap and the trailing word moves under them, so nothing is cut.
 public struct TripRowView: View {
     public enum Style: Sendable, Hashable {
         case phone
@@ -26,7 +28,7 @@ public struct TripRowView: View {
     public let name: String
     /// "Dec 8 – 11 · 9 stops" (phone), "Dec 8 – 11 · starts tomorrow" (sidebar, next trip). Not shown on a one-line row.
     public var detail: String?
-    /// "today", "tomorrow" or the start date.
+    /// "today", "tomorrow" or the start date (`RowText.tripStart`).
     public var trailing: String?
     public var style: Style
     public var isSelected: Bool
@@ -53,11 +55,14 @@ public struct TripRowView: View {
         }
     }
 
+    private var wraps: Bool { typeSize >= .accessibility1 }
+
     public var body: some View {
         Button(action: action) {
             content
                 .padding(.vertical, style == .phone ? 8 : 2)
-                                .frame(maxWidth: .infinity, minHeight: Self.minHeight(style: style), alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: Self.minHeight(style: style), alignment: .leading)
+                .iterProbe("row")
                 .background { if isSelected && style == .phone { RoundedRectangle(cornerRadius: IterRadius.card, style: .continuous).fill(IterTone.selection).padding(.horizontal, -12) } }
                 .contentShape(.rect)
         }
@@ -73,29 +78,36 @@ public struct TripRowView: View {
             HStack(alignment: .center, spacing: 0) {
                 routeSymbol.padding(.trailing, 12)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
-                    if let detail { SeparatedLine(line: detail, font: IterFont.subheadline, style: AnyShapeStyle(IterText.secondary)) }
+                    // The name and the trailing word share the name's line; the name is shortened, the word never.
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(name).font(IterFont.headline).foregroundStyle(IterText.primary)
+                            .lineLimit(wraps ? 3 : 1).truncationMode(.tail).fixedSize(horizontal: false, vertical: wraps).iterProbe("name")
+                        Spacer(minLength: 0)
+                        if let trailing, !wraps { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize().iterProbe("trailing") }
+                    }
+                    if let detail {
+                        Text(detail).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
+                            .lineLimit(wraps ? 3 : 1).truncationMode(.tail).fixedSize(horizontal: false, vertical: wraps)
+                    }
                     // At the largest sizes the date moves under the text instead of beside it, so it is never dropped.
-                    if typeSize >= .accessibility1, let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary) }
+                    if wraps, let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary) }
                 }
-                Spacer(minLength: 8)
-                if let trailing, typeSize < .accessibility1 { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize() }
             }
         case .sidebarNext:
-            HStack(alignment: .center, spacing: 8) {
-                routeSymbol
+            HStack(alignment: .center, spacing: 0) {
+                routeSymbol.padding(.trailing, 8)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1)
+                    Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).truncationMode(.tail)
                     if let detail { Text(detail).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1).truncationMode(.tail) }
                 }
                 Spacer(minLength: 4)
             }
         case .sidebar:
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                routeSymbol
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                routeSymbol.padding(.trailing, 8)
                 Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 4)
-                if let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1) }
+                Spacer(minLength: 8)
+                if let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize() }
             }
         }
     }

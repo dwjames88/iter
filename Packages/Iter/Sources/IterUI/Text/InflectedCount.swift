@@ -30,6 +30,14 @@ public enum InflectedCount {
 
     // The counts the UI kit itself needs. Each builds its literal here so extraction sees them.
 
+    /// "1 source", "2 sources"
+    public static func sources(_ count: Int, locale: Locale = .current) -> String {
+        string("source", count: count, locale: locale) {
+            AttributedString(localized: "^[\(count) source](inflect: true)", bundle: .module, locale: locale,
+                             comment: "Number of sources, e.g. 2 sources")
+        }
+    }
+
     /// "3 stops"
     public static func stops(_ count: Int, locale: Locale = .current) -> String {
         string("stop", count: count, locale: locale) {

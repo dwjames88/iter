@@ -85,6 +85,18 @@
         }
       }
     },
+    "%@ drive" : {
+      "comment" : "A drive on a row's figure line, e.g. 38 min drive",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ drive"
+          }
+        }
+      }
+    },
     "%@ h" : {
       "comment" : "A duration in whole hours, e.g. 2 h",
       "extractionState" : "extracted_with_value",
@@ -1309,6 +1321,18 @@
         }
       }
     },
+    "Low confidence · " : {
+      "comment" : "Lead of a result row's detail line: the score is low confidence",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low confidence · "
+          }
+        }
+      }
+    },
     "Medium" : {
       "comment" : "Confidence level",
       "extractionState" : "extracted_with_value",
@@ -2385,6 +2409,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "^[%lld place](inflect: true)"
+          }
+        }
+      }
+    },
+    "^[%lld source](inflect: true)" : {
+      "comment" : "Number of sources, e.g. 2 sources",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%lld source](inflect: true)"
           }
         }
       }

@@ -77,6 +77,14 @@ public extension TimeText {
         return d.formatted(style)
     }
 
+    /// "Jan 22"; "Jan 22, 2027" when the year is not the current year (`today`'s): a date with no weekday.
+    static func shortDate(_ day: LocalDay, today: LocalDay, locale: Locale = .current) -> String {
+        let utc = TimeZone(identifier: "UTC")!
+        var style = Date.FormatStyle(locale: locale, calendar: utcCal(locale), timeZone: utc).month(.abbreviated).day()
+        if day.year != today.year { style = style.year() }
+        return day.noon(in: utc).formatted(style)
+    }
+
     /// "Dec 8 – 11"; "Jan 22 – 24, 2027" when the year is not the current year.
     static func dateRange(from first: LocalDay, to last: LocalDay, today: LocalDay, locale: Locale = .current) -> String {
         let utc = TimeZone(identifier: "UTC")!
