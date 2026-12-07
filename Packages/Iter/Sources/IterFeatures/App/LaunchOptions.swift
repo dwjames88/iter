@@ -13,24 +13,65 @@ import IterModel
 /// | `-IterLocation lat,lon` | A fixed location; no permission is ever asked. |
 /// | `-IterSection find\|trips\|places\|trip` | The section to open on. |
 /// | `-IterSeedTrip YES` | Adds the sample trip (and opens it with `-IterSection trip`). |
+///
+/// The redesign's switches (BUILD-PLAN.md, "Switches the redesign adds"). They are parsed here and acted on by the shells and
+/// models; none of them is read for a launch that does not pass it, and none touches the real library.
+///
+/// | Switch | Effect |
+/// |---|---|
+/// | `-IterShell new\|old` | Phase 1 only: which shell runs. Anything but `new` is `old`. |
+/// | `-IterNow <ISO 8601>` | Fixes the clock (`fixedNow`, in-memory launches only; `AppContainer.live` hands it to the services). |
+/// | `-IterPanel home\|suggest\|results\|place\|trip\|go` | The panel's state at launch (`panel`). |
+/// | `-IterSheetDetent small\|medium\|large` | iPhone sheet height (`sheetDetent`). `peek`, `half`, `full` are aliases, for good. |
+/// | `-IterGoSample <case>` | Shows the Go tray from `GoSample.<case>.snapshot(now: renderNow)` (`goSample`, the case name). |
+/// | `-IterInspector YES\|NO` | Mac and iPad: the trip inspector open or closed (`inspector`; nil when absent). |
+/// | `-IterClock 12\|24` | Overrides the clock format for a render (`clock`). |
+/// | `-IterSearchField system\|hosted` | Phase 1 only: the iPhone sheet's search field, for the trial (`searchField`). |
+/// | `-IterFindQuery <text>` | The rig's existing query switch, read by the panel for Suggestions and Results (`findQuery`). |
 public struct LaunchOptions: Sendable, Equatable {
+    /// `-IterShell`. The old shell is the default for the whole of phase 1.
+    public enum ShellChoice: String, Sendable, Equatable, CaseIterable { case old, new }
+    /// `-IterClock`: the clock format a render forces, over the user's Time Format preference.
+    public enum ClockOverride: Int, Sendable, Equatable, CaseIterable { case twelveHour = 12, twentyFourHour = 24 }
+    /// `-IterSearchField`: the system's `.searchable` field or the hosted `UISearchBar`.
+    public enum SearchFieldChoice: String, Sendable, Equatable, CaseIterable { case system, hosted }
+
     public var inMemoryStore: Bool
     public var storePath: String?
     public var sampleData: Bool
     public var fixedLocation: Coordinate?
     public var section: String?
     public var seedTrip: Bool
+    public var shell: ShellChoice
+    public var panel: PanelState?
+    public var sheetDetent: PanelDetent?
+    /// The `GoSample` case name, as given (`leaveSoon`). The Go shell looks it up with `GoSample(rawValue:)`.
+    public var goSample: String?
+    public var inspector: Bool?
+    public var clock: ClockOverride?
+    public var searchField: SearchFieldChoice?
+    public var findQuery: String?
     /// Every argument, for switches a shell adds of its own.
     public var arguments: [String]
 
     public init(inMemoryStore: Bool = false, storePath: String? = nil, sampleData: Bool = false, fixedLocation: Coordinate? = nil,
-                section: String? = nil, seedTrip: Bool = false, arguments: [String] = []) {
+                section: String? = nil, seedTrip: Bool = false, shell: ShellChoice = .old, panel: PanelState? = nil,
+                sheetDetent: PanelDetent? = nil, goSample: String? = nil, inspector: Bool? = nil, clock: ClockOverride? = nil,
+                searchField: SearchFieldChoice? = nil, findQuery: String? = nil, arguments: [String] = []) {
         self.inMemoryStore = inMemoryStore
         self.storePath = storePath
         self.sampleData = sampleData
         self.fixedLocation = fixedLocation
         self.section = section
         self.seedTrip = seedTrip
+        self.shell = shell
+        self.panel = panel
+        self.sheetDetent = sheetDetent
+        self.goSample = goSample
+        self.inspector = inspector
+        self.clock = clock
+        self.searchField = searchField
+        self.findQuery = findQuery
         self.arguments = arguments
     }
 
@@ -44,9 +85,26 @@ public struct LaunchOptions: Sendable, Equatable {
             guard let v = value(key)?.lowercased() else { return false }
             return ["yes", "true", "1"].contains(v)
         }
+        /// YES or NO; nil when absent or neither.
+        func tristate(_ key: String) -> Bool? {
+            switch value(key)?.lowercased() {
+            case "yes", "true", "1": true
+            case "no", "false", "0": false
+            default: nil
+            }
+        }
         self.init(inMemoryStore: flag("-IterInMemoryStore"), storePath: value("-IterStorePath"), sampleData: flag("-IterSampleDataEnabled"),
                   fixedLocation: value("-IterLocation").flatMap(LaunchOptions.coordinate(from:)), section: value("-IterSection"),
-                  seedTrip: flag("-IterSeedTrip"), arguments: arguments)
+                  seedTrip: flag("-IterSeedTrip"),
+                  shell: value("-IterShell").flatMap { ShellChoice(rawValue: $0.lowercased()) } ?? .old,
+                  panel: value("-IterPanel").flatMap(PanelState.init(launchValue:)),
+                  sheetDetent: value("-IterSheetDetent").flatMap(PanelDetent.init(launchValue:)),
+                  goSample: value("-IterGoSample").flatMap { $0.isEmpty ? nil : $0 },
+                  inspector: tristate("-IterInspector"),
+                  clock: value("-IterClock").flatMap(Int.init).flatMap(ClockOverride.init(rawValue:)),
+                  searchField: value("-IterSearchField").flatMap { SearchFieldChoice(rawValue: $0.lowercased()) },
+                  findQuery: value("-IterFindQuery").flatMap { $0.isEmpty ? nil : $0 },
+                  arguments: arguments)
     }
 
     /// The current process's switches.
@@ -58,4 +116,11 @@ public struct LaunchOptions: Sendable, Equatable {
               (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
         return Coordinate(latitude: lat, longitude: lon)
     }
+}
+
+extension LaunchOptions {
+    /// With the fixed clock in sample mode the panel starts with two recent searches, "viewpoints near Canyonlands" and
+    /// "Dead Horse Point" (E20; `SampleRecents.queries`), so Home's Recents row is the wireframes'. Whoever creates `RecentSearches`
+    /// seeds them when this is true.
+    public var seedsSampleRecents: Bool { sampleData && fixedNow != nil }
 }
