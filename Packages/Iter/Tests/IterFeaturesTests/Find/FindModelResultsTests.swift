@@ -11,7 +11,7 @@ import IterDiscovery
 struct FindModelResultsTests {
     @Test func orderingChangesReorderWithoutAnotherSearch() async throws {
         let counting = CountingRunner(FindFixtures.engine())
-        let rig = try Rig(runner: counting)
+        let rig = try Rig(runner: counting, classic: true)
         rig.preferences.ordering = .popular
         await rig.search()
         let popular = rig.model.rows.map(\.name)

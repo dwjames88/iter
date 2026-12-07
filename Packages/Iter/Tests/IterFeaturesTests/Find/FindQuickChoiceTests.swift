@@ -40,7 +40,7 @@ struct FindQuickChoiceTests {
     @Test func runningAChoiceSendsThatRegionToDiscoveryAndScoresTheRightDay() async throws {
         let runner = ControlledRunner()
         let fake = FakeFindScores()
-        let rig = try Rig(runner: runner, scores: fake)
+        let rig = try Rig(runner: runner, scores: fake, classic: true)
         rig.model.mapRegion = view
         #expect(rig.model.offersQuickChoices)
         rig.model.runQuickChoice(.tomorrow)
@@ -58,7 +58,7 @@ struct FindQuickChoiceTests {
 
     @Test func nearYouWithoutALocationSaysSoAndRunsNothing() throws {
         let runner = ControlledRunner()
-        let rig = try Rig(runner: runner, location: nil)
+        let rig = try Rig(runner: runner, location: nil, classic: true)
         rig.model.runQuickChoice(.nearYou)
         #expect(runner.requests.isEmpty)
         #expect(rig.model.notice != nil)
@@ -69,7 +69,7 @@ struct FindQuickChoiceTests {
         let fake = FakeFindScores()
         var config = Rig.fastFind
         config.scoreLeadCount = 2
-        let rig = try Rig(configuration: config, scores: fake)
+        let rig = try Rig(configuration: config, scores: fake, classic: true)
         rig.model.mapRegion = GeoRegion(center: FindFixtures.moab, latitudeDelta: 1.0, longitudeDelta: 1.0)
         rig.model.runQuickChoice(.tomorrow)
         _ = await waitUntil { rig.model.phase == .finished }
@@ -95,7 +95,7 @@ struct FindTodayOverTests {
         fake.script = { place, day in .ready(ConditionsFixtures.report(ConditionsFixtures.report(day: day, place: place), scores: scores)) }
         var config = Rig.fastFind
         config.scoreLeadCount = 6
-        let rig = try Rig(configuration: config, scores: fake, now: { clock })
+        let rig = try Rig(configuration: config, scores: fake, now: { clock }, classic: true)
         rig.model.mapRegion = area
         rig.model.runQuickChoice(.today)
         _ = await waitUntil { rig.model.phase == .finished }
@@ -143,7 +143,7 @@ struct FindTodayOverTests {
     @Test func tomorrowIsNeverCalledOver() async throws {
         let clock = FindFixtures.retrievedAt
         let fake = FakeFindScores()
-        let rig = try Rig(scores: fake, now: { clock })
+        let rig = try Rig(scores: fake, now: { clock }, classic: true)
         rig.model.mapRegion = area
         rig.model.runQuickChoice(.tomorrow)
         _ = await waitUntil { rig.model.phase == .finished }

@@ -46,7 +46,7 @@ extension FindModel {
     }
 
     func rebuildRows() {
-        let ordered = orderedPlaces()
+        let ordered = displayedPlaces()
         var counts: [FeatureKind: Int] = [:]
         for p in ordered { for k in Set(p.featureKinds) { counts[k, default: 0] += 1 } }
         let filters = FeatureKind.allCases.compactMap { k in counts[k].map { KindFilter(kind: k, count: $0, isOn: selectedKinds.contains(k)) } }
@@ -56,6 +56,9 @@ extension FindModel {
         if next != rows { rows = next }
         rebuildMapContent()
         refreshScoreRequests()
+        // The first rows of a search start the wait for the order; one cycle runs at a time.
+        if sort != nil, sortPhase == .ordering, hasRowsToOrder, settleTask == nil { beginSettleCycle() }
+        refreshOrderStale()
     }
 
     /// Rebuilds one row (a drive time arrived, a place was saved) without touching the others.
@@ -84,7 +87,8 @@ extension FindModel {
             verification: d.verification, verificationLabel: verificationLabel(d, names: names),
             sourceNames: d.sources.map { name(of: $0, in: names) }, photo: d.photos.first, photoCount: d.photoCount,
             distanceKm: km, distanceBasis: basis, drive: driveTime(id: d.id, km: km, basis: basis), lightSuit: lightSuit(of: d),
-            isSaved: library.places.isSaved(placeForRow(d)), isFetchingDrive: fetchingDrive.contains(d.id), score: scoreValues[d.id])
+            isSaved: library.places.isSaved(placeForRow(d)), isFetchingDrive: fetchingDrive.contains(d.id), score: scoreValues[d.id],
+            zone: rowZones[d.id])
     }
 
     func distance(of d: DiscoveredPlace) -> (Double?, DistanceBasis) {
@@ -359,6 +363,7 @@ extension FindModel {
         resetScores()
         for i in localMatches.indices where localMatches[i].score != nil { localMatches[i].score = nil }
         rebuildRows()
+        beginSettleCycle()
     }
 
     /// A typed search finished: it goes into Recents with the number of places it found.

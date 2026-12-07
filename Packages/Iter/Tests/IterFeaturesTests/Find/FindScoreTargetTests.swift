@@ -145,17 +145,24 @@ import IterStore
     }
 
     @Test func theDefaultTargetIsNextAndAskedForPerPlaceAtItsOwnNextDay() async throws {
-        #expect(FindScoreTarget.next == FindScoreTarget() && FindScoreTarget().day == nil && FindScoreTarget().kind == nil)
+        // The Results default is the shared next-light window (decision 1); the first version's per-place rule is `.next`.
+        #expect(FindScoreTarget() == .nextLight && FindScoreTarget.next == FindScoreTarget(window: .placesOwn, day: .next))
+        #expect(FindScoreTarget(day: nil, kind: nil) == .next && FindScoreTarget(day: Self.dec(9), kind: .goldenEvening) == FindScoreTarget(window: .kind(.goldenEvening), day: .date(Self.dec(9))))
         let clock = TestClock(Self.at("2026-12-07T18:20:00-07:00"))
         let fake = FakeFindScores()
         let r = try clockedRig(clock, scores: fake)
-        #expect(r.model.scoreTarget == .next)
+        #expect(r.model.scoreTarget == .nextLight)
+        r.model.scoreTarget = .next   // this test is about each place's own next day
         await r.search()
         #expect(!fake.requests.isEmpty)
-        for request in fake.requests {
-            let place = try #require(r.model.rows.compactMap { row in r.model.scoreTargets[row.id] }.first { $0.place.id == request.placeID }).place
-            #expect(request.day == FindScore.nextDay(for: place, kind: nil, now: clock.now), "the place's own next day")
+        // Requests were made as partial lists arrived, for places a later list merged away; the ones that matter are the rows' own.
+        let slots = r.model.rows.compactMap { row in r.model.scoreTargets[row.id] }
+        #expect(slots.count == r.model.rows.count && slots.count == 6)
+        for slot in slots {
+            let request = try #require(fake.requests.last { $0.placeID == slot.place.id })
+            #expect(request.day == FindScore.nextDay(for: slot.place, kind: nil, now: clock.now), "the place's own next day")
             #expect(request.day == LocalDay(year: 2026, month: 12, day: 8) || request.day == LocalDay(year: 2026, month: 12, day: 7))
+            #expect(slot.kind == nil, "no window is forced")
         }
     }
 
@@ -181,14 +188,15 @@ import IterStore
         let r = try clockedRig(TestClock(Self.mon1820), scores: fake)
         await r.search()
         let before = fake.requests.count
-        r.model.scoreTarget = .next
+        r.model.scoreTarget = .nextLight
         #expect(fake.requests.count == before && fake.cancelled.isEmpty)
     }
 
-    @Test func nextMovesOnWhenTheClockPassesTheEndOfTheWindow() async throws {
+    @Test func eachPlacesOwnNextDayMovesOnWhenTheClockPassesTheEndOfItsWindow() async throws {
         let clock = TestClock(Self.at("2026-10-12T06:00:00-06:00"))   // morning in Utah
         let fake = FakeFindScores()
         let r = try clockedRig(clock, scores: fake)
+        r.model.scoreTarget = .next
         await r.search()
         // Discovered places have no "best light" of their own, so they default to sunset: the golden evening of the 12th ends at sunset.
         let targets = r.model.rows.compactMap { r.model.scoreTargets[$0.id] }

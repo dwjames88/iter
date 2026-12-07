@@ -70,10 +70,14 @@ public enum FindPreviewData {
         let scores = FakeFindScores()
         scores.script = { place, day in previewScore(place: place, day: day, state: state) }
         func make(_ runner: any DiscoveryRunning) -> FindModel {
-            FindModel(discovery: runner, placeSearch: FindFixtures.PlaceSearch(), geocoder: FindFixtures.FixtureGeocoder(), routing: routing,
+            let model = FindModel(discovery: runner, placeSearch: FindFixtures.PlaceSearch(), geocoder: FindFixtures.FixtureGeocoder(), routing: routing,
                       streetLevel: FindFixtures.StreetLevel(), magnetic: PreviewMagnetic(), gridReference: PreviewGrid(), library: library,
                       preferences: Preferences.ephemeral(), location: FixedLocationProvider(FindFixtures.moab),
                       now: { FindFixtures.retrievedAt }, configuration: config, scores: scores)
+            // The old screens: the engine's own order and each place's own window, as before the Maps-style Results.
+            model.sort = nil
+            model.scoreTarget = .next
+            return model
         }
         switch state {
         case .empty:

@@ -211,6 +211,62 @@ import IterStore
         #expect(byName[SampleLibrary.springTripName]?.startDay == LocalDay(year: 2027, month: 1, day: 22), "\"Jan 22, 2027\": a year that is not the current one")
         #expect(byName[SampleLibrary.springTripName]?.endDay == LocalDay(year: 2027, month: 1, day: 24))
     }
+
+    // MARK: The Next Trip card (DESIGN.md 2.1)
+
+    @Test func theNextTripCardCountsToTheFirstStopsArriveByWhenThereIsNoStartPlace() throws {
+        let f = try Fixture()
+        let start = try #require(f.model.nextTripStart)
+        #expect(f.model.nextTrip?.name == "Canyon Country" && start.tripID == f.model.nextTrip?.id)
+        #expect(start.stopName == "Horseshoe Bend" && start.counts == .firstStop && start.leaveBy == nil && !start.driveIsEstimate)
+        // SAMPLE-DATA section 1: park by 3:44 PM tomorrow (15:44:21), and from 6:20 PM that is 21 h 24 min.
+        let expected = ISO8601DateFormatter().date(from: "2026-12-08T15:44:21-07:00")!
+        #expect(start.arriveBy != nil && abs(start.arriveBy!.timeIntervalSince(expected)) < 1 && start.target == start.arriveBy)
+        #expect(start.zoneIdentifier == CuratedSpots.spot(id: "horseshoe-bend")?.timeZoneIdentifier, "the stop's own zone")
+        let remaining = try #require(start.secondsRemaining(at: Self.clock))
+        #expect(abs(remaining - (21 * 3600 + 24 * 60 + 21)) < 1)
+        #expect(start.minutesRemaining(at: Self.clock) == 21 * 60 + 24, "21 h 24 min, rounded down")
+        #expect(start.arrivalDayOffset(now: Self.clock) == 1, "tomorrow")
+        #expect(start.secondsRemaining(at: Self.clock.addingTimeInterval(86_400)) ?? 0 < 0, "the clock is a parameter: a day later it has passed")
+    }
+
+    @Test func theCardReadsTheSameNumberTheBuilderShowsForTheFirstStop() throws {
+        var options = LaunchOptions()
+        options.fixedLocation = Self.moab
+        options.seedTrip = true
+        let container = try AppContainer.sample(options: options, now: { Self.clock }, seed: true)
+        let trip = try #require(container.library.trips.values().first { $0.name == SampleLibrary.tripName })
+        let builder = container.makeBuildModel(tripID: trip.id)
+        defer { builder.close() }
+        let first = try #require(builder.rows.compactMap { row -> BuildStop? in if case .stop(let s) = row.kind { s } else { nil } }.first)
+        let card = try #require(container.makeLibraryModel(timeZone: Self.denver).nextTripStart)
+        #expect(first.name == card.stopName && first.id == card.stopID)
+        #expect(first.parkAt == card.arriveBy, "one number for the first stop: the builder's park time is the card's first stop time")
+    }
+
+    @Test func withAStartPlaceTheCardCountsToLeaveByAndSaysTheDriveIsAnEstimate() throws {
+        let f = try Fixture()
+        let trip = try #require(f.library.trips.all().first { $0.name == SampleLibrary.tripName })
+        let motel = Place(name: "Start Motel", coordinate: Self.moab, timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
+        f.library.places.setSaved(motel, true)
+        f.library.trips.setStartPlace(trip, to: motel.id)
+        f.model.refresh()
+        let start = try #require(f.model.nextTripStart)
+        #expect(start.counts == .leave && start.leaveBy != nil && start.driveIsEstimate)
+        #expect(start.target == start.leaveBy, "\"Leave in\" counts to the leave-by")
+        let arrive = try #require(start.arriveBy), leave = try #require(start.leaveBy)
+        // leaveBy + the drive + the margin = arriveBy, the scheduler's identity (5 min + 10% of the drive).
+        let bend = try #require(f.model.homePlaces.first { $0.name == "Horseshoe Bend" }).coordinate
+        let drive = Leg.estimate(from: Self.moab, to: bend).seconds
+        let margin = 300 + 0.1 * drive
+        #expect(abs(arrive.timeIntervalSince(leave) - (drive + margin)) < 1)
+    }
+
+    @Test func aLibraryWithNoUpcomingTripHasNoCardValues() throws {
+        let library = LibraryStore(container: try IterStoreSchema.makeInMemoryContainer())
+        let model = LibraryModel(library: library, now: { Self.clock }, timeZone: Self.denver)
+        #expect(model.nextTrip == nil && model.nextTripStart == nil)
+    }
 }
 
 /// A location the test moves.

@@ -79,3 +79,49 @@ public struct ExportedLibrary: Sendable {
     public var data: Data
     public var suggestedFileName: String
 }
+
+/// What the Next Trip card counts to and says about the trip's first stop (DESIGN.md 2.1: "Leave in" with a start place, else "First
+/// stop in"; "First stop · 3:44 PM tomorrow" over the stop's name). Every time is the scheduler's own number for the trip's first stop
+/// (`StopSchedule`), the same one the builder shows, so the two cannot disagree.
+public struct NextTripStart: Equatable, Sendable {
+    /// What the countdown counts to.
+    public enum Counts: Equatable, Sendable {
+        /// "Leave in": the trip has a start place, and the first stop's `StopSchedule.leaveBy` is known.
+        case leave
+        /// "First stop in": no start place, so it counts to `StopSchedule.arriveBy`, when you must be at the first stop.
+        case firstStop
+    }
+
+    public var tripID: UUID
+    public var stopID: UUID
+    public var placeID: UUID
+    /// "Horseshoe Bend".
+    public var stopName: String
+    /// The first stop's own zone: its times are read there ("3:44 PM", then the day word against the model's clock).
+    public var zoneIdentifier: String
+    /// `StopSchedule.arriveBy` of the first stop: set-up time minus the walk-in; a fixed arrival overrides it. The "park by" time.
+    public var arriveBy: Date?
+    /// `StopSchedule.leaveBy` of the first stop: arrival minus the drive and the safety margin. Nil with no start place, and with a start
+    /// place until a drive time is known.
+    public var leaveBy: Date?
+    public var counts: Counts
+    /// The instant the countdown counts to: `leaveBy` for `.leave`, `arriveBy` for `.firstStop`. Nil when the scheduler has no time.
+    public var target: Date?
+    /// `leaveBy` rests on a straight-line estimate of the drive from the start place (the routed leg lives in the builder's drive cache,
+    /// not here), so the card should say "about".
+    public var driveIsEstimate: Bool
+
+    /// Seconds from `now` to `target`, negative once it has passed; nil without a target. The caller passes the clock (a `TimelineView`
+    /// reads the model's), so nothing here reads one.
+    public func secondsRemaining(at now: Date) -> TimeInterval? { target.map { $0.timeIntervalSince(now) } }
+
+    /// Whole minutes remaining, rounded down: "21 h 24 min" is 1284 (a countdown does not round up to a minute that has not come).
+    public func minutesRemaining(at now: Date) -> Int? { secondsRemaining(at: now).map { Int(($0 / 60).rounded(.down)) } }
+
+    /// Days from today to the first stop's arrival, both read in the stop's zone: 1 is "tomorrow".
+    public func arrivalDayOffset(now: Date) -> Int? {
+        guard let arriveBy else { return nil }
+        let zone = TimeZone(identifier: zoneIdentifier) ?? .gmt
+        return LocalDay(now, in: zone).days(to: LocalDay(arriveBy, in: zone))
+    }
+}

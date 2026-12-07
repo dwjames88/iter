@@ -1,6 +1,7 @@
 import Foundation
 import IterModel
 import IterSources
+import IterStore
 import IterDiscovery
 
 // Plain `Equatable` values the Find screens draw. Nothing here reads a clock or touches a service.
@@ -245,6 +246,8 @@ public struct FindRow: Equatable, Identifiable, Sendable {
     public var isFetchingDrive: Bool
     /// Today's Sky Index for the place, nil when scoring is not wired. Loads lazily, rows in view first.
     public var score: FindScore? = nil
+    /// The place's time zone and how it was learned. A time on this row whose zone `isEstimate` is shown as approximate.
+    public var zone: PlaceZone? = nil
 
     /// "23 km from you", "23 km from the search centre".
     public var distanceText: String? {
@@ -328,20 +331,142 @@ public enum CompletionNotice: Equatable, Sendable {
     }
 }
 
-/// Which light window and day the score chips ask for (DESIGN.md E6; the Results chips "Sunrise" and "Tomorrow").
+/// Which light window and day the score chips ask for (DESIGN.md E6; the Results chips "Sunrise" and "Tomorrow"): the two menus of
+/// the chip row, as values. `FindModel.resolvedScoreTarget` says what they mean at the model's clock; the words come from the kit.
 public struct FindScoreTarget: Equatable, Sendable {
-    /// A day, in each place's own zone. Nil means "next": the first day on which the window has not ended there.
-    public var day: LocalDay?
-    /// A window. Nil means the place's own intent window, as `FindScore.headline` picks it.
-    public var kind: LightWindowKind?
-
-    public init(day: LocalDay? = nil, kind: LightWindowKind? = nil) {
-        self.day = day
-        self.kind = kind
+    /// The window chip's menu.
+    public enum Window: Equatable, Sendable {
+        /// The default: the next sunrise or sunset window that has not ended, one window for every row, judged at the search area
+        /// (at 6:20 PM that is tomorrow's sunrise). It is the rule the week grid uses for its first column
+        /// (`ConditionsDerivation.week`), and the chip reads whatever window that comes to.
+        case nextLight
+        /// "Place's Own Window": each row's own intent window (sunrise for a sunrise place), on its own next day unless a day is chosen.
+        case placesOwn
+        /// One window for every row: `.goldenMorning` is Sunrise, `.goldenEvening` Sunset, `.night` Night.
+        case kind(LightWindowKind)
     }
 
-    /// The default: each place's own window on its next day.
-    public static let next = FindScoreTarget()
+    /// The day chip's menu.
+    public enum Day: Equatable, Sendable {
+        /// "Next": the first day, from today at the search area, on which the window has not ended.
+        case next
+        case today
+        case tomorrow
+        /// A date picked in the calendar (a calendar day, read at each place).
+        case date(LocalDay)
+    }
+
+    public var window: Window
+    public var day: Day
+
+    public init(window: Window = .nextLight, day: Day = .next) {
+        self.window = window
+        self.day = day
+    }
+
+    /// One window kind on one day, the way the first version of this type spelled it: nil `kind` is the place's own window, nil `day`
+    /// is "next".
+    public init(day: LocalDay? = nil, kind: LightWindowKind?) {
+        self.init(window: kind.map { .kind($0) } ?? .placesOwn, day: day.map { .date($0) } ?? .next)
+    }
+
+    /// Each place's own window on its own next day: the Home rows' target (DESIGN.md 2.1), and what the old Find screens ask for.
+    public static let next = FindScoreTarget(window: .placesOwn, day: .next)
+    /// The Results default: the next sunrise or sunset window that has not ended, for every row.
+    public static let nextLight = FindScoreTarget()
+}
+
+/// What a `FindScoreTarget` comes to at the model's clock, for the chips and the foot line ("Scores for Sunrise tomorrow, Tue, Dec 8").
+/// Nothing in it is a wall-clock read: it is computed from the clock the model was given, at the search area, in its zone.
+public struct ResolvedScoreTarget: Equatable, Sendable {
+    /// The window every row is scored on: `.goldenMorning` reads "Sunrise", `.goldenEvening` "Sunset". Nil: each row's own window.
+    public var window: LightWindowKind?
+    /// The day every row is scored on. Nil: each row's own next day.
+    public var day: LocalDay?
+    /// Whole days from today to `day` in `zoneIdentifier` (0 today, 1 tomorrow); nil when `day` is nil.
+    public var dayOffset: Int?
+    /// The zone `day` was judged in: the search area's.
+    public var zoneIdentifier: String?
+    /// The window follows the clock (the "next" default) rather than a choice: the chip may change as the clock passes a window's end.
+    public var followsClock: Bool
+    /// The area's zone is a guess from longitude (`PlaceZone.Basis.estimate`), so the day may be off at the edge of a window.
+    public var zoneIsEstimate: Bool
+}
+
+/// The three sorts of the Results header menu (DESIGN.md 2.3). `FindModel.sort`; nil there keeps the engine's own order.
+public enum FindSort: String, CaseIterable, Sendable {
+    /// The default: the score for the target window, highest first; a tie goes to the shorter drive, then the name; a row with no
+    /// score is last.
+    case bestLight
+    /// Straight-line distance, nearest first (from you, else from the centre of the search).
+    case nearest
+    /// The router's time, shortest first; a row with no route is last.
+    case shortestDrive
+}
+
+/// Where the displayed order of the rows stands (`FindModel.sortPhase`).
+public enum FindSortPhase: Equatable, Sendable {
+    /// Rows are in the engine's order, with loading chips: scores (or routes) for the sort are still on their way, up to the bounded
+    /// wait. Nothing is reordered in this phase.
+    case ordering
+    /// The order was set in one step when everything the sort needs had resolved, failed or the wait passed. Rows that arrive later
+    /// are placed by the sort without moving the rows above them; a score that changes later moves nothing (`isOrderStale` says so).
+    case sorted
+}
+
+/// A time zone for a place and how it was learned, so a screen can mark a time that rests on a guess (DESIGN.md 6.3).
+public struct PlaceZone: Equatable, Sendable {
+    public enum Basis: String, Sendable {
+        /// The place is one of your saved places (or your own spot) and this is the zone stored with it.
+        case library
+        /// The place is a catalogue place (the same name, within the pipeline's same-place radius): the catalogue's zone.
+        case catalogue
+        /// A catalogue place within `TimeZoneEstimate.curatedRadiusMeters` lends its zone: right except near a zone border.
+        case nearCatalogue
+        /// A reverse lookup on selection stated it (MapKit's map item zone): the source's own word.
+        case lookup
+        /// Neither: a fixed offset from the longitude (`Etc/GMT+7`). Wrong by an hour in daylight time, so times are marked.
+        case estimate
+    }
+    public var identifier: String
+    public var basis: Basis
+
+    public init(identifier: String, basis: Basis) {
+        self.identifier = identifier
+        self.basis = basis
+    }
+
+    public var timeZone: TimeZone { TimeZone(identifier: identifier) ?? .gmt }
+    /// True only for the longitude guess: a time in this zone is shown as approximate, never as exact.
+    public var isEstimate: Bool { basis == .estimate }
+
+    /// A fixed offset (`Etc/GMT+7`, `GMT-0700`) is what an estimate looks like, wherever it came from.
+    static func isFixedOffset(_ identifier: String) -> Bool { identifier.hasPrefix("Etc/GMT") || identifier.hasPrefix("GMT") }
+
+    /// The zone of a place: a catalogue place's own zone, else the zone of a catalogue place within 150 km, else the longitude estimate
+    /// (the order DESIGN.md E5 gives for a found place whose source stated no zone). `name` lets an exact catalogue match say so.
+    @MainActor static func resolve(at coordinate: Coordinate, name: String? = nil) -> PlaceZone {
+        let nearest = CuratedSpots.all.min { $0.coordinate.distance(to: coordinate) < $1.coordinate.distance(to: coordinate) }
+        if let nearest {
+            let metres = nearest.coordinate.distance(to: coordinate)
+            if let name, metres <= FindModel.samePlaceRadiusMeters, FindModel.comparableName(name) == FindModel.comparableName(nearest.name) {
+                return PlaceZone(identifier: nearest.timeZoneIdentifier, basis: .catalogue)
+            }
+            if metres <= TimeZoneEstimate.curatedRadiusMeters { return PlaceZone(identifier: nearest.timeZoneIdentifier, basis: .nearCatalogue) }
+        }
+        return PlaceZone(identifier: OwnSpotEditor.estimatedTimeZone(at: coordinate), basis: .estimate)
+    }
+
+    /// The zone abbreviation to show beside a time ("PST"), or nil when the clock there reads the same as the clock in `reference` at
+    /// that instant. Compares offsets, not names: Phoenix and Denver agree in December and differ in July.
+    public func abbreviation(at instant: Date, comparedTo reference: TimeZone) -> String? {
+        Self.abbreviation(of: timeZone, at: instant, comparedTo: reference)
+    }
+
+    public static func abbreviation(of zone: TimeZone, at instant: Date, comparedTo reference: TimeZone) -> String? {
+        guard zone.secondsFromGMT(for: instant) != reference.secondsFromGMT(for: instant) else { return nil }
+        return zone.abbreviation(for: instant) ?? zone.identifier
+    }
 }
 
 /// A pin on the Find map. Values only; the view maps them to annotations.

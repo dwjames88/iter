@@ -17,7 +17,7 @@ import IterSky
     private func finished(_ fake: FakeFindScores, lead: Int = 3) async throws -> Rig {
         var config = Rig.fastFind
         config.scoreLeadCount = lead
-        let rig = try Rig(configuration: config, scores: fake)
+        let rig = try Rig(configuration: config, scores: fake, classic: true)
         await rig.search()
         return rig
     }
@@ -110,7 +110,7 @@ import IterSky
     }
 
     @Test func withNoScoreSourceRowsCarryNoScore() async throws {
-        let rig = try Rig()
+        let rig = try Rig(classic: true)
         await rig.search()
         #expect(rig.model.rows.allSatisfy { $0.score == nil })
     }

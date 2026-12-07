@@ -76,11 +76,37 @@ public final class FindModel {
     @ObservationIgnored var completionOpenGeneration = 0
     @ObservationIgnored var libraryIndex: (revision: Int, places: [Place])?
 
-    /// Which light window and day the score chips ask for (E6). `.next` (the default): each place's own window on its next day.
-    /// Setting a different target forgets the scores held and asks again, so no chip ever shows the old day's number.
-    public var scoreTarget: FindScoreTarget = .next {
+    // MARK: Window, day and order of the results (DESIGN.md 2.3)
+
+    /// Which light window and day the score chips ask for (E6): the window chip and the day chip. The default, `.nextLight`, is the next
+    /// sunrise or sunset window that has not ended at the model's clock, one window for every row so their scores compare (at 6:20 PM:
+    /// Sunrise, tomorrow). `resolvedScoreTarget` says what it comes to. Setting a different target forgets the scores held and asks
+    /// again, so no chip ever shows the old window's number; the rows keep their order until the new scores have resolved.
+    public var scoreTarget: FindScoreTarget = .nextLight {
         didSet { if scoreTarget != oldValue { scoreTargetChanged() } }
     }
+
+    /// The Results header's Sort menu (DESIGN.md 2.3). The default is Best Light. Changing it re-sorts in one step once what it needs
+    /// has resolved (at once for Nearest). Nil keeps the engine's own order (Popular, Unique or Mixed: `ordering`) and each place's own
+    /// window, which is what the old Find screens show.
+    public var sort: FindSort? = .bestLight {
+        didSet { if sort != oldValue { sortChanged() } }
+    }
+
+    /// `.ordering` while rows are in the engine's order with loading chips; `.sorted` once the order was set in one step. Rows never
+    /// reorder one by one as scores or routes arrive.
+    public internal(set) var sortPhase: FindSortPhase = .ordering
+    /// True when the order on screen differs from what the sort would give now (a score changed after the order was set, a row arrived):
+    /// the "Sort Now" link. Only ever true in `.sorted`.
+    public internal(set) var isOrderStale = false
+    /// How long a sort waits for scores (or routes) before it orders with what it has: a short, bounded wait after the search ends.
+    @ObservationIgnored public var sortSettleWait: Duration = .seconds(2)
+
+    @ObservationIgnored var orderIDs: [String] = []
+    @ObservationIgnored var settleTask: Task<Void, Never>?
+    @ObservationIgnored var settleGeneration = 0
+    /// The time zone of each found place and how it was learned (the row's `zone`).
+    @ObservationIgnored var rowZones: [String: PlaceZone] = [:]
 
     // MARK: Collaborators and internals
 
@@ -287,6 +313,13 @@ public final class FindModel {
     }
 
     func resetResults() {
+        settleTask?.cancel()
+        settleTask = nil
+        settleGeneration += 1
+        orderIDs = []
+        rowZones = [:]
+        sortPhase = .ordering
+        isOrderStale = false
         raw = []
         rawStatuses = []
         firstSeen = [:]
@@ -375,6 +408,7 @@ public final class FindModel {
         if phase == .finished {
             recordPendingQuery(count: rows.count)
             startDriveTimes()
+            beginSettleCycle()
         }
     }
 
