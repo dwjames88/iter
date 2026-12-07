@@ -25,7 +25,7 @@ import IterDiscovery
 
     /// Lets the bounded wait pass: waits (bounded) for the timer to be running, then opens the gate.
     private func letTheWaitPass(_ gate: Gate) async -> Bool {
-        guard await waitUntil(.seconds(30), { gate.waiting >= 1 }) else { return false }
+        guard await waitUntil(.seconds(120), { gate.waiting >= 1 }) else { return false }
         gate.open()
         return true
     }
@@ -55,12 +55,12 @@ import IterDiscovery
         var seen: [[String]] = [engineOrder]
         for index in [4, 0, 5, 2, 1] {
             try answer(r, fake, row: engineOrder[index], scores[index])
-            #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == engineOrder[index] }?.score?.value == scores[index] })
+            #expect(await waitUntil(.seconds(120)) { r.model.rows.first { $0.id == engineOrder[index] }?.score?.value == scores[index] })
             seen.append(r.model.rows.map(\.id))
             #expect(r.model.rows.map(\.id) == engineOrder && r.model.sortPhase == .ordering, "row \(index) answered: nothing moved")
         }
         try answer(r, fake, row: engineOrder[3], scores[3])
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         seen.append(r.model.rows.map(\.id))
         let expected = engineOrder.indices.sorted { scores[$0] > scores[$1] }.map { engineOrder[$0] }
         #expect(r.model.rows.map(\.id) == expected, "highest score first")
@@ -78,7 +78,7 @@ import IterDiscovery
         try answer(r, fake, row: byDistance[5], 90)
         for id in byDistance[1...4] { try answer(r, fake, row: id, 50) }
         try answer(r, fake, row: byDistance[0], nil)
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         let order = r.model.rows.map(\.id)
         #expect(order.first == byDistance[5], "the 90 first")
         #expect(order[1...4].elementsEqual(byDistance[1...4]), "the four 50s, nearest first (no route has come in: the straight line decides)")
@@ -96,9 +96,9 @@ import IterDiscovery
         })
         let r = try rig(fake, routing: routing)
         await r.search()
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.allSatisfy { $0.drive?.seconds != nil } })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.allSatisfy { $0.drive?.seconds != nil } })
         for row in r.model.rows { try answer(r, fake, row: row.id, 70) }
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         let straight = r.model.rows.map { moab.distance(to: $0.coordinate) }
         #expect(straight == straight.sorted(by: >), "equal scores, shortest routed drive first: the farthest by straight line is first here")
     }
@@ -112,10 +112,10 @@ import IterDiscovery
         let engineOrder = r.model.rows.map(\.id)
         try answer(r, fake, row: engineOrder[3], 80)
         try answer(r, fake, row: engineOrder[1], 30)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == engineOrder[3] }?.score?.value == 80 && r.model.rows.first { $0.id == engineOrder[1] }?.score?.value == 30 })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first { $0.id == engineOrder[3] }?.score?.value == 80 && r.model.rows.first { $0.id == engineOrder[1] }?.score?.value == 30 })
         #expect(r.model.sortPhase == .ordering && r.model.rows.map(\.id) == engineOrder, "four rows have not answered and the wait has not passed")
         #expect(await letTheWaitPass(gate), "the bounded wait is running")
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted }, "the wait passed")
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted }, "the wait passed")
         let order = r.model.rows.map(\.id)
         #expect(Array(order.prefix(2)) == [engineOrder[3], engineOrder[1]], "scored rows first, highest first")
         #expect(r.model.rows.suffix(4).allSatisfy { $0.score?.value == nil && $0.score?.state == .loading }, "the rest keep their loading chips, in the order of the straight line")
@@ -127,15 +127,15 @@ import IterDiscovery
         await r.search()
         let engineOrder = r.model.rows.map(\.id)
         try answer(r, fake, row: engineOrder[0], 50)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == engineOrder[0] }?.score?.value == 50 })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first { $0.id == engineOrder[0] }?.score?.value == 50 })
         #expect(await letTheWaitPass(gate))
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         let settled = r.model.rows.map(\.id)
         #expect(settled.first == engineOrder[0], "the one scored row is first")
         // The last row to be asked for now answers, higher than everything.
         let late = try #require(settled.last)
         try answer(r, fake, row: late, 99)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == late }?.score?.value == 99 })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first { $0.id == late }?.score?.value == 99 })
         #expect(r.model.rows.map(\.id) == settled, "a late score moves no row")
         #expect(r.model.isOrderStale, "the Sort Now link would show")
         r.model.sortNow()
@@ -159,17 +159,17 @@ import IterDiscovery
         #expect(result.places.count == 6)
         let first = Array(result.places.prefix(3)), all = result.places
         runner.send(.partial(first), to: 0)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 3 && r.model.rows.allSatisfy { $0.score?.value != nil } })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.count == 3 && r.model.rows.allSatisfy { $0.score?.value != nil } })
         // Every score is in, but the search is still running: only the bounded wait orders the rows, and it has not passed.
         let arrival = r.model.rows.map(\.id)
         #expect(r.model.sortPhase == .ordering && Set(r.model.rows.map(\.name)) == Set(first.map(\.name)))
         #expect(await letTheWaitPass(gate), "the bounded wait is running")
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted }, "the bounded wait passed with the search still running")
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted }, "the bounded wait passed with the search still running")
         let above = r.model.rows.map(\.id)
         #expect(above.count == 3 && Set(above) == Set(arrival))
         #expect(above.map { id in r.model.rows.first { $0.id == id }?.score?.value } == first.compactMap { values[$0.name] }.sorted(by: >), "Best Light among the three that were there")
         runner.send(.partial(all), to: 0)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.count == 6 && r.model.rows.allSatisfy { $0.score?.value != nil } })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.count == 6 && r.model.rows.allSatisfy { $0.score?.value != nil } })
         let after = r.model.rows.map(\.id)
         #expect(Array(after.prefix(3)) == above, "the three rows already there did not move: the new ones went below them (no score yet when they arrived)")
         #expect(r.model.sortPhase == .sorted && r.model.isOrderStale, "the new rows score higher than some of the three: the Sort Now link says so")
@@ -177,9 +177,9 @@ import IterDiscovery
         let buck = try #require(r.model.rows.first { $0.name == "Buck Canyon Overlook" })
         let target = try #require(r.model.scoreTargets[buck.id])
         fake.set(.ready(report(target.place, day: target.day, 95)), place: target.place.id, day: target.day)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first { $0.id == buck.id }?.score?.value == 95 })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first { $0.id == buck.id }?.score?.value == 95 })
         runner.send(.finished(result), to: 0)
-        #expect(await waitUntil(.seconds(10)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(r.model.rows.map(\.id) == after, "finishing the search orders nothing again: no row moved")
         #expect(r.model.sortPhase == .sorted && r.model.isOrderStale)
         // One tap sets the order by the scores as they are now.
@@ -220,7 +220,7 @@ import IterDiscovery
         failing.fail(r.model.rows[2].coordinate)
         r.model.sort = .shortestDrive
         // The rows stay until every route has come in or failed.
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         let rows = r.model.rows
         #expect(rows.last?.id == engineOrder[2] || rows.last?.drive?.seconds == nil, "the row whose route failed is last")
         let routed = rows.compactMap { $0.drive?.seconds }
@@ -234,7 +234,7 @@ import IterDiscovery
         await r.search()
         let ids = r.model.rows.map(\.id)
         for (i, id) in ids.enumerated() { try answer(r, fake, row: id, [10, 20, 30, 40, 50, 60][i]) }
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         let sunriseOrder = r.model.rows.map(\.id)
         #expect(sunriseOrder == ids.reversed())
         let before = fake.requests.count
@@ -245,7 +245,7 @@ import IterDiscovery
         #expect(fake.requests.count - before == 6)
         // The new window's scores arrive in the opposite sense.
         for (i, id) in ids.enumerated() { try answer(r, fake, row: id, [60, 50, 40, 30, 20, 10][i]) }
-        #expect(await waitUntil(.seconds(10)) { r.model.sortPhase == .sorted })
+        #expect(await waitUntil(.seconds(120)) { r.model.sortPhase == .sorted })
         #expect(r.model.rows.map(\.id) == ids, "one step to the new window's order")
     }
 

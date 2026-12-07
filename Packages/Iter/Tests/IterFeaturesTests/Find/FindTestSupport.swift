@@ -8,9 +8,11 @@ import IterDiscovery
 import IterSourcesLive
 @testable import IterFeatures
 
-/// Waits (polling the main actor) until `condition` holds or `limit` passes.
+/// Waits (polling the main actor) until `condition` holds or `limit` passes. The limit is a bound, not a pace: it is long (2 minutes) because
+/// another test can hold the main actor for many seconds, and a short limit would then fail a test whose signal simply has not been
+/// delivered yet. A condition that holds returns at once.
 @MainActor
-func waitUntil(_ limit: Duration = .seconds(20), _ condition: @MainActor () -> Bool) async -> Bool {
+func waitUntil(_ limit: Duration = .seconds(120), _ condition: @MainActor () -> Bool) async -> Bool {
     let end = ContinuousClock.now + limit
     while ContinuousClock.now < end {
         if condition() { return true }

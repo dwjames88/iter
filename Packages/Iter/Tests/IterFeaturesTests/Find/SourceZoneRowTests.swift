@@ -30,6 +30,14 @@ struct GatedPlaceSearch: PlaceSearchProvider {
     static let prairie = Coordinate(latitude: 47.0, longitude: -104.5)
     static let region = GeoRegion(center: prairie, latitudeDelta: 0.4, longitudeDelta: 0.4)
 
+    /// The engine's own source timeout is real time: another test holding the main actor for 10 s would end a gated source's wait. These tests
+    /// let a source answer by a signal, so nothing may time out under them.
+    static var neverTimesOut: DiscoveryConfiguration {
+        var config = FindFixtures.fastConfiguration
+        config.sourceTimeoutOverride = .seconds(3600)
+        return config
+    }
+
     private func candidate(_ source: SourceID, id: String, at c: Coordinate = prairie, zone: String?, name: String = "Prairie Overlook") -> PlaceCandidate {
         PlaceCandidate(name: name, coordinate: c, featureKinds: [.viewpoint], source: source, externalID: id,
                        citations: [FindFixtures.citation(source, name)], timeZoneIdentifier: zone)
@@ -40,7 +48,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
         // The discovery engine with the two candidate sources of the test: a gazetteer (OSM) and Apple Maps place search.
         let engine = DiscoveryEngine(providers: DiscoveryProviders(geocoders: [FindFixtures.FixtureGeocoder()], gazetteers: [FindFixtures.Gazetteer(places: osm)],
                                                                    placeSearch: [mapkitGate.map { GatedPlaceSearch(places: mapkit, gate: $0) as any PlaceSearchProvider } ?? FindFixtures.PlaceSearch(places: mapkit)], photoEvidence: [FindFixtures.PhotoSource()]),
-                                     model: nil, clock: SystemSourceClock(), configuration: FindFixtures.fastConfiguration)
+                                     model: nil, clock: SystemSourceClock(), configuration: Self.neverTimesOut)
         let r = try Rig(runner: engine, scores: scores, now: { clock })
         r.model.mapRegion = region
         return r
@@ -49,7 +57,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
     private func search(_ r: Rig) async throws -> FindRow {
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         return try #require(r.model.rows.first)
     }
 
@@ -160,14 +168,14 @@ struct GatedPlaceSearch: PlaceSearchProvider {
         r.model.text = "viewpoints"
         r.model.searchHere()
         // The first list holds the OSM candidate alone: no zone stated, so the longitude guess, flagged.
-        #expect(await waitUntil(.seconds(20)) { !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { !r.model.rows.isEmpty })
         #expect(r.model.phase == .discovering && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate))
         // Apple Maps answers (the test lets it): the merged place has a stated zone, and the row, which keeps its id, takes it.
         gate.open()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         let row = try #require(r.model.rows.first)
-        #expect(r.model.rows.count == 1 && row.zone == PlaceZone(identifier: "America/Denver", basis: .source))
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.score?.zoneIdentifier == "America/Denver" && r.model.rows.first?.score?.zoneIsEstimate == false },
+        #expect(r.model.rows.count == 1 && row.zone == PlaceZone(identifier: "America/Denver", basis: .source), "rows \(r.model.rows.count), zone \(String(describing: row.zone)), sources \(row.sourceNames)")
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.score?.zoneIdentifier == "America/Denver" && r.model.rows.first?.score?.zoneIsEstimate == false },
                 "a score asked for in the guessed zone was asked for again in the stated one")
     }
 
@@ -177,11 +185,11 @@ struct GatedPlaceSearch: PlaceSearchProvider {
                         mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Chicago")], mapkitGate: gate)
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { !r.model.rows.isEmpty })
         #expect(r.model.phase == .discovering && r.model.rows.first?.zone == PlaceZone(identifier: "America/Denver", basis: .source), "OSM alone stated Denver")
         gate.open()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
-        #expect(r.model.rows.count == 1 && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate), "now two sources differ: nobody's zone")
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
+        #expect(r.model.rows.count == 1 && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate), "now two sources differ: nobody's zone (zone \(String(describing: r.model.rows.first?.zone)), sources \(String(describing: r.model.rows.first?.sourceNames)))")
     }
 
     // MARK: Order of bases
@@ -200,7 +208,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
         let row = try await search(r)
         #expect(row.zone?.basis == .estimate)
         r.model.select(row.id)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.zone?.basis == .lookup })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.zone?.basis == .lookup })
         #expect(r.model.rows.first?.zone == PlaceZone(identifier: "America/Denver", basis: .lookup))
     }
 }

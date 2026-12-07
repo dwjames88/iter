@@ -144,7 +144,7 @@ import IterDiscovery
         let r = try rig(list)
         r.model.text = "Mesa Arch"
         r.model.submit()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(list.entries.first?.text == "Mesa Arch" && list.entries.first?.resultCount == r.model.matches.count)
     }
 
@@ -166,7 +166,7 @@ import IterDiscovery
         runner.send(.finished(result), to: 0)
         runner.send(.finished(result), to: 1)
         runner.send(.finished(result), to: 2)
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(list.entries.map(\.text) == [FindFixtures.query], "only the search that finished is in Recents")
         #expect(list.entries.first?.resultCount == r.model.rows.count)
     }
@@ -176,7 +176,7 @@ import IterDiscovery
         let r = try rig(list)
         r.model.mapRegion = GeoRegion(center: FindFixtures.canyonlands, latitudeDelta: 0.6, longitudeDelta: 0.6)
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(list.entries.isEmpty)
     }
 }
