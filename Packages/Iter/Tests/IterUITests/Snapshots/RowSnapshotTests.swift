@@ -128,9 +128,9 @@ import Testing
                 Text("The chip's caption").font(IterFont.headline).padding(.vertical, 8)
                 row("Zone abbreviation", figure: RowSnapshotTests.routed(38, 28), detail: "Offsets differ from the device's",
                     chip: chip(ChipCaption(dayWord: "tomorrow", zoneAbbreviation: "PST")))
-                row("Estimated zone, tomorrow", figure: RowSnapshotTests.estimate(38), detail: "The offset it is shown in",
+                row("Zone guessed", figure: RowSnapshotTests.estimate(38), detail: "Tomorrow: the offset after the day",
                     chip: chip(ChipCaption.make(dayWord: "tomorrow", zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: tomorrow), zone: S.guessedZone))
-                row("Estimated zone, today", figure: RowSnapshotTests.estimate(38), detail: "The offset alone",
+                row("Zone guessed", figure: RowSnapshotTests.estimate(38), detail: "Today: the offset alone",
                     chip: chip(ChipCaption.make(dayWord: nil, zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: tomorrow), zone: S.guessedZone))
             }
             .frame(width: 370, alignment: .leading)
