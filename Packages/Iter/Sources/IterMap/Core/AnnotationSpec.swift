@@ -1,0 +1,61 @@
+import Foundation
+import IterFeatures
+import IterModel
+
+/// How MapKit ranks an annotation when two collide (`MKFeatureDisplayPriority`), as a value.
+enum AnnotationPriority: Int, Hashable, Sendable {
+    case low = 250
+    case high = 750
+    case required = 1000
+}
+
+/// One annotation, as a value: everything the map host needs to make or update an `MKAnnotation` and its view. Specs are computed
+/// from the layers and the selection, and diffed by `id`, so an update touches only what changed (DESIGN.md 3.1).
+struct AnnotationSpec: Hashable, Sendable {
+    var id: String
+    var coordinate: Coordinate
+    var content: PinContent
+    /// What VoiceOver reads ("Mesa Arch, sunrise 7:24 AM tomorrow, score 58, Good"). `annotation.title`; no callout is shown.
+    var title: String
+    /// What tapping it selects; nil for labels and direction marks, which are not selectable.
+    var selection: MapSelection?
+    /// Annotations with the same identifier cluster when their frames collide; different identifiers never merge (3.3).
+    var clusteringIdentifier: String?
+    var priority: AnnotationPriority
+    /// The selected annotation is drawn above everything else.
+    var raisesToFront: Bool
+    var isDraggable: Bool
+
+    var isSelectable: Bool { selection != nil }
+}
+
+/// What turning one set of specs into the next involves.
+struct AnnotationChanges: Equatable {
+    var added: [AnnotationSpec] = []
+    var removed: [String] = []
+    /// Same id, different spec. `moved` only (a new coordinate) is the cheap case.
+    var updated: [AnnotationSpec] = []
+
+    var isEmpty: Bool { added.isEmpty && removed.isEmpty && updated.isEmpty }
+}
+
+enum AnnotationDiff {
+    /// Added, removed and changed specs between `old` (by id) and `new`. Unchanged specs are not in the result. Linear in the sizes.
+    static func changes(from old: [String: AnnotationSpec], to new: [AnnotationSpec]) -> AnnotationChanges {
+        var changes = AnnotationChanges()
+        var seen = Set<String>()
+        seen.reserveCapacity(new.count)
+        for spec in new {
+            seen.insert(spec.id)
+            if let previous = old[spec.id] {
+                if previous != spec { changes.updated.append(spec) }
+            } else {
+                changes.added.append(spec)
+            }
+        }
+        if seen.count != old.count || !old.keys.allSatisfy(seen.contains) {
+            changes.removed = old.keys.filter { !seen.contains($0) }.sorted()
+        }
+        return changes
+    }
+}
