@@ -5,13 +5,14 @@ import Foundation
 enum PinMetrics {
     static let largeBucketFactor: CGFloat = 1.25
 
-    // Result pin: a plate with a tail whose tip is the coordinate.
-    static let resultPlate = CGSize(width: 52, height: 28)
+    // Result pin: a plate with a tail whose tip is the coordinate. The plate is the compact chip's size, its score column as wide as
+    // "100" (DESIGN.md 3.2): 64 wide, where the earlier 52 could not hold a score of 100.
+    static let resultPlate = CGSize(width: 64, height: 28)
     static let resultCorner: CGFloat = 9
     static let tail = CGSize(width: 12, height: 6)
     static let selectedPlateHeight: CGFloat = 32
-    static let selectedPlateWidth12h: CGFloat = 112
-    static let selectedPlateWidth24h: CGFloat = 96
+    static let selectedPlateWidth12h: CGFloat = 128
+    static let selectedPlateWidth24h: CGFloat = 106
     static let badge: CGFloat = 13
 
     // Circles.
