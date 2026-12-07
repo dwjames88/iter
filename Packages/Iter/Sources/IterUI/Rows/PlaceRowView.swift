@@ -124,10 +124,11 @@ public struct PlaceRowView: View {
                 if let chip { chip.view(size: .regular) }
             }
         } else {
-            HStack(alignment: .center, spacing: 12) {
-                if style == .phone { circle }
+            // 12 pt after the circle and at least 12 before the chip, once each: the text gets everything between.
+            HStack(alignment: .center, spacing: 0) {
+                if style == .phone { circle.padding(.trailing, 12) }
                 texts
-                Spacer(minLength: 8)
+                Spacer(minLength: 12)
                 if let chip { chipColumn(chip) }
             }
         }
@@ -142,13 +143,17 @@ public struct PlaceRowView: View {
             .accessibilityHidden(true)
     }
 
+    /// The text beside the circle. Nothing here is cut off at any size: the name and the lines under it wrap, the drive figure
+    /// first and never broken (`keepingLeadWhole`), and the row grows (its height is a minimum).
     private var texts: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(stacksChip ? 3 : 1)
-            Text(subtitle).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(stacksChip ? 3 : 1).truncationMode(.tail)
-            if let thirdLine { Text(thirdLine).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(stacksChip ? 3 : 1).truncationMode(.tail) }
+            Text(name).font(IterFont.headline).foregroundStyle(IterText.primary)
+            SeparatedLine(line: subtitle, font: IterFont.subheadline, style: AnyShapeStyle(IterText.secondary))
+            if let thirdLine { SeparatedLine(line: thirdLine, font: IterFont.footnote, style: AnyShapeStyle(IterText.secondary)) }
             if stacksChip, let factLine { Text(factLine).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
         }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func chipColumn(_ chip: Chip) -> some View {
@@ -156,7 +161,7 @@ public struct PlaceRowView: View {
         return VStack(alignment: .trailing, spacing: 2) {
             chip.view(size: size)
             if let caption = chip.dayCaption, style == .phone || isResults {
-                Text(caption).font(IterFont.caption2).foregroundStyle(IterText.secondary).lineLimit(1)
+                Text(caption).font(IterFont.caption2).foregroundStyle(IterText.secondary).fixedSize()
             }
         }
     }

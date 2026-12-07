@@ -20,7 +20,7 @@ import Testing
                 ParkRow(park: S.at(10, 6, 46, 57), next: S.at(10, 6, 55, 47), zone: z)
                 WalkInRow(arriveBy: S.at(10, 6, 55, 47), setUpBy: S.at(10, 7, 5, 47), zone: z)
                 SetUpRow(setUpBy: S.at(10, 7, 5, 47), windowStart: S.at(10, 7, 25, 47), zone: z)
-                StopRow(windowStart: S.at(10, 7, 25, 47), zone: z, number: 6, name: "Mesa Arch", windowName: "Sunrise", windowDetail: "until 8:07\u{202F}AM",
+                StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
                         chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium))
                 SpareRow(freeAt: S.at(10, 8, 7, 6), leaveBy: S.at(10, 13, 57, 28), zone: z)
                 LeaveRow(leaveBy: S.at(10, 13, 57, 28), zone: z, title: "Leave Mesa Arch", detail: .status(.fits))
@@ -28,7 +28,7 @@ import Testing
                 ParkRow(park: S.at(10, 14, 54, 4), next: S.at(10, 15, 4, 44), zone: z)
                 WalkInRow(arriveBy: S.at(10, 15, 4, 44), setUpBy: S.at(10, 15, 54, 44), zone: z)
                 SetUpRow(setUpBy: S.at(10, 15, 54, 44), windowStart: S.at(10, 16, 14, 44), zone: z)
-                StopRow(windowStart: S.at(10, 16, 14, 44), zone: z, number: 7, name: "Delicate Arch", windowName: "Golden hour", windowDetail: "sunset 4:56\u{202F}PM",
+                StopRow(window: .goldenEvening, start: S.at(10, 16, 14, 44), end: S.at(10, 16, 56, 21), zone: z, number: 7, name: "Delicate Arch",
                         chip: S.chip(.goldenEvening, S.at(10, 16, 14, 44), 77, band: .great, confidence: .high), spine: .end)
             }
             .frame(width: 370, alignment: .leading)
@@ -37,6 +37,8 @@ import Testing
 
     /// The other rows: statuses, lodging, flexible and overnight stops, the transfer, a stop with a long window line.
     private struct Others: View {
+        @Environment(\.locale) private var locale
+
         var body: some View {
             let z = S.denver
             VStack(alignment: .leading, spacing: 0) {
@@ -45,17 +47,17 @@ import Testing
                 LeaveRow(leaveBy: S.at(10, 12, 44), zone: z, title: "Leave Delicate Arch", detail: .noFixedArrival, dayWord: "Fri")
                 DriveRow(leave: S.at(10, 12, 44), park: S.at(10, 14, 50), meters: 121_000, basis: "Typical traffic")
                 ParkRow(park: S.at(10, 14, 50), next: nil, zone: z, hasWalkIn: false)
-                PlaceStopRow(time: TimelineTime("5:19\u{202F}PM", prefix: "about"), symbol: "fuelpump.fill", title: "Fuel in Hanksville",
+                PlaceStopRow(time: TimelineTime(instant: S.at(10, 17, 19), zone: z, prefix: "about"), symbol: "fuelpump.fill", title: "Fuel in Hanksville",
                              subtitle: "no fixed time · 20 min stop")
-                PlaceStopRow(time: TimelineTime(S.at(10, 21, 30), zone: z, locale: Locale(identifier: "en_US")), title: "Lodging in Moab · by 9:30\u{202F}PM")
-                PlaceStopRow(time: TimelineTime("9:22\u{202F}PM"), title: "Lodging in Moab", subtitle: "Overnight") {
+                PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 30), zone: z), title: "Lodging in Moab",
+                             subtitle: "by \(TimeText.time(S.at(10, 21, 30), in: z, locale: locale))")
+                PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 22), zone: z), title: "Lodging in Moab", subtitle: "Overnight") {
                     Text("Find Hotels").font(IterFont.footnote.weight(.semibold)).foregroundStyle(IterTone.accentEmphasis)
                 }
                 TransferRow(transfer: TripText.Transfer(rule: .morning, leaveBy: S.at(10, 6, 8), zone: z), today: S.today, title: "Leave Lodging in Moab",
                             spine: .through, onChoose: { _ in })
-                StopRow(windowStart: S.at(10, 16, 14), zone: z, number: 8, name: "Goblin Valley State Park Overlook", windowName: "Golden hour",
-                        windowDetail: "sunset 4:56\u{202F}PM",
-                        chip: S.chip(.goldenEvening, S.at(10, 16, 14), 100, state: [.lowConfidence], band: .epic, confidence: .low), spine: .end)
+                StopRow(window: .blueEvening, start: S.at(10, 16, 56), end: S.at(10, 17, 26), zone: z, number: 8, name: "Goblin Valley State Park Overlook",
+                        chip: S.chip(.blueEvening, S.at(10, 16, 56), 100, state: [.lowConfidence], band: .epic, confidence: .low), spine: .end)
             }
             .frame(width: 370, alignment: .leading)
         }
@@ -75,6 +77,39 @@ import Testing
 
     @Test func arithmetic() async throws {
         try await ComponentSnapshot.assertMatches(Arithmetic(), name: "timeline-arithmetic", size: CGSize(width: 362, height: 300), axHeightScale: 2.6)
+    }
+
+    /// Every kind of window reads in one form: the window's name, then "until" and when it ends. DESIGN.md's "Golden hour · sunset 4:56 PM"
+    /// is not parallel with "Sunrise · until 8:07 AM", so "until" it is.
+    @Test func everyStopReadsInTheSameForm() {
+        let us = Locale(identifier: "en_US")
+        func line(_ kind: LightWindowKind, _ end: Date) -> String {
+            let p = StopWindowLine.parts(kind, end: end, zone: S.denver, locale: us)
+            return "\(p.name) · \(p.detail)".replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        #expect(line(.goldenMorning, S.at(10, 8, 7)) == "Sunrise · until 8:07 AM")
+        #expect(line(.goldenEvening, S.at(10, 16, 56)) == "Golden hour · until 4:56 PM")
+        #expect(line(.blueEvening, S.at(10, 17, 26)) == "Blue hour · until 5:26 PM")
+        #expect(line(.blueMorning, S.at(10, 7, 25)) == "Blue hour · until 7:25 AM")
+        #expect(line(.night, S.at(10, 21, 31)) == "Night · until 9:31 PM")
+    }
+
+    /// The keyboard focus ring of the timeline's custom controls: the stop module and a tappable leave row, drawn as if focused.
+    private struct Focused: View {
+        var body: some View {
+            let z = S.denver
+            VStack(alignment: .leading, spacing: 0) {
+                LeaveRow(leaveBy: S.at(10, 6, 8, 35), zone: z, title: "Leave Lodging in Moab", detail: .latestTimeToLeave, spine: .start, action: {})
+                StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
+                        chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), spine: .end)
+            }
+            .environment(\.iterShowsFocusRing, true)
+            .frame(width: 370, alignment: .leading)
+        }
+    }
+
+    @Test func focusRings() async throws {
+        try await ComponentSnapshot.assertMatches(Focused(), name: "timeline-focus", size: CGSize(width: 402, height: 230), axHeightScale: 2.6)
     }
 
     @Test func thursday() async throws {

@@ -42,6 +42,35 @@ public enum LeaveDetail: Sendable, Hashable {
     }
 }
 
+/// The tappable part of a timeline row: a plain button, with the keyboard focus ring of a custom control (`IterFocusRing`) drawn
+/// round it, concentric with `corner`. With no `action` the content is drawn as it is and nothing can take focus.
+struct TimelineTap<Content: View>: View {
+    var corner: CGFloat
+    var action: (() -> Void)?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if let action {
+            // The ring sits 6 pt out from the text and 3 pt above and below it; the padding is taken back outside the button, so
+            // the text stays where it is.
+            Button(action: action) {
+                content
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .iterFocusRing(cornerRadius: corner)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .padding(.horizontal, -6)
+            .padding(.vertical, -3)
+        } else {
+            content
+        }
+    }
+}
+
 /// Leave: the leave-by time (it includes the margin), a 10 pt ink dot, "Leave Mesa Arch" in `headline`, and under it one line.
 public struct LeaveRow: View {
     public let leaveBy: Date
@@ -51,24 +80,30 @@ public struct LeaveRow: View {
     /// The day word, when the day differs from the row above.
     public var dayWord: String?
     public var spine: TimelineSpine
+    /// Opens the arithmetic of the leave-by (a popover on the Mac and iPad, a disclosure on the iPhone). nil: not tappable.
+    public var action: (() -> Void)?
 
     @Environment(\.locale) private var locale
 
-    public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, dayWord: String? = nil, spine: TimelineSpine = .through) {
+    public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, dayWord: String? = nil, spine: TimelineSpine = .through,
+                action: (() -> Void)? = nil) {
         self.leaveBy = leaveBy
         self.zone = zone
         self.title = title
         self.detail = detail
         self.dayWord = dayWord
         self.spine = spine
+        self.action = action
     }
 
     public var body: some View {
         TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine,
                          minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
-                if let detail { detail.view(locale: locale) }
+            TimelineTap(corner: 8, action: action) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
+                    if let detail { detail.view(locale: locale) }
+                }
             }
         }
     }
@@ -96,11 +131,19 @@ public struct DriveRow: View {
 
     public var body: some View {
         TimelineRowFrame(time: nil, node: .car, spine: spine, dashed: true, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: locale))
-                    .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
-                Spacer(minLength: 8)
-                if let basis { Text(basis).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
+            let line = Text(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: locale))
+                .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
+            // The basis sits trailing on the same line when both fit, else under the drive: a word is never broken to fit.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    line.fixedSize()
+                    Spacer(minLength: 8)
+                    if let basis { Text(basis).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    line
+                    if let basis { Text(basis).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
+                }
             }
         }
     }
@@ -199,16 +242,19 @@ public struct SetUpRow: View {
 
 /// Stop: the window's start, a 26 [20] pt `accent/emphasis` plate with the stop number, and a module (corner 14 [10]) that
 /// starts 7 [6] pt clear of the plate: the name in `headline`, the window in words that say what happens at the time shown
-/// ("Sunrise · until 8:07 AM") in `footnote` secondary, and the **compact** chip trailing. The window line is never truncated:
-/// where it does not fit beside the chip it wraps at its separator and the row grows.
+/// ("Sunrise · until 8:07 AM") in `footnote` secondary, and the **compact** chip trailing, level with the name; the window line runs
+/// the whole width under them. The window line is never truncated: where it does not fit it wraps at its separator and the row grows.
 public struct StopRow: View {
     public let windowStart: Date
     public let zone: TimeZone
     public let number: Int
     public let name: String
-    /// "Sunrise" and "until 8:07 AM": the two halves of the window line, joined by " · " or wrapped at it.
+    /// "Sunrise" and "until 8:07 AM": the two halves of the window line, joined by " · " or wrapped at it. For a stop made with
+    /// `init(window:...)` they are built in the body from the environment's locale (so the clock follows it), and these two are empty.
     public let windowName: String
     public let windowDetail: String
+    /// The window the line is built from, when the stop was made with `init(window:...)`.
+    private let window: (kind: LightWindowKind, end: Date)?
     public let chip: PlaceRowView.Chip?
     public var dayWord: String?
     public var spine: TimelineSpine
@@ -225,10 +271,33 @@ public struct StopRow: View {
         self.name = name
         self.windowName = windowName
         self.windowDetail = windowDetail
+        self.window = nil
         self.chip = chip
         self.dayWord = dayWord
         self.spine = spine
         self.action = action
+    }
+
+    /// A stop whose window line is built by `StopWindowLine` in the environment's locale, so every kind of window reads in the same form.
+    public init(window kind: LightWindowKind, start: Date, end: Date, zone: TimeZone, number: Int, name: String, chip: PlaceRowView.Chip?,
+                dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
+        self.windowStart = start
+        self.zone = zone
+        self.number = number
+        self.name = name
+        self.windowName = ""
+        self.windowDetail = ""
+        self.window = (kind, end)
+        self.chip = chip
+        self.dayWord = dayWord
+        self.spine = spine
+        self.action = action
+    }
+
+    /// The two halves of the window line.
+    private var windowParts: (name: String, detail: String) {
+        if let window { return StopWindowLine.parts(window.kind, end: window.end, zone: zone, locale: locale) }
+        return (windowName, windowDetail)
     }
 
     public var body: some View {
@@ -236,21 +305,25 @@ public struct StopRow: View {
                          node: .plate(number: number, symbol: nil), alignment: .centre, spine: spine,
                          minHeight: TimelineMetrics.stopHeight + 8) {
             Button(action: action) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                // The name and the chip share the top line; the window line runs the whole width under both, so "Golden hour · until
+                // 4:56 PM" is on one line like "Sunrise · until 8:07 AM" on every phone, not only on the wide ones.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .center, spacing: 0) {
                         Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
-                        windowLine
+                        Spacer(minLength: 12)
+                        if let chip, typeSize < .accessibility1 { chip.view(size: .compact) }
                     }
-                    Spacer(minLength: 8)
-                    if let chip, typeSize < .accessibility1 { chip.view(size: .compact) }
+                    windowLine
                 }
                 .padding(.horizontal, IterModuleMetrics.padding)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight, alignment: .leading)
                 .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
+                .iterFocusRing(cornerRadius: TimelineMetrics.moduleCorner)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .focusEffectDisabled()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
@@ -259,11 +332,12 @@ public struct StopRow: View {
 
     /// "Sunrise · until 8:07 AM", or on two lines, never truncated.
     private var windowLine: some View {
-        ViewThatFits(in: .horizontal) {
-            Text("\(windowName) · \(windowDetail)", bundle: .module).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize()
+        let parts = windowParts
+        return ViewThatFits(in: .horizontal) {
+            Text("\(parts.name) · \(parts.detail)", bundle: .module).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize()
             VStack(alignment: .leading, spacing: 0) {
-                Text(windowName).font(IterFont.footnote).foregroundStyle(IterText.secondary)
-                Text(windowDetail).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                Text(parts.name).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                Text(parts.detail).font(IterFont.footnote).foregroundStyle(IterText.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -273,7 +347,8 @@ public struct StopRow: View {
     private var spoken: String {
         let n = number.formatted(.number.locale(locale))
         let start = TimeText.time(windowStart, in: zone, locale: locale)
-        var s = String(localized: "Stop \(n), \(name). \(windowName) \(windowDetail), starts \(start)", bundle: .module, locale: locale,
+        let parts = windowParts
+        var s = String(localized: "Stop \(n), \(name). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
                        comment: "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM")
         if let chip, let score = chip.score {
             let v = score.formatted(.number.locale(locale))
@@ -281,6 +356,32 @@ public struct StopRow: View {
             if let band = chip.band { s += ", " + band.word(locale: locale) }
         }
         return s
+    }
+}
+
+/// The window line of a stop row, in one form for every kind of window: the window's name, then "until" and when it ends
+/// (DESIGN 4.4): "Sunrise · until 8:07 AM", "Golden hour · until 4:56 PM", "Blue hour · until 5:26 PM", "Night · until 9:31 PM".
+/// DESIGN.md gives the golden-evening line as "Golden hour · sunset 4:56 PM", which is not parallel with the others (a different
+/// word after the dot, lower case where the rest say "until"); it is built as "until" here, which is also what it means: the window
+/// ends at sunset.
+public enum StopWindowLine {
+    public static func name(_ kind: LightWindowKind, locale: Locale = .current) -> String {
+        switch kind {
+        case .goldenMorning: String(localized: "Sunrise", bundle: .module, locale: locale, comment: "Stop row window: golden hour after sunrise")
+        case .goldenEvening: String(localized: "Golden hour", bundle: .module, locale: locale, comment: "Stop row window: golden hour before sunset")
+        case .blueMorning, .blueEvening: String(localized: "Blue hour", bundle: .module, locale: locale, comment: "Stop row window: civil twilight")
+        case .night: String(localized: "Night", bundle: .module, locale: locale, comment: "Stop row window: astronomical night")
+        }
+    }
+
+    /// "until 8:07 AM".
+    public static func detail(end: Date, zone: TimeZone, locale: Locale = .current) -> String {
+        let t = TimeText.time(end, in: zone, locale: locale)
+        return String(localized: "until \(t)", bundle: .module, locale: locale, comment: "Stop row window: when the window ends, e.g. until 8:07 AM")
+    }
+
+    public static func parts(_ kind: LightWindowKind, end: Date, zone: TimeZone, locale: Locale = .current) -> (name: String, detail: String) {
+        (name(kind, locale: locale), detail(end: end, zone: zone, locale: locale))
     }
 }
 
@@ -335,12 +436,12 @@ public struct PlaceStopRow<Accessory: View>: View {
 
     public var body: some View {
         TimelineRowFrame(time: time, node: .plate(number: nil, symbol: symbol), alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight + 8) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
                     if let subtitle { Text(subtitle).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 12)
                 accessory
             }
             .padding(.horizontal, IterModuleMetrics.padding)
@@ -385,7 +486,8 @@ public struct TransferRow: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
-                    Text(TripText.transfer(transfer, today: today, locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                    // "Leave by 6:08 AM · Thu, Dec 10": on one line when it fits, else broken after "Leave by 6:08 AM".
+                    SeparatedLine(line: TripText.transfer(transfer, today: today, locale: locale), font: IterFont.footnote, style: AnyShapeStyle(IterText.secondary))
                 }
                 Spacer(minLength: 8)
                 if let onChoose {

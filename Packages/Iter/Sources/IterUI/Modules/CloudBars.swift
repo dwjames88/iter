@@ -61,15 +61,29 @@ public struct CloudBars: View {
         }
     }
 
+    /// The percentage's own type: footnote semibold with tabular digits.
+    private static let valueToken = TypographyToken("cloud/value", .footnote, .semibold, .standard, monoDigits: true, mac: .init(.footnote, .semibold),
+                                                    "A cloud-cover percentage.")
+
+    /// The value column is one width, sized for "100%": every track is the same length, whether its row has a percentage or a dash.
+    private var valueWidth: CGFloat {
+        ceil(FontMeasure.width(NumberText.percent(1, locale: locale), token: Self.valueToken, dynamicTypeSize: typeSize))
+    }
+
+    private func value(_ layer: Layer) -> some View {
+        Text(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? "–")
+            .font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
+            .fixedSize()
+            .frame(width: valueWidth, alignment: .trailing)
+    }
+
     private var grid: some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
             ForEach(layers) { layer in
                 GridRow {
                     Text(label(layer.height)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1)
                     bar(layer).frame(height: 8).frame(minWidth: 48)
-                    Text(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? "–")
-                        .font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
-                        .gridColumnAlignment(.trailing)
+                    value(layer)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(label(layer.height)), \(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? String(localized: "no data", bundle: .module, locale: locale, comment: "VoiceOver: no value"))")

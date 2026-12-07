@@ -301,6 +301,18 @@
         }
       }
     },
+    "%@, row %@ of %@" : {
+      "comment" : "VoiceOver: a row of the week grid: its window, its place",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, row %@ of %@"
+          }
+        }
+      }
+    },
     "%@, tomorrow at %@" : {
       "comment" : "VoiceOver: a window tomorrow, with its time",
       "extractionState" : "extracted_with_value",
@@ -597,6 +609,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blue PM"
+          }
+        }
+      }
+    },
+    "Blue hour" : {
+      "comment" : "Stop row window: civil twilight",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue hour"
           }
         }
       }
@@ -969,6 +993,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Getting the latest conditions."
+          }
+        }
+      }
+    },
+    "Golden hour" : {
+      "comment" : "Stop row window: golden hour before sunset",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Golden hour"
           }
         }
       }
@@ -2629,6 +2665,18 @@
         }
       }
     },
+    "table with %@ rows and %@ columns" : {
+      "comment" : "VoiceOver: the week grid is a table; its size",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "table with %@ rows and %@ columns"
+          }
+        }
+      }
+    },
     "today" : {
       "comment" : "Day word",
       "extractionState" : "extracted_with_value",
@@ -2661,6 +2709,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "tonight"
+          }
+        }
+      }
+    },
+    "until %@" : {
+      "comment" : "Stop row window: when the window ends, e.g. until 8:07 AM",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "until %@"
           }
         }
       }

@@ -76,13 +76,11 @@ public struct ScoreChip: View {
         let width = ScoreChipMetrics.width(size: size, locale: locale, dynamicTypeSize: typeSize)
         let field = ScoreChipMetrics.scoreFieldWidth(size: size, dynamicTypeSize: typeSize)
         let textColor = foreground
+        // One row: the leading column, at least `gap` of room, then the score column. The score column is as wide as "100", so
+        // every score ends on the same edge and the chip's width does not depend on the score.
         return HStack(spacing: 0) {
             if size == .compact {
-                HStack(spacing: spec.gap) {
-                    symbol(spec).foregroundStyle(textColor)
-                    Spacer(minLength: 0)
-                    scoreText(spec, field: field, color: textColor)
-                }
+                symbol(spec).foregroundStyle(textColor)
             } else {
                 VStack(spacing: 0) {
                     symbol(spec).foregroundStyle(textColor)
@@ -92,9 +90,9 @@ public struct ScoreChip: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
-                Spacer(minLength: 0)
-                scoreText(spec, field: field, color: textColor)
             }
+            Spacer(minLength: spec.gap)
+            scoreText(spec, field: field, color: textColor)
         }
         .padding(.horizontal, spec.padding)
         .padding(.vertical, 3)
@@ -121,40 +119,20 @@ public struct ScoreChip: View {
     @ViewBuilder
     private func scoreText(_ spec: ScoreChipMetrics.Spec, field: CGFloat, color: Color) -> some View {
         let font = IterFont.font(for: spec.score)
-        let three = (score ?? 0) >= 100 && !isUnscored
         Group {
             if let score, !isUnscored {
                 Text(score, format: .number.locale(locale)).font(font).foregroundStyle(color)
-                    .fixedSize()
-                    // A score of 100 is one digit wider than the field. It takes the gap and most of the trailing padding, and is
-                    // scaled only as far as that needs, never below the platform's smallest text (11 pt iOS, 10 pt Mac). Nothing
-                    // else is ever reduced to fit, and it is never truncated.
-                    .scaleEffect(three ? threeDigitScale(spec, field: field) : 1, anchor: .trailing)
-                    .offset(x: three ? max(spec.padding - 2, 0) : 0)
+                    // Tabular digits share an advance, but a "1" ends short of it: shift the ink so every score ends on one edge.
+                    .offset(x: ScoreChipMetrics.opticalShift(score: score, size: size, dynamicTypeSize: typeSize))
             } else if state.contains(.noForecast) {
                 Text("–").font(font.weight(.regular)).foregroundStyle(color)
             } else {
                 Text("–").font(font).foregroundStyle(color)
             }
         }
-        .lineLimit(1)
-        .frame(width: field + max(spec.gap - 2, 0), alignment: .trailing)
-        .padding(.leading, min(spec.gap, 2))
-    }
-
-    /// The scale that fits "100" into the field, the gap and the trailing padding, floored at the platform's smallest text.
-    private func threeDigitScale(_ spec: ScoreChipMetrics.Spec, field: CGFloat) -> CGFloat {
-        #if os(macOS)
-        let smallest: CGFloat = 10
-        #else
-        let smallest: CGFloat = 11
-        #endif
-        let dts = ScoreChipMetrics.capped(typeSize)
-        let natural = FontMeasure.width("100", token: spec.score, dynamicTypeSize: dts)
-        // The field, the gap less 3 pt (so the time is never touched) and the trailing padding less 2 pt (so the edge never is).
-        let available = field + max(spec.gap - 3, 0) + max(spec.padding - 2, 0)
-        let base = FontMeasure.font(spec.score, dts).pointSize
-        return min(1, max(available / max(natural, 1), smallest / max(base, 1)))
+        // Never scaled, never truncated: the column holds "100" at this size, so the text is only ever as wide as it.
+        .fixedSize()
+        .frame(width: field, alignment: .trailing)
     }
 
     private var isUnscored: Bool { state.contains(.loading) || state.contains(.noForecast) || score == nil }

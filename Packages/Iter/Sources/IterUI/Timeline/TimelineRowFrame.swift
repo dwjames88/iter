@@ -9,7 +9,11 @@ public struct TimelineTime: Hashable, Sendable {
         case quiet
     }
 
-    public var text: String
+    /// The time as text, when it was given as text; or nil when it was given as an instant, which is written in the environment's
+    /// clock when the row is drawn (so a 12-hour or 24-hour setting reaches it).
+    public var text: String?
+    public var instant: Date?
+    public var zone: TimeZone?
     public var weight: Weight
     /// "about", set small above an estimated time.
     public var prefix: String?
@@ -18,6 +22,8 @@ public struct TimelineTime: Hashable, Sendable {
 
     public init(_ text: String, weight: Weight = .strong, prefix: String? = nil, dayWord: String? = nil) {
         self.text = text
+        self.instant = nil
+        self.zone = nil
         self.weight = weight
         self.prefix = prefix
         self.dayWord = dayWord
@@ -26,6 +32,22 @@ public struct TimelineTime: Hashable, Sendable {
     /// A clock time in the place's zone, in the locale's clock.
     public init(_ date: Date, zone: TimeZone, locale: Locale, weight: Weight = .strong, prefix: String? = nil, dayWord: String? = nil) {
         self.init(TimeText.time(date, in: zone, locale: locale), weight: weight, prefix: prefix, dayWord: dayWord)
+    }
+
+    /// An instant in the place's zone, written in whichever clock the environment's locale uses when the row is drawn.
+    public init(instant date: Date, zone: TimeZone, weight: Weight = .strong, prefix: String? = nil, dayWord: String? = nil) {
+        self.text = nil
+        self.instant = date
+        self.zone = zone
+        self.weight = weight
+        self.prefix = prefix
+        self.dayWord = dayWord
+    }
+
+    func resolvedText(locale: Locale) -> String {
+        if let text { return text }
+        guard let instant, let zone else { return "" }
+        return TimeText.time(instant, in: zone, locale: locale)
     }
 }
 
@@ -83,14 +105,16 @@ struct TimelineRowFrame<Content: View>: View {
         }
     }
 
-    /// The spine's centre is the lane plus its gap; with the lane gone it keeps the gap alone, so the node stays inside.
-    private var spineX: CGFloat { lane + IterTimelineMetrics.spineGap }
-    private var columnWidth: CGFloat { spineX + IterTimelineMetrics.contentGap }
+    /// The spine's centre. Nodes grow with the text, so the gap between the lane and the spine grows with the largest of them (the stop
+    /// plate): a scaled plate never reaches into the time, and with the lane gone it never leaves the row's edge. Every row computes
+    /// the same number, so the spine is one straight line.
+    private var spineX: CGFloat { lane + max(IterTimelineMetrics.spineGap, plateSize / 2 + 3) }
 
     /// Content starts this far after the spine's centre; a plate is wider, and the module starts a gap clear of its edge.
     private var contentLeading: CGFloat {
         if case .plate = node { return plateSize / 2 + TimelineMetrics.moduleGap }
-        return IterTimelineMetrics.contentGap
+        // Content starts a gap clear of the node, which grows with the text.
+        return max(IterTimelineMetrics.contentGap, nodeSize / 2 + 8)
     }
 
     var body: some View {
@@ -180,7 +204,8 @@ struct TimelineRowFrame<Content: View>: View {
 
     private func timeText(_ t: TimelineTime, alignment: HorizontalAlignment) -> some View {
         let frameAlignment: SwiftUI.Alignment = alignment == .leading ? .leading : .trailing
-        let label = collapsed ? [t.prefix, t.text, t.dayWord].compactMap { $0 }.joined(separator: " ") : t.text
+        let shown = t.resolvedText(locale: locale)
+        let label = collapsed ? [t.prefix, shown, t.dayWord].compactMap { $0 }.joined(separator: " ") : shown
         let main = Text(label)
             .font(t.weight == .strong ? IterFont.timelineTime : IterFont.subheadline.monospacedDigit())
             .foregroundStyle(t.weight == .strong ? AnyShapeStyle(IterText.primary) : AnyShapeStyle(IterText.secondary))

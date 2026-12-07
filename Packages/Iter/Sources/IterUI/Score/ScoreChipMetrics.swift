@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import IterModel
 import Synchronization
@@ -14,9 +15,10 @@ private typealias PlatformImage = UIImage
 
 /// Measured sizes of the score chip (DESIGN 4.1) and the text measurement the timeline lane shares.
 ///
-/// A chip's width is fixed by the clock format, not by its own text, so chips in a column stay the same width and their
-/// scores line up. `width(size:timeStyle:)` measures the widest time the format can show ("10:40 AM", or "20:40") once per
-/// text size and adds the padding and the score's two digits. The time is never shortened and its type is never reduced.
+/// A chip's width is fixed by the clock format and the widest score, not by its own text, so chips in a column stay the same
+/// width and their scores share one right edge. `width(size:timeStyle:)` measures the widest time the format can show
+/// ("10:40 AM", or "20:40") once per text size and adds the padding, the gap and the score column, which is the width of "100"
+/// in the size's score type with tabular digits, right-aligned. Nothing is scaled or squeezed to fit: not the time, not the score.
 public enum ScoreChipMetrics {
     /// How a clock time is written, which is what decides the widest time a chip has to hold.
     public enum TimeStyle: Sendable, Hashable, CaseIterable {
@@ -86,8 +88,14 @@ public enum ScoreChipMetrics {
         }
     }
 
-    /// The width of "00" in the size's score type: the chip holds two digits. A score of 100 shrinks to fit the same field.
+    /// The score column: the width of "100" in the size's score type, which has tabular digits, so 8, 58 and 100 end on the same
+    /// edge when right-aligned in it, with the same padding after it. The chip is this wide for every score.
     public static func scoreFieldWidth(size: ScoreChip.Size, dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat {
+        ceil(FontMeasure.width("100", token: spec(size).score, dynamicTypeSize: capped(dynamicTypeSize)))
+    }
+
+    /// The width of "00" in the same type: what the score column was before it was sized for 100 (the chip is one digit wider).
+    static func twoDigitFieldWidth(size: ScoreChip.Size, dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat {
         ceil(FontMeasure.width("00", token: spec(size).score, dynamicTypeSize: capped(dynamicTypeSize)))
     }
 
@@ -95,6 +103,18 @@ public enum ScoreChipMetrics {
     public static func timeWidth(size: ScoreChip.Size, locale: Locale, dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat {
         guard let token = spec(size).time else { return 0 }
         return FontMeasure.widestTime(token: token, locale: locale, dynamicTypeSize: capped(dynamicTypeSize))
+    }
+
+    // MARK: Optical alignment
+
+    /// How far to move a score to the right so its last digit's ink ends on the same edge as every other score's. Tabular digits
+    /// share one advance, but a "1" ink ends well short of its advance and an "8" nearly reaches it; right-aligned in one column
+    /// the "31" would sit a few points left of the "58". The shift is that digit's right side bearing less the smallest bearing
+    /// of any digit, so no score ever moves left of its column or past the padding.
+    public static func opticalShift(score: Int, size: ScoreChip.Size, dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat {
+        guard let last = String(score).last, let digit = last.wholeNumberValue else { return 0 }
+        let bearings = FontMeasure.digitRightBearings(token: spec(size).score, dynamicTypeSize: capped(dynamicTypeSize))
+        return max(0, bearings[digit] - (bearings.min() ?? 0))
     }
 
     private struct Key: Hashable, Sendable {
@@ -126,6 +146,26 @@ enum FontMeasure {
             }.max() ?? 0
             return ceil(widest) + 1
         }
+    }
+
+    private struct BearingKey: Hashable, Sendable { var token: String; var dts: DynamicTypeSize }
+    private static let bearingCache = Mutex<[BearingKey: [CGFloat]]>([:])
+
+    /// The right side bearing of each digit 0 to 9 at the token's size and weight: the advance less where the ink ends.
+    static func digitRightBearings(token: TypographyToken, dynamicTypeSize: DynamicTypeSize) -> [CGFloat] {
+        let key = BearingKey(token: token.name, dts: dynamicTypeSize)
+        if let hit = bearingCache.withLock({ $0[key] }) { return hit }
+        let ctFont = font(token, dynamicTypeSize) as CTFont
+        // Shaped as a line, so the tabular alternates the font's feature settings select are the glyphs measured; a lookup by
+        // character would find the proportional "1".
+        let out = (0...9).map { d -> CGFloat in
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(d), attributes: [kCTFontAttributeName as NSAttributedString.Key: ctFont]))
+            let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
+            let ink = CTLineGetImageBounds(line, nil)
+            return max(0, CGFloat(advance) - ink.maxX)
+        }
+        bearingCache.withLock { $0[key] = out }
+        return out
     }
 
     /// The height of one line of a text style at a text size: where a row puts the centre of its first line.

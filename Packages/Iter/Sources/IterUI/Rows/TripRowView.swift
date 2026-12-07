@@ -70,16 +70,16 @@ public struct TripRowView: View {
     @ViewBuilder private var content: some View {
         switch style {
         case .phone:
-            HStack(alignment: .center, spacing: 12) {
-                routeSymbol
+            HStack(alignment: .center, spacing: 0) {
+                routeSymbol.padding(.trailing, 12)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
-                    if let detail { Text(detail).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(typeSize >= .accessibility1 ? 3 : 1).truncationMode(.tail) }
+                    Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                    if let detail { SeparatedLine(line: detail, font: IterFont.subheadline, style: AnyShapeStyle(IterText.secondary)) }
                     // At the largest sizes the date moves under the text instead of beside it, so it is never dropped.
                     if typeSize >= .accessibility1, let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary) }
                 }
                 Spacer(minLength: 8)
-                if let trailing, typeSize < .accessibility1 { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1) }
+                if let trailing, typeSize < .accessibility1 { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize() }
             }
         case .sidebarNext:
             HStack(alignment: .center, spacing: 8) {

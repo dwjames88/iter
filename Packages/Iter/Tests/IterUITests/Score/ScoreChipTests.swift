@@ -2,6 +2,7 @@ import Foundation
 import IterModel
 import SwiftUI
 import Testing
+import CoreGraphics
 
 @testable import IterUI
 
@@ -15,19 +16,34 @@ private func at(_ h: Int, _ m: Int) -> Date { LocalDay(year: 2026, month: 12, da
 @MainActor
 @Suite("ScoreChip")
 struct ScoreChipTests {
-    /// DESIGN 4.1 gives the widths at the default text size. The figures come from the design tool; the measured widths use
-    /// the platform's own fonts, so they are held to within five points of them, and exactly to each other below.
-    @Test func widthsAreNearTheSpecFigures() {
+    /// DESIGN 4.1 gives the widths at the default text size for two-digit scores. The chip is now sized for 100, so it is one digit
+    /// wider than the figure (the score column is the width of "100"); the platform's own fonts put it within five points of that.
+    @Test func widthsAreTheSpecFiguresPlusTheThirdDigit() {
         #if os(macOS)
         let spec: [ScoreChip.Size: (h24: CGFloat, h12: CGFloat)] = [.compact: (48, 48), .regular: (72, 88), .large: (104, 118)]
         #else
         let spec: [ScoreChip.Size: (h24: CGFloat, h12: CGFloat)] = [.compact: (52, 52), .regular: (86, 104), .large: (124, 146)]
         #endif
         for (size, figure) in spec {
+            let digit = ScoreChipMetrics.scoreFieldWidth(size: size) - ScoreChipMetrics.twoDigitFieldWidth(size: size)
             let w24 = ScoreChipMetrics.width(size: size, timeStyle: .twentyFourHour)
             let w12 = ScoreChipMetrics.width(size: size, timeStyle: .twelveHour)
-            #expect(abs(w24 - figure.h24) <= 5, "\(size) 24-hour \(w24) vs \(figure.h24)")
-            #expect(abs(w12 - figure.h12) <= 5, "\(size) 12-hour \(w12) vs \(figure.h12)")
+            #expect(abs(w24 - (figure.h24 + digit)) <= 5, "\(size) 24-hour \(w24) vs \(figure.h24) + \(digit)")
+            #expect(abs(w12 - (figure.h12 + digit)) <= 5, "\(size) 12-hour \(w12) vs \(figure.h12) + \(digit)")
+        }
+    }
+
+    /// The width is exactly padding + leading column + gap + the width of "100": the formula, so no score can need more.
+    @Test func widthIsPaddingColumnGapAndTheWidthOfOneHundred() {
+        for size in ScoreChip.Size.allCases {
+            let spec = ScoreChipMetrics.spec(size)
+            for style in ScoreChipMetrics.TimeStyle.allCases {
+                let column = size == .compact
+                    ? FontMeasure.symbolWidth(spec.symbol, dynamicTypeSize: .large)
+                    : max(FontMeasure.symbolWidth(spec.symbol, dynamicTypeSize: .large), ScoreChipMetrics.timeWidth(size: size, locale: style.sampleLocale))
+                let hundred = ceil(FontMeasure.width("100", token: spec.score, dynamicTypeSize: .large))
+                #expect(ScoreChipMetrics.width(size: size, timeStyle: style) == ceil(spec.padding * 2 + column + spec.gap + hundred), "\(size) \(style)")
+            }
         }
     }
 
@@ -48,6 +64,43 @@ struct ScoreChipTests {
             let spec = ScoreChipMetrics.spec(size)
             #expect(ScoreChipMetrics.width(size: size, timeStyle: .twelveHour) >= spec.padding * 2 + widest12 + spec.gap + ScoreChipMetrics.scoreFieldWidth(size: size))
             #expect(ScoreChipMetrics.width(size: size, timeStyle: .twentyFourHour) >= spec.padding * 2 + widest24 + spec.gap + ScoreChipMetrics.scoreFieldWidth(size: size))
+        }
+    }
+
+    /// Every score ends on the same edge, with the same padding after it: 8, 58 and 100 in a column line up, and "100" never touches
+    /// the chip's edge or the time. Measured on the pixels of a render.
+    @Test(arguments: ScoreChip.Size.allCases) func scoresShareOneRightEdge(_ size: ScoreChip.Size) throws {
+        let scale: CGFloat = 2
+        let spec = ScoreChipMetrics.spec(size)
+        var edges: [(score: Int, chip: Int, ink: Int)] = []
+        for score in [0, 8, 31, 58, 85, 100] {
+            let chip = ScoreChip(kind: .goldenMorning, time: at(10, 40), zone: utc, score: score, size: size).environment(\.locale, us)
+            let r = ImageRenderer(content: chip)
+            r.scale = scale
+            let image = try #require(r.cgImage)
+            let px = try #require(Pixels(image))
+            let midY = px.height / 2
+            let fill = px.rgba(Int(spec.padding * scale / 2), midY)
+            func isInk(_ x: Int, _ y: Int) -> Bool {
+                let p = px.rgba(x, y)
+                guard p.a == 255 else { return false }
+                return abs(p.r - fill.r) + abs(p.g - fill.g) + abs(p.b - fill.b) > 150
+            }
+            var ink = -1
+            scan: for x in stride(from: px.width - 1 - 3, through: 0, by: -1) {
+                for y in Int(Double(px.height) * 0.25)..<Int(Double(px.height) * 0.75) where isInk(x, y) { ink = x; break scan }
+            }
+            edges.append((score, px.width, ink))
+        }
+        #expect(Set(edges.map(\.chip)).count == 1, "one width for every score: \(edges)")
+        let right = edges.map(\.ink)
+        // The ink edges differ by a pixel at most (anti-aliasing), the "1" of 31 included: the score is shifted optically.
+        #expect((right.max() ?? 0) - (right.min() ?? 0) <= 2, "right edges \(edges)")
+        // The padding after the score is the chip's padding, for 100 as for 8 (within the glyph's bearing).
+        for e in edges {
+            let after = Double(e.chip - 1 - e.ink) / Double(scale)
+            #expect(after >= Double(spec.padding) - 0.5, "score \(e.score) ends \(after) pt from the edge, padding is \(spec.padding)")
+            #expect(after <= Double(spec.padding) + 2.5, "score \(e.score) ends \(after) pt from the edge")
         }
     }
 
