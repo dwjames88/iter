@@ -52,11 +52,15 @@ public struct ScoreChip: View {
     public var band: ScoreBand?
     public var confidence: ConfidenceLevel?
     public var dayWord: String?
+    /// The time is shown on a zone that is an estimate (`ChipCaption.zoneIsEstimate`): VoiceOver names the offset and says the zone is
+    /// not confirmed. The chip itself is drawn as normal.
+    public var zoneIsEstimate: Bool
 
     @Environment(\.self) private var env
 
     public init(kind: LightWindowKind, time: Date, zone: TimeZone = .autoupdatingCurrent, score: Int?, size: Size = .regular,
-                state: State = .normal, band: ScoreBand? = nil, confidence: ConfidenceLevel? = nil, dayWord: String? = nil) {
+                state: State = .normal, band: ScoreBand? = nil, confidence: ConfidenceLevel? = nil, dayWord: String? = nil,
+                zoneIsEstimate: Bool = false) {
         self.kind = kind
         self.time = time
         self.zone = zone
@@ -66,6 +70,7 @@ public struct ScoreChip: View {
         self.band = band
         self.confidence = confidence
         self.dayWord = dayWord
+        self.zoneIsEstimate = zoneIsEstimate
     }
 
     // MARK: Body
@@ -204,6 +209,12 @@ public struct ScoreChip: View {
         parts.append(dayWord.map { String(localized: "\(name), \(clock) \($0)", bundle: .module, locale: locale,
                                            comment: "VoiceOver: a window, its time and its day word, e.g. Sunrise, 7:24 AM tomorrow") }
                      ?? String(localized: "\(name), \(clock)", bundle: .module, locale: locale, comment: "VoiceOver: a window with its time"))
+        if zoneIsEstimate {
+            // "Sunrise, 7:24 AM tomorrow at GMT minus 7, local time zone not confirmed, score 58"
+            let offset = TimeText.gmtOffsetSpoken(zone, at: time, locale: locale)
+            parts[0] = String(localized: "\(parts[0]) at \(offset)", bundle: .module, locale: locale, comment: "VoiceOver: a time and the offset it is shown in, e.g. 7:24 AM tomorrow at GMT minus 7")
+            parts.append(String(localized: "local time zone not confirmed", bundle: .module, locale: locale, comment: "VoiceOver: the place's time zone is an estimate"))
+        }
         if state.contains(.loading) {
             parts.append(String(localized: "loading the score", bundle: .module, locale: locale, comment: "VoiceOver: the chip's score is loading"))
         } else if state.contains(.noForecast) || score == nil {

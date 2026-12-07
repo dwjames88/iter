@@ -14,34 +14,42 @@ import Testing
 
     // MARK: Sample rows
 
-    private static func home(_ name: String, _ drive: String, _ distance: String, _ locality: String, symbol: CategorySymbol, chip: PlaceRowView.Chip,
+    /// A routed drive: a router answered with traffic typical or live, and did not call its route an estimate.
+    private static func routed(_ minutes: Double, _ miles: Double) -> PlaceRowView.Figure {
+        .init(seconds: minutes * 60, meters: miles * 1609.344, isRouted: true)
+    }
+
+    /// A guess: straight-line before the router answers (or flagged `isEstimate`, as every drive in sample mode is).
+    private static func estimate(_ minutes: Double) -> PlaceRowView.Figure { .init(seconds: minutes * 60, meters: nil, isRouted: false) }
+
+    private static func home(_ name: String, _ figure: PlaceRowView.Figure?, _ locality: String, symbol: CategorySymbol, chip: PlaceRowView.Chip,
                              selected: Bool = false) -> PlaceRowView {
-        PlaceRowView(name: name, figure: .init(drive: drive, distance: distance), detail: .init(locality), symbol: symbol, chip: chip,
+        PlaceRowView(name: name, figure: figure, detail: .init(locality), symbol: symbol, chip: chip,
                      style: .phone, isSelected: selected)
     }
 
-    private static func result(_ name: String, kind: String, sources: Int, drive: String, distance: String, symbol: CategorySymbol, chip: PlaceRowView.Chip,
+    private static func result(_ name: String, kind: String, sources: Int, figure: PlaceRowView.Figure?, symbol: CategorySymbol, chip: PlaceRowView.Chip,
                                saved: Bool = false, low: Bool = false) -> PlaceRowView {
-        PlaceRowView(name: name, figure: .init(drive: drive, distance: distance),
+        PlaceRowView(name: name, figure: figure,
                      detail: .init(RowText.resultDetail(kind: kind, sourceCount: sources, locale: us), isSaved: saved, isLowConfidence: low),
                      symbol: symbol, chip: chip, style: .phone)
     }
 
     static let savedRows: [PlaceRowView] = [
-        home("Mesa Arch", "38 min drive", "28 mi", "Canyonlands National Park, UT", symbol: .custom("iter.butte"), chip: S.mesaChip),
-        home("Delicate Arch", "22 min drive", "16 mi", "Arches National Park, UT", symbol: .custom("iter.butte"), chip: S.delicateChip),
-        home("Goblin Valley", "1 h 52 min drive", "81 mi", "Goblin Valley State Park, UT", symbol: .custom("iter.butte"), chip: S.goblinChip),
-        home("Tunnel View", "16 h 32 min drive", "719 mi", "Yosemite National Park, CA", symbol: .system("mountain.2"), chip: S.tunnelChip, selected: true),
+        home("Mesa Arch", routed(38, 28), "Canyonlands National Park, UT", symbol: .custom("iter.butte"), chip: S.mesaChip),
+        home("Delicate Arch", routed(22, 16), "Arches National Park, UT", symbol: .custom("iter.butte"), chip: S.delicateChip),
+        home("Goblin Valley", routed(112, 81), "Goblin Valley State Park, UT", symbol: .custom("iter.butte"), chip: S.goblinChip),
+        home("Tunnel View", routed(992, 719), "Yosemite National Park, CA", symbol: .system("mountain.2"), chip: S.tunnelChip, selected: true),
     ]
 
     static let resultRows: [PlaceRowView] = [
-        result("Mesa Arch", kind: "Arch", sources: 1, drive: "38 min drive", distance: "28 mi", symbol: .custom("iter.arch"), chip: S.mesaChip, saved: true),
-        result("Dead Horse Point", kind: "Viewpoint", sources: 1, drive: "22 min drive", distance: "16 mi", symbol: .system("binoculars"),
-               chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, band: .fair, confidence: .high, caption: "tomorrow")),
-        result("Dead Horse Point State Park Overlook", kind: "Viewpoint", sources: 2, drive: "22 min drive", distance: "16 mi", symbol: .system("binoculars"),
-               chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, band: .fair, confidence: .high, caption: "tomorrow")),
-        result("Goblin Valley", kind: "Landscape", sources: 2, drive: "1 h 52 min drive", distance: "81 mi", symbol: .system("mountain.2"),
-               chip: S.chip(.goldenEvening, S.at(8, 16, 20), 100, state: .lowConfidence, band: .epic, confidence: .low, caption: "tomorrow"), low: true),
+        result("Mesa Arch", kind: "Arch", sources: 1, figure: routed(38, 28), symbol: .custom("iter.arch"), chip: S.mesaChip, saved: true),
+        result("Dead Horse Point", kind: "Viewpoint", sources: 1, figure: estimate(22), symbol: .system("binoculars"),
+               chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, band: .fair, confidence: .high, caption: S.tomorrow)),
+        result("Dead Horse Point State Park Overlook", kind: "Viewpoint", sources: 2, figure: routed(22, 16), symbol: .system("binoculars"),
+               chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, band: .fair, confidence: .high, caption: S.tomorrow)),
+        result("Goblin Valley", kind: "Landscape", sources: 2, figure: routed(112, 81), symbol: .system("mountain.2"),
+               chip: S.chip(.goldenEvening, S.at(8, 16, 20), 100, state: .lowConfidence, band: .epic, confidence: .low, caption: S.tomorrow), low: true),
     ]
 
     private static let today = S.today
@@ -85,14 +93,47 @@ import Testing
                 TripRowView(name: "Canyon Country", detail: "Dec 8 – 11 · starts tomorrow", style: .sidebarNext)
                 TripRowView(name: "Eastern Sierra Autumn", trailing: "Jan 22, 2027", style: .sidebar)
                 Text("Results").font(IterFont.footnote.weight(.semibold)).foregroundStyle(IterText.secondary).padding(.vertical, 6)
-                PlaceRowView(name: "Mesa Arch", figure: .init(drive: "38 min drive", distance: "28 mi"), detail: .init("Arch · 1 source", isSaved: true),
+                PlaceRowView(name: "Mesa Arch", figure: RowSnapshotTests.routed(38, 28), detail: .init("Arch · 1 source", isSaved: true),
                              symbol: .system("mountain.2"), chip: S.mesaChip, style: .sidebar)
-                PlaceRowView(name: "Dead Horse Point", figure: .init(drive: "22 min drive", distance: "16 mi"), detail: .init("Viewpoint · 1 source"),
-                             symbol: .system("binoculars"), chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, caption: "tomorrow"), style: .sidebar)
-                PlaceRowView(name: "Dead Horse Point State Park Overlook", figure: .init(drive: "22 min drive", distance: "16 mi"), detail: .init("Viewpoint · 2 sources"),
-                             symbol: .system("binoculars"), chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, caption: "tomorrow"), style: .sidebar)
+                PlaceRowView(name: "Dead Horse Point", figure: RowSnapshotTests.routed(22, 16), detail: .init("Viewpoint · 1 source"),
+                             symbol: .system("binoculars"), chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, caption: S.tomorrow), style: .sidebar)
+                PlaceRowView(name: "Dead Horse Point State Park Overlook", figure: RowSnapshotTests.routed(22, 16), detail: .init("Viewpoint · 2 sources"),
+                             symbol: .system("binoculars"), chip: S.chip(.goldenMorning, S.at(8, 7, 23), 55, caption: S.tomorrow), style: .sidebar)
             }
             .frame(width: 290, alignment: .leading)
+        }
+    }
+
+    /// The states a row's figure line and a chip's caption can be in (DESIGN 4.1, 4.3, 6.1): a routed drive, an estimated drive, no drive; a
+    /// caption with the zone's abbreviation, with an estimated zone tomorrow and today.
+    private struct RowStates: View {
+        private func chip(_ caption: ChipCaption?, zone: TimeZone = S.denver, day: Int = 8) -> PlaceRowView.Chip {
+            S.chip(.goldenMorning, S.at(day, 7, 24), 58, zone: zone, band: .good, confidence: .high, caption: caption)
+        }
+
+        private func row(_ name: String, figure: PlaceRowView.Figure?, detail: String, chip: PlaceRowView.Chip) -> some View {
+            VStack(spacing: 0) {
+                PlaceRowView(name: name, figure: figure, detail: .init(detail), symbol: .custom("iter.butte"), chip: chip, style: .phone)
+                RowSnapshotTests.Separator()
+            }
+        }
+
+        var body: some View {
+            let tomorrow = S.at(8, 7, 24)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("The drive").font(IterFont.headline).padding(.bottom, 4)
+                row("A routed drive", figure: RowSnapshotTests.routed(38, 28), detail: "Typical or live traffic", chip: chip(S.tomorrow))
+                row("An estimated drive", figure: RowSnapshotTests.estimate(38), detail: "Straight line, failed, or sample", chip: chip(S.tomorrow))
+                row("No drive", figure: nil, detail: "No location: the line is absent", chip: chip(S.tomorrow))
+                Text("The chip's caption").font(IterFont.headline).padding(.vertical, 8)
+                row("Zone abbreviation", figure: RowSnapshotTests.routed(38, 28), detail: "Offsets differ from the device's",
+                    chip: chip(ChipCaption(dayWord: "tomorrow", zoneAbbreviation: "PST")))
+                row("Estimated zone, tomorrow", figure: RowSnapshotTests.estimate(38), detail: "The offset it is shown in",
+                    chip: chip(ChipCaption.make(dayWord: "tomorrow", zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: tomorrow), zone: S.guessedZone))
+                row("Estimated zone, today", figure: RowSnapshotTests.estimate(38), detail: "The offset alone",
+                    chip: chip(ChipCaption.make(dayWord: nil, zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: tomorrow), zone: S.guessedZone))
+            }
+            .frame(width: 370, alignment: .leading)
         }
     }
 
@@ -106,6 +147,10 @@ import Testing
     /// The narrowest phone iOS 26 runs on: 375 pt wide, rows 343 pt. Nothing the rule keeps whole is cut off.
     @Test func narrowPhoneRows() async throws {
         try await ComponentSnapshot.assertMatches(PhoneRows(width: 343), name: "rows-phone-375", size: CGSize(width: 375, height: 960), axHeightScale: 3.8)
+    }
+
+    @Test func rowStates() async throws {
+        try await ComponentSnapshot.assertMatches(RowStates(), name: "rows-states", size: CGSize(width: 402, height: 700), axHeightScale: 3.6)
     }
 
     @Test func sidebarRows() async throws {
@@ -189,9 +234,49 @@ import Testing
         #expect(abs(probe.rect("trailing").midY - probe.rect("name").midY) < 2 && abs(probe.rect("trailing").maxX - 343) < 0.5)
     }
 
+    /// The figure line by DESIGN 6.1: a routed drive reads "38 min drive · 28 mi"; anything else is a guess and says so, "about 38 min drive",
+    /// with no distance. Never "0 min". Mapped one to one from `DriveTime`: `basis.isRouted`, `isEstimate`, `seconds`, `meters`.
+    @Test func theFigureFollowsTheDrivesState() {
+        let us = Self.us
+        let routed = Self.routed(38, 28)
+        #expect(routed.full(locale: us) == "38 min drive · 28 mi" && routed.drive(locale: us) == "38 min drive")
+        // A router answered but called its own route an estimate (every drive in sample mode).
+        let sample = PlaceRowView.Figure(seconds: 38 * 60, meters: 45_000, isRouted: true, isEstimate: true)
+        #expect(sample.full(locale: us) == nil && sample.drive(locale: us) == "about 38 min drive")
+        // Straight line, before the router answers or after it failed: no distance, even when a metre figure is at hand.
+        let guess = PlaceRowView.Figure(seconds: 38 * 60, meters: 45_000, isRouted: false)
+        #expect(guess.full(locale: us) == nil && guess.drive(locale: us) == "about 38 min drive")
+        // Never "0 min".
+        #expect(PlaceRowView.Figure(seconds: 12, meters: 200, isRouted: true).drive(locale: us) == "1 min drive")
+        #expect(PlaceRowView.Figure(seconds: 0, meters: nil, isRouted: false).drive(locale: us) == "about 1 min drive")
+        // The distance follows the region: kilometres in Germany.
+        #expect(routed.full(locale: Locale(identifier: "de_DE"))?.replacingOccurrences(of: "\u{00A0}", with: " ").contains("45 km") == true)
+        #expect(routed.isRoadRoute && !sample.isRoadRoute && !guess.isRoadRoute)
+    }
+
+    /// The caption under a chip: the day word, then the zone's abbreviation when the offsets differ; an estimated zone always names its
+    /// offset, alone when the day is today; VoiceOver adds that the zone is not confirmed (DESIGN 4.1).
+    @Test func theCaptionFollowsTheZone() {
+        let at = S.at(8, 7, 24)
+        #expect(ChipCaption(dayWord: "tomorrow").text == "tomorrow")
+        #expect(ChipCaption(dayWord: "tomorrow", zoneAbbreviation: "PST").text == "tomorrow · PST")
+        #expect(ChipCaption(dayWord: nil, zoneAbbreviation: nil).text == nil)
+        #expect(ChipCaption.make(dayWord: "tomorrow", zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: at).text == "tomorrow · GMT\u{2212}7")
+        #expect(ChipCaption.make(dayWord: nil, zoneAbbreviation: nil, zoneIsEstimate: true, zone: S.guessedZone, start: at).text == "GMT\u{2212}7")
+        // The abbreviation of the offsets-differ rule is not shown beside an estimate: the offset is the whole statement.
+        #expect(ChipCaption.make(dayWord: "tomorrow", zoneAbbreviation: "PST", zoneIsEstimate: true, zone: S.guessedZone, start: at).text == "tomorrow · GMT\u{2212}7")
+        #expect(TimeText.gmtOffset(TimeZone(identifier: "Asia/Kolkata")!, at: at) == "GMT+5:30" && TimeText.gmtOffset(TimeZone(identifier: "UTC")!, at: at) == "GMT")
+        #expect(TimeText.gmtOffsetSpoken(S.guessedZone, at: at, locale: Self.us) == "GMT minus 7")
+        // The chip is drawn as normal; VoiceOver names the offset and says the zone is not confirmed.
+        let chip = ScoreChip(kind: .goldenMorning, time: at, zone: S.guessedZone, score: 58, band: .good, confidence: .high, dayWord: "tomorrow", zoneIsEstimate: true)
+        #expect(chip.accessibilityText(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ")
+                == "Sunrise, 7:24 AM tomorrow at GMT minus 7, local time zone not confirmed, score 58, Good, high confidence")
+        #expect(!ScoreChip(kind: .goldenMorning, time: at, zone: S.denver, score: 58, dayWord: "tomorrow").accessibilityText(locale: Self.us).contains("not confirmed"))
+    }
+
     @Test func aChipStatesItsFactsAsText() {
         #expect(Self.savedRows[0].chip?.factLine(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ") == "Sunrise 7:24 AM tomorrow · 58 Good")
-        #expect(S.tunnelChip.factLine(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ") == "Sunset 3:59 PM tomorrow · PST · 58 Good")
+        #expect(S.tunnelChip.factLine(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ") == "Golden hour 3:59 PM tomorrow · PST · 58 Good")
     }
 
     @Test func tripStartWordsCarryTheYearOnlyWhenItIsNotThisOne() {

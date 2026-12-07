@@ -43,11 +43,12 @@ public struct PlaceRowView: View {
         public var state: ScoreChip.State
         public var band: ScoreBand?
         public var confidence: ConfidenceLevel?
-        /// The day word under the chip when the window's day is not today: "tomorrow", or "tomorrow · PST".
-        public var dayCaption: String?
+        /// The caption under the chip (`caption2`): the day word, the zone's abbreviation when the offsets differ, or an estimated zone's
+        /// offset ("tomorrow · GMT−7").
+        public var caption: ChipCaption?
 
         public init(kind: LightWindowKind, time: Date, zone: TimeZone, score: Int?, state: ScoreChip.State = [], band: ScoreBand? = nil,
-                    confidence: ConfidenceLevel? = nil, dayCaption: String? = nil) {
+                    confidence: ConfidenceLevel? = nil, caption: ChipCaption? = nil) {
             self.kind = kind
             self.time = time
             self.zone = zone
@@ -55,13 +56,13 @@ public struct PlaceRowView: View {
             self.state = state
             self.band = band
             self.confidence = confidence
-            self.dayCaption = dayCaption
+            self.caption = caption
         }
 
         /// "Sunrise 7:24 AM tomorrow · 58 Good": the chip's facts as a line of text, for the sizes at which the chip leaves the row's side.
         public func factLine(locale: Locale = .current) -> String {
             var when = "\(LightText.name(kind)) \(TimeText.time(time, in: zone, locale: locale))"
-            if let dayCaption { when += " " + dayCaption }
+            if let text = caption?.text { when += " " + text }
             guard let score else { return when }
             let n = NumberText.score(score, locale: locale)
             let value = band.map { NumberText.scoreWithBand(score, band: $0, locale: locale) } ?? n
@@ -70,24 +71,44 @@ public struct PlaceRowView: View {
 
         @MainActor func view(size: ScoreChip.Size) -> ScoreChip {
             ScoreChip(kind: kind, time: time, zone: zone, score: score, size: size, state: state, band: band, confidence: confidence,
-                      dayWord: dayCaption)
+                      dayWord: caption?.dayWord, zoneIsEstimate: caption?.zoneIsEstimate ?? false)
         }
     }
 
-    /// Line 2: the drive, then the road distance. The row shows both when both fit, else the drive alone.
+    /// Line 2, built from a drive (DESIGN 4.3, 6.1). **Routed** (a router answered, and did not call its route an estimate): "38 min drive ·
+    /// 28 mi", or "38 min drive" when both do not fit whole. **Anything else is a guess and says so**: "about 38 min drive", with no
+    /// distance: a straight-line estimate before the router answers, a route that failed, or a route flagged as an estimate (every drive in
+    /// sample mode). Never "0 min" (a drive under a minute reads 1 min). With no drive, pass no figure and the line is absent.
+    ///
+    /// Plain values: IterUI does not know `DriveTime`. The mapping is `DriveTime.basis.isRouted` to `isRouted`, `DriveTime.isEstimate` to
+    /// `isEstimate`, `DriveTime.seconds ?? Double(minutes * 60)` to `seconds` and `DriveTime.meters` to `meters`.
     public struct Figure: Hashable, Sendable {
-        /// "38 min drive" or "about 25 min drive" (`RowText.driveFigure`).
-        public var drive: String
-        /// "28 mi" (`TimeText.roadDistance`).
-        public var distance: String?
+        public var seconds: TimeInterval
+        /// The route's road distance in metres: nil before a router has answered.
+        public var meters: Double?
+        /// `FindDriveBasis.isRouted`: `.typicalTraffic`, `.liveTraffic` (and `.drive`); false for `.straightLine`.
+        public var isRouted: Bool
+        /// `DriveTime.isEstimate`: the router itself said the route is a straight-line guess.
+        public var isEstimate: Bool
 
-        public init(drive: String, distance: String? = nil) {
-            self.drive = drive
-            self.distance = distance
+        public init(seconds: TimeInterval, meters: Double? = nil, isRouted: Bool, isEstimate: Bool = false) {
+            self.seconds = seconds
+            self.meters = meters
+            self.isRouted = isRouted
+            self.isEstimate = isEstimate
         }
 
+        /// `DriveTime.isRoadRoute`.
+        public var isRoadRoute: Bool { isRouted && !isEstimate }
+
+        /// "38 min drive" or "about 38 min drive".
+        func drive(locale: Locale) -> String { RowText.driveFigure(seconds: max(seconds, 60), isEstimate: !isRoadRoute, locale: locale) }
+
+        /// "38 min drive · 28 mi": only for a routed drive with a distance.
         func full(locale: Locale) -> String? {
-            distance.map { String(localized: "\(drive) · \($0)", bundle: .module, locale: locale, comment: "A drive: duration and distance, e.g. 38 min · 28 mi") }
+            guard isRoadRoute, let meters else { return nil }
+            let d = drive(locale: locale), m = TimeText.roadDistance(meters: meters, locale: locale)
+            return String(localized: "\(d) · \(m)", bundle: .module, locale: locale, comment: "A drive: duration and distance, e.g. 38 min · 28 mi")
         }
     }
 
@@ -225,8 +246,8 @@ public struct PlaceRowView: View {
             if let full = figure.full(locale: locale) {
                 Text(full).font(font).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
-            Text(figure.drive).font(font).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            Text(figure.drive).font(font).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(figure.drive(locale: locale)).font(font).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            Text(figure.drive(locale: locale)).font(font).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -247,7 +268,7 @@ public struct PlaceRowView: View {
     private func chipColumn(_ chip: Chip) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
             chip.view(size: .regular)
-            if let caption = chip.dayCaption {
+            if let caption = chip.caption?.text {
                 Text(caption).font(IterFont.caption2).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize()
             }
         }
@@ -256,7 +277,7 @@ public struct PlaceRowView: View {
 
     private var accessibilityText: String {
         var parts = [name]
-        if let figure { parts.append(figure.full(locale: locale) ?? figure.drive) }
+        if let figure { parts.append(figure.full(locale: locale) ?? figure.drive(locale: locale)) }
         if let detail {
             var d = detail.text
             if detail.isLowConfidence { d = RowText.lowConfidenceLead(locale: locale) + d }

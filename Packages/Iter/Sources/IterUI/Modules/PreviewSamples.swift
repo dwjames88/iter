@@ -11,7 +11,7 @@ enum PreviewSamples {
         LocalDay(year: 2026, month: 12, day: day).at(hour: h, minute: m, in: denver).addingTimeInterval(Double(s))
     }
 
-    static let mesaChip = PlaceRowView.Chip(kind: .goldenMorning, time: at(8, 7, 24), zone: denver, score: 58, band: .good, confidence: .high, dayCaption: "tomorrow")
+    static let mesaChip = PlaceRowView.Chip(kind: .goldenMorning, time: at(8, 7, 24), zone: denver, score: 58, band: .good, confidence: .high, caption: ChipCaption(dayWord: "tomorrow"))
 
     static func lightDay(_ d: Int = 8) -> LightBar.Day {
         let start = LocalDay(year: 2026, month: 12, day: d).start(in: denver)

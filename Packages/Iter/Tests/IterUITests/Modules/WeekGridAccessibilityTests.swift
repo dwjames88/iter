@@ -18,20 +18,20 @@ struct WeekGridAccessibilityTests {
         .init(kind: .goldenEvening, cells: [.init(score: 36, confidence: .medium), .init(score: 78, confidence: .medium), .init(score: nil, isLoading: true)]),
     ]
 
-    /// Each cell reads "Wednesday, sunset, 78, medium confidence": the column header, the row header, then the value.
+    /// Each cell reads "Wednesday, golden hour, 78, medium confidence": the column header, the row header, then the value.
     @Test func everyCellReadsItsColumnRowAndValue() {
         let grid = WeekGrid(columns: Self.columns, rows: Self.rows, title: "Light this week", selection: .constant(nil))
-        #expect(grid.cellLabel(Self.rows[1].cells[1], column: Self.columns[1], kind: .goldenEvening) == "Wednesday, sunset, 78, medium confidence")
+        #expect(grid.cellLabel(Self.rows[1].cells[1], column: Self.columns[1], kind: .goldenEvening) == "Wednesday, golden hour, 78, medium confidence")
         #expect(grid.cellLabel(Self.rows[0].cells[0], column: Self.columns[0], kind: .goldenMorning) == "Tuesday, sunrise, 58, high confidence")
         #expect(grid.cellLabel(Self.rows[0].cells[2], column: Self.columns[2], kind: .goldenMorning) == "Thursday, sunrise, no forecast")
-        #expect(grid.cellLabel(Self.rows[1].cells[2], column: Self.columns[2], kind: .goldenEvening) == "Thursday, sunset, loading")
+        #expect(grid.cellLabel(Self.rows[1].cells[2], column: Self.columns[2], kind: .goldenEvening) == "Thursday, golden hour, loading")
     }
 
     @Test func theGridIsATableOfRowsAndColumns() {
         let grid = WeekGrid(columns: Self.columns, rows: Self.rows, title: "Light this week", selection: .constant(nil))
         #expect(grid.tableLabel == "Light this week, table with 2 rows and 3 columns")
         #expect(grid.rowLabel(0, Self.rows[0]) == "Sunrise, row 1 of 2")
-        #expect(grid.rowLabel(1, Self.rows[1]) == "Sunset, row 2 of 2")
+        #expect(grid.rowLabel(1, Self.rows[1]) == "Golden hour, row 2 of 2")
     }
 
 }

@@ -61,6 +61,41 @@ import Testing
         }
     }
 
+    /// A stop module with and without the terrain line (DESIGN 4.4, E24): Delicate Arch on Thu 10 Dec, where the ridge ends direct light at
+    /// 4:46 PM, 10 min before sunset ("Golden hour · until 4:46 PM"), and Mesa Arch, where it hides the first 8 min of the sunrise window.
+    private struct Terrain: View {
+        var body: some View {
+            let z = S.denver
+            PrefixedColumn(width: 370) {
+                StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
+                        chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), spine: .start)
+                StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
+                        chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), terrainNote: "Ridge hides the first 8 min")
+                StopRow(window: .goldenEvening, start: S.at(10, 16, 14, 44), end: S.at(10, 16, 46), zone: z, number: 7, name: "Delicate Arch",
+                        chip: S.chip(.goldenEvening, S.at(10, 16, 14, 44), 77, band: .great, confidence: .high), terrainNote: "Ridge hides the last 10 min", spine: .end)
+            }
+        }
+    }
+
+    @Test func terrainLine() async throws {
+        try await ComponentSnapshot.assertMatches(Terrain(), name: "timeline-terrain", size: CGSize(width: 402, height: 420), axHeightScale: 3.2)
+    }
+
+    /// The terrain line adds 18 [14] to the stop row (80 to 98 [58 to 72]); its symbol is `mountain.2` at 12 pt [10], 4 pt before the text.
+    @Test func theTerrainLineGrowsTheStop() async throws {
+        let probe = try await Measure.frames(Terrain(), width: 370, height: 700)
+        let without = probe.rect("r0.row"), with = probe.rect("r1.row"), module = probe.rect("r1.module"), window = probe.rect("r1.window"), note = probe.rect("r1.terrain")
+        #if os(iOS)
+        #expect(with.height >= 98 - 0.1 && without.height >= 80 - 0.1, "rows \(without.height) and \(with.height), designer 80 and 98")
+        #else
+        #expect(with.height >= 72 - 0.1 && without.height >= 58 - 0.1, "rows \(without.height) and \(with.height), designer 58 and 72")
+        #endif
+        #expect(with.height > without.height + 12, "the terrain line grows the row: \(without.height) -> \(with.height)")
+        #expect(note.minY >= window.maxY - 0.5 && note.minX == window.minX, "the note is under the window line: \(note) \(window)")
+        #expect(note.maxX <= module.maxX - TimelineMetrics.stopPadding + 0.5, "the note stays inside the module")
+        print("TERRAIN rows", without.height, "->", with.height, "module", probe.rect("r0.module").height, "->", module.height, "note", note.height)
+    }
+
     /// Leave Mesa Arch (SAMPLE-DATA section 4): 4:14 PM − 20 min − 50 min − 10 min − 57 min = 1:57 PM, free at 8:07 AM, spare 5 h 50 min.
     private struct Arithmetic: View {
         var body: some View {
@@ -183,7 +218,7 @@ import Testing
         #endif
         // The compact chip is on the name's line, the window line across the module's width under both.
         let name = probe.rect("r5.name"), chip = probe.rect("r5.chip"), window = probe.rect("r5.window"), module = probe.rect("r5.module")
-        #expect(abs(chip.midY - name.midY) < 1.5 && chip.maxX <= module.maxX - IterModuleMetrics.padding + 0.5, "chip \(chip) beside the name \(name)")
+        #expect(abs(chip.midY - name.midY) < 1.5 && chip.maxX <= module.maxX - TimelineMetrics.stopPadding + 0.5, "chip \(chip) beside the name \(name)")
         #expect(window.minY >= name.maxY - 0.5 && abs(window.minX - name.minX) < 0.1, "window line under the name: \(window)")
         print("TIMELINE lane", lane, "spine", dot.midX, "plate", plate.width, "plate to lane", plate.minX - lane, "content edge", edges[0], "heights", h.map { Int($0.rounded()) },
               "module", module.height, "chip", chip.width, "x", chip.height, "car", car.width, "ring", ring.width)

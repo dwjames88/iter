@@ -256,6 +256,10 @@ public struct StopRow: View {
     /// The window the line is built from, when the stop was made with `init(window:...)`.
     private let window: (kind: LightWindowKind, end: Date)?
     public let chip: PlaceRowView.Chip?
+    /// A third line, only when the skyline changes the window: "Ridge hides the first 8 min" (a morning window) or "Ridge hides the last
+    /// 10 min" (an evening window). `mountain.2` at 12 pt [10], 4 pt, then `footnote` secondary, under the window line. The row grows
+    /// from 80 to 98 [58 to 72].
+    public var terrainNote: String?
     public var dayWord: String?
     public var spine: TimelineSpine
     public var action: () -> Void
@@ -264,7 +268,7 @@ public struct StopRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(windowStart: Date, zone: TimeZone, number: Int, name: String, windowName: String, windowDetail: String, chip: PlaceRowView.Chip?,
-                dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
+                terrainNote: String? = nil, dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
         self.windowStart = windowStart
         self.zone = zone
         self.number = number
@@ -273,6 +277,7 @@ public struct StopRow: View {
         self.windowDetail = windowDetail
         self.window = nil
         self.chip = chip
+        self.terrainNote = terrainNote
         self.dayWord = dayWord
         self.spine = spine
         self.action = action
@@ -280,7 +285,7 @@ public struct StopRow: View {
 
     /// A stop whose window line is built by `StopWindowLine` in the environment's locale, so every kind of window reads in the same form.
     public init(window kind: LightWindowKind, start: Date, end: Date, zone: TimeZone, number: Int, name: String, chip: PlaceRowView.Chip?,
-                dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
+                terrainNote: String? = nil, dayWord: String? = nil, spine: TimelineSpine = .through, action: @escaping () -> Void = {}) {
         self.windowStart = start
         self.zone = zone
         self.number = number
@@ -289,6 +294,7 @@ public struct StopRow: View {
         self.windowDetail = ""
         self.window = (kind, end)
         self.chip = chip
+        self.terrainNote = terrainNote
         self.dayWord = dayWord
         self.spine = spine
         self.action = action
@@ -303,7 +309,7 @@ public struct StopRow: View {
     public var body: some View {
         TimelineRowFrame(time: TimelineTime(windowStart, zone: zone, locale: locale, dayWord: dayWord),
                          node: .plate(number: number, symbol: nil), alignment: .centre, spine: spine,
-                         minHeight: TimelineMetrics.stopHeight) {
+                         minHeight: rowMinHeight) {
             Button(action: action) {
                 // The name and the compact chip share the top line; the window line runs the module's whole width under both, so
                 // "Golden hour · until 4:56 PM" is on one line like "Sunrise · until 8:07 AM" on every phone. From `accessibility1` the
@@ -316,11 +322,12 @@ public struct StopRow: View {
                         if let chip, !chipOnOwnLine { chip.view(size: .compact).iterProbe("chip") }
                     }
                     windowLine.iterProbe("window")
+                    if let terrainNote { terrainLine(terrainNote).iterProbe("terrain") }
                     if let chip, chipOnOwnLine { chip.view(size: .compact).iterProbe("chip").padding(.top, 6) }
                 }
-                .padding(IterModuleMetrics.padding)
-                // The row is 80 [58]; the module is that less the row's 4 pt above and below.
-                .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight - 8, alignment: .leading)
+                .padding(TimelineMetrics.stopPadding)
+                // The row is 80 [58], 98 [72] with the terrain line; the module is that less the row's 4 pt above and below.
+                .frame(maxWidth: .infinity, minHeight: rowMinHeight - 8, alignment: .leading)
                 .iterProbe("module")
                 .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
                 .iterFocusRing(cornerRadius: TimelineMetrics.moduleCorner)
@@ -331,6 +338,17 @@ public struct StopRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private var rowMinHeight: CGFloat { TimelineMetrics.stopHeight + (terrainNote == nil ? 0 : TimelineMetrics.terrainExtra) }
+
+    /// `mountain.2` at 12 pt [10] (`caption`), 4 pt, then the note in `footnote` secondary: one line, never shortened (it wraps only where
+    /// the module is narrower than the line).
+    private func terrainLine(_ note: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "mountain.2").font(IterFont.caption).foregroundStyle(IterText.secondary).accessibilityHidden(true)
+            Text(note).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -354,6 +372,7 @@ public struct StopRow: View {
         let parts = windowParts
         var s = String(localized: "Stop \(n), \(name). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
                        comment: "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM")
+        if let terrainNote { s += ". " + terrainNote }
         if let chip, let score = chip.score {
             let v = score.formatted(.number.locale(locale))
             s += ". " + String(localized: "Score \(v)", bundle: .module, locale: locale, comment: "VoiceOver: a score")

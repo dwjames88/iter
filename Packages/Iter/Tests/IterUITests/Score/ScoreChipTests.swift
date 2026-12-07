@@ -171,11 +171,11 @@ struct ScoreChipWordsTests {
         func text(_ state: ScoreChip.State, score: Int? = 58) -> String {
             ScoreChip(kind: .goldenEvening, time: at(16, 14), zone: utc, score: score, state: state, band: .good).accessibilityText(locale: us)
         }
-        #expect(text([]) == "Sunset, 4:14\u{202F}PM, score 58, Good")
-        #expect(text(.lowConfidence) == "Sunset, 4:14\u{202F}PM, score 58, Good, low confidence")
-        #expect(text(.stale) == "Sunset, 4:14\u{202F}PM, score 58, Good, stale")
-        #expect(text(.noForecast, score: nil) == "Sunset, 4:14\u{202F}PM, No forecast")
-        #expect(text(.loading, score: nil) == "Sunset, 4:14\u{202F}PM, loading the score")
+        #expect(text([]) == "Golden hour, 4:14\u{202F}PM, score 58, Good")
+        #expect(text(.lowConfidence) == "Golden hour, 4:14\u{202F}PM, score 58, Good, low confidence")
+        #expect(text(.stale) == "Golden hour, 4:14\u{202F}PM, score 58, Good, stale")
+        #expect(text(.noForecast, score: nil) == "Golden hour, 4:14\u{202F}PM, No forecast")
+        #expect(text(.loading, score: nil) == "Golden hour, 4:14\u{202F}PM, loading the score")
     }
 }
 

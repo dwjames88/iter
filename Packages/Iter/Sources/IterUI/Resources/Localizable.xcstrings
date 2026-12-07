@@ -997,6 +997,30 @@
         }
       }
     },
+    "GMT minus %@" : {
+      "comment" : "VoiceOver: a time zone's offset, e.g. GMT minus 7",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GMT minus %@"
+          }
+        }
+      }
+    },
+    "GMT plus %@" : {
+      "comment" : "VoiceOver: a time zone's offset, e.g. GMT plus 5:30",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GMT plus %@"
+          }
+        }
+      }
+    },
     "Getting the latest conditions." : {
       "comment" : "Data state detail: loading",
       "extractionState" : "extracted_with_value",
@@ -2613,6 +2637,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "loading the score"
+          }
+        }
+      }
+    },
+    "local time zone not confirmed" : {
+      "comment" : "VoiceOver: the place's time zone is an estimate",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "local time zone not confirmed"
           }
         }
       }

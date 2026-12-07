@@ -83,8 +83,8 @@ struct TripBuilderComponentTests {
         #expect(item.dayName == "Day 1")
         #expect(item.weekday == "Tuesday")
         #expect(item.stops == "2 Stops")
-        #expect(item.session == "Sunset")
-        #expect(item.spoken == "Day 1, Tuesday, October 6, 2 stops, Sunset")
+        #expect(item.session == "Golden hour")
+        #expect(item.spoken == "Day 1, Tuesday, October 6, 2 stops, Golden hour")
         let empty = DaySelectorItem(DaySummary(index: 2, date: day.adding(days: 2), stopCount: 0, session: .goldenEvening), locale: us)
         #expect(empty.session == nil)
         #expect(empty.spoken == "Day 3, Thursday, October 8, no stops")
@@ -100,7 +100,7 @@ struct TripBuilderComponentTests {
     @Test func lightWindowOptionTitle() {
         let start = day.at(hour: 18, minute: 12, in: phoenix)
         let option = LightWindowPicker.Option(kind: .goldenEvening, start: start, end: start.addingTimeInterval(36 * 60), score: 64)
-        #expect(plain(option.title(in: phoenix, locale: us)) == "Sunset · 6:12 PM–6:48 PM · 64")
+        #expect(plain(option.title(in: phoenix, locale: us)) == "Golden hour · 6:12 PM–6:48 PM · 64")
         #expect(LightWindowPicker.Option(kind: .goldenMorning, start: start, end: start.addingTimeInterval(1800))
             .title(in: phoenix, locale: gb) == "Sunrise · 18:12–18:42")
     }

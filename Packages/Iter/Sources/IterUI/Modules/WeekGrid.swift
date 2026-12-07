@@ -9,7 +9,7 @@ import SwiftUI
 /// names. **Every cell is a button whose target is its whole column wide and 44 pt tall, centred on its tile**; the targets run into the
 /// label line above, which is not interactive, and never into each other.
 ///
-/// **Label column (Mac, and any panel wide enough for it).** A 66 pt label column (26 with the symbols alone in a narrow panel) beside
+/// **Label column (Mac, and any panel wide enough for it).** An 88 pt label column, so "Golden hour" fits (26 with the symbols alone in a narrow panel) beside
 /// the seven columns; row pitch 28 on the Mac with a 22 pt tile, 44 on iOS with the 28 pt tile.
 ///
 /// The layouts are tried in this order: the label column, the stacked form, then a pinned symbols-only label column and a row of cells
@@ -88,10 +88,10 @@ public struct WeekGrid: View {
     // Sizes that grow with the text, so no score or weekday is ever cut.
     #if os(macOS)
     @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 22
-    private static let labelWidth: CGFloat = 66, columnsRowPitch: CGFloat = 28, corner: CGFloat = 7
+    private static let labelWidth: CGFloat = 88, columnsRowPitch: CGFloat = 28, corner: CGFloat = 7
     #else
     @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 28
-    private static let labelWidth: CGFloat = 74, columnsRowPitch: CGFloat = 44, corner: CGFloat = 8
+    private static let labelWidth: CGFloat = 98, columnsRowPitch: CGFloat = 44, corner: CGFloat = 8
     #endif
     @ScaledMetric(relativeTo: .footnote) private var narrowLabel: CGFloat = 26
     @ScaledMetric(relativeTo: .footnote) private var labelLine: CGFloat = 18
@@ -130,8 +130,9 @@ public struct WeekGrid: View {
 
     private static let scoreToken = TypographyToken("week/score", .subheadline, .bold, .standard, monoDigits: true, mac: .init(.subheadline, .bold), "A cell's score.")
 
-    /// A cell's narrowest width: its hit width, or what "100" needs at this text size with 4 pt each side of the score.
-    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + 4 + 2 * Self.tileInset + 4) }
+    /// A cell's narrowest width: its hit width, or what "100" needs at this text size with 2 pt each side of the score in the tile, and the
+    /// tile's own 2 pt each side in the cell.
+    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + 8) }
 
     private var symbolsOnly: Bool { isNarrow || typeSize >= .accessibility1 }
     private var labelColumnWidth: CGFloat { symbolsOnly ? narrowLabel : Self.labelWidth }
