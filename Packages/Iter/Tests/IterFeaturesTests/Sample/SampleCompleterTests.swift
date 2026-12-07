@@ -82,17 +82,23 @@ import IterStore
         #expect(completer.completions(for: "mesa", region: nil).first?.id == "sample:place:mesa-arch")
     }
 
-    @Test func updatePublishesTheListInTheSameTurn() async {
+    @Test func updatePublishesTheListWithoutWaitingForAnything() async {
         let completer = SampleCompleter()
-        var received: [[SearchCompletion]] = []
-        let reader = Task { @MainActor in
-            for await list in completer.results { received.append(list); if received.count == 2 { break } }
-        }
+        var results = completer.results.makeAsyncIterator()
         completer.update(fragment: "mesa", region: nil)
-        await Task.yield()
+        let first = await results.next()
+        #expect(first.map(titles) == ["Mesa Arch"])
         completer.update(fragment: "", region: nil)
-        await reader.value
-        #expect(titles(received[0]) == ["Mesa Arch"] && received[1].isEmpty)
+        let second = await results.next()
+        #expect(second?.isEmpty == true, "an emptied field publishes an empty list")
+    }
+
+    @Test func aListNobodyReadYetIsReplacedByTheNewerOne() async {
+        let completer = SampleCompleter()
+        completer.update(fragment: "mesa", region: nil)
+        completer.update(fragment: "", region: nil)
+        var results = completer.results.makeAsyncIterator()
+        #expect(await results.next()?.isEmpty == true, "the stream keeps the newest list only")
     }
 
     @Test func theConsumerGetsTheLatestListWhenItReadsLate() async {
