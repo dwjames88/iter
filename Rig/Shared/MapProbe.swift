@@ -324,7 +324,7 @@ struct MapProbeView: View {
             print(result.line)
             fflush(stdout)
             let s = handle.statistics
-            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits)")
+            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds))")
         }
     }
 }
