@@ -91,6 +91,10 @@ enum DiscoveryMerger {
         result.citations = citations
         result.externalIDs = ids
         result.mentionCount = group.reduce(0) { $0 + $1.mentionCount }
+        // A zone a source stated beats none; two sources that state different zones for one place leave it unstated (the caller then
+        // falls back to the next basis), never one picked silently.
+        let zones = Set(group.compactMap(\.timeZoneIdentifier))
+        result.timeZoneIdentifier = zones.count == 1 ? zones.first : nil
         let wikiSnippet = byName.first(where: { $0.sources.contains { $0.family == "wikipedia" } })?.snippet
         result.snippet = wikiSnippet ?? byName.compactMap(\.snippet).max(by: { $0.count < $1.count })
         return result

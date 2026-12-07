@@ -106,7 +106,8 @@ enum DiscoveryRanker {
         return DiscoveredPlace(id: DiscoveredPlace.makeID(name: c.name, coordinate: c.coordinate.value), name: c.name, coordinate: c.coordinate,
                                elevationMeters: c.elevationMeters, featureKinds: c.featureKinds, sources: c.sources,
                                verification: c.verification, citations: c.citations, mentionCount: c.mentionCount, photoCount: s.photoCount,
-                               photos: s.photos, snippet: c.snippet, why: nil, rank: rank, distanceKm: distance)
+                               photos: s.photos, snippet: c.snippet, why: nil, rank: rank, distanceKm: distance,
+                               sourceTimeZoneIdentifier: c.timeZoneIdentifier)
     }
 
     /// Ranked, best first; ties by name then id so the order never depends on arrival order.

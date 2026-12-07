@@ -319,7 +319,7 @@ public struct DiscoveryEngine: Sendable {
             if let k = known.first(where: { DiscoveryNames.matches($0.name, n.name) }) {
                 out.append(VerifiedCandidate(name: k.name, coordinate: k.coordinate, elevationMeters: k.elevationMeters, featureKinds: k.featureKinds,
                                              sources: [n.source], stableSources: [], citations: [n.citation], mentionCount: 1, snippet: n.snippet,
-                                             externalIDs: []))
+                                             externalIDs: [], timeZoneIdentifier: k.timeZoneIdentifier))
             } else {
                 toLocate.append(n)
             }

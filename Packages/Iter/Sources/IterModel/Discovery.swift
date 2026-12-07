@@ -32,10 +32,13 @@ public struct PlaceCandidate: Codable, Hashable, Sendable, Identifiable {
     /// How much people talk about it (for example Reddit hits weighted by upvotes); a Wikipedia article counts as 1.
     public var mentionCount: Int
     public var snippet: String?
+    /// The IANA zone the source itself states for the place (a MapKit map item's `timeZone`); nil when it states none. Used only if
+    /// `TimeZone(identifier:)` accepts it: the discovery pipeline treats any other value as absent.
+    public var timeZoneIdentifier: String?
 
     public init(name: String, coordinate: Coordinate? = nil, elevationMeters: Double? = nil, featureKinds: [FeatureKind] = [],
                 source: SourceID, externalID: String? = nil, citations: [Citation] = [], mentionCount: Int = 0,
-                snippet: String? = nil) {
+                snippet: String? = nil, timeZoneIdentifier: String? = nil) {
         self.name = name
         self.coordinate = coordinate
         self.elevationMeters = elevationMeters
@@ -45,6 +48,7 @@ public struct PlaceCandidate: Codable, Hashable, Sendable, Identifiable {
         self.citations = citations
         self.mentionCount = mentionCount
         self.snippet = snippet
+        self.timeZoneIdentifier = timeZoneIdentifier
     }
 
     /// Stable across runs: the source plus its own id, falling back to the name and rounded position.
@@ -53,7 +57,7 @@ public struct PlaceCandidate: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, coordinate, elevationMeters, featureKinds, source, externalID, citations, mentionCount, snippet
+        case name, coordinate, elevationMeters, featureKinds, source, externalID, citations, mentionCount, snippet, timeZoneIdentifier
     }
 
     public init(from decoder: any Decoder) throws {
@@ -67,5 +71,7 @@ public struct PlaceCandidate: Codable, Hashable, Sendable, Identifiable {
         citations = try c.decodeIfPresent([Citation].self, forKey: .citations) ?? []
         mentionCount = try c.decodeIfPresent(Int.self, forKey: .mentionCount) ?? 0
         snippet = try c.decodeIfPresent(String.self, forKey: .snippet)
+        // Added later: a value stored before it existed has no key and decodes as nil.
+        timeZoneIdentifier = try c.decodeIfPresent(String.self, forKey: .timeZoneIdentifier)
     }
 }
