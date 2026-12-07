@@ -114,7 +114,7 @@ enum MapProbeSample {
             let needles = Coordinate(latitude: 38.2200, longitude: -109.7600)
             let tripID = id(9000)
             let a = road(lodging, windows), b = road(windows, delicate, bend: 0.006)
-            let day0Back = Array((b + a).reversed())
+            let day0Back = Array(b.reversed()) + Array(a.reversed())
             let stops = [
                 StopPin(tripID: tripID, stopID: id(9001), coordinate: lodging, name: "Moab Lodging", number: 0, role: .lodging, day: 0),
                 StopPin(tripID: tripID, stopID: id(9002), coordinate: windows, name: "The Windows", number: 1, day: 0),
@@ -295,6 +295,13 @@ struct MapProbeView: View {
         // Let the first commit, the first tiles and the annotation views go by before calling the content ready.
         try? await Task.sleep(for: .milliseconds(300))
         ready(detail)
+        if MapProbe.value("-IterMapProbeDump")?.lowercased() == "yes" {
+            try? await Task.sleep(for: .seconds(2))
+            let frames = handle.visibleFrames()
+            MapProbe.log("visible annotation views=\(frames.count) legs=\(frames.filter { $0.id.hasPrefix("leg") }.map { "\($0.id)@\(Int($0.frame.midX)),\(Int($0.frame.midY))" })")
+            let all = handle.mapView.annotations.compactMap { $0 as? NSObject }.map { String(describing: type(of: $0)) }
+            MapProbe.log("annotations in map=\(all.count) kinds=\(Dictionary(grouping: all, by: { $0 }).mapValues(\.count))")
+        }
 
         if let seconds = config.panSeconds {
             try? await Task.sleep(for: .seconds(4))   // the same wait `PanBench` gives MapKit to draw its first tiles
