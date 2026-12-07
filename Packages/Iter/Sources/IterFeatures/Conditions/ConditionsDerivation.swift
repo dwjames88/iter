@@ -40,8 +40,10 @@ enum ConditionsDerivation {
                       tier: tier, isStale: s.isStale)
     }
 
-    /// The place's intent window if it is scored, else the best scored window left on the day.
-    static func headline(_ r: SkyReport, intent: LightIntent) -> HeadlineScore? {
+    /// The window the user chose (a cell of the week grid) if it is scored; else the place's intent window if it is scored;
+    /// else the best scored window left on the day. The headline names its own `kind`, so a fallback is never mistaken for the choice.
+    static func headline(_ r: SkyReport, intent: LightIntent, focus: LightWindowKind? = nil) -> HeadlineScore? {
+        if let focus, let w = r.daylight.window(focus), let s = w.assessment.skyScore { return score(s, kind: w.kind, tier: r.tier) }
         if let w = r.daylight.headline(for: intent), let s = w.assessment.skyScore { return score(s, kind: w.kind, tier: r.tier) }
         return bestWindow(r.daylight).map { score($0.score, kind: $0.kind, tier: r.tier) }
     }
@@ -107,6 +109,134 @@ enum ConditionsDerivation {
         guard let b = best, let kind = b.bestKind, let score = b.score, let band = b.band, let confidence = b.confidence else { return nil }
         return WhenToGo(day: b.day, kind: kind, score: score, band: band, confidence: confidence,
                         isProvisional: rows.contains { $0.load == .loading })
+    }
+
+    // MARK: Week (E15)
+
+    /// The rows of the week grid, in the order the card draws them.
+    static let weekRowKinds: [LightWindowKind] = [.goldenMorning, .goldenEvening, .night]
+    static let weekLength = 7
+    /// How many days ahead the first column may be: the next sunrise or sunset is always within this many days, as in
+    /// `LightEngine.nextEvent`.
+    static let weekStartReach = 3
+
+    /// The grid row that is a place's own window; nil for blue hour, which has no row.
+    static func weekKind(for intent: LightIntent) -> LightWindowKind? {
+        switch intent {
+        case .sunrise: .goldenMorning
+        case .sunset: .goldenEvening
+        case .night: .night
+        case .blueHour: nil
+        }
+    }
+
+    /// Three rows by up to seven days, from the reports held for the outlook days; nothing here asks for anything.
+    ///
+    /// - The first column is the first day, from today, on which a sunrise or sunset window has not ended on `now` (for a
+    ///   night place, also its night window), so a column whose windows have all ended is not drawn. At 6:20 PM that is tomorrow.
+    /// - A cell is `.loading` until its day's report is held (its window time is astronomy and is known at once), `.unavailable`
+    ///   with the engine's reason when the report has no score for it, and `.noWindow` where the sun makes no such window.
+    /// - `isNext` marks the place's own window kind on the first day it has not ended; a blue-hour place has no such row, so
+    ///   it marks the earliest window of the grid that has not ended.
+    /// - `focus` is the window kind the card shows on `selectedDay`.
+    static func week(place: Place, now: Date, selectedDay: LocalDay, focus: LightWindowKind?, outlookDays: [LocalDay],
+                     windows: [LocalDay: [LightWindow]], geometry: (LocalDay) -> [(kind: LightWindowKind, span: TimeSpan)]) -> [WeekRow] {
+        let zone = place.timeZone
+        let today = LocalDay(now, in: zone)
+        func span(_ day: LocalDay, _ kind: LightWindowKind) -> TimeSpan? { geometry(day).first { $0.kind == kind }?.span }
+        func unended(_ day: LocalDay, _ kind: LightWindowKind) -> Bool { span(day, kind).map { $0.end > now } ?? false }
+
+        let intentKind = weekKind(for: place.defaultIntent)
+        let startKinds: [LightWindowKind] = intentKind == .night ? [.goldenMorning, .goldenEvening, .night] : [.goldenMorning, .goldenEvening]
+        let reach = outlookDays.filter { (0...weekStartReach).contains(today.days(until: $0)) }
+        let start = reach.first { day in startKinds.contains { unended(day, $0) } } ?? outlookDays.first ?? today
+        let days = Array(outlookDays.filter { $0 >= start }.prefix(weekLength))
+
+        var next: (day: LocalDay, kind: LightWindowKind)?
+        if let intentKind {
+            if let day = days.first(where: { unended($0, intentKind) }) { next = (day, intentKind) }
+        } else {
+            var earliest: Date?
+            for day in days {
+                for kind in weekRowKinds {
+                    guard let g = span(day, kind), g.end > now, earliest.map({ g.start < $0 }) ?? true else { continue }
+                    earliest = g.start
+                    next = (day, kind)
+                }
+            }
+        }
+
+        return weekRowKinds.map { kind in
+            WeekRow(kind: kind, cells: days.map { day in
+                var load = WeekCell.Load.loading
+                var natural: TimeSpan?, effective: TimeSpan?
+                var scored: SkyScore?
+                if let held = windows[day] {
+                    if let w = held.first(where: { $0.kind == kind }) {
+                        natural = w.span
+                        effective = w.effectiveSpan
+                        switch w.assessment {
+                        case .scored(let s): scored = s; load = .ready
+                        case .unavailable(let why): load = .unavailable(why)
+                        }
+                    } else {
+                        load = .noWindow
+                    }
+                } else if let g = span(day, kind) {
+                    natural = g
+                } else {
+                    load = .noWindow
+                }
+                return WeekCell(day: day, dayOffset: today.days(until: day), kind: kind, load: load, score: scored?.value, band: scored?.band,
+                                confidence: scored?.confidence, confidenceValue: scored?.confidenceValue, isLowConfidence: scored?.confidence == .low,
+                                isStale: scored?.isStale ?? false, span: natural, effectiveSpan: effective,
+                                start: natural.map { PlaceMoment($0.start, now: now, zone: zone) },
+                                end: natural.map { PlaceMoment($0.end, now: now, zone: zone) },
+                                hasEnded: natural.map { $0.end <= now } ?? false, isToday: day == today,
+                                isSelected: day == selectedDay && kind == focus, isNext: next?.day == day && next?.kind == kind)
+            })
+        }
+    }
+
+    // MARK: Freshness (E16)
+
+    /// The facts with the clock applied: ages and staleness on `now`, run times at the place.
+    static func freshness(_ facts: [SourceFact], now: Date, zone: TimeZone) -> [FreshnessFact] {
+        facts.map { f in
+            let counted = f.ageBasis == .observed ? (f.issuedAt ?? f.fetchedAt) : f.fetchedAt
+            let age = max(0, now.timeIntervalSince(counted))
+            return FreshnessFact(subject: f.subject, label: f.label, sourceID: f.source.id, sourceName: f.source.name, model: f.model, origin: f.origin,
+                                 isMilitary: f.isMilitary, issuedAt: f.issuedAt, issued: f.issuedAt.map { PlaceMoment($0, now: now, zone: zone) },
+                                 fetchedAt: f.fetchedAt, age: age, ageBasis: f.ageBasis,
+                                 isStale: f.isStaleInEngine || (f.staleAfter.map { age > $0 } ?? false), distanceKm: f.distanceKm, detail: f.detail,
+                                 alsoFrom: f.alsoFrom, laterHoursFrom: f.laterHoursFrom)
+        }
+    }
+
+    /// Facts grouped by the origin's tier, military first, then government, open data, your key, on device; facts whose datum
+    /// carries no origin come last. Order inside a group is the card's.
+    static func groups(_ facts: [FreshnessFact]) -> [FreshnessGroup] {
+        let tiers: [SourceTier?] = SourceTier.allCases.map { Optional($0) } + [nil]
+        return tiers.compactMap { tier in
+            let inTier = facts.filter { $0.tier == tier }
+            return inTier.isEmpty ? nil : FreshnessGroup(tier: tier, facts: inTier)
+        }
+    }
+
+    /// The figures a score contributor was measured from, best first; empty for a contributor with no single source (the moon and
+    /// the galactic core are computed on the device, and nothing supplies light pollution or seeing).
+    static func subjects(for factor: LightContributor.Factor) -> [FreshnessFact.Subject] {
+        switch factor {
+        case .lowCloud, .midHighCloud: [.cloudLayers]
+        case .totalCloud, .clearSky: [.cloudCover]
+        case .precipitation: [.precipitation]
+        case .visibility: [.visibility]
+        case .wind: [.wind]
+        case .aerosol: [.aerosol, .smoke]
+        case .humidity, .fog: [.humidity]
+        case .terrain: [.horizon]
+        case .moonlight, .darkSky, .milkyWay, .transparency, .lightPollution, .seeing: []
+        }
     }
 
     // MARK: Timeline and hours
