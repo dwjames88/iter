@@ -263,15 +263,16 @@ class Svg:
             self.rect(cx - h, cy - h, s, s, fill="none", stroke=c)
 
     # --- shared pieces -------------------------------------------------------
-    # Chip sizes (w, h, corner, symbol size, time size, score size, leading pad, trailing pad).
-    # The widths are for the widest 12-hour time ("10:40 AM"); with a 24-hour clock the same chips are 86, 124, 72 and 104 wide.
+    # Chip sizes (w, h, corner, symbol size, time size, score size, leading pad, trailing pad), as built by the UI kit.
+    # The widths hold the widest 12-hour time ("10:40 AM") and a score column sized for "100", so scores share one right edge.
+    # With a 24-hour clock the regular and large chips are 99 and 148 wide (Mac 82 and 119).
     CHIP = {
-        ("compact", False): (52, 28, 9, 13, 0, 15, 9, 9),
-        ("regular", False): (104, 40, 12, 13, 11, 20, 10, 11),
-        ("large", False): (146, 56, 16, 18, 13, 34, 14, 13),
-        ("compact", True): (48, 24, 8, 12, 0, 11, 8, 8),
-        ("regular", True): (88, 34, 10, 12, 10, 15, 9, 9),
-        ("large", True): (118, 44, 13, 15, 11, 26, 11, 11),
+        ("compact", False): (64, 28, 9, 13, 0, 15, 9, 9),
+        ("regular", False): (119, 40, 12, 13, 11, 20, 10, 11),
+        ("large", False): (170, 56, 16, 18, 13, 34, 14, 13),
+        ("compact", True): (56, 24, 8, 12, 0, 11, 8, 8),
+        ("regular", True): (99, 34, 10, 12, 10, 15, 9, 9),
+        ("large", True): (139, 44, 13, 15, 11, 26, 11, 11),
     }
 
     def chip(self, x, y, kind, time, score, size="regular", low=False, stale=False, mac=False):
@@ -298,7 +299,7 @@ class Svg:
     def score_pin(self, cx, cy, kind, score, selected=False, time=None, name=None, saved=False, low=False, name_above=False):
         """Map pin for a scored place. The point is at cx, cy (tip of the tail)."""
         if selected:
-            w, h = 112, 32
+            w, h = 128, 32
             x, y = cx - w / 2, cy - h - 7
             self.rect(x - 3, y - 3, w + 6, h + 6, fill=WHITE, r=13)
             self.rect(x - 1.5, y - 1.5, w + 3, h + 3, fill=INK, r=11.5)
@@ -313,7 +314,7 @@ class Svg:
                 self.add(f'<text x="{cx:g}" y="{ny:g}" font-family="{SANS}" font-size="11" font-weight="600" fill="{INK}" '
                          f'text-anchor="middle" stroke="{WHITE}" stroke-width="3" paint-order="stroke">{escape(name)}</text>')
             return
-        w, h = 52, 28
+        w, h = 64, 28
         x, y = cx - w / 2, cy - h - 6
         self.rect(x - 1, y - 1, w + 2, h + 2, fill=WHITE, r=10)
         self.rect(x, y, w, h, fill=ramp(score), r=9, stroke=INK if low else SEC, sw=1 if low else 0.75, dash="3 2" if low else None)

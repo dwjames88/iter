@@ -152,6 +152,8 @@ scripts/bench-pins.sh --ios   # the same on the simulator
 grep -rn "_variant\|NSSelectorFromString\|setValue(.*forKey: \"_" Packages/Iter/Sources/IterMap Packages/Iter/Sources/IterScreens/Panel Mac/Sources/Shell2 iOS/Sources/Shell2   # nothing
 ```
 
+**After the first build of the kit** (7 December): the kit worker's follow-ups are listed in DESIGN.md, "Changes after the first build" (phone rows of three lines, action tiles four across with `ActionTileStyle`, the week grid's grouping, the timeline's plate gap and large-text fixes). The screens worker builds from DESIGN.md as it now stands; the chip sizes there are the built ones.
+
 **Look at:** each K PNG beside its wireframe, and each number against SAMPLE-DATA.md. Check by eye: one map behind everything; the Apple Maps mark above the small sheet and above the Go tray; the mark right of the Mac card; nothing under the Dynamic Island; chip widths equal down a column; the timeline lane holding "10:40 AM"; no clipped text at the default size.
 
 **Decided in this phase, by trying both:** the search field. K1 and K2 are rendered with `.searchable(placement: .toolbarPrincipal)` and with the hosted `UISearchBar`. The system route is kept if it passes the four checks of DESIGN.md overrule 5; otherwise the hosted bar. The loser's code is deleted before the phase closes.

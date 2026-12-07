@@ -2,128 +2,128 @@
 <title>Components · score chip sizes and states, map pins, statuses, source lines, the light bar</title>
 <defs><clipPath id="c1"><rect x="24" y="656" width="852" height="12" rx="6"/></clipPath></defs>
 <rect x="0" y="0" width="900" height="700" rx="0" fill="#ffffff"/>
-<text x="24" y="30" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Score chip, 12-hour clock (iOS): compact 52 × 28 · regular 104 × 40 · large 146 × 56</text>
-<rect x="24" y="52" width="52" height="28" rx="9" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M33.0,68.925 L46.0,68.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M36.25,68.925 A3.25,3.25 0 0 1 42.75,68.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M39.5,63.725 L39.5,60.15 M37.875,61.775 L39.5,60.15 L41.125,61.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="67" y="71.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<rect x="92" y="46" width="104" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M117.06,61.724999999999994 L130.06,61.724999999999994" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M120.31,61.724999999999994 A3.25,3.25 0 0 1 126.81,61.724999999999994" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M123.56,56.525 L123.56,52.949999999999996 M121.935,54.574999999999996 L123.56,52.949999999999996 L125.185,54.574999999999996" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="123.56" y="79.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
-<text x="185" y="73" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<rect x="212" y="38" width="146" height="56" rx="16" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M246.12,59.97 L264.12,59.97" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M250.62,59.97 A4.5,4.5 0 0 1 259.62,59.97" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M255.12,52.77 L255.12,47.82 M252.87,50.07 L255.12,47.82 L257.37,50.07" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="255.12" y="84.48" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
-<text x="345" y="77.9" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="34" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<text x="384" y="60" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">24-hour clock: 86 and 124 wide</text>
-<text x="384" y="76" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mac: 48 × 24, 88 × 34, 118 × 44</text>
-<rect x="580" y="52" width="48" height="24" rx="8" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M588.0,66.7 L600.0,66.7" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M591.0,66.7 A3.0,3.0 0 0 1 597.0,66.7" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M594.0,61.9 L594.0,58.6 M592.5,60.1 L594.0,58.6 L595.5,60.1" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="620" y="67.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<rect x="640" y="47" width="88" height="34" rx="10" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M665.4,60.580000000000005 L677.4,60.580000000000005" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M668.4,60.580000000000005 A3.0,3.0 0 0 1 674.4,60.580000000000005" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M671.4,55.78 L671.4,52.480000000000004 M669.9,53.980000000000004 L671.4,52.480000000000004 L672.9,53.980000000000004" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="671.4" y="75.22" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
-<text x="719" y="69.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<rect x="740" y="42" width="118" height="44" rx="13" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M768.14,59.455 L783.14,59.455" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M771.89,59.455 A3.75,3.75 0 0 1 779.39,59.455" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M775.64,53.455 L775.64,49.33 M773.765,51.205 L775.64,49.33 L777.515,51.205" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="775.64" y="78.52" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
-<text x="847" y="73.1" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="26" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<text x="24" y="118" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">States</text>
-<rect x="24" y="128" width="104" height="40" rx="12" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M49.06,143.72500000000002 L62.06,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M52.31,143.72500000000002 A3.25,3.25 0 0 1 58.81,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M55.56,134.95000000000002 L55.56,138.525 M53.935,136.9 L55.56,138.525 L57.185,136.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="55.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
-<text x="117" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
-<text x="76" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 31</text>
-<rect x="164" y="128" width="104" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M189.06,143.72500000000002 L202.06,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M192.31,143.72500000000002 A3.25,3.25 0 0 1 198.81,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M195.56,138.525 L195.56,134.95000000000002 M193.935,136.57500000000002 L195.56,134.95000000000002 L197.185,136.57500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="195.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
-<text x="257" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<text x="216" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 58</text>
-<rect x="304" y="128" width="104" height="40" rx="12" fill="#7a7a7a" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M329.06,143.72500000000002 L342.06,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M332.31,143.72500000000002 A3.25,3.25 0 0 1 338.81,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M335.56,138.525 L335.56,134.95000000000002 M333.935,136.57500000000002 L335.56,134.95000000000002 L337.185,136.57500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="335.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:26 AM</text>
-<text x="397" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">85</text>
-<text x="356" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 85</text>
-<rect x="444" y="128" width="104" height="40" rx="12" fill="#898989" stroke="#111111" stroke-width="1" stroke-dasharray="3 2"/>
-<path d="M469.06,143.72500000000002 L482.06,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M472.31,143.72500000000002 A3.25,3.25 0 0 1 478.81,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M475.56,138.525 L475.56,134.95000000000002 M473.935,136.57500000000002 L475.56,134.95000000000002 L477.185,136.57500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="475.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:26 AM</text>
-<text x="537" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">75</text>
-<text x="496" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence</text>
-<rect x="584" y="128" width="104" height="40" rx="12" fill="#8f8f8f" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M609.06,143.72500000000002 L622.06,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M612.31,143.72500000000002 A3.25,3.25 0 0 1 618.81,143.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M615.56,134.95000000000002 L615.56,138.525 M613.935,136.9 L615.56,138.525 L617.185,136.9" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="615.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:17 PM</text>
-<text x="677" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">71</text>
-<circle cx="686" cy="130" r="6" fill="#ffffff" stroke="#111111" stroke-width="1"/>
-<circle cx="686" cy="130" r="3.825" fill="none" stroke="#111111" stroke-width="1.2"/>
-<path d="M686,127.975 L686,130 L687.575,130.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="636" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">stale: as of 6:29 AM</text>
-<rect x="724" y="128" width="104" height="40" rx="12" fill="#ffffff" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M749.06,143.72500000000002 L762.06,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M752.31,143.72500000000002 A3.25,3.25 0 0 1 758.81,143.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M755.56,138.525 L755.56,134.95000000000002 M753.935,136.57500000000002 L755.56,134.95000000000002 L757.185,136.57500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="755.56" y="161.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
-<text x="817" y="155" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">–</text>
-<text x="776" y="186" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">no forecast</text>
+<text x="24" y="28" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Score chip, as built. The score column holds "100" at every size, so scores share one right edge.</text>
+<text x="24" y="46" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">iOS, 12-hour: compact 64 × 28 · regular 119 × 40 · large 170 × 56 (24-hour: 99 and 148).  Mac: 56 × 24 · 99 × 34 · 139 × 44 (24-hour: 82 and 119).</text>
+<rect x="24" y="68" width="64" height="28" rx="9" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M33.0,84.925 L46.0,84.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M36.25,84.925 A3.25,3.25 0 0 1 42.75,84.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M39.5,79.72500000000001 L39.5,76.15 M37.875,77.775 L39.5,76.15 L41.125,77.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="79" y="87.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<rect x="100" y="62" width="119" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M125.06,77.725 L138.06,77.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M128.31,77.725 A3.25,3.25 0 0 1 134.81,77.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.56,72.525 L131.56,68.95 M129.935,70.575 L131.56,68.95 L133.185,70.575" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="131.56" y="95.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
+<text x="208" y="89" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<rect x="231" y="54" width="170" height="56" rx="16" fill="#646464" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M265.12,75.97 L283.12,75.97" fill="none" stroke="#ffffff" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M269.62,75.97 A4.5,4.5 0 0 1 278.62,75.97" fill="none" stroke="#ffffff" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M274.12,68.77 L274.12,63.82 M271.87,66.07 L274.12,63.82 L276.37,66.07" fill="none" stroke="#ffffff" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="274.12" y="100.48" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
+<text x="388" y="93.9" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="34" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">100</text>
+<text x="440" y="82" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mac</text>
+<rect x="472" y="70" width="56" height="24" rx="8" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M480.0,84.7 L492.0,84.7" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M483.0,84.7 A3.0,3.0 0 0 1 489.0,84.7" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M486.0,79.89999999999999 L486.0,76.6 M484.5,78.1 L486.0,76.6 L487.5,78.1" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="520" y="85.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<rect x="540" y="65" width="99" height="34" rx="10" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M565.4,78.58 L577.4,78.58" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M568.4,78.58 A3.0,3.0 0 0 1 574.4,78.58" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M571.4,73.77999999999999 L571.4,70.47999999999999 M569.9,71.97999999999999 L571.4,70.47999999999999 L572.9,71.97999999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="571.4" y="93.22" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
+<text x="630" y="87.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<rect x="651" y="60" width="139" height="44" rx="13" fill="#646464" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M679.14,77.455 L694.14,77.455" fill="none" stroke="#ffffff" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M682.89,77.455 A3.75,3.75 0 0 1 690.39,77.455" fill="none" stroke="#ffffff" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M686.64,71.455 L686.64,67.33 M684.765,69.205 L686.64,67.33 L688.515,69.205" fill="none" stroke="#ffffff" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="686.64" y="96.52" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">10:40 AM</text>
+<text x="779" y="91.1" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="26" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">100</text>
+<text x="24" y="126" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">States</text>
+<rect x="24" y="134" width="119" height="40" rx="12" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M49.06,149.72500000000002 L62.06,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M52.31,149.72500000000002 A3.25,3.25 0 0 1 58.81,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M55.56,140.95000000000002 L55.56,144.525 M53.935,142.9 L55.56,144.525 L57.185,142.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="55.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
+<text x="132" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
+<text x="83" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 31</text>
+<rect x="166" y="134" width="119" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M191.06,149.72500000000002 L204.06,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M194.31,149.72500000000002 A3.25,3.25 0 0 1 200.81,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M197.56,144.525 L197.56,140.95000000000002 M195.935,142.57500000000002 L197.56,140.95000000000002 L199.185,142.57500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="197.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
+<text x="274" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<text x="225" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 58</text>
+<rect x="308" y="134" width="119" height="40" rx="12" fill="#7a7a7a" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M333.06,149.72500000000002 L346.06,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M336.31,149.72500000000002 A3.25,3.25 0 0 1 342.81,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M339.56,144.525 L339.56,140.95000000000002 M337.935,142.57500000000002 L339.56,140.95000000000002 L341.185,142.57500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="339.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:26 AM</text>
+<text x="416" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">85</text>
+<text x="367" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">score 85</text>
+<rect x="450" y="134" width="119" height="40" rx="12" fill="#898989" stroke="#111111" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M475.06,149.72500000000002 L488.06,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M478.31,149.72500000000002 A3.25,3.25 0 0 1 484.81,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M481.56,144.525 L481.56,140.95000000000002 M479.935,142.57500000000002 L481.56,140.95000000000002 L483.185,142.57500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="481.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:26 AM</text>
+<text x="558" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">75</text>
+<text x="509" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence</text>
+<rect x="592" y="134" width="119" height="40" rx="12" fill="#8f8f8f" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M617.06,149.72500000000002 L630.06,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M620.31,149.72500000000002 A3.25,3.25 0 0 1 626.81,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M623.56,140.95000000000002 L623.56,144.525 M621.935,142.9 L623.56,144.525 L625.185,142.9" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="623.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:17 PM</text>
+<text x="700" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">71</text>
+<circle cx="709" cy="136" r="6" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+<circle cx="709" cy="136" r="3.825" fill="none" stroke="#111111" stroke-width="1.2"/>
+<path d="M709,133.975 L709,136 L710.575,136.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="651" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">stale: as of 6:29 AM</text>
+<rect x="734" y="134" width="119" height="40" rx="12" fill="#ffffff" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M759.06,149.72500000000002 L772.06,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M762.31,149.72500000000002 A3.25,3.25 0 0 1 768.81,149.72500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M765.56,144.525 L765.56,140.95000000000002 M763.935,142.57500000000002 L765.56,140.95000000000002 L767.185,142.57500000000002" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="765.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
+<text x="842" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">–</text>
+<text x="793" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">no forecast</text>
 <line x1="24" y1="204" x2="876" y2="204" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <text x="24" y="230" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Map pins (touch target 44 × 44 on iOS; the point is the tail tip or the circle centre)</text>
 <rect x="24" y="242" width="852" height="196" rx="12" fill="#e3e3e3"/>
-<rect x="82.2" y="265" width="54" height="30" rx="10" fill="#ffffff"/>
-<rect x="83.2" y="266" width="52" height="28" rx="9" fill="#a7a7a7" stroke="#5c5c5c" stroke-width="0.75"/>
-<path d="M91.7,282.925 L104.7,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M94.95,282.925 A3.25,3.25 0 0 1 101.45,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M98.2,277.72499999999997 L98.2,274.15 M96.575,275.775 L98.2,274.15 L99.825,275.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="126.2" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">55</text>
+<rect x="76.2" y="265" width="66" height="30" rx="10" fill="#ffffff"/>
+<rect x="77.2" y="266" width="64" height="28" rx="9" fill="#a7a7a7" stroke="#5c5c5c" stroke-width="0.75"/>
+<path d="M85.7,282.925 L98.7,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M88.95,282.925 A3.25,3.25 0 0 1 95.45,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M92.2,277.72499999999997 L92.2,274.15 M90.575,275.775 L92.2,274.15 L93.825,275.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="132.2" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">55</text>
 <path d="M104.2,293.5 L109.2,300 L114.2,293.5 Z" fill="#a7a7a7" stroke="#5c5c5c" stroke-width="0.75"/>
-<text x="109.2" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">result 52 × 28</text>
-<rect x="252.6" y="265" width="54" height="30" rx="10" fill="#ffffff"/>
-<rect x="253.6" y="266" width="52" height="28" rx="9" fill="#cecece" stroke="#111111" stroke-width="1" stroke-dasharray="3 2"/>
-<path d="M262.1,282.925 L275.1,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M265.35,282.925 A3.25,3.25 0 0 1 271.85,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M268.6,277.72499999999997 L268.6,274.15 M266.975,275.775 L268.6,274.15 L270.225,275.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="296.6" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">29</text>
+<text x="109.2" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">result 64 × 28</text>
+<rect x="246.6" y="265" width="66" height="30" rx="10" fill="#ffffff"/>
+<rect x="247.6" y="266" width="64" height="28" rx="9" fill="#cecece" stroke="#111111" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M256.1,282.925 L269.1,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M259.35,282.925 A3.25,3.25 0 0 1 265.85,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M262.6,277.72499999999997 L262.6,274.15 M260.975,275.775 L262.6,274.15 L264.225,275.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="302.6" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">29</text>
 <path d="M274.6,293.5 L279.6,300 L284.6,293.5 Z" fill="#cecece" stroke="#5c5c5c" stroke-width="0.75"/>
 <text x="279.6" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence</text>
-<rect x="423" y="265" width="54" height="30" rx="10" fill="#ffffff"/>
-<rect x="424" y="266" width="52" height="28" rx="9" fill="#bcbcbc" stroke="#5c5c5c" stroke-width="0.75"/>
-<path d="M432.5,282.925 L445.5,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M435.75,282.925 A3.25,3.25 0 0 1 442.25,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M439.0,274.15 L439.0,277.72499999999997 M437.375,276.09999999999997 L439.0,277.72499999999997 L440.625,276.09999999999997" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="467" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">41</text>
+<rect x="417" y="265" width="66" height="30" rx="10" fill="#ffffff"/>
+<rect x="418" y="266" width="64" height="28" rx="9" fill="#bcbcbc" stroke="#5c5c5c" stroke-width="0.75"/>
+<path d="M426.5,282.925 L439.5,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M429.75,282.925 A3.25,3.25 0 0 1 436.25,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M433.0,274.15 L433.0,277.72499999999997 M431.375,276.09999999999997 L433.0,277.72499999999997 L434.625,276.09999999999997" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="473" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">41</text>
 <path d="M445.0,293.5 L450.0,300 L455.0,293.5 Z" fill="#bcbcbc" stroke="#5c5c5c" stroke-width="0.75"/>
-<circle cx="475" cy="267" r="6.5" fill="#111111" stroke="#ffffff" stroke-width="1.5"/>
-<path d="M473.25,264.2 L476.75,264.2 L476.75,269.8 L475.0,268.225 L473.25,269.8 Z" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="481" cy="267" r="6.5" fill="#111111" stroke="#ffffff" stroke-width="1.5"/>
+<path d="M479.25,264.2 L482.75,264.2 L482.75,269.8 L481.0,268.225 L479.25,269.8 Z" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">result, saved</text>
-<rect x="561.4" y="258" width="118" height="38" rx="13" fill="#ffffff"/>
-<rect x="562.9" y="259.5" width="115" height="35" rx="11.5" fill="#111111"/>
-<rect x="564.4" y="261" width="112" height="32" rx="10" fill="#a3a3a3"/>
-<path d="M572.9,279.925 L585.9,279.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M576.15,279.925 A3.25,3.25 0 0 1 582.65,279.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M579.4,274.72499999999997 L579.4,271.15 M577.775,272.775 L579.4,271.15 L581.025,272.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="591.4" y="281" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
-<text x="666.4" y="282.5" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<rect x="553.4" y="258" width="134" height="38" rx="13" fill="#ffffff"/>
+<rect x="554.9" y="259.5" width="131" height="35" rx="11.5" fill="#111111"/>
+<rect x="556.4" y="261" width="128" height="32" rx="10" fill="#a3a3a3"/>
+<path d="M564.9,279.925 L577.9,279.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M568.15,279.925 A3.25,3.25 0 0 1 574.65,279.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M571.4,274.72499999999997 L571.4,271.15 M569.775,272.775 L571.4,271.15 L573.025,272.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="583.4" y="281" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
+<text x="674.4" y="282.5" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
 <path d="M614.4,292.5 L620.4,300 L626.4,292.5 Z" fill="#111111"/>
-<text x="620.4" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">selected 112 × 32</text>
+<text x="620.4" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">selected 128 × 32</text>
 <rect x="760.8" y="265" width="60" height="30" rx="15" fill="#ffffff"/>
 <rect x="761.8" y="266" width="58" height="28" rx="14" fill="#ffffff" stroke="#111111" stroke-width="1.25"/>
 <circle cx="775.8" cy="280" r="8" fill="#828282" stroke="#5c5c5c" stroke-width="0.75"/>

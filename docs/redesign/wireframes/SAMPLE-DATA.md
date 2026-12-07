@@ -24,6 +24,8 @@ Written 6 December 2026, revised the same day after REVIEW-2. Every number in th
 - A Go sample run in sample mode can only show one state (heading for the first stop, a day early). `GoSample` has every Go phase, and the Live Activity and widget tests already render from it. Phase 1 gets a `-IterGoSample <case>` switch for the tray.
 - The package's preview fixtures (`FindPreviewData`, `ConditionsPreviewData`, `BuildPreviewData`) were not used for the frames: they run on three different clocks and give Mesa Arch three different scores. They stay as the state fixtures for package snapshot tests.
 
+**Sizes.** The frames are drawn with the UI kit's built chip sizes (DESIGN 4.1) and the first-build decisions on phone rows, the week grid and the stop line (DESIGN, "Changes after the first build").
+
 **Formats.** US English, as the simulator shows by default: 12-hour clock, miles, Fahrenheit, mph, "35%". The engine's values are metric; conversions are below. A clock time is the engine's instant cut to the minute (7:25:47 shows as 7:25 AM). A duration between two clock times is the difference of the two times as shown (DESIGN 6.1).
 
 ## 1. Library (frames 01 to 04, 10)
@@ -114,7 +116,8 @@ Day 3 is two light stops after a night at Lodging in Moab (stop 5, fixed arrival
 | | Window ends at sunset | 16:56:21 | 16:56:21 | 4:56 PM |
 
 - The leave from the lodging has no spare figure and no fit word: the engine does not check a departure after an overnight stay.
-- Day driving: 38 + 57 = **1 h 35 min**. This assumes E8. Today the scheduler also drives Delicate Arch to the Friday fuel stop on Thursday (4:56 PM to 7:02 PM), which would make Thursday 3 h 41 min.
+- Driving by day, each the sum of the durations shown: Tue 7 min, Wed 343 min (5 h 43 min), Thu 95 min, Fri 150 min (2 h 30 min); 595 min in all, which is the trip's 9 h 55 min. The engine now reports exactly these.
+- Day driving on Thu: 38 + 57 = **1 h 35 min**. This assumes E8. Today the scheduler also drives Delicate Arch to the Friday fuel stop on Thursday (4:56 PM to 7:02 PM), which would make Thursday 3 h 41 min.
 - With E21, Go's leave-by for these legs is the same instant as the plan's: 6:08 AM and 1:57 PM.
 - **The sample trip has no tight leg.** One leg has no deadline: into "Fuel in Hanksville", a waypoint with no fixed time. Today the scheduler gives it `leaveBy = freeAt`, a spare of 0; under DESIGN 6.4 such a leg shows no spare and no fit word, and under E8 it is timed from Friday's Goblin Valley stop: leave by 12:44 PM on Friday, 2 h 06 min drive, fuel 20 min, leave the fuel stop by 3:28 PM for Goblin Valley. Tight and Does not fit are drawn in frame 13 and exist in `BuildPreviewData.canyonCountry(.driveDoesNotFit)`.
 
@@ -139,6 +142,8 @@ The eight legs of the trip under E21 and E8 (leave-by, park time at leave-by, mi
 | Fuel in Hanksville → Goblin Valley | 1,485 s | Fri 3:28 PM | 3:52 PM | 24 min |
 
 ## 5. Go: `GoSample.leaveSoon`, corrected by E23 (frames 07, 08, 12)
+
+The plan worker is restructuring this fixture trip so that no sample case shows Late unless it is meant to; `leaveSoon` keeps every figure below, which are the figures frames 07, 08 and 12 draw.
 
 Trip "Canyonlands Weekend". You are in Moab. Stop 1 (Dead Horse Point) is done. Next is stop 2, Mesa Arch, for the evening blue hour.
 

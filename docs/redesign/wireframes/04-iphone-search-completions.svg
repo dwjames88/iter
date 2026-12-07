@@ -51,20 +51,20 @@
 <path d="M30.25,254.0 L37.75,254.0 L37.75,266.0 L34,262.625 L30.25,266.0 Z" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="256" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Mesa </tspan><tspan font-weight="700">Arch</tspan></text>
 <text x="64" y="276" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sunrise 7:24 AM tomorrow</text>
-<rect x="334" y="246" width="52" height="28" rx="9" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M343.0,262.925 L356.0,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M346.25,262.925 A3.25,3.25 0 0 1 352.75,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M349.5,257.725 L349.5,254.15 M347.875,255.775 L349.5,254.15 L351.125,255.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="322" y="246" width="64" height="28" rx="9" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M331.0,262.925 L344.0,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M334.25,262.925 A3.25,3.25 0 0 1 340.75,262.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M337.5,257.725 L337.5,254.15 M335.875,255.775 L337.5,254.15 L339.125,255.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="377" y="265.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
 <line x1="64" y1="288" x2="386" y2="288" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <circle cx="34" cy="316" r="18" fill="#ededed"/>
 <path d="M30.25,310.0 L37.75,310.0 L37.75,322.0 L34,318.625 L30.25,322.0 Z" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="312" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Delicate </tspan><tspan font-weight="700">Arch</tspan></text>
 <text x="64" y="332" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Golden hour 4:14 PM tomorrow</text>
-<rect x="334" y="302" width="52" height="28" rx="9" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M343.0,318.925 L356.0,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M346.25,318.925 A3.25,3.25 0 0 1 352.75,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M349.5,310.15 L349.5,313.72499999999997 M347.875,312.09999999999997 L349.5,313.72499999999997 L351.125,312.09999999999997" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="322" y="302" width="64" height="28" rx="9" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M331.0,318.925 L344.0,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M334.25,318.925 A3.25,3.25 0 0 1 340.75,318.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M337.5,310.15 L337.5,313.72499999999997 M335.875,312.09999999999997 L337.5,313.72499999999997 L339.125,312.09999999999997" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="377" y="321.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
 <line x1="64" y1="344" x2="386" y2="344" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <text x="16" y="366" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sample Places</text>
