@@ -417,15 +417,19 @@ public enum FindSortPhase: Equatable, Sendable {
 /// A time zone for a place and how it was learned, so a screen can mark a time that rests on a guess (DESIGN.md 6.3).
 public struct PlaceZone: Equatable, Sendable {
     public enum Basis: String, Sendable {
+        /// A source stated it: a MapKit map item's own `timeZone`, carried through the discovery pipeline (`DiscoveredPlace.sourceTimeZoneIdentifier`).
+        /// The only basis that is a source's word about this very place before it is opened.
+        case source
         /// The place is one of your saved places (or your own spot) and this is the zone stored with it.
         case library
         /// The place is a catalogue place (the same name, within the pipeline's same-place radius): the catalogue's zone.
         case catalogue
-        /// A catalogue place within `TimeZoneEstimate.curatedRadiusMeters` lends its zone: right except near a zone border.
+        /// Catalogue places within `TimeZoneEstimate.curatedRadiusMeters` lend their zone, and every one of them keeps the same clock as the
+        /// nearest at the instant shown (a place between two zones does not qualify: `resolve`).
         case nearCatalogue
         /// A reverse lookup on selection stated it (MapKit's map item zone): the source's own word.
         case lookup
-        /// Neither: a fixed offset from the longitude (`Etc/GMT+7`). Wrong by an hour in daylight time, so times are marked.
+        /// None of those: a fixed offset from the longitude (`Etc/GMT+7`). Wrong by an hour in daylight time, so times are marked.
         case estimate
     }
     public var identifier: String
@@ -443,18 +447,27 @@ public struct PlaceZone: Equatable, Sendable {
     /// A fixed offset (`Etc/GMT+7`, `GMT-0700`) is what an estimate looks like, wherever it came from.
     static func isFixedOffset(_ identifier: String) -> Bool { identifier.hasPrefix("Etc/GMT") || identifier.hasPrefix("GMT") }
 
-    /// The zone of a place: a catalogue place's own zone, else the zone of a catalogue place within 150 km, else the longitude estimate
-    /// (the order DESIGN.md E5 gives for a found place whose source stated no zone). `name` lets an exact catalogue match say so.
-    @MainActor static func resolve(at coordinate: Coordinate, name: String? = nil) -> PlaceZone {
-        let nearest = CuratedSpots.all.min { $0.coordinate.distance(to: coordinate) < $1.coordinate.distance(to: coordinate) }
-        if let nearest {
-            let metres = nearest.coordinate.distance(to: coordinate)
-            if let name, metres <= FindModel.samePlaceRadiusMeters, FindModel.comparableName(name) == FindModel.comparableName(nearest.name) {
-                return PlaceZone(identifier: nearest.timeZoneIdentifier, basis: .catalogue)
-            }
-            if metres <= TimeZoneEstimate.curatedRadiusMeters { return PlaceZone(identifier: nearest.timeZoneIdentifier, basis: .nearCatalogue) }
+    /// The zone of a found place whose source stated none: a catalogue place's own zone, else the zone of the catalogue places within 150 km
+    /// when they all keep the same clock as the nearest at `instant` (the instant the time is shown at, so Phoenix and Denver agree in
+    /// December and not in July), else the longitude estimate. `name` lets an exact catalogue match say so.
+    @MainActor static func resolve(at coordinate: Coordinate, name: String? = nil, instant: Date) -> PlaceZone {
+        let near = CuratedSpots.all.map { (spot: $0, metres: $0.coordinate.distance(to: coordinate)) }
+            .filter { $0.metres <= TimeZoneEstimate.curatedRadiusMeters }.sorted { $0.metres < $1.metres }
+        if let name, let same = near.first(where: { $0.metres <= FindModel.samePlaceRadiusMeters && FindModel.comparableName(name) == FindModel.comparableName($0.spot.name) }) {
+            return PlaceZone(identifier: same.spot.timeZoneIdentifier, basis: .catalogue)
+        }
+        if let nearest = near.first, let zone = TimeZone(identifier: nearest.spot.timeZoneIdentifier) {
+            let offset = zone.secondsFromGMT(for: instant)
+            let agree = near.allSatisfy { TimeZone(identifier: $0.spot.timeZoneIdentifier)?.secondsFromGMT(for: instant) == offset }
+            if agree { return PlaceZone(identifier: nearest.spot.timeZoneIdentifier, basis: .nearCatalogue) }
         }
         return PlaceZone(identifier: OwnSpotEditor.estimatedTimeZone(at: coordinate), basis: .estimate)
+    }
+
+    /// The zone a source stated for a found place, if `TimeZone(identifier:)` accepts it (the pipeline checks too; this is the last guard).
+    static func stated(by place: DiscoveredPlace) -> PlaceZone? {
+        guard let id = place.sourceTimeZoneIdentifier, let zone = TimeZone(identifier: id) else { return nil }
+        return PlaceZone(identifier: zone.identifier, basis: .source)
     }
 
     /// The zone abbreviation to show beside a time ("PST"), or nil when the clock there reads the same as the clock in `reference` at

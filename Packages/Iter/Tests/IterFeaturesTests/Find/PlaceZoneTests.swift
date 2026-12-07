@@ -18,29 +18,29 @@ import IterDiscovery
     // MARK: Resolving
 
     @Test func aCataloguePlaceItselfHasTheCataloguesZone() {
-        let zone = PlaceZone.resolve(at: Self.mesaArch.coordinate, name: "Mesa Arch")
+        let zone = PlaceZone.resolve(at: Self.mesaArch.coordinate, name: "Mesa Arch", instant: Self.mon1820)
         #expect(zone == PlaceZone(identifier: "America/Denver", basis: .catalogue) && !zone.isEstimate)
         // Within the pipeline's same-place radius, with the name folded as the pipeline folds it.
         let near = Coordinate(latitude: Self.mesaArch.coordinate.latitude + 0.005, longitude: Self.mesaArch.coordinate.longitude)
-        #expect(PlaceZone.resolve(at: near, name: "MESA ARCH (Canyonlands)").basis == .catalogue)
+        #expect(PlaceZone.resolve(at: near, name: "MESA ARCH (Canyonlands)", instant: Self.mon1820).basis == .catalogue)
     }
 
     @Test func aPlaceNearACataloguePlaceBorrowsItsZoneButSaysSo() {
         let corona = Coordinate(latitude: 38.5755, longitude: -109.6306)
-        let zone = PlaceZone.resolve(at: corona, name: "Corona Arch")
+        let zone = PlaceZone.resolve(at: corona, name: "Corona Arch", instant: Self.mon1820)
         #expect(zone.identifier == "America/Denver" && zone.basis == .nearCatalogue && !zone.isEstimate)
         // The same spot with the catalogue place's name but out of its radius is only nearby.
         let far = Coordinate(latitude: Self.mesaArch.coordinate.latitude + 0.05, longitude: Self.mesaArch.coordinate.longitude)
-        #expect(PlaceZone.resolve(at: far, name: "Mesa Arch").basis == .nearCatalogue)
-        #expect(PlaceZone.resolve(at: Self.mesaArch.coordinate, name: "Corona Arch").basis == .nearCatalogue, "the same spot under another name is not that catalogue place")
+        #expect(PlaceZone.resolve(at: far, name: "Mesa Arch", instant: Self.mon1820).basis == .nearCatalogue)
+        #expect(PlaceZone.resolve(at: Self.mesaArch.coordinate, name: "Corona Arch", instant: Self.mon1820).basis == .nearCatalogue, "the same spot under another name is not that catalogue place")
     }
 
     @Test func farFromEverythingItIsTheLongitudeGuessAndIsMarked() {
         let dakota = Coordinate(latitude: 46.0, longitude: -100.0)   // really UTC-6; the guess says UTC-7
-        let zone = PlaceZone.resolve(at: dakota)
+        let zone = PlaceZone.resolve(at: dakota, instant: Self.mon1820)
         #expect(zone.identifier == "Etc/GMT+7" && zone.basis == .estimate && zone.isEstimate)
-        #expect(PlaceZone.resolve(at: Coordinate(latitude: 0, longitude: -150)).identifier == "Etc/GMT+10")
-        #expect(PlaceZone.resolve(at: Coordinate(latitude: 0, longitude: 0)).identifier == "Etc/GMT")
+        #expect(PlaceZone.resolve(at: Coordinate(latitude: 0, longitude: -150), instant: Self.mon1820).identifier == "Etc/GMT+10")
+        #expect(PlaceZone.resolve(at: Coordinate(latitude: 0, longitude: 0), instant: Self.mon1820).identifier == "Etc/GMT")
         #expect(PlaceZone.isFixedOffset("Etc/GMT+7") && PlaceZone.isFixedOffset("GMT-0700") && !PlaceZone.isFixedOffset("America/Phoenix"))
     }
 
@@ -51,9 +51,54 @@ import IterDiscovery
         func north(_ km: Double) -> Coordinate { Coordinate(latitude: salt.coordinate.latitude + km * 1000 / metresPerDegree, longitude: salt.coordinate.longitude) }
         let inside = north(149), outside = north(151)
         #expect(abs(inside.distance(to: salt.coordinate) - 149_000) < 50 && abs(outside.distance(to: salt.coordinate) - 151_000) < 50)
-        #expect(PlaceZone.resolve(at: inside) == PlaceZone(identifier: salt.timeZoneIdentifier, basis: .nearCatalogue))
-        #expect(PlaceZone.resolve(at: outside).basis == .estimate && PlaceZone.resolve(at: outside).identifier == "Etc/GMT+8")
+        #expect(PlaceZone.resolve(at: inside, instant: Self.mon1820) == PlaceZone(identifier: salt.timeZoneIdentifier, basis: .nearCatalogue))
+        #expect(PlaceZone.resolve(at: outside, instant: Self.mon1820).basis == .estimate && PlaceZone.resolve(at: outside, instant: Self.mon1820).identifier == "Etc/GMT+8")
         #expect(TimeZoneEstimate.curatedRadiusMeters == 150_000)
+    }
+
+    // MARK: Between two zones
+
+    /// The midpoint of two catalogue places that keep different clocks in summer: Horseshoe Bend (Arizona, no daylight time) and Monument
+    /// Valley (Navajo Nation, Mountain time with daylight time), about 130 km apart.
+    private func borderPoint() throws -> (point: Coordinate, spots: [Place]) {
+        let bend = try #require(CuratedSpots.all.first { $0.name == "Horseshoe Bend" }), valley = try #require(CuratedSpots.all.first { $0.name == "Monument Valley" })
+        let mid = Coordinate(latitude: (bend.coordinate.latitude + valley.coordinate.latitude) / 2, longitude: (bend.coordinate.longitude + valley.coordinate.longitude) / 2)
+        #expect(bend.timeZoneIdentifier == "America/Phoenix" && valley.timeZoneIdentifier == "America/Denver")
+        #expect(mid.distance(to: bend.coordinate) < 150_000 && mid.distance(to: valley.coordinate) < 150_000, "both lend their zone: it is between them")
+        return (mid, CuratedSpots.all.filter { $0.coordinate.distance(to: mid) <= 150_000 })
+    }
+
+    @Test func aPlaceBetweenTwoZonesIsANearCataloguePlaceOnlyWhenTheirClocksAgreeAtThatInstant() throws {
+        let (mid, around) = try borderPoint()
+        let december = Self.at("2026-12-08T12:00:00-07:00"), july = Self.at("2026-07-08T12:00:00-06:00")
+        let denver = TimeZone(identifier: "America/Denver")!, phoenix = TimeZone(identifier: "America/Phoenix")!
+        #expect(denver.secondsFromGMT(for: december) == phoenix.secondsFromGMT(for: december), "December: both are UTC-7")
+        #expect(denver.secondsFromGMT(for: july) != phoenix.secondsFromGMT(for: july), "July: Denver is UTC-6, Phoenix UTC-7")
+        #expect(Set(around.map(\.timeZoneIdentifier)).count >= 2)
+        let winter = PlaceZone.resolve(at: mid, instant: december)
+        #expect(winter.basis == .nearCatalogue && !winter.isEstimate, "the clocks agree: the nearest one's zone is right")
+        let summer = PlaceZone.resolve(at: mid, instant: july)
+        #expect(summer.basis == .estimate && summer.isEstimate && summer.identifier.hasPrefix("Etc/GMT"), "they disagree: the longitude guess, flagged")
+    }
+
+    @Test func theNearestZoneNeverWinsBecauseItIsNearestWhenAnotherNearbyOneKeepsAnotherClock() throws {
+        // Close to Horseshoe Bend (Phoenix), but Monument Valley (Denver) is also within 150 km.
+        let bend = try #require(CuratedSpots.all.first { $0.name == "Horseshoe Bend" })
+        let nearBend = Coordinate(latitude: bend.coordinate.latitude + 0.02, longitude: bend.coordinate.longitude)
+        let july = Self.at("2026-07-08T12:00:00-06:00")
+        #expect(PlaceZone.resolve(at: nearBend, name: "Some Overlook", instant: july).basis == .estimate)
+        #expect(PlaceZone.resolve(at: nearBend, name: "Some Overlook", instant: Self.mon1820) == PlaceZone(identifier: "America/Phoenix", basis: .nearCatalogue))
+        // Under its own name at its own spot it is the catalogue's place and nothing nearby matters.
+        #expect(PlaceZone.resolve(at: bend.coordinate, name: "Horseshoe Bend", instant: july) == PlaceZone(identifier: "America/Phoenix", basis: .catalogue))
+    }
+
+    @Test func whereEveryNearbyCataloguePlaceKeepsTheSameClockTheNearestOnesZoneHoldsInJuly() throws {
+        // Next to Moab every catalogue place within 150 km is on Mountain time.
+        let near = Coordinate(latitude: 38.62, longitude: -109.60)
+        let july = Self.at("2026-07-08T12:00:00-06:00")
+        let zones = Set(CuratedSpots.all.filter { $0.coordinate.distance(to: near) <= 150_000 }.map(\.timeZoneIdentifier))
+        #expect(zones == ["America/Denver"])
+        #expect(PlaceZone.resolve(at: near, name: "Corona Arch", instant: july) == PlaceZone(identifier: "America/Denver", basis: .nearCatalogue))
     }
 
     // MARK: The abbreviation compares offsets, not names
