@@ -15,17 +15,26 @@ import UIKit
 /// pass (the "fresh `Date()`" loop of MAPS-PARITY 4.1 cannot return).
 public struct IterMapView: UIViewRepresentable {
     public let session: MapSession
+    /// Overlay providers and the like, installed once each (see `MapExtension`). Empty until the overlays land.
+    public let extensions: [any MapExtension]
 
-    public init(session: MapSession) {
+    public init(session: MapSession, extensions: [any MapExtension] = []) {
         self.session = session
+        self.extensions = extensions
     }
 
     public func makeUIView(context: Context) -> MKMapView {
-        MapController.shared(for: session).mapView
+        controller().mapView
     }
 
     public func updateUIView(_ mapView: MKMapView, context: Context) {
-        MapController.shared(for: session).sync()
+        controller().sync()
+    }
+
+    private func controller() -> MapController {
+        let controller = MapController.shared(for: session)
+        for e in extensions { controller.install(e) }
+        return controller
     }
 
     /// Nothing to tear down: the map belongs to the session, not to this view.

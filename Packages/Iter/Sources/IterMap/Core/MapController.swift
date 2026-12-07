@@ -48,6 +48,7 @@ public final class MapController: NSObject {
 
     let cache: PinBitmapCache
     private(set) var environment: PinEnvironment
+    private(set) var environmentVersion = 0
     public internal(set) var statistics = MapStatistics()
 
     // Annotations by id.
@@ -76,6 +77,8 @@ public final class MapController: NSObject {
 
     // Observation and scheduling.
     private var syncScheduled = false
+    private var observationArmed = false
+    private var installedExtensions = Set<String>()
     var observers: [Any] = []
     /// Called when the user drags an own spot to a new place (Mac). The shell moves the place.
     public var onPinMoved: ((MapSelection, Coordinate) -> Void)?
@@ -149,6 +152,12 @@ public final class MapController: NSObject {
 
     // MARK: Extension points
 
+    /// Installs an extension, once per `identifier`. Hosts call it for every extension they are given, on every update.
+    public func install(_ extension: any MapExtension) {
+        guard installedExtensions.insert(`extension`.identifier).inserted else { return }
+        `extension`.install(in: self)
+    }
+
     /// Adds a source of overlays and renderers. Providers are asked in the order they were added.
     func register(overlayProvider: any MapOverlayProviding) {
         overlayProviders.append(overlayProvider)
@@ -170,11 +179,20 @@ public final class MapController: NSObject {
     /// controller also calls it itself whenever something the session holds changes.
     public func sync() {
         guard let session else { return }
+        // One observation at a time: calling `sync()` from every update pass of a host must not pile up registrations.
+        if observationArmed {
+            apply(session)
+            return
+        }
+        observationArmed = true
         withObservationTracking {
             apply(session)
         } onChange: { [weak self] in
             // `onChange` runs before the new value is stored, on the mutating thread: hop, and apply once for any number of changes.
-            Task { @MainActor in self?.scheduleSync() }
+            Task { @MainActor in
+                self?.observationArmed = false
+                self?.scheduleSync()
+            }
         }
     }
 
@@ -341,6 +359,7 @@ public final class MapController: NSObject {
         let new = PinEnvironment.current(of: mapView)
         guard new != environment else { return }
         environment = new
+        environmentVersion += 1
         for annotation in mapView.annotations(in: mapView.visibleMapRect) {
             (mapView.view(for: annotation as! any MKAnnotation) as? IterAnnotationView)?.configure()
         }

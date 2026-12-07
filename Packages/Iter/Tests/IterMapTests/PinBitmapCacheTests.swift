@@ -162,9 +162,17 @@ import Testing
         let cache = PinBitmapCache()
         for score in 0...100 { _ = cache.pin(for: key(result(score: score), scale: 3)) }
         let s = cache.statistics
-        print("map-measure: P9 pin first render (debug test build, macOS, 101 distinct images, scale 3): mean \(String(format: "%.2f", s.averageRenderMilliseconds)) ms; budget 2 ms is for Release on a device")
+        print("map-measure: P9 pin first render (debug test build, \(Self.platform), 101 distinct images, scale 3): mean \(String(format: "%.2f", s.averageRenderMilliseconds)) ms; budget 2 ms is for Release on a device")
         #expect(s.renders == 101)
         #expect(s.averageRenderMilliseconds < 25)   // a loose guard against a pathological render, not the budget
+    }
+
+    static var platform: String {
+        #if canImport(UIKit)
+        "iOS simulator"
+        #else
+        "macOS"
+        #endif
     }
 
     static func pixelDigest(_ pin: RenderedPin) -> Int {

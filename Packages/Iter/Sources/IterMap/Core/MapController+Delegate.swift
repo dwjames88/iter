@@ -28,9 +28,8 @@ extension MapController: MKMapViewDelegate {
 
     public func mapView(_ mapView: MKMapView, clusterAnnotationForMemberAnnotations memberAnnotations: [any MKAnnotation]) -> MKClusterAnnotation {
         let cluster = MKClusterAnnotation(memberAnnotations: memberAnnotations)
-        let members = memberAnnotations.compactMap { ($0 as? IterAnnotation)?.spec }
-        if let content = ClusterSummary.content(for: members) {
-            cluster.title = ClusterSummary.accessibilityTitle(for: members, content: content)
+        if let content = ClusterSummary.content(for: memberAnnotations) {
+            cluster.title = ClusterSummary.accessibilityTitle(for: content)
         }
         clusters.add(cluster)
         return cluster
@@ -43,8 +42,8 @@ extension MapController: MKMapViewDelegate {
         if let cluster = view.annotation as? MKClusterAnnotation {
             // A cluster is not selectable: tapping it zooms to its members (3.3 point 4, rule 9).
             mapView.deselectAnnotation(cluster, animated: false)
-            let members = cluster.memberSpecs.compactMap { spec in
-                spec.selection.map { MapPinRef(selection: $0, coordinate: spec.coordinate) }
+            let members = cluster.members.compactMap { pin in
+                pin.spec.selection.map { MapPinRef(selection: $0, coordinate: pin.spec.coordinate) }
             }
             session.clusterTapped(members: members)
             scheduleSync()

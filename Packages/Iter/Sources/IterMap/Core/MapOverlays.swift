@@ -3,6 +3,20 @@ import IterFeatures
 import IterModel
 import MapKit
 
+/// Something another folder of IterMap plugs into the map: overlay providers, extra annotation providers, anything that needs the
+/// controller. A host installs the extensions it is given, once each, whenever it is built or updated, so the Mac host, the
+/// overlays and the controls are added without Core knowing them:
+///
+///     IterMapView(session: session, extensions: IterMapStandard.extensions())   // `IterMapStandard` is M2's
+///
+/// `identifier` is what makes an install once-only: a host that builds its extension list in every update pass installs nothing
+/// twice.
+@MainActor
+public protocol MapExtension: AnyObject {
+    var identifier: String { get }
+    func install(in controller: MapController)
+}
+
 /// What an overlay provider is told when the map asks it for its overlays.
 struct MapDrawContext {
     var layers: MapLayers

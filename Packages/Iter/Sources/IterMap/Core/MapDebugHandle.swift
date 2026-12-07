@@ -44,8 +44,8 @@ public final class MapDebugHandle {
     /// Everything the controller has counted.
     public var statistics: MapStatistics { controller.refreshStatistics() }
 
-    /// Annotations MapKit holds (not counting clusters it makes).
-    public var annotationCount: Int { controller.mapView.annotations.count }
+    /// The pins on the map: Iter's own annotations, not the clusters MapKit makes of them (a windowed map lists those too).
+    public var annotationCount: Int { controller.mapView.annotations.reduce(0) { $0 + ($1 is IterAnnotation ? 1 : 0) } }
 
     // MARK: Seeding
 

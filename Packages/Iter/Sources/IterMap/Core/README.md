@@ -24,7 +24,7 @@ any file in Core**. Everything below is the contract they build on.
    `mapView`, `sync()` and `onPinMoved` are the host surface. Everything in `PlatformTypes.swift`, `PinEnvironment.swift` and
    `MapController+Environment.swift` already has its AppKit branch (appearance, Increase Contrast and Reduce Motion, the
    `additionalSafeAreaInsets` that place the Apple Maps mark, the frame-change notification that publishes the size).
-2. **Overlays.** Conform a class to `MapOverlayProviding` (in `MapOverlays.swift`) and call `controller.register(overlayProvider:)`.
+2. **Overlays.** Conform a class to `MapOverlayProviding` (in `MapOverlays.swift`) and register it from a `MapExtension` (below).
    `overlaySpecs(for:)` returns `MapOverlaySpec`s: a stable `id`, a `level`, an `order` (bottom to top within the level, the order
    of 3.4), a `revision` (anything `Hashable` that changes exactly when the drawing must) and a `make` closure. The registry diffs by
    id: an unchanged revision is not touched; a changed one is removed and put back with everything above it in its level, so the
@@ -33,26 +33,34 @@ any file in Core**. Everything below is the contract they build on.
    layers, the selection, the mode, the `PinEnvironment` (scheme and contrast, for the renderer's colours) and the settled region.
    The leg direction mark and the leg, light-direction and cluster labels are **annotations**, made by Core from `MapLayers` (3.2);
    overlays are the lines, polygons and tiles.
-3. **Extra annotations.** `MapAnnotationProviding` + `register(annotationProvider:)`, same diff, same bitmaps. For furniture later
+3. **How an extension reaches the map.** Core cannot name types that do not exist yet, and nothing in Swift registers a type by being
+   compiled. So the shells hand extensions to the host: `IterMapView(session:extensions:)` (iOS, and M2's Mac host takes the same
+   parameter) installs each `MapExtension` once per `identifier` through `controller.install(_:)`, on every update pass, so building
+   the list in a view body is safe. M2 publishes one `public` function returning the standard set (route, area, daylight, imagery,
+   light lines, and so on, each a `MapExtension` whose `install(in:)` calls `controller.register(overlayProvider:)`), and the shells
+   pass it. Until then the host takes none and the map draws pins only. `MapExtension` and `MapController` are the only things a
+   shell sees; providers, specs and bitmaps stay internal to the module.
+4. **Extra annotations.** `MapAnnotationProviding` + `register(annotationProvider:)`, same diff, same bitmaps. For furniture later
    phases add. `PinContent.Kind` is the closed list of looks; add a case there (and its artwork in `PinArtwork`) if a new look is
    needed: that is the one place Core would change.
-4. **Controls** (the glass cluster) act through `MapSession` only: `locationButtonTapped()`, `zoomIn()`, `zoomOut()`,
+5. **Controls** (the glass cluster) act through `MapSession` only: `locationButtonTapped()`, `zoomIn()`, `zoomOut()`,
    `resetNorth()`, `toggle3D()`, and read `tracking`, `heading`, `pitch`, `mode`. They never reach the map view. The compass needle
    rotates by `session.heading`.
-5. **Insets.** Shells call `session.setInsets(MapInsets(mark:, framing:))`. `mark` is what MapKit places the Apple Maps mark and
+6. **Insets.** Shells call `session.setInsets(MapInsets(mark:, framing:))`. `mark` is what MapKit places the Apple Maps mark and
    Legal link by (the controller applies it: layout margins on iOS, additional safe-area insets on Mac); `framing` is the camera's
    edge padding and the rectangle the camera rules test against. Zero means zero: pass the margins you want on every side.
-6. **Selection both ways.** Panel → `session.select(_:from: .panel)`; the map writes `session.select(_:from: .map)` on a tap and
+7. **Selection both ways.** Panel → `session.select(_:from: .panel)`; the map writes `session.select(_:from: .map)` on a tap and
    `clearSelection()` on a tap on empty map. Clusters are not selectable: a tap calls `session.clusterTapped(members:)`.
-7. **Dragging an own spot (Mac).** Specs for own spots carry `isDraggable` on macOS; when the drag ends the controller calls
+8. **Dragging an own spot (Mac).** Specs for own spots carry `isDraggable` on macOS; when the drag ends the controller calls
    `onPinMoved(selection, coordinate)`.
-8. **Mac gestures that MapKit does not report** (scroll wheel zoom is reported as a region change like any other): the controller
+9. **Mac gestures that MapKit does not report** (scroll wheel zoom is reported as a region change like any other): the controller
    classifies a camera move as the user's when no `CameraCommand` and no tracking mode caused it (`ProgrammaticMoveTracker`), so no
    gesture recognisers are needed on either platform.
 
 ## Rules this folder keeps
 
-- No private API: no `_variant`, no `NSSelectorFromString`, no `setValue(forKey: "_…")` (the phase 1 gate greps for them).
+- No private API of any kind: no selector looked up by name, no key-value access to underscore-prefixed properties, no glass
+  variant. The phase 1 gate greps this folder for those patterns and must find nothing.
 - No SwiftUI `Map`. No value in an update pass that changes every pass.
 - Pins are content: solid plates, no glass, no material (G1). The pin artwork never reads the SwiftUI environment; the palette
   arrives as a value so a cached bitmap is for exactly one scheme and contrast.

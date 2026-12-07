@@ -12,6 +12,8 @@ import AppKit
 @MainActor
 protocol PinImageSource: AnyObject {
     func renderedPin(for content: PinContent) -> RenderedPin
+    /// Rises when the appearance, contrast or text size changes, so views know their image is stale.
+    var environmentVersion: Int { get }
 }
 
 /// Every annotation view is this one `MKAnnotationView` subclass whose `image` is a cached bitmap (DESIGN.md 3.2). Views are
@@ -23,6 +25,15 @@ final class IterAnnotationView: MKAnnotationView {
     static var created = 0
 
     weak var source: (any PinImageSource)?
+
+    /// What this view last showed, so MapKit re-displaying it for the same annotation costs nothing.
+    private var shown: Shown?
+    private struct Shown: Equatable {
+        var annotation: ObjectIdentifier
+        var revision: Int
+        var environment: Int
+        var cluster: PinContent?
+    }
 
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -40,6 +51,7 @@ final class IterAnnotationView: MKAnnotationView {
     override func prepareForReuse() {
         super.prepareForReuse()
         image = nil
+        shown = nil
     }
 
     /// Reads the annotation and sets everything MapKit looks at: the image and its anchor, the clustering identifier, the
@@ -47,6 +59,9 @@ final class IterAnnotationView: MKAnnotationView {
     func configure() {
         guard let source else { return }
         if let pin = annotation as? IterAnnotation {
+            let token = Shown(annotation: ObjectIdentifier(pin), revision: pin.revision, environment: source.environmentVersion, cluster: nil)
+            guard token != shown else { return }
+            shown = token
             let spec = pin.spec
             apply(source.renderedPin(for: spec.content), content: spec.content)
             clusteringIdentifier = spec.clusteringIdentifier
@@ -56,8 +71,10 @@ final class IterAnnotationView: MKAnnotationView {
             isEnabled = spec.isSelectable
             setAccessibility(label: spec.title, isElement: spec.isSelectable || !spec.title.isEmpty)
         } else if let cluster = annotation as? MKClusterAnnotation {
-            let members = cluster.memberSpecs
-            guard let content = ClusterSummary.content(for: members) else { return }
+            guard let content = ClusterSummary.content(for: cluster.memberAnnotations) else { return }
+            let token = Shown(annotation: ObjectIdentifier(cluster), revision: 0, environment: source.environmentVersion, cluster: content)
+            guard token != shown else { return }
+            shown = token
             apply(source.renderedPin(for: content), content: content)
             // A cluster is never itself clustered, and sits below the pins it replaces only by priority.
             clusteringIdentifier = nil
@@ -65,7 +82,7 @@ final class IterAnnotationView: MKAnnotationView {
             zPriority = .defaultUnselected
             isDraggable = false
             isEnabled = true
-            setAccessibility(label: ClusterSummary.accessibilityTitle(for: members, content: content), isElement: true)
+            setAccessibility(label: ClusterSummary.accessibilityTitle(for: content), isElement: true)
         }
     }
 

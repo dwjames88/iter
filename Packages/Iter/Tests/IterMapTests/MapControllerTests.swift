@@ -280,4 +280,29 @@ import Testing
         #expect(ids(c).contains("extra"))
         #expect(c.mapView.annotations.count == 4)
     }
+
+    @MainActor
+    final class CountingExtension: MapExtension {
+        let identifier: String
+        var installs = 0
+        init(_ identifier: String) { self.identifier = identifier }
+        func install(in controller: MapController) {
+            installs += 1
+            controller.register(overlayProvider: FakeProvider())
+        }
+    }
+
+    @Test func anExtensionIsInstalledOncePerIdentifierHoweverOftenAHostOffersIt() {
+        let (session, c) = make()
+        defer { withExtendedLifetime(session) {} }       // the controller holds its session weakly
+        let a = CountingExtension("routes")
+        for _ in 0..<5 { c.install(a) }
+        c.install(CountingExtension("routes"))       // a new instance with the same identifier: the host rebuilt its list
+        let b = CountingExtension("area")
+        c.install(b)
+        #expect(a.installs == 1)
+        #expect(b.installs == 1)
+        c.sync()
+        #expect(c.mapView.overlays.count == 1)         // both providers made the same id "route": one overlay
+    }
 }
