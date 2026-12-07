@@ -72,6 +72,8 @@ public final class FindModel {
     @ObservationIgnored let completer: (any SearchCompleting)?
     @ObservationIgnored let gridReference: any GridReferenceProvider
     @ObservationIgnored var rawCompletions: [SearchCompletion] = []
+    /// How many lists the completer has handed over, whatever became of them: the signal a test waits on to know a list was dealt with.
+    @ObservationIgnored var completionListsReceived = 0
     @ObservationIgnored var completionTasks: [Task<Void, Never>] = []
     @ObservationIgnored var completionOpenGeneration = 0
     @ObservationIgnored var libraryIndex: (revision: Int, places: [Place])?
@@ -101,6 +103,8 @@ public final class FindModel {
     public internal(set) var isOrderStale = false
     /// How long a sort waits for scores (or routes) before it orders with what it has: a short, bounded wait after the search ends.
     @ObservationIgnored public var sortSettleWait: Duration = .seconds(2)
+    /// How that wait passes: a sleep. A test replaces it with a signal it controls, so no test waits for real seconds.
+    @ObservationIgnored public var sortSettleDelay: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
     @ObservationIgnored var orderIDs: [String] = []
     @ObservationIgnored var settleTask: Task<Void, Never>?
@@ -415,7 +419,9 @@ public final class FindModel {
         if phase == .finished {
             recordPendingQuery(count: rows.count)
             startDriveTimes()
-            beginSettleCycle()
+            // A search that ended after the order was already set (by the bounded wait) does not order again: that would move rows the
+            // user may be looking at. Only an order still waiting begins its cycle here.
+            if sortPhase == .ordering { beginSettleCycle() }
         }
     }
 

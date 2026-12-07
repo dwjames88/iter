@@ -140,8 +140,9 @@ extension FindModel {
         if trySettle() { return }
         let mine = settleGeneration
         let wait = sortSettleWait
+        let delay = sortSettleDelay
         settleTask = Task { [weak self] in
-            try? await Task.sleep(for: wait)
+            await delay(wait)
             guard !Task.isCancelled, let self, self.settleGeneration == mine else { return }
             self.settle()
         }

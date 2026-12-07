@@ -187,9 +187,14 @@ import IterStore
         let fake = FakeFindScores()
         let r = try clockedRig(TestClock(Self.mon1820), scores: fake)
         await r.search()
-        let before = fake.requests.count
+        // What the search itself did is not what is being tested: while results were still arriving it asked for a place a later list merged
+        // away and let that slot go (a cancel). So compare against the counts at this moment, not against zero.
+        let requests = fake.requests.count, cancelled = fake.cancelled.count
+        let scores = r.model.rows.map(\.score), order = r.model.rows.map(\.id), phase = r.model.sortPhase
         r.model.scoreTarget = .nextLight
-        #expect(fake.requests.count == before && fake.cancelled.isEmpty)
+        #expect(fake.requests.count == requests, "no request")
+        #expect(fake.cancelled.count == cancelled, "nothing cancelled")
+        #expect(r.model.rows.map(\.score) == scores && r.model.rows.map(\.id) == order && r.model.sortPhase == phase, "no chip and no row moved")
     }
 
     @Test func eachPlacesOwnNextDayMovesOnWhenTheClockPassesTheEndOfItsWindow() async throws {

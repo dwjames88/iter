@@ -52,7 +52,7 @@ import IterConditions
         let c = try Self.container()
         let home = c.makeLibraryModel(timeZone: Self.denver)
         home.setVisiblePlaces(Set(home.homePlaces.map(\.id)))
-        #expect(await waitUntil(.seconds(30)) {
+        #expect(await waitUntil(.seconds(120)) {
             Self.settled(c) { home.homePlaces.map { ($0.id, $0.score?.day) } } && home.homePlaces.allSatisfy { $0.drive?.basis.isRouted == true }
         })
         // name, window, starts, score, drive minutes, km, miles
@@ -101,7 +101,7 @@ import IterConditions
         find.text = "arch"
         #expect(find.suggestions.askText == "arch", "row 1: Ask Iter for arch photo spots")
         #expect(find.localMatches.map(\.name) == ["Mesa Arch", "Delicate Arch"], "row 2, Saved, at once")
-        #expect(await waitUntil(.seconds(30)) { !find.completions.isEmpty && Self.settled(c) { find.localMatches.map { ($0.place.id, $0.score?.day) } } })
+        #expect(await waitUntil(.seconds(120)) { !find.completions.isEmpty && Self.settled(c) { find.localMatches.map { ($0.place.id, $0.score?.day) } } })
         #expect(find.completions.map(\.title) == ["Mobius Arch, Alabama Hills", "Keyhole Arch, Pfeiffer Beach", "arches"], "row 3, after Mesa Arch and Delicate Arch are dropped")
         #expect(find.completions.map(\.subtitle) == ["Lone Pine, CA", "Big Sur, CA", ""])
         #expect(find.completions.map(\.kind) == [.place, .place, .query])
@@ -122,9 +122,11 @@ import IterConditions
     @Test func viewpointsNearCanyonlandsGivesTheSheetsTwoRows() async throws {
         let c = try Self.container()
         let find = c.makeFindModel(configuration: Self.fast)
+        // The order is set when every score has come in, never by the bounded wait passing while the sample store is still computing.
+        find.sortSettleWait = .seconds(3600)
         find.text = "viewpoints near Canyonlands"
         find.submit()
-        #expect(await waitUntil(.seconds(30)) {
+        #expect(await waitUntil(.seconds(120)) {
             find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive?.basis.isRouted == true } && find.sortPhase == .sorted
                 && Self.settled(c) { find.rows.map { row in (find.scoreTargets[row.id]?.place.id ?? UUID(), row.score?.day) } }
         })
@@ -172,7 +174,8 @@ import IterConditions
         #expect(CuratedSpots.all.allSatisfy { !$0.name.localizedCaseInsensitiveContains("Trailhead") }, "the catalogue has no Mesa Arch Trailhead")
         let raw = try #require(c.makeSearchCompleter()).self as? SampleCompleter
         #expect(raw?.completions(for: "mesa", region: nil).map(\.title) == ["Mesa Arch"], "what the sample completer itself returns")
-        try await Task.sleep(for: .milliseconds(100))
+        // The completer's list for "mesa" has reached the model (the signal), and its one row repeats the Saved row, so it was dropped.
+        #expect(await waitUntil(.seconds(120)) { find.completionListsReceived >= 1 })
         #expect(find.completions.isEmpty, "that completion repeats the Saved row, so it is dropped")
     }
 }

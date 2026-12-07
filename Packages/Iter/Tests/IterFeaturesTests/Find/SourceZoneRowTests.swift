@@ -10,6 +10,17 @@ import IterDiscovery
 /// Zone source (a), at the row: a zone a source stated for a found place (MapKit's map item `timeZone`, carried through the pipeline) is the
 /// row's zone before the place is opened, is never flagged as an estimate, and where sources disagree or state something the system does
 /// not accept the row falls to the next basis.
+/// Apple Maps place search that answers only when the test lets it, so a test can look at the state before and after a second source.
+struct GatedPlaceSearch: PlaceSearchProvider {
+    var descriptor = FindFixtures.descriptor(.appleSearch, "Apple Maps", kinds: [.places])
+    var places: [PlaceCandidate]
+    var gate: Latch
+    func search(_ text: String, near region: GeoRegion) async throws -> [PlaceCandidate] {
+        await gate.wait()
+        return places
+    }
+}
+
 @MainActor
 @Suite("Found places: a zone the source stated") struct SourceZoneRowTests {
     nonisolated static func at(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
@@ -19,17 +30,25 @@ import IterDiscovery
     static let prairie = Coordinate(latitude: 47.0, longitude: -104.5)
     static let region = GeoRegion(center: prairie, latitudeDelta: 0.4, longitudeDelta: 0.4)
 
+    /// The engine's own source timeout is real time: another test holding the main actor for 10 s would end a gated source's wait. These tests
+    /// let a source answer by a signal, so nothing may time out under them.
+    static var neverTimesOut: DiscoveryConfiguration {
+        var config = FindFixtures.fastConfiguration
+        config.sourceTimeoutOverride = .seconds(3600)
+        return config
+    }
+
     private func candidate(_ source: SourceID, id: String, at c: Coordinate = prairie, zone: String?, name: String = "Prairie Overlook") -> PlaceCandidate {
         PlaceCandidate(name: name, coordinate: c, featureKinds: [.viewpoint], source: source, externalID: id,
                        citations: [FindFixtures.citation(source, name)], timeZoneIdentifier: zone)
     }
 
     private func rig(osm: [PlaceCandidate], mapkit: [PlaceCandidate] = [], region: GeoRegion = region, clock: Date = july,
-                     scores: FakeFindScores = FakeFindScores(), mapkitDelay: Duration = .zero) throws -> Rig {
+                     scores: FakeFindScores = FakeFindScores(), mapkitGate: Latch? = nil) throws -> Rig {
         // The discovery engine with the two candidate sources of the test: a gazetteer (OSM) and Apple Maps place search.
         let engine = DiscoveryEngine(providers: DiscoveryProviders(geocoders: [FindFixtures.FixtureGeocoder()], gazetteers: [FindFixtures.Gazetteer(places: osm)],
-                                                                   placeSearch: [FindFixtures.PlaceSearch(places: mapkit, delay: mapkitDelay)], photoEvidence: [FindFixtures.PhotoSource()]),
-                                     model: nil, clock: SystemSourceClock(), configuration: FindFixtures.fastConfiguration)
+                                                                   placeSearch: [mapkitGate.map { GatedPlaceSearch(places: mapkit, gate: $0) as any PlaceSearchProvider } ?? FindFixtures.PlaceSearch(places: mapkit)], photoEvidence: [FindFixtures.PhotoSource()]),
+                                     model: nil, clock: SystemSourceClock(), configuration: Self.neverTimesOut)
         let r = try Rig(runner: engine, scores: scores, now: { clock })
         r.model.mapRegion = region
         return r
@@ -38,7 +57,7 @@ import IterDiscovery
     private func search(_ r: Rig) async throws -> FindRow {
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         return try #require(r.model.rows.first)
     }
 
@@ -143,30 +162,34 @@ import IterDiscovery
 
     @Test func aSourceThatAnswersLaterAndStatesAZoneReplacesTheGuessOnTheRowAndAsksForTheScoreAgain() async throws {
         let fake = FakeFindScores()
+        let gate = Latch()
         let r = try rig(osm: [candidate(FindFixtures.osm, id: "p1", zone: nil)], mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Denver")],
-                        scores: fake, mapkitDelay: .milliseconds(400))
+                        scores: fake, mapkitGate: gate)
         r.model.text = "viewpoints"
         r.model.searchHere()
         // The first list holds the OSM candidate alone: no zone stated, so the longitude guess, flagged.
-        #expect(await waitUntil(.seconds(20)) { !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { !r.model.rows.isEmpty })
         #expect(r.model.phase == .discovering && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate))
-        // Apple Maps answers: the merged place has a stated zone, and the row, which keeps its id, takes it.
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        // Apple Maps answers (the test lets it): the merged place has a stated zone, and the row, which keeps its id, takes it.
+        gate.open()
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         let row = try #require(r.model.rows.first)
-        #expect(r.model.rows.count == 1 && row.zone == PlaceZone(identifier: "America/Denver", basis: .source))
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.score?.zoneIdentifier == "America/Denver" && r.model.rows.first?.score?.zoneIsEstimate == false },
+        #expect(r.model.rows.count == 1 && row.zone == PlaceZone(identifier: "America/Denver", basis: .source), "rows \(r.model.rows.count), zone \(String(describing: row.zone)), sources \(row.sourceNames)")
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.score?.zoneIdentifier == "America/Denver" && r.model.rows.first?.score?.zoneIsEstimate == false },
                 "a score asked for in the guessed zone was asked for again in the stated one")
     }
 
     @Test func aSourceThatAnswersLaterAndDisagreesTakesTheZoneBackOffTheRow() async throws {
+        let gate = Latch()
         let r = try rig(osm: [candidate(FindFixtures.osm, id: "p1", zone: "America/Denver")],
-                        mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Chicago")], mapkitDelay: .milliseconds(400))
+                        mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Chicago")], mapkitGate: gate)
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { !r.model.rows.isEmpty })
         #expect(r.model.phase == .discovering && r.model.rows.first?.zone == PlaceZone(identifier: "America/Denver", basis: .source), "OSM alone stated Denver")
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
-        #expect(r.model.rows.count == 1 && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate), "now two sources differ: nobody's zone")
+        gate.open()
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
+        #expect(r.model.rows.count == 1 && r.model.rows.first?.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate), "now two sources differ: nobody's zone (zone \(String(describing: r.model.rows.first?.zone)), sources \(String(describing: r.model.rows.first?.sourceNames)))")
     }
 
     // MARK: Order of bases
@@ -185,7 +208,7 @@ import IterDiscovery
         let row = try await search(r)
         #expect(row.zone?.basis == .estimate)
         r.model.select(row.id)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.zone?.basis == .lookup })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.zone?.basis == .lookup })
         #expect(r.model.rows.first?.zone == PlaceZone(identifier: "America/Denver", basis: .lookup))
     }
 }

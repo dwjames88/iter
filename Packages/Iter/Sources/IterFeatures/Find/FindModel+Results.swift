@@ -293,6 +293,7 @@ extension FindModel {
     }
 
     private func receive(_ list: [SearchCompletion]) {
+        completionListsReceived += 1
         // A list that lands after the field was cleared is for text that is gone.
         guard suggestions.lookup != nil else { return }
         rawCompletions = list
