@@ -76,6 +76,9 @@ public enum TokenCodec {
         let c = t.lightRGB
         var x: [(key: String, value: OrderedJSON)] = [("dark", .string(t.darkRGB.hex))]
         if let s = t.systemAlias { x.append(("system", .string(s))) }
+        if let hc = t.highContrast {
+            x.append(("highContrast", .object([("light", .string(hc.light)), ("dark", .string(hc.dark))])))
+        }
         return .object([
             ("$type", .string("color")),
             ("$value", .object([
@@ -105,12 +108,24 @@ public enum TokenCodec {
                 ("fontWeight", .number(Double(t.weight.number))),
             ])),
             ("$description", .string(t.description)),
-            ("$extensions", ext([
-                ("textStyle", .string(t.style.rawValue)),
-                ("design", .string(t.design.rawValue)),
-                ("monospacedDigits", .bool(t.monospacedDigits)),
-            ])),
+            ("$extensions", ext(typographyExtension(t))),
         ])
+    }
+
+    private static func typographyExtension(_ t: TypographyToken) -> [(key: String, value: OrderedJSON)] {
+        var x: [(key: String, value: OrderedJSON)] = [
+            ("textStyle", .string(t.style.rawValue)),
+            ("design", .string(t.design.rawValue)),
+            ("monospacedDigits", .bool(t.monospacedDigits)),
+        ]
+        if let m = t.mac {
+            x.append(("mac", .object([
+                ("textStyle", .string(m.style.rawValue)),
+                ("fontSize", .object([("value", .number(m.style.macPoints)), ("unit", .string("px"))])),
+                ("fontWeight", .number(Double(m.weight.number))),
+            ])))
+        }
+        return x
     }
 
     // MARK: Import
@@ -156,8 +171,16 @@ public enum TokenCodec {
             guard let rgb = RGB(hex: d.uppercased()) else { throw TokenError("Token \(name) has a bad dark hex \(d)") }
             dark = rgb
         }
+        var highContrast: ColorToken.HighContrast?
+        if let hc = iterExtension(node)?["highContrast"] {
+            guard let l = hc["light"]?.stringValue.flatMap({ RGB(hex: $0.uppercased()) }),
+                  let d = hc["dark"]?.stringValue.flatMap({ RGB(hex: $0.uppercased()) }) else {
+                throw TokenError("Token \(name) has a bad highContrast pair")
+            }
+            highContrast = .init(light: l.hex, dark: d.hex)
+        }
         return ColorToken(name, light: light.hex, dark: dark.hex, system: iterExtension(node)?["system"]?.stringValue,
-                          node["$description"]?.stringValue ?? "")
+                          highContrast: highContrast, node["$description"]?.stringValue ?? "")
     }
 
     private static func points(_ v: OrderedJSON?, _ name: String) throws -> Double {
@@ -180,7 +203,15 @@ public enum TokenCodec {
         let design = x["design"]?.stringValue.flatMap(FontDesignName.init(rawValue:)) ?? .standard
         let number = Int(node["$value"]?["fontWeight"]?.numberValue ?? 400)
         guard let weight = FontWeightName(number: number) else { throw TokenError("Typography token \(name) has unsupported fontWeight \(number)") }
-        return TypographyToken(name, style, weight, design, monoDigits: x["monospacedDigits"]?.boolValue ?? false,
+        var mac: TypographyToken.MacOverride?
+        if let m = x["mac"] {
+            guard let ms = m["textStyle"]?.stringValue.flatMap(TextStyleName.init(rawValue:)),
+                  let mw = FontWeightName(number: Int(m["fontWeight"]?.numberValue ?? 400)) else {
+                throw TokenError("Typography token \(name) has a bad mac override")
+            }
+            mac = .init(ms, mw)
+        }
+        return TypographyToken(name, style, weight, design, monoDigits: x["monospacedDigits"]?.boolValue ?? false, mac: mac,
                                node["$description"]?.stringValue ?? "")
     }
 
@@ -201,7 +232,8 @@ public enum TokenCodec {
         """
         for t in registry.colors {
             let sys = t.systemAlias.map { ", system: \(q($0))" } ?? ""
-            out += "        ColorToken(\(q(t.name)), light: \(q(t.light)), dark: \(q(t.dark))\(sys), \(q(t.description))),\n"
+            let hc = t.highContrast.map { ", highContrast: .init(light: \(q($0.light)), dark: \(q($0.dark)))" } ?? ""
+            out += "        ColorToken(\(q(t.name)), light: \(q(t.light)), dark: \(q(t.dark))\(sys)\(hc), \(q(t.description))),\n"
         }
         out += "    ]\n\n    public static let dimensions: [DimensionToken] = [\n"
         for t in registry.dimensions {
@@ -209,7 +241,8 @@ public enum TokenCodec {
         }
         out += "    ]\n\n    public static let typography: [TypographyToken] = [\n"
         for t in registry.typography {
-            out += "        TypographyToken(\(q(t.name)), .\(t.style.rawValue), .\(t.weight.rawValue), .\(t.design.rawValue), monoDigits: \(t.monospacedDigits), \(q(t.description))),\n"
+            let mac = t.mac.map { ", mac: .init(.\($0.style.rawValue), .\($0.weight.rawValue))" } ?? ""
+            out += "        TypographyToken(\(q(t.name)), .\(t.style.rawValue), .\(t.weight.rawValue), .\(t.design.rawValue), monoDigits: \(t.monospacedDigits)\(mac), \(q(t.description))),\n"
         }
         out += "    ]\n}\n"
         return out

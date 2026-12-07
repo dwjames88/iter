@@ -6,14 +6,23 @@ import IterModel
 public enum LightText {
     // MARK: Windows and intents
 
-    /// The name printed beside every score: "Sunset · 38".
+    /// The name printed beside every score: "Golden hour · 38". The evening golden window is **Golden hour** everywhere ("Sunset" is only
+    /// the event, DESIGN 6.4) and both blue windows are **Blue hour**; a menu that lists both blue windows uses `menuName`.
     public static func name(_ kind: LightWindowKind) -> String {
         switch kind {
-        case .blueMorning: String(localized: "Morning Blue Hour", bundle: .module, comment: "Light window: civil twilight before sunrise")
+        case .blueMorning, .blueEvening: String(localized: "Blue hour", bundle: .module, comment: "Light window: civil twilight, before sunrise or after sunset")
         case .goldenMorning: String(localized: "Sunrise", bundle: .module, comment: "Light window: golden hour after sunrise")
-        case .goldenEvening: String(localized: "Sunset", bundle: .module, comment: "Light window: golden hour before sunset")
-        case .blueEvening: String(localized: "Evening Blue Hour", bundle: .module, comment: "Light window: civil twilight after sunset")
+        case .goldenEvening: String(localized: "Golden hour", bundle: .module, comment: "Light window: golden hour before sunset")
         case .night: String(localized: "Night", bundle: .module, comment: "Light window: astronomical night")
+        }
+    }
+
+    /// The name in a menu that lists every window: the two blue windows say which they are ("Morning Blue Hour", "Evening Blue Hour").
+    public static func menuName(_ kind: LightWindowKind) -> String {
+        switch kind {
+        case .blueMorning: String(localized: "Morning Blue Hour", bundle: .module, comment: "Light window in a menu that lists both blue windows: civil twilight before sunrise")
+        case .blueEvening: String(localized: "Evening Blue Hour", bundle: .module, comment: "Light window in a menu that lists both blue windows: civil twilight after sunset")
+        default: name(kind)
         }
     }
 
@@ -22,7 +31,7 @@ public enum LightText {
         switch kind {
         case .blueMorning: String(localized: "Blue AM", bundle: .module, comment: "Short light window name for pins")
         case .goldenMorning: String(localized: "Sunrise", bundle: .module, comment: "Short light window name for pins")
-        case .goldenEvening: String(localized: "Sunset", bundle: .module, comment: "Short light window name for pins")
+        case .goldenEvening: String(localized: "Golden hour", bundle: .module, comment: "Short light window name for pins")
         case .blueEvening: String(localized: "Blue PM", bundle: .module, comment: "Short light window name for pins")
         case .night: String(localized: "Night", bundle: .module, comment: "Short light window name for pins")
         }
@@ -74,12 +83,12 @@ public enum LightText {
 
     // MARK: Scores
 
-    /// "Sunset · 38", or just "Sunset" when there is no score. `score` is 0...100.
+    /// "Golden hour · 38", or just "Golden hour" when there is no score. `score` is 0...100.
     public static func headline(_ kind: LightWindowKind, score: Int?, locale: Locale = .current) -> String {
         guard let score else { return name(kind) }
         let n = score.formatted(.number.locale(locale))
         return String(localized: "\(name(kind)) · \(n)", bundle: .module, locale: locale,
-                      comment: "Window name and Light Index score, e.g. Sunset · 38")
+                      comment: "Window name and Light Index score, e.g. Golden hour · 38")
     }
 
     /// "55–75" for a plausible range, nil when the range is a single value.

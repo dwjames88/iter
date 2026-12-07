@@ -4,9 +4,26 @@ import Foundation
 public enum TextStyleName: String, CaseIterable, Sendable {
     case largeTitle, title, title2, title3, headline, subheadline, body, callout, footnote, caption, caption2
 
-    /// Default macOS point size of the style at the standard Dynamic Type setting. Reference value for design tools only;
-    /// the app uses the system style, so it scales.
+    /// Default iPhone point size of the style at the standard Dynamic Type setting (`large`). The DTCG `fontSize` of a token.
+    /// Reference value for design tools only; the app uses the system style, so it scales.
     public var referencePoints: Double {
+        switch self {
+        case .largeTitle: 34
+        case .title: 28
+        case .title2: 22
+        case .title3: 20
+        case .headline: 17
+        case .subheadline: 15
+        case .body: 17
+        case .callout: 16
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        }
+    }
+
+    /// Default macOS point size of the style. macOS does not scale with Dynamic Type.
+    public var macPoints: Double {
         switch self {
         case .largeTitle: 26
         case .title: 22
@@ -64,17 +81,31 @@ public enum FontDesignName: String, CaseIterable, Sendable {
 /// A colour with light and dark values. `systemAlias` names a system colour that wins at runtime
 /// (the hex values are then only the resolved reference).
 public struct ColorToken: Sendable, Hashable {
+    /// The value under Increase Contrast, for the tokens that have one (`accent/primary` has `accent/primaryHC`).
+    /// A token without a pair keeps its value.
+    public struct HighContrast: Sendable, Hashable {
+        public var light: String
+        public var dark: String
+        public init(light: String, dark: String) {
+            self.light = light
+            self.dark = dark
+        }
+    }
+
     public var name: String
     public var light: String
     public var dark: String
     public var systemAlias: String?
+    public var highContrast: HighContrast?
     public var description: String
 
-    public init(_ name: String, light: String, dark: String, system: String? = nil, _ description: String) {
+    public init(_ name: String, light: String, dark: String, system: String? = nil, highContrast: HighContrast? = nil,
+                _ description: String) {
         self.name = name
         self.light = light
         self.dark = dark
         self.systemAlias = system
+        self.highContrast = highContrast
         self.description = description
     }
 }
@@ -92,22 +123,40 @@ public struct DimensionToken: Sendable, Hashable {
 }
 
 public struct TypographyToken: Sendable, Hashable {
+    /// What a token reads on the Mac when it differs from the iPhone (`type/name` is `title` bold on iOS and `title2`
+    /// semibold on the Mac). `style` and `weight` are the iOS values.
+    public struct MacOverride: Sendable, Hashable {
+        public var style: TextStyleName
+        public var weight: FontWeightName
+        public init(_ style: TextStyleName, _ weight: FontWeightName) {
+            self.style = style
+            self.weight = weight
+        }
+    }
+
     public var name: String
     public var style: TextStyleName
     public var weight: FontWeightName
     public var design: FontDesignName
     public var monospacedDigits: Bool
+    public var mac: MacOverride?
     public var description: String
 
     public init(_ name: String, _ style: TextStyleName, _ weight: FontWeightName, _ design: FontDesignName,
-                monoDigits: Bool, _ description: String) {
+                monoDigits: Bool, mac: MacOverride? = nil, _ description: String) {
         self.name = name
         self.style = style
         self.weight = weight
         self.design = design
         self.monospacedDigits = monoDigits
+        self.mac = mac
         self.description = description
     }
+
+    /// The style on the Mac.
+    public var macStyle: TextStyleName { mac?.style ?? style }
+    /// The weight on the Mac.
+    public var macWeight: FontWeightName { mac?.weight ?? weight }
 }
 
 /// An sRGB colour parsed from `#RRGGBB`.
@@ -140,6 +189,12 @@ public struct RGB: Sendable, Hashable {
 public extension ColorToken {
     var lightRGB: RGB { RGB(hex: light) ?? RGB(red: 255, green: 0, blue: 255) }
     var darkRGB: RGB { RGB(hex: dark) ?? RGB(red: 255, green: 0, blue: 255) }
+
+    /// The resolved colour for an appearance and Increase Contrast setting. A token with no pair keeps its value.
+    func rgb(dark isDark: Bool, increasedContrast: Bool = false) -> RGB {
+        if increasedContrast, let hc = highContrast, let rgb = RGB(hex: isDark ? hc.dark : hc.light) { return rgb }
+        return isDark ? darkRGB : lightRGB
+    }
 }
 
 public extension TokenValues {

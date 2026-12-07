@@ -77,12 +77,20 @@ struct TimeTextTests {
 
 @Suite("Text.Light")
 struct LightTextTests {
+    /// The evening golden window is "Golden hour" everywhere ("Sunset" is only the event) and both blue windows are "Blue hour"; a menu that
+    /// lists both blue windows says which each is (DESIGN 6.4).
+    @Test func menusNameBothBlueWindows() {
+        #expect(LightText.menuName(.blueMorning) == "Morning Blue Hour" && LightText.menuName(.blueEvening) == "Evening Blue Hour")
+        for kind in [LightWindowKind.goldenMorning, .goldenEvening, .night] { #expect(LightText.menuName(kind) == LightText.name(kind)) }
+        #expect(LightText.name(.goldenEvening) == "Golden hour" && LightText.name(.blueMorning) == "Blue hour" && LightText.name(.blueEvening) == "Blue hour")
+    }
+
     @Test func namesAndSymbolsForAllWindows() {
         let table: [(LightWindowKind, String, String, String)] = [
             (.goldenMorning, "Sunrise", "Sunrise", "sunrise.fill"),
-            (.goldenEvening, "Sunset", "Sunset", "sunset.fill"),
-            (.blueMorning, "Morning Blue Hour", "Blue AM", "sun.haze.fill"),
-            (.blueEvening, "Evening Blue Hour", "Blue PM", "moon.haze.fill"),
+            (.goldenEvening, "Golden hour", "Golden hour", "sunset.fill"),
+            (.blueMorning, "Blue hour", "Blue AM", "sun.haze.fill"),
+            (.blueEvening, "Blue hour", "Blue PM", "moon.haze.fill"),
             (.night, "Night", "Night", "moon.stars.fill"),
         ]
         #expect(table.count == LightWindowKind.allCases.count)
@@ -101,8 +109,8 @@ struct LightTextTests {
     }
 
     @Test func scores() {
-        #expect(LightText.headline(.goldenEvening, score: 38, locale: us) == "Sunset · 38")
-        #expect(LightText.headline(.goldenEvening, score: nil, locale: us) == "Sunset")
+        #expect(LightText.headline(.goldenEvening, score: 38, locale: us) == "Golden hour · 38")
+        #expect(LightText.headline(.goldenEvening, score: nil, locale: us) == "Golden hour")
         #expect(LightText.range(55...75, locale: us) == "55–75")
         #expect(LightText.range(60...60, locale: us) == nil)
         #expect(LightText.accessibilityDescription(.night, score: 12, locale: us) == "Night, Light Index 12")

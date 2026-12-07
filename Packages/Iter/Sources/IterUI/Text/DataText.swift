@@ -98,4 +98,40 @@ public enum DataText {
         return String(localized: "\(model) · \(age)", bundle: .module, locale: locale,
                       comment: "Provenance line: model, then data age, e.g. GFS · Updated 12 min ago")
     }
+
+    // MARK: Source lines (DESIGN 6.1)
+
+    /// The age of a datum as the source line says it: "just now" under a minute, minutes under 2 h, hours under 48 h, then
+    /// the date.
+    public static func sourceAge(of fetchedAt: Date, now: Date, in zone: TimeZone = .autoupdatingCurrent, locale: Locale = .current) -> String {
+        let s = max(0, now.timeIntervalSince(fetchedAt))
+        if s < 60 { return String(localized: "just now", bundle: .module, locale: locale, comment: "Age of a datum under a minute") }
+        if s < 2 * 3600 {
+            let m = Int(s / 60).formatted(.number.locale(locale))
+            return String(localized: "\(m) min ago", bundle: .module, locale: locale, comment: "Age of a datum in minutes, e.g. 42 min ago")
+        }
+        if s < 48 * 3600 {
+            let h = Int(s / 3600).formatted(.number.locale(locale))
+            return String(localized: "\(h) h ago", bundle: .module, locale: locale, comment: "Age of a datum in hours, e.g. 5 h ago")
+        }
+        return TimeText.dateLine(LocalDay(fetchedAt, in: zone), today: LocalDay(now, in: zone), locale: locale)
+    }
+
+    /// "NOAA HRRR · run 5:00 PM · 42 min ago": the source, the model run in the place's local time when known, then the age.
+    public static func sourceLine(source: String, run: Date?, fetchedAt: Date, now: Date, in zone: TimeZone,
+                                  locale: Locale = .current) -> String {
+        let age = sourceAge(of: fetchedAt, now: now, in: zone, locale: locale)
+        guard let run else {
+            return String(localized: "\(source) · \(age)", bundle: .module, locale: locale, comment: "Source line without a run: source, age")
+        }
+        let t = TimeText.time(run, in: zone, locale: locale)
+        return String(localized: "\(source) · run \(t) · \(age)", bundle: .module, locale: locale,
+                      comment: "Source line: source, model run time, age, e.g. NOAA HRRR · run 5:00 PM · 42 min ago")
+    }
+
+    /// "Stale, as of 6:29 AM": the clock time, with the day word when it is not today.
+    public static func staleText(asOf: Date, now: Date, in zone: TimeZone, locale: Locale = .current) -> String {
+        let t = TimeText.timeWithDay(asOf, in: zone, now: now, locale: locale)
+        return String(localized: "Stale, as of \(t)", bundle: .module, locale: locale, comment: "A stale datum and when it was current, e.g. Stale, as of 6:29 AM")
+    }
 }

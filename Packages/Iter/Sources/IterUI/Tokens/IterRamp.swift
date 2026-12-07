@@ -1,8 +1,8 @@
 import Foundation
 
 /// The Light Index colour ramp, as plain numbers. The fill is a continuous function of the score (0 to 100): linear
-/// interpolation in sRGB between the `light/ramp/*` stops (0, 25, 50, 75, 100) of the appearance. The text on it is ink
-/// below the appearance's switch score and the inverse colour from it up. Pure, so tests can check any score.
+/// interpolation in sRGB between the `light/ramp/*` stops (0, 25, 50, 75, 100) of the appearance. The text on it is chosen
+/// from the fill's luminance (`textTone`). Pure, so tests can check any score.
 public enum IterRamp {
     public static let stopScores = [0, 25, 50, 75, 100]
 
@@ -28,14 +28,31 @@ public enum IterRamp {
 
     public static func fill(score: Int, dark: Bool) -> RGB { fill(score: Double(score), dark: dark) }
 
-    /// The score from which the chip text is the inverse colour (light 100, dark 0: white on every dark chip).
-    public static func switchScore(dark: Bool) -> Int {
-        Int(TokenValues.dimension(dark ? "light/rampText/switchScore/dark" : "light/rampText/switchScore/light"))
+    /// Which colour the text on a fill takes (DESIGN 4.1). Chosen from the fill's relative luminance, in both appearances:
+    /// ink from 0.21 up; black from 0.179 to 0.21, where neither ink nor white reaches 4.5:1; white below 0.179.
+    public enum TextTone: Sendable, Hashable { case ink, onBright, inverse }
+
+    public static let inkLuminance = 0.21
+    public static let brightLuminance = 0.179
+
+    public static func textTone(fillLuminance l: Double) -> TextTone {
+        if l >= inkLuminance { return .ink }
+        if l >= brightLuminance { return .onBright }
+        return .inverse
+    }
+
+    public static func textTone(score: Double, dark: Bool) -> TextTone {
+        textTone(fillLuminance: fill(score: score, dark: dark).relativeLuminance)
     }
 
     /// Text, score and symbol colour on the fill at this score.
     public static func text(score: Double, dark: Bool) -> RGB {
-        let token = TokenValues.color(clamp(score) >= Double(switchScore(dark: dark)) ? "light/rampText/inverse" : "light/rampText/ink")
+        let name = switch textTone(score: score, dark: dark) {
+        case .ink: "light/rampText/ink"
+        case .onBright: "light/rampText/onBright"
+        case .inverse: "light/rampText/inverse"
+        }
+        let token = TokenValues.color(name)
         return dark ? token.darkRGB : token.lightRGB
     }
 

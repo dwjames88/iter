@@ -16,6 +16,7 @@ public enum IterColor {
     public static let accentPressed = make("accent/pressed")
     public static let accentDisabled = make("accent/disabled")
     public static let accentEmphasis = make("accent/emphasis")
+    public static let accentPrimaryHC = make("accent/primaryHC")
     public static let onAccent = make("accent/onAccent")
     public static let selection = make("selection/fill")
     public static let focusRing = make("focus/ring")
@@ -24,6 +25,8 @@ public enum IterColor {
     public static let routeInactive = make("route/inactive")
     public static let mapPin = make("map/pin")
     public static let mapPinInactive = make("map/pinInactive")
+    public static let mapCasing = make("map/casing")
+    public static let mapPlate = make("map/plate")
     public static let userLocation = make("map/userLocation")
     // Light moment
     public static let brandDot = make("brand/dot")
@@ -89,25 +92,44 @@ public enum IterColor {
         #elseif canImport(UIKit)
         if let alias = token.systemAlias, let system = systemColor(alias) { return Color(uiColor: system) }
         #endif
-        return dynamic(light: token.lightRGB, dark: token.darkRGB)
+        return dynamic(light: token.lightRGB, dark: token.darkRGB,
+                       highContrastLight: token.highContrast.flatMap { RGB(hex: $0.light) },
+                       highContrastDark: token.highContrast.flatMap { RGB(hex: $0.dark) })
     }
 
-    /// A colour that resolves to `light` or `dark` with the appearance (macOS and iOS).
-    public static func dynamic(light l: RGB, dark d: RGB) -> Color {
+    /// A colour that resolves to `light` or `dark` with the appearance (macOS and iOS), and to the high-contrast pair under
+    /// Increase Contrast when one is given. Views that read the SwiftUI environment resolve through `IterTone` instead,
+    /// which follows `colorSchemeContrast`.
+    public static func dynamic(light l: RGB, dark d: RGB, highContrastLight hl: RGB? = nil, highContrastDark hd: RGB? = nil) -> Color {
         #if canImport(AppKit)
         return Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let c = isDark ? d : l
+            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
+            let isHigh = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
+            let c = isHigh ? ((isDark ? hd : hl) ?? (isDark ? d : l)) : (isDark ? d : l)
             return NSColor(srgbRed: CGFloat(c.red) / 255, green: CGFloat(c.green) / 255, blue: CGFloat(c.blue) / 255, alpha: 1)
         })
         #elseif canImport(UIKit)
         return Color(uiColor: UIColor { traits in
-            let c = traits.userInterfaceStyle == .dark ? d : l
+            let isDark = traits.userInterfaceStyle == .dark
+            let isHigh = traits.accessibilityContrast == .high
+            let c = isHigh ? ((isDark ? hd : hl) ?? (isDark ? d : l)) : (isDark ? d : l)
             return UIColor(red: CGFloat(c.red) / 255, green: CGFloat(c.green) / 255, blue: CGFloat(c.blue) / 255, alpha: 1)
         })
         #else
         return Color(red: Double(l.red) / 255, green: Double(l.green) / 255, blue: Double(l.blue) / 255)
         #endif
+    }
+
+    /// The colour of a token in this environment: the appearance, and the Increase Contrast value where the token has one.
+    public static func resolve(_ name: String, in environment: EnvironmentValues) -> Color {
+        resolve(TokenValues.color(name), in: environment)
+    }
+
+    public static func resolve(_ token: ColorToken, in environment: EnvironmentValues) -> Color {
+        if token.systemAlias != nil { return color(for: token) }
+        let c = token.rgb(dark: environment.colorScheme == .dark, increasedContrast: environment.iterContrast == .increased)
+        return Color(.sRGB, red: Double(c.red) / 255, green: Double(c.green) / 255, blue: Double(c.blue) / 255, opacity: 1)
     }
 
     /// System colour aliases the registry may name. Unknown aliases fall back to the token's hex values.
@@ -149,6 +171,15 @@ public enum IterColor {
     #endif
 }
 
+public extension EnvironmentValues {
+    /// Increase Contrast for a render the system cannot set: previews and snapshot tests (SwiftUI's own
+    /// `colorSchemeContrast` is read-only, and on the Mac it does not follow a window's appearance). nil follows the system.
+    @Entry var iterContrastOverride: ColorSchemeContrast?
+
+    /// Increase Contrast as the components read it: the override when there is one, else the system's.
+    var iterContrast: ColorSchemeContrast { iterContrastOverride ?? colorSchemeContrast }
+}
+
 /// A text colour that is the concrete First Light ink normally, and the system hierarchical style on a selected
 /// system-list row (`backgroundProminence == .increased`, where the system fills the row with the accent).
 public struct IterInk: ShapeStyle {
@@ -167,6 +198,54 @@ public struct IterInk: ShapeStyle {
     public func opacity(_ opacity: Double) -> Color { color.opacity(opacity) }
 
     public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
-        environment.backgroundProminence == .increased ? AnyShapeStyle(hierarchical) : AnyShapeStyle(color)
+        environment.backgroundProminence == .increased ? AnyShapeStyle(hierarchical) : AnyShapeStyle(IterColor.resolve(token, in: environment))
     }
+}
+
+/// The text colours of the kit's components: the system's vibrant `.primary` and `.secondary` on glass (`isOnGlass`, DESIGN 5.1),
+/// and the First Light tokens `text/primary` and `text/secondary` (with the Increase Contrast value) on an opaque ground.
+public struct IterText: ShapeStyle, Sendable {
+    enum Level: Sendable { case primary, secondary, tertiary }
+    let level: Level
+
+    public static let primary = IterText(level: .primary)
+    public static let secondary = IterText(level: .secondary)
+    /// Decoration and disabled labels only; never information.
+    public static let tertiary = IterText(level: .tertiary)
+
+    public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        if environment.isOnGlass {
+            switch level {
+            case .primary: return AnyShapeStyle(HierarchicalShapeStyle.primary)
+            case .secondary: return AnyShapeStyle(HierarchicalShapeStyle.secondary)
+            case .tertiary: return AnyShapeStyle(HierarchicalShapeStyle.tertiary)
+            }
+        }
+        let token = switch level { case .primary: "text/primary"; case .secondary: "text/secondary"; case .tertiary: "text/tertiary" }
+        return AnyShapeStyle(IterColor.resolve(token, in: environment))
+    }
+}
+
+/// A token as a `ShapeStyle` that reads the environment: the appearance and Increase Contrast. Components use it for every
+/// colour that has an Increase Contrast value (`status/warning`, `status/danger`, `accent/emphasis`) and for the rest, so
+/// one path resolves them all.
+public struct IterTone: ShapeStyle, Hashable, Sendable {
+    public let token: String
+
+    public init(_ token: String) { self.token = token }
+
+    public static let ink = IterTone("text/primary")
+    public static let secondary = IterTone("text/secondary")
+    public static let warning = IterTone("status/warning")
+    public static let danger = IterTone("status/danger")
+    public static let noForecast = IterTone("status/noForecast")
+    public static let accentEmphasis = IterTone("accent/emphasis")
+    public static let onAccent = IterTone("accent/onAccent")
+    public static let separator = IterTone("separator/default")
+    public static let card = IterTone("background/control")
+    public static let module = IterTone("background/module")
+    public static let selection = IterTone("selection/fill")
+    public static let casing = IterTone("map/casing")
+
+    public func resolve(in environment: EnvironmentValues) -> Color { IterColor.resolve(token, in: environment) }
 }
