@@ -46,10 +46,15 @@ extension AppContainer {
     ///   next launch (the Settings pane says so).
     /// - **Seed.** `-IterSeedTrip YES` adds the sample library, except on the real store.
     ///
+    /// - **Clock.** `now` when the caller gives one (tests; the iOS shell passes its own), else the fixed clock of
+    ///   `-IterNow` (in-memory launches only, so a real library's day never moves), else the system clock. With the fixed clock
+    ///   the sample library starts "tomorrow" from it, so the sample trip and every score are the wireframes' (SAMPLE-DATA.md).
+    ///
     /// - Parameter appVersion: for the User-Agent (app name and version only); the bundle's version when nil.
     public static func live(options: LaunchOptions, bundleID: String?, environment: [String: String],
                             realStoreURL: URL = AppContainer.defaultRealStoreURL, appVersion: String? = nil,
-                            now: @escaping @Sendable () -> Date = { Date() }) throws -> AppContainer {
+                            now: (@Sendable () -> Date)? = nil) throws -> AppContainer {
+        let now = now ?? launchClock(options)
         let placement: StorePlacement
         do {
             placement = try StorePlacement.resolve(bundleID: bundleID, options: options, environment: environment, realStoreURL: realStoreURL)
@@ -105,8 +110,34 @@ extension AppContainer {
             return engine.with(libraryProfile: LibraryProfile.current(in: library))
         }
         container.recoveryNoticeWriter = built.recoveryWriter
-        if seed { SampleLibrary.seed(into: built.library, now: now()) }
+        if seed {
+            let seeded = SampleLibrary.seed(into: built.library, now: now())
+            // A render with the fixed clock says what it seeded, so a log shows the clock took (the smoke launch greps it).
+            if options.fixedNow != nil, let trip = built.library.trips.trip(id: seeded.canyonCountryID), let start = LocalDay(iso: trip.startDayISO) {
+                print(fixedClockLine(clock: now(), tripName: trip.name, start: start, dayCount: trip.dayCount, recents: options.seedsSampleRecents))
+                fflush(stdout)
+            }
+        }
         return container
+    }
+
+    /// The clock of a launch: `-IterNow` when it is honoured, else the system clock.
+    static func launchClock(_ options: LaunchOptions) -> @Sendable () -> Date {
+        guard let fixed = options.fixedNow else { return { Date() } }
+        return { fixed }
+    }
+
+    /// `iter-now: clock=2026-12-08T01:20:00Z trip="Canyon Country" days=2026-12-08..2026-12-11 count=4 recents=2`
+    static func fixedClockLine(clock: Date, tripName: String, start: LocalDay, dayCount: Int, recents: Bool) -> String {
+        let end = start.adding(days: max(0, dayCount - 1))
+        return "iter-now: clock=\(ISO8601DateFormatter().string(from: clock)) trip=\"\(tripName)\" days=\(start)..\(end) count=\(dayCount) recents=\(recents ? SampleRecents.queries.count : 0)"
+    }
+
+    /// A completer for the Suggestions list, one per search model: the sample completer in sample mode (it completes from the
+    /// curated catalogue and the header reads "Sample Places"); nil until the MapKit adapter arrives (phase 3), when `FindModel`
+    /// shows no Apple Maps rows.
+    public func makeSearchCompleter() -> (any SearchCompleting)? {
+        dataMode == .sample ? SampleCompleter() : nil
     }
 }
 
