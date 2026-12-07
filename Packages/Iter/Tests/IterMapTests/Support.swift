@@ -3,6 +3,17 @@ import IterFeatures
 import IterModel
 @testable import IterMap
 
+/// Which configuration the tests were built in, for the `map-measure:` lines.
+enum BuildKind {
+    static var name: String {
+        #if DEBUG
+        "debug"
+        #else
+        "release"
+        #endif
+    }
+}
+
 enum Fixtures {
     static let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
 

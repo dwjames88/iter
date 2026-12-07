@@ -157,12 +157,12 @@ import Testing
     }
 
     /// P9, labelled for what it is: the mean time to render a new pin image in this process. `ImageRenderer` on this Mac, a
-    /// debug test build; the budget is for Release on a device.
+    /// test build (the line says which); the budget is for Release on a device.
     @Test func measureTheFirstRenderOfNewPinImages() {
         let cache = PinBitmapCache()
         for score in 0...100 { _ = cache.pin(for: key(result(score: score), scale: 3)) }
         let s = cache.statistics
-        print("map-measure: P9 pin first render (debug test build, \(Self.platform), 101 distinct images, scale 3): mean \(String(format: "%.2f", s.averageRenderMilliseconds)) ms; budget 2 ms is for Release on a device")
+        print("map-measure: P9 pin first render (\(BuildKind.name) test build, \(Self.platform), 101 distinct images, scale 3): mean \(String(format: "%.2f", s.averageRenderMilliseconds)) ms; budget 2 ms is for Release on a device")
         #expect(s.renders == 101)
         #expect(s.averageRenderMilliseconds < 25)   // a loose guard against a pathological render, not the budget
     }

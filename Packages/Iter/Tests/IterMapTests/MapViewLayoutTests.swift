@@ -213,7 +213,7 @@ import AppKit
 
     /// P6, relative, labelled: a scripted pan of this map in the iOS simulator, with 40 pins and with 2,000 result pins, three runs of
     /// each in the same process, compared by the median of the 95th-percentile frame interval. It shows how much worse 2,000 pins
-    /// make a pan of the new map than 40; it is a debug test build and a simulator, not `scripts/bench-pins.sh` and not a device,
+    /// make a pan of the new map than 40; it is a test build (the line says which) in a simulator, not `scripts/bench-pins.sh` and not a device,
     /// and the pan is `setCenter`, not a finger.
     @Test func measureARelativePanAtFortyAndTwoThousandPins() async {
         var p95: [Int: [Double]] = [:]
@@ -228,7 +228,7 @@ import AppKit
                 let createdBefore = IterAnnotationView.created
                 let result = await h.handle.runPanBench(seconds: 4)
                 let requests = h.controller.statistics.viewRequests - requestsBefore
-                print("map-measure: P6 relative pan, run \(run) (iOS simulator, debug test build) \(result.line) [during the pan: \(requests) views requested from the delegate, \(IterAnnotationView.created - createdBefore) created]")
+                print("map-measure: P6 relative pan, run \(run) (iOS simulator, \(BuildKind.name) test build) \(result.line) [during the pan: \(requests) views requested from the delegate, \(IterAnnotationView.created - createdBefore) created]")
                 p95[count, default: []].append(result.p95Milliseconds)
                 #expect(result.frames > 10)
             }
