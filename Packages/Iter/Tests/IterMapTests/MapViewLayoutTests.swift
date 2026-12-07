@@ -51,6 +51,24 @@ import AppKit
             RunLoop.main.run(until: Date().addingTimeInterval(seconds))
         }
 
+        /// Runs the run loop until the views on screen stop changing: the same count and the same frames at three samples in a row,
+        /// 0.25 s apart, or `timeout` passes. MapKit clusters and lays out over several run-loop turns after a camera change;
+        /// measuring before it is done would measure the transition.
+        @discardableResult
+        func waitForStableViews(timeout: TimeInterval = 8) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            var previous: [CGRect] = []
+            var same = 0
+            while Date() < deadline {
+                settle(0.25)
+                let now = handle.visibleFrames().map(\.frame).sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) }
+                if !now.isEmpty, now == previous { same += 1 } else { same = 0 }
+                previous = now
+                if same >= 3 { return true }
+            }
+            return false
+        }
+
         /// Runs the run loop until some annotation view is laid out on screen, or `timeout` passes. False if none ever was.
         @discardableResult
         func waitForViews(timeout: TimeInterval = 8) -> Bool {
@@ -75,7 +93,7 @@ import AppKit
         let h = Host()
         h.handle.seedPins(count: 50, center: Fixtures.moab, span: 0.2)
         h.handle.setCamera(center: Fixtures.moab, span: 0.2)
-        h.settle()
+        h.waitForViews()
         let frames = h.handle.visibleFrames()
         print("map-measure: after seeding 50 pins: \(frames.count) views laid out on screen, \(h.controller.statistics.viewRequests) requested from the delegate")
         #expect(h.handle.annotationCount == 50)
@@ -121,7 +139,8 @@ import AppKit
         var seen = 0
         for (centre, span) in fiveCameras() {
             h.handle.setCamera(center: centre, span: span)
-            h.settle(0.8)
+            let stable = h.waitForStableViews()
+            if !stable { print("map-measure: P7 camera span \(span) deg: views were still changing after 8 s; measured as they stood") }
             let frames = h.handle.visibleFrames()
             seen += frames.count
             let overlaps = h.handle.overlaps(tolerance: 2)
@@ -192,29 +211,31 @@ import AppKit
         #expect(abs(h.controller.mapView.region.center.latitude - region.center.latitude) < 1e-6)
     }
 
-    /// P6, relative, labelled: a scripted pan of this map in the iOS simulator, once with 40 pins and once with 2,000 result pins,
-    /// in the same process. It shows how much worse 2,000 pins make a pan of the new map than 40; it is a debug test build and a
-    /// simulator, not `scripts/bench-pins.sh` and not a device, and the pan is `setCenter`, not a finger.
+    /// P6, relative, labelled: a scripted pan of this map in the iOS simulator, with 40 pins and with 2,000 result pins, three runs of
+    /// each in the same process, compared by the median of the 95th-percentile frame interval. It shows how much worse 2,000 pins
+    /// make a pan of the new map than 40; it is a debug test build and a simulator, not `scripts/bench-pins.sh` and not a device,
+    /// and the pan is `setCenter`, not a finger.
     @Test func measureARelativePanAtFortyAndTwoThousandPins() async {
-        var lines: [String] = []
-        var p95: [Int: Double] = [:]
+        var p95: [Int: [Double]] = [:]
         for count in [40, 2000] {
-            let h = Host()
-            h.handle.seedPins(count: count, center: Fixtures.moab, span: Self.span, mix: .results)
-            h.handle.setCamera(center: Fixtures.moab, span: Self.span)
-            h.waitForViews()
-            h.settle(1.0)
-            let requestsBefore = h.controller.statistics.viewRequests
-            let createdBefore = IterAnnotationView.created
-            let result = await h.handle.runPanBench(seconds: 4)
-            let requests = h.controller.statistics.viewRequests - requestsBefore
-            lines.append(result.line + " [during the pan: \(requests) views requested from the delegate, \(IterAnnotationView.created - createdBefore) created, \(result.frames) frames]")
-            p95[count] = result.p95Milliseconds
-            #expect(result.frames > 10)
+            for run in 1...3 {
+                let h = Host()
+                h.handle.seedPins(count: count, center: Fixtures.moab, span: Self.span, mix: .results)
+                h.handle.setCamera(center: Fixtures.moab, span: Self.span)
+                h.waitForViews()
+                h.settle(1.0)
+                let requestsBefore = h.controller.statistics.viewRequests
+                let createdBefore = IterAnnotationView.created
+                let result = await h.handle.runPanBench(seconds: 4)
+                let requests = h.controller.statistics.viewRequests - requestsBefore
+                print("map-measure: P6 relative pan, run \(run) (iOS simulator, debug test build) \(result.line) [during the pan: \(requests) views requested from the delegate, \(IterAnnotationView.created - createdBefore) created]")
+                p95[count, default: []].append(result.p95Milliseconds)
+                #expect(result.frames > 10)
+            }
         }
-        for line in lines { print("map-measure: P6 relative pan (iOS simulator, debug test build) \(line)") }
-        if let small = p95[40], let large = p95[2000], small > 0 {
-            print("map-measure: P6 relative: p95 at 2,000 pins is \(String(format: "%.2f", large / small)) x its own p95 at 40 pins (gate: no more than 1.5 x, measured by bench-pins.sh in Release)")
+        func median(_ xs: [Double]) -> Double { xs.sorted()[xs.count / 2] }
+        if let small = p95[40].map(median), let large = p95[2000].map(median), small > 0 {
+            print("map-measure: P6 relative: median p95 at 2,000 pins \(String(format: "%.1f", large)) ms is \(String(format: "%.2f", large / small)) x its own median p95 at 40 pins \(String(format: "%.1f", small)) ms (gate: no more than 1.5 x, measured by bench-pins.sh in Release)")
         }
     }
     #endif

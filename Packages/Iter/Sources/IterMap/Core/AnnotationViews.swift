@@ -64,11 +64,14 @@ final class IterAnnotationView: MKAnnotationView {
             shown = token
             let spec = pin.spec
             apply(source.renderedPin(for: spec.content), content: spec.content)
-            clusteringIdentifier = spec.clusteringIdentifier
-            displayPriority = MKFeatureDisplayPriority(rawValue: Float(spec.priority.rawValue))
-            zPriority = spec.raisesToFront ? .max : .defaultUnselected
-            isDraggable = spec.isDraggable
-            isEnabled = spec.isSelectable
+            // Every property below is a call into MapKit: set only what differs.
+            if clusteringIdentifier != spec.clusteringIdentifier { clusteringIdentifier = spec.clusteringIdentifier }
+            let priority = MKFeatureDisplayPriority(rawValue: Float(spec.priority.rawValue))
+            if displayPriority != priority { displayPriority = priority }
+            let z: MKAnnotationViewZPriority = spec.raisesToFront ? .max : .defaultUnselected
+            if zPriority != z { zPriority = z }
+            if isDraggable != spec.isDraggable { isDraggable = spec.isDraggable }
+            if isEnabled != spec.isSelectable { isEnabled = spec.isSelectable }
             setAccessibility(label: spec.title, isElement: spec.isSelectable || !spec.title.isEmpty)
         } else if let cluster = annotation as? MKClusterAnnotation {
             guard let content = ClusterSummary.content(for: cluster.memberAnnotations) else { return }
@@ -77,31 +80,33 @@ final class IterAnnotationView: MKAnnotationView {
             shown = token
             apply(source.renderedPin(for: content), content: content)
             // A cluster is never itself clustered, and sits below the pins it replaces only by priority.
-            clusteringIdentifier = nil
-            displayPriority = .required
-            zPriority = .defaultUnselected
-            isDraggable = false
-            isEnabled = true
+            if clusteringIdentifier != nil { clusteringIdentifier = nil }
+            if displayPriority != .required { displayPriority = .required }
+            if zPriority != .defaultUnselected { zPriority = .defaultUnselected }
+            if isDraggable { isDraggable = false }
+            if !isEnabled { isEnabled = true }
             setAccessibility(label: ClusterSummary.accessibilityTitle(for: content), isElement: true)
         }
     }
 
     private func apply(_ rendered: RenderedPin, content: PinContent) {
-        image = rendered.image
-        centerOffset = rendered.centerOffset
+        if image !== rendered.image { image = rendered.image }
+        if centerOffset != rendered.centerOffset { centerOffset = rendered.centerOffset }
+        let mode: MKAnnotationView.CollisionMode
         switch content.kind {
         case .saved, .dropped, .stop, .legDirection, .cluster(.saved, _, _), .cluster(.stop, _, _), .cluster(.stopOtherDay, _, _):
-            collisionMode = .circle
+            mode = .circle
         default:
-            collisionMode = .rectangle
+            mode = .rectangle
         }
+        if collisionMode != mode { collisionMode = mode }
     }
 
     private func setAccessibility(label: String, isElement: Bool) {
         #if canImport(UIKit)
-        isAccessibilityElement = isElement
-        accessibilityLabel = label
-        accessibilityTraits = .button
+        if isAccessibilityElement != isElement { isAccessibilityElement = isElement }
+        if accessibilityLabel != label { accessibilityLabel = label }
+        if accessibilityTraits != .button { accessibilityTraits = .button }
         #else
         setAccessibilityElement(isElement)
         setAccessibilityLabel(label)
