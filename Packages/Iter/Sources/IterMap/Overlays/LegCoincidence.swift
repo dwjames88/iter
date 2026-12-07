@@ -19,8 +19,8 @@ enum LegCoincidence {
     /// The offset in points for each leg id that runs along earlier legs of its day. Legs that share nothing are absent.
     ///
     /// A leg is offset when most of it lies on the earlier legs together (an out and back is a leg that lies partly on each of two
-    /// earlier ones), by one offset for each earlier leg on the road at the busiest point, so three trips along one road are 5 and
-    /// 10 pt apart.
+    /// earlier ones), by one offset for each earlier leg on the road along most of it, so three trips along one road are 5 and 10 pt
+    /// apart.
     static func offsets(for legs: [LegValue]) -> [String: Double] {
         var out: [String: Double] = [:]
         var byDay: [Int: [LegValue]] = [:]
@@ -33,8 +33,8 @@ enum LegCoincidence {
         return out
     }
 
-    /// How many of `others` lie on the road at the busiest sampled point of `path`, or 0 when under `coveredShare` of the sampled
-    /// points lie on any of them.
+    /// How many of `others` lie on the road along most of `path` (the commonest count over its sampled points), or 0 when under
+    /// `coveredShare` of the sampled points lie on any of them.
     static func sharedLayers(of path: [Coordinate], with others: [[Coordinate]]) -> Int {
         let usable = others.filter { $0.count >= 2 }
         guard path.count >= 2, !usable.isEmpty else { return 0 }
@@ -48,14 +48,16 @@ enum LegCoincidence {
         let lines = usable.map { $0.map(flat) }
         let samples = sample(path, count: sampleCount).map(flat)
         var covered = 0
-        var busiest = 0
+        var tally: [Int: Int] = [:]
         for p in samples {
             var layers = 0
             for line in lines where isNear(p, line) { layers += 1 }
-            if layers > 0 { covered += 1 }
-            busiest = max(busiest, layers)
+            if layers > 0 { covered += 1; tally[layers, default: 0] += 1 }
         }
-        return Double(covered) / Double(samples.count) >= coveredShare ? busiest : 0
+        guard Double(covered) / Double(samples.count) >= coveredShare else { return 0 }
+        // The commonest depth, not the deepest: where two earlier legs meet end to end, one point is near both, and that is not a
+        // road with two trips on it.
+        return tally.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key ?? 0
     }
 
     /// True when `later` runs along `earlier` for almost all of its length, in either direction.
