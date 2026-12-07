@@ -28,7 +28,12 @@ struct IterApp: App {
     var body: some Scene {
         WindowGroup(id: "main") {
             switch launch {
-            case .ready(let shell): MainWindow(shell: shell)
+            case .ready(let shell):
+                #if DEBUG || ITER_RIG
+                if MapProbe.isRequested { MapProbeWindow(shell: shell) } else { MainWindow(shell: shell) }   // -IterMapProbe (Rig/)
+                #else
+                MainWindow(shell: shell)
+                #endif
             case .failed(let failure): StoreFailureView(failure: failure)
             }
         }
