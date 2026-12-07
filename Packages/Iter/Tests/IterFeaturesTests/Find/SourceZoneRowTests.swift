@@ -14,7 +14,7 @@ import IterDiscovery
 struct GatedPlaceSearch: PlaceSearchProvider {
     var descriptor = FindFixtures.descriptor(.appleSearch, "Apple Maps", kinds: [.places])
     var places: [PlaceCandidate]
-    var gate: Gate
+    var gate: Latch
     func search(_ text: String, near region: GeoRegion) async throws -> [PlaceCandidate] {
         await gate.wait()
         return places
@@ -36,7 +36,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
     }
 
     private func rig(osm: [PlaceCandidate], mapkit: [PlaceCandidate] = [], region: GeoRegion = region, clock: Date = july,
-                     scores: FakeFindScores = FakeFindScores(), mapkitGate: Gate? = nil) throws -> Rig {
+                     scores: FakeFindScores = FakeFindScores(), mapkitGate: Latch? = nil) throws -> Rig {
         // The discovery engine with the two candidate sources of the test: a gazetteer (OSM) and Apple Maps place search.
         let engine = DiscoveryEngine(providers: DiscoveryProviders(geocoders: [FindFixtures.FixtureGeocoder()], gazetteers: [FindFixtures.Gazetteer(places: osm)],
                                                                    placeSearch: [mapkitGate.map { GatedPlaceSearch(places: mapkit, gate: $0) as any PlaceSearchProvider } ?? FindFixtures.PlaceSearch(places: mapkit)], photoEvidence: [FindFixtures.PhotoSource()]),
@@ -154,7 +154,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
 
     @Test func aSourceThatAnswersLaterAndStatesAZoneReplacesTheGuessOnTheRowAndAsksForTheScoreAgain() async throws {
         let fake = FakeFindScores()
-        let gate = Gate()
+        let gate = Latch()
         let r = try rig(osm: [candidate(FindFixtures.osm, id: "p1", zone: nil)], mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Denver")],
                         scores: fake, mapkitGate: gate)
         r.model.text = "viewpoints"
@@ -172,7 +172,7 @@ struct GatedPlaceSearch: PlaceSearchProvider {
     }
 
     @Test func aSourceThatAnswersLaterAndDisagreesTakesTheZoneBackOffTheRow() async throws {
-        let gate = Gate()
+        let gate = Latch()
         let r = try rig(osm: [candidate(FindFixtures.osm, id: "p1", zone: "America/Denver")],
                         mapkit: [candidate(.appleSearch, id: "mk1", at: Coordinate(latitude: 47.0001, longitude: -104.5), zone: "America/Chicago")], mapkitGate: gate)
         r.model.text = "viewpoints"
