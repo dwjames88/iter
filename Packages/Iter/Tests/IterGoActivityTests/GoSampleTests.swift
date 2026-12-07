@@ -76,14 +76,15 @@ func sampleActivityContentIsUnderTwoKilobytes(_ sample: GoSample) throws {
 }
 
 /// Each case is viewed at the moment it is about (E23: the windows are the light engine's, so the clock moves instead). Sat 24
-/// October 2026 in Moab: sunset 18:29 at Mesa Arch, 18:28 at Dead Horse Point; sunrise Sunday 07:36 at Fisher Towers.
+/// October 2026 in Moab: sunset 18:29 at Mesa Arch, 18:28 at Dead Horse Point; sunrise Sunday 07:36 at Fisher Towers. Every case is on
+/// a trip a person could make (`GoSamplePlan`), so the evening cases are about one evening plan each.
 private let renderClock: [GoSample: String] = [
     .idle: "2026-10-24 16:17", .leaveSoon: "2026-10-24 16:17", .leaveNow: "2026-10-24 16:18", .betweenStops: "2026-10-24 16:17",
     .paused: "2026-10-24 16:17", .powerSaving: "2026-10-24 16:17",
     .drivingOnTime: "2026-10-24 17:01", .drivingLate: "2026-10-24 17:01", .drivingMissed: "2026-10-24 17:01", .offline: "2026-10-24 17:01",
-    .alert: "2026-10-24 17:01", .nextWindowForecast: "2026-10-24 17:01", .stale: "2026-10-24 16:51",
+    .alert: "2026-10-24 17:01", .nextWindowForecast: "2026-10-25 09:00", .stale: "2026-10-24 16:51",
     .atStopShooting: "2026-10-24 17:53", .atStopStayCost: "2026-10-24 17:58", .arrivedUndo: "2026-10-24 17:55",
-    .armedEarly: "2026-10-24 16:31", .betweenOvernight: "2026-10-24 16:31", .finished: "2026-10-25 16:37",
+    .armedEarly: "2026-10-24 21:11", .betweenOvernight: "2026-10-24 19:05", .finished: "2026-10-25 19:00",
 ]
 
 @Test(arguments: GoSample.allCases)
@@ -126,10 +127,11 @@ func sampleLightWindowsStartAtPlausibleLocalHours(_ sample: GoSample) throws {
         let next = try #require(s.next)
         #expect(next.dayIndex == 1 && next.windowKind == .goldenMorning)
         #expect((7.4...7.8).contains(hour(try #require(next.windowStart))))
-        #expect((5.75...6.75).contains(hour(try #require(s.leave?.leaveBy))))
-        #expect((19.5...20.5).contains(hour(try #require(s.leave?.suggestedDeparture))))
+        // The plan drives to Fisher Towers tonight, once Mesa Arch frees you at 6:56 PM; the hard leave-by is 4:55 AM.
+        #expect((4.5...5.5).contains(hour(try #require(s.leave?.leaveBy))))
+        #expect((18.8...19.1).contains(hour(try #require(s.leave?.suggestedDeparture))))
         #expect(s.leave?.earliestDeparture == nil)
-        #expect(try #require(s.leave?.leaveBy) > now.addingTimeInterval(12 * 3600))
+        #expect(try #require(s.leave?.leaveBy) > now.addingTimeInterval(9 * 3600))
     }
 }
 

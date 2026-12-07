@@ -93,7 +93,8 @@ struct GoScreenSnapshotTests {
     // MARK: Finished
 
     @Test func finished() async throws {
-        let snapshot = GoSample.finished.snapshot(now: Self.now)
+        // At the case's own moment, so every time in the summary is inside the engine's windows (E23).
+        let snapshot = GoSample.finished.snapshot(now: GoSample.finished.renderNow)
         let view = NavigationStack { GoFinishedView(snapshot: snapshot, done: {}).navigationTitle("Go") }
             .environment(\.goFlatButtons, true)
         try await GoSnapshotHarness.render(view, name: "go-screen-finished-view", size: Self.full)
@@ -106,19 +107,20 @@ struct GoScreenSnapshotTests {
         try await GoSnapshotHarness.render(
             Self.screen(idle, permissions: GoPermissions(location: .denied, notifications: .authorized, liveActivitiesEnabled: true, runPhase: .idle)),
             name: "go-screen-permission-location-denied-idle", size: Self.full)
-        let driving = GoSample.drivingOnTime.snapshot(now: Self.now)
+        let driving = GoSample.drivingOnTime.snapshot(now: GoSample.drivingOnTime.renderNow)
+        let drivingNow = GoSample.drivingOnTime.renderNow
         try await GoSnapshotHarness.render(
-            Self.screen(driving, permissions: GoPermissions(location: .whenInUse, notifications: .authorized, liveActivitiesEnabled: true, runPhase: .driving)),
+            Self.screen(driving, permissions: GoPermissions(location: .whenInUse, notifications: .authorized, liveActivitiesEnabled: true, runPhase: .driving), at: drivingNow),
             name: "go-screen-permission-always-driving", size: Self.full)
         let atStop = GoSample.atStopShooting.snapshot(now: GoSample.atStopShooting.renderNow)
         try await GoSnapshotHarness.render(
             Self.screen(atStop, permissions: GoPermissions(location: .always, notifications: .denied, liveActivitiesEnabled: true, runPhase: .atStop), at: GoSample.atStopShooting.renderNow),
             name: "go-screen-permission-notifications-denied-stop", size: Self.full)
         try await GoSnapshotHarness.render(
-            Self.screen(driving, permissions: GoPermissions(location: .always, notifications: .authorized, liveActivitiesEnabled: false, runPhase: .driving)),
+            Self.screen(driving, permissions: GoPermissions(location: .always, notifications: .authorized, liveActivitiesEnabled: false, runPhase: .driving), at: drivingNow),
             name: "go-screen-permission-live-activities-off", size: Self.full)
         try await GoSnapshotHarness.render(
-            Self.screen(driving, permissions: GoPermissions(location: .notDetermined, notifications: .notDetermined, liveActivitiesEnabled: true, runPhase: .driving)),
+            Self.screen(driving, permissions: GoPermissions(location: .notDetermined, notifications: .notDetermined, liveActivitiesEnabled: true, runPhase: .driving), at: drivingNow),
             name: "go-screen-permission-location-ask", size: Self.full)
     }
 
