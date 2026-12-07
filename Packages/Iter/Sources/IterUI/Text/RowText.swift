@@ -28,4 +28,13 @@ public enum RowText {
         default: TimeText.shortDate(day, today: today, locale: locale)
         }
     }
+
+    /// A stop's terrain line: "Ridge hides the first 8 min" for a morning window (the skyline delays the start) and "Ridge hides the last
+    /// 10 min" for an evening one (it ends the light early). `lostSeconds` is `BuildStop.terrainLostSeconds` (`WindowDetail.terrainLostSeconds`).
+    public static func terrainNote(lostSeconds: TimeInterval, isMorning: Bool, locale: Locale = .current) -> String {
+        let d = TimeText.shortDuration(lostSeconds, locale: locale)
+        return isMorning
+            ? String(localized: "Ridge hides the first \(d)", bundle: .module, locale: locale, comment: "A stop's terrain line, morning window: how much of the window the ridge hides, e.g. Ridge hides the first 8 min")
+            : String(localized: "Ridge hides the last \(d)", bundle: .module, locale: locale, comment: "A stop's terrain line, evening window: how much of the window the ridge hides, e.g. Ridge hides the last 10 min")
+    }
 }

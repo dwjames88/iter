@@ -1837,6 +1837,30 @@
         }
       }
     },
+    "Ridge hides the first %@" : {
+      "comment" : "A stop's terrain line, morning window: how much of the window the ridge hides, e.g. Ridge hides the first 8 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ridge hides the first %@"
+          }
+        }
+      }
+    },
+    "Ridge hides the last %@" : {
+      "comment" : "A stop's terrain line, evening window: how much of the window the ridge hides, e.g. Ridge hides the last 10 min",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ridge hides the last %@"
+          }
+        }
+      }
+    },
     "Running Late" : {
       "comment" : "Trip mode status",
       "extractionState" : "extracted_with_value",

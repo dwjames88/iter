@@ -274,6 +274,11 @@ import Testing
         #expect(!ScoreChip(kind: .goldenMorning, time: at, zone: S.denver, score: 58, dayWord: "tomorrow").accessibilityText(locale: Self.us).contains("not confirmed"))
     }
 
+    @Test func theTerrainLineWords() {
+        #expect(RowText.terrainNote(lostSeconds: 8 * 60, isMorning: true, locale: Self.us) == "Ridge hides the first 8 min")
+        #expect(RowText.terrainNote(lostSeconds: 10 * 60 + 12, isMorning: false, locale: Self.us) == "Ridge hides the last 10 min")
+    }
+
     @Test func aChipStatesItsFactsAsText() {
         #expect(Self.savedRows[0].chip?.factLine(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ") == "Sunrise 7:24 AM tomorrow · 58 Good")
         #expect(S.tunnelChip.factLine(locale: Self.us).replacingOccurrences(of: "\u{202F}", with: " ") == "Golden hour 3:59 PM tomorrow · PST · 58 Good")
