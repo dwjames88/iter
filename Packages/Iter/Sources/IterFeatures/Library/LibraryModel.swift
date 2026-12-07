@@ -1,7 +1,9 @@
 import Foundation
 import Observation
 import IterModel
+import IterSources
 import IterStore
+import IterConditions
 
 /// Everything the sidebar, All Trips and Saved Places read, and every library action. `@MainActor @Observable`; rows are
 /// `Equatable` values rebuilt from the repositories whenever `LibraryStore.revision` moves (an observation hop, no polling
@@ -23,8 +25,13 @@ public final class LibraryModel {
     public private(set) var pinnedTripFolders: [FolderRow] = []
     /// The trip to feature: the soonest one that has not finished.
     public private(set) var nextTrip: TripRow?
-    /// Saved and own places, most recently changed first.
+    /// Saved and own places, most recently changed first; places changed at the same instant (a fixed clock, a bulk import, the
+    /// sample seed) go by name, then id, so the order is the same on every launch.
     public private(set) var savedPlaces: [PlaceRow] = []
+    /// What Home's Saved Places section lists (DESIGN.md 2.1): saved places only (your own spots stay under See All), pinned first, then
+    /// the nearest by straight line from you (road times exist only for rows on view, and ordering by them would move rows as answers
+    /// arrive; in the sample the two orders agree), then by name, then id. With no location: pinned, then name.
+    public private(set) var homePlaces: [PlaceRow] = []
     public private(set) var pinnedPlaces: [PlaceRow] = []
     public private(set) var placeFolders: [FolderRow] = []
     public private(set) var pinnedPlaceFolders: [FolderRow] = []
@@ -36,16 +43,50 @@ public final class LibraryModel {
     @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private var observed = -1
 
+    // Scores and drives for the rows on view (E19). The same `FindScoreSource` Find rows use and the same `RouteQueue`.
+    @ObservationIgnored private let scoreSource: (any FindScoreSource)?
+    @ObservationIgnored private let location: (any LocationProviding)?
+    @ObservationIgnored private let routeQueue: RouteQueue?
+    @ObservationIgnored private var baseSaved: [PlaceRow] = []
+    @ObservationIgnored private var basePinned: [PlaceRow] = []
+    @ObservationIgnored private var visible: Set<UUID> = []
+    @ObservationIgnored private var scoreTargets: [UUID: ScoreTarget] = [:]
+    @ObservationIgnored private var scores: [UUID: FindScore] = [:]
+    @ObservationIgnored private var routes: [UUID: Route] = [:]
+    @ObservationIgnored private var failedRoutes: Set<UUID> = []
+    @ObservationIgnored private var scoreGeneration = 0
+
+    /// Which window and day the rows' chips ask for. The default is each place's own window on its next day (DESIGN.md E6).
+    public var scoreTarget: FindScoreTarget = .next {
+        didSet {
+            guard scoreTarget != oldValue else { return }
+            dropScores()
+            requestVisible()
+        }
+    }
+
     /// - Parameters:
-    ///   - now: the clock ("next trip" and "past" are decided against it).
+    ///   - now: the clock ("next trip" and "past" are decided against it, and so are the days on chips).
     ///   - timeZone: the zone "today" is read in (the device's by default).
-    public init(library: LibraryStore, now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current) {
+    ///   - scores: where rows on view get their score. Nil: rows carry none.
+    ///   - routing: the router for rows on view. Nil, or no `location`: rows carry no drive.
+    ///   - location: where you are, for drives and for the order of `homePlaces`.
+    ///   - routeWidth: how many routes may be in flight at once.
+    public init(library: LibraryStore, now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current,
+                scores: (any FindScoreSource)? = nil, routing: (any RoutingProvider)? = nil, location: (any LocationProviding)? = nil,
+                routeWidth: Int = 2) {
         store = library
         self.now = now
         self.timeZone = timeZone
+        scoreSource = scores
+        self.location = location
+        routeQueue = routing.map { RouteQueue(routing: $0, width: routeWidth) }
         refresh()
         watch()
     }
+
+    /// Today in the model's zone by the model's clock: what `TripRow.daysUntilStart(from:)` counts from.
+    public var today: LocalDay { LocalDay(now(), in: timeZone) }
 
     /// The store's window undo manager (set by the shell).
     public var undoManager: UndoManager? {
@@ -89,7 +130,7 @@ public final class LibraryModel {
         }
         func row(_ p: PlaceRecord) -> PlaceRow {
             PlaceRow(id: p.id, name: p.name, locality: p.locality, category: p.category, coordinate: p.coordinate, origin: p.origin,
-                     curatedID: p.curatedID, folderID: p.folder?.id, isPinned: p.isPinned, updatedAt: p.updatedAt)
+                     curatedID: p.curatedID, folderID: p.folder?.id, isPinned: p.isPinned, updatedAt: p.updatedAt, isSaved: p.isSaved)
         }
 
         let all = tripRepo.all().map(row)
@@ -105,8 +146,10 @@ public final class LibraryModel {
         set(\.tripFolders, tripFolderRows)
         set(\.pinnedTripFolders, folderRepo.pinned(kind: .trips).compactMap { p in tripFolderRows.first { $0.id == p.id } })
 
-        set(\.savedPlaces, placeRepo.savedPlaces().map(row))
-        set(\.pinnedPlaces, placeRepo.pinned().map(row))
+        baseSaved = placeRepo.savedPlaces().map(row).sorted(by: Self.recentlyChanged)
+        basePinned = placeRepo.pinned().map(row)
+        forgetChangedPlaces()
+        applyPlaceOverlay()
         let placeFolderRows = folderRepo.list(kind: .locations).map {
             FolderRow(id: $0.id, name: $0.name, kind: .locations, count: placeRepo.savedPlaces(in: $0).count, isPinned: $0.isPinned)
         }
@@ -126,6 +169,161 @@ public final class LibraryModel {
         manager.beginUndoGrouping()
         defer { manager.endUndoGrouping() }
         return body()
+    }
+
+    // MARK: Place order
+
+    /// Most recently changed first; the same instant goes by name, then id (never by the random ids alone).
+    static func recentlyChanged(_ a: PlaceRow, _ b: PlaceRow) -> Bool {
+        if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }
+        return byNameThenID(a, b)
+    }
+
+    static func byNameThenID(_ a: PlaceRow, _ b: PlaceRow) -> Bool {
+        switch a.name.localizedStandardCompare(b.name) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a.id.uuidString < b.id.uuidString
+        }
+    }
+
+    /// Home's order: pinned first, then nearest by straight line from `here`, then name, then id.
+    static func homeOrder(_ rows: [PlaceRow], from here: Coordinate?) -> [PlaceRow] {
+        func metres(_ row: PlaceRow) -> Double { here.map { row.coordinate.distance(to: $0) } ?? 0 }
+        return rows.sorted { a, b in
+            if a.isPinned != b.isPinned { return a.isPinned }
+            let (da, db) = (metres(a), metres(b))
+            if da != db { return da < db }
+            return byNameThenID(a, b)
+        }
+    }
+
+    // MARK: Scores and drives for the rows on view (E19)
+
+    /// Tells the model which place rows are on screen (their ids). Their scores are asked for at on-screen priority, once each, and
+    /// their drives are routed from where you are; rows not on view are neither asked for nor routed. Call it as the list scrolls.
+    public func setVisiblePlaces(_ ids: Set<UUID>) {
+        guard ids != visible else { return }
+        visible = ids
+        requestVisible()
+    }
+
+    /// Where you are changed: the order of `homePlaces` and the drives are worked out again from the new place.
+    public func locationDidChange() {
+        routes = [:]
+        failedRoutes = []
+        requestVisible()
+        applyPlaceOverlay()
+    }
+
+    /// Looks again at which day "next" means after the clock moved (a window ended); call it from a screen's minute tick.
+    public func refreshScoreDays() {
+        var moved = false
+        for (id, target) in scoreTargets {
+            guard let place = store.places.value(id: id), scoreDay(for: place) != target.day else { continue }
+            scoreSource?.cancel(id, day: target.day)
+            scoreTargets[id] = nil
+            scores[id] = nil
+            moved = true
+        }
+        if moved { requestVisible() }
+    }
+
+    private func scoreDay(for place: Place) -> LocalDay {
+        scoreTarget.day ?? FindScore.nextDay(for: place, kind: scoreTarget.kind, now: now())
+    }
+
+    private func dropScores() {
+        scoreGeneration += 1
+        if let scoreSource { for (id, target) in scoreTargets { scoreSource.cancel(id, day: target.day) } }
+        scoreTargets = [:]
+        scores = [:]
+        applyPlaceOverlay()
+    }
+
+    /// An edited place is no longer the place its score and route were for.
+    private func forgetChangedPlaces() {
+        for (id, target) in scoreTargets where store.places.value(id: id) != target.place {
+            scoreSource?.cancel(id, day: target.day)
+            scoreTargets[id] = nil
+            scores[id] = nil
+            routes[id] = nil
+            failedRoutes.remove(id)
+        }
+    }
+
+    private func requestVisible() {
+        if let scoreSource {
+            var shown: Set<UUID> = []
+            for id in visible {
+                guard let place = store.places.value(id: id) else { continue }
+                shown.insert(id)
+                let day = scoreDay(for: place)
+                guard scoreTargets[id]?.day != day else { continue }
+                scoreTargets[id] = ScoreTarget(place: place, day: day, kind: scoreTarget.kind)
+                scores[id] = nil
+                scoreSource.request(place, day: day, priority: .onScreen)
+            }
+            if !shown.isEmpty { scoreSource.setVisible(shown) }
+            observeScores()
+        }
+        if let routeQueue, let origin = location?.current {
+            let targets: [(id: String, destination: Coordinate)] = visible.sorted { $0.uuidString < $1.uuidString }.compactMap { id in
+                guard routes[id] == nil, !failedRoutes.contains(id), let place = store.places.value(id: id) else { return nil }
+                return (id.uuidString, place.coordinate)
+            }
+            routeQueue.fetch(targets, from: origin, departing: now()) { [weak self] key, route in
+                guard let self, let id = UUID(uuidString: key) else { return }
+                if let route, route.seconds > 0 { self.routes[id] = route } else { self.failedRoutes.insert(id) }
+                self.applyPlaceOverlay()
+            }
+        }
+        applyPlaceOverlay()
+    }
+
+    private func observeScores() {
+        guard let source = scoreSource, !scoreTargets.isEmpty else { return }
+        scoreGeneration += 1
+        watchScores(source, generation: scoreGeneration)
+    }
+
+    private func watchScores(_ source: any FindScoreSource, generation: Int) {
+        guard scoreGeneration == generation, !scoreTargets.isEmpty else { return }
+        let targets = scoreTargets
+        let states = withObservationTracking({
+            targets.mapValues { source.state(for: $0.place.id, day: $0.day) }
+        }, onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let source = self.scoreSource else { return }
+                self.watchScores(source, generation: generation)
+            }
+        })
+        let at = now()
+        var changed = false
+        for (id, state) in states {
+            guard let target = targets[id] else { continue }
+            let next = FindScore.make(state: state, place: target.place, now: at, day: target.day, kind: target.kind)
+            if scores[id] != next { scores[id] = next; changed = true }
+        }
+        if changed { applyPlaceOverlay() }
+    }
+
+    /// The rows as the store has them, with the scores and drives held for them, in each list's order.
+    private func applyPlaceOverlay() {
+        let here = location?.current
+        func overlaid(_ row: PlaceRow) -> PlaceRow {
+            var r = row
+            r.score = scores[row.id]
+            if let route = routes[row.id] {
+                r.drive = DriveTime(route: route)
+            } else if visible.contains(row.id), let here, routeQueue != nil {
+                r.drive = DriveTime(straightLineKm: here.distance(to: row.coordinate) / 1000)
+            }
+            return r
+        }
+        set(\.savedPlaces, baseSaved.map(overlaid))
+        set(\.homePlaces, Self.homeOrder(baseSaved.filter { $0.origin != .user }, from: here).map(overlaid))
+        set(\.pinnedPlaces, basePinned.map(overlaid))
     }
 
     // MARK: Lookups
@@ -337,5 +535,14 @@ public final class LibraryModel {
     public func exportTrip(_ id: UUID) throws -> ExportedLibrary? {
         guard let file = store.exportV2(tripID: id), let trip = store.trips.value(id: id) else { return nil }
         return ExportedLibrary(data: try file.encoded(), suggestedFileName: ITERFileInfo.suggestedFileName(forTripNamed: trip.name))
+    }
+}
+
+extension AppContainer {
+    /// The library model of the new panel: the same model as `libraryModel(timeZone:)`, wired with the container's score source, router
+    /// and location, so the rows a screen puts on view (`setVisiblePlaces(_:)`) carry a score and a drive (DESIGN.md E19). The old shells
+    /// keep `libraryModel(timeZone:)`, which has none.
+    public func makeLibraryModel(timeZone: TimeZone = .current) -> LibraryModel {
+        LibraryModel(library: library, now: now, timeZone: timeZone, scores: StoreFindScores(conditions), routing: routing, location: location)
     }
 }
