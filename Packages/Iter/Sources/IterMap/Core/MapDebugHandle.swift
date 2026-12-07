@@ -186,6 +186,8 @@ public final class MapDebugHandle {
         public var hitches: Int
         public var hitchMillisecondsPerSecond: Double
         public var mainBusyMillisecondsPerSecond: Double
+        /// Every frame interval in milliseconds, in order, for a histogram (the rig prints it beside the line).
+        public var intervalsMilliseconds: [Double] = []
 
         public var line: String {
             func f(_ x: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", x) }
@@ -278,7 +280,7 @@ private final class PanDriver: NSObject {
             pins: pins, seconds: total, frames: intervals.count, fps: Double(intervals.count) / total, nominalMilliseconds: nominal * 1000,
             medianMilliseconds: pct(0.5), p95Milliseconds: pct(0.95), p99Milliseconds: pct(0.99), maxMilliseconds: (sorted.last ?? 0) * 1000,
             hitches: intervals.filter { $0 > nominal * 1.5 }.count, hitchMillisecondsPerSecond: excess / total,
-            mainBusyMillisecondsPerSecond: busy * 1000 / total)
+            mainBusyMillisecondsPerSecond: busy * 1000 / total, intervalsMilliseconds: intervals.map { $0 * 1000 })
         keepAlive = nil
         finish(result)
     }

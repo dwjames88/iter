@@ -25,7 +25,7 @@ import SwiftUI
 /// | `-IterMapProbeLight YES` | selects the first sample result and draws its light-direction lines and labels |
 /// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100) |
 /// | `-IterClock 12\|24` | the clock the selected plate shows its time in ("7:24 AM" or "07:24") |
-/// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost) |
+/// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost); `lines`, `stops` or `area` draws only that part |
 /// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
 /// | `-IterMapProbeSample YES\|NO` | the sample pins (default: yes unless pins are seeded or the pan is measured) |
 ///
@@ -56,6 +56,16 @@ enum MapProbe {
         var select = MapProbe.value("-IterMapProbeSelect").flatMap(Int.init)
         var clock24 = MapProbe.value("-IterClock") == "24"
         var route = MapProbe.value("-IterMapProbeRoute")?.lowercased() != "no"
+        /// Which parts of the sample trip: `-IterMapProbeRoute lines|stops|area` draws only that part (lines include the leg marks).
+        var routeParts: Set<String> = {
+            switch MapProbe.value("-IterMapProbeRoute")?.lowercased() {
+            case "lines": ["lines"]
+            case "stops": ["stops"]
+            case "area": ["area"]
+            case "no": []
+            default: ["lines", "stops", "area"]
+            }
+        }()
         var controls = MapProbe.value("-IterMapProbeControls")?.lowercased() != "no"
         var mix: MapDebugHandle.Mix = {
             switch MapProbe.value("-IterMapProbeMix")?.lowercased() {
@@ -109,7 +119,8 @@ enum MapProbeSample {
         }
     }
 
-    static func layers(trip: Bool, pins: Bool, light: Bool, clock24: Bool = false) -> MapLayers {
+    static func layers(trip: Bool, pins: Bool, light: Bool, clock24: Bool = false,
+                       parts: Set<String> = ["lines", "stops", "area"]) -> MapLayers {
         var layers = MapLayers()
         if trip {
             let lodging = Coordinate(latitude: 38.5733, longitude: -109.5498)
@@ -137,14 +148,16 @@ enum MapProbeSample {
                 LegValue(id: "d1-l1", day: 1, path: road(deadHorse, island, points: 20, bend: 0.01), durationText: "26 min"),
                 LegValue(id: "d1-l2", day: 1, path: [island, needles], isEstimated: true, durationText: "1 h 20 min"),
             ]
-            layers.trip = TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
+            layers.trip = TripLayer(tripID: tripID, activeDay: 0, stops: parts.contains("stops") ? stops : [],
+                                    legs: parts.contains("lines") ? legs : [], selectedLegID: parts.contains("lines") ? "d0-l1" : nil)
+            if !parts.contains("lines") && !parts.contains("stops") { layers.trip = nil }
             // A ring around the searched area, east of the trip.
             let c = Coordinate(latitude: 38.64, longitude: -109.36)
-            layers.areaOutline = [[
+            if parts.contains("area") { layers.areaOutline = [[
                 Coordinate(latitude: c.latitude + 0.07, longitude: c.longitude - 0.09), Coordinate(latitude: c.latitude + 0.09, longitude: c.longitude + 0.05),
                 Coordinate(latitude: c.latitude + 0.02, longitude: c.longitude + 0.12), Coordinate(latitude: c.latitude - 0.08, longitude: c.longitude + 0.08),
                 Coordinate(latitude: c.latitude - 0.09, longitude: c.longitude - 0.04), Coordinate(latitude: c.latitude - 0.02, longitude: c.longitude - 0.10),
-            ]]
+            ]] }
         }
         if pins {
             let windows: [LightWindowKind] = [.goldenMorning, .goldenEvening, .blueMorning, .blueEvening]
@@ -291,7 +304,8 @@ struct MapProbeView: View {
         handle.setCamera(center: config.camera.center, span: config.camera.span)
 
         var detail = "probe=1"
-        session.layers = MapProbeSample.layers(trip: config.route, pins: config.sample, light: config.light, clock24: config.clock24)
+        session.layers = MapProbeSample.layers(trip: !config.routeParts.isEmpty, pins: config.sample, light: config.light, clock24: config.clock24,
+                                               parts: config.routeParts)
         if config.light, let first = session.layers.results.first { session.select(.place(first.placeID), from: .map) }
         if let n = config.select, session.layers.results.indices.contains(n - 1) { session.select(.place(session.layers.results[n - 1].placeID), from: .map) }
         if config.seedCount > 0 {
@@ -329,6 +343,9 @@ struct MapProbeView: View {
             let result = await handle.runPanBench(seconds: seconds)
             print(result.line)
             fflush(stdout)
+            // The frame intervals by whole milliseconds ("8:412" = 412 frames of 8 ms), to see what the p95 is made of.
+            let buckets = Dictionary(grouping: result.intervalsMilliseconds, by: { Int($0.rounded()) }).mapValues(\.count)
+            MapProbe.log("intervals " + buckets.keys.sorted().map { "\($0):\(buckets[$0]!)" }.joined(separator: " "))
             let s = handle.statistics
             MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds))")
         }
