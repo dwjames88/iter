@@ -39,6 +39,16 @@ final class IterAnnotationView: MKAnnotationView {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         Self.created += 1
         canShowCallout = false
+        #if os(macOS)
+        // MapKit moves every annotation view on every frame with `setFrameOrigin`. Inside SwiftUI's representable host, a view that
+        // translates its autoresizing mask turns each move into an Auto Layout constraint change, and the host answers each one with
+        // a SwiftUI layout pass: measured at 2,000 pins, 255 of the main thread's 779 ms a second went to the constraints and 185 to
+        // SwiftUI (docs/redesign/MAP-PERF.md). MapKit places these views by frame alone; no constraint ever names them.
+        translatesAutoresizingMaskIntoConstraints = false
+        // Nothing observes an annotation view's frame, and AppKit posts a notification for every move (24 ms a second at 2,000 pins).
+        postsFrameChangedNotifications = false
+        postsBoundsChangedNotifications = false
+        #endif
     }
 
     required init?(coder: NSCoder) { fatalError("IterAnnotationView is made in code") }
