@@ -17,9 +17,13 @@ public struct TripStopEntry: Identifiable, Sendable, Equatable {
     /// The window for the stop's chosen session (light stops); nil when the sun does not produce it that day, and for lodging
     /// and waypoints.
     public var sessionWindow: LightWindow?
+    /// The day the drive into this stop is made on: this stop's day, except an evening-before transfer that the scheduler actually
+    /// used (`StopSchedule.transferTiming`, not the trip's setting), which is made the day before, after the previous stop. The one
+    /// place that decides it: a day's driving and the timeline's drive rows both read it.
+    public var drivenOnDay: Int
 
     public init(stop: Stop, number: Int, schedule: StopSchedule?, previous: Stop?, startPlace: Place? = nil, windows: [LightWindow],
-                sessionWindow: LightWindow?) {
+                sessionWindow: LightWindow?, drivenOnDay: Int? = nil) {
         self.stop = stop
         self.number = number
         self.schedule = schedule
@@ -27,6 +31,7 @@ public struct TripStopEntry: Identifiable, Sendable, Equatable {
         self.startPlace = startPlace
         self.windows = windows
         self.sessionWindow = sessionWindow
+        self.drivenOnDay = drivenOnDay ?? stop.dayIndex
     }
 
     public var id: UUID { stop.id }
@@ -54,7 +59,9 @@ public struct TripDay: Identifiable, Sendable, Equatable {
     public var sunrise: Date?
     public var sunset: Date?
     public var timeZoneIdentifier: String?
-    /// When the drive into this day's first stop happens (morning for the first day and when there is no such drive).
+    /// When the drive into this day's first stop happens, as the scheduler used it (`StopSchedule.transferTiming`): the trip's setting,
+    /// except after an overnight lodging, where it is morning whatever the trip asks for. Morning for the first day and when there is
+    /// no such drive.
     public var transferTiming: TransferTiming
 
     public init(index: Int, day: LocalDay, stops: [TripStopEntry], drivingSeconds: TimeInterval, hasEstimatedDrive: Bool,
@@ -90,12 +97,13 @@ public enum TripDays {
             for stop in trip.stops(onDay: index) {
                 number += 1
                 let entrySchedule = schedule.schedule(for: stop.id)
+                // An evening-before transfer is driven the day before, after the previous stop: the rule the scheduler used, which is the
+                // trip's setting except after an overnight lodging (there the drive is the morning's whatever the trip asks for).
+                var driveDay = index
+                if let previous, previous.dayIndex < index, entrySchedule?.transferTiming == .eveningBefore {
+                    driveDay = previous.dayIndex
+                }
                 if let leg = entrySchedule?.legFromPrevious {
-                    // An evening-before transfer is driven the day before, after the previous stop.
-                    var driveDay = index
-                    if let previous, previous.dayIndex < index, trip.transferTiming(intoDay: index) == .eveningBefore {
-                        driveDay = previous.dayIndex
-                    }
                     driving[driveDay] += leg.seconds
                     if leg.isEstimate { estimated[driveDay] = true }
                 }
@@ -103,7 +111,8 @@ public enum TripDays {
                 let startPlace = previous == nil && entrySchedule?.fromStart == true ? start : nil
                 entriesByDay[index].append(TripStopEntry(
                     stop: stop, number: number, schedule: entrySchedule, previous: previous, startPlace: startPlace,
-                    windows: light?.windows ?? [], sessionWindow: stop.kind == .light ? light?.window(stop.session) : nil))
+                    windows: light?.windows ?? [], sessionWindow: stop.kind == .light ? light?.window(stop.session) : nil,
+                    drivenOnDay: driveDay))
                 previous = stop
             }
         }
@@ -112,7 +121,8 @@ public enum TripDays {
             let first = entries.first.flatMap { lights[$0.id] }
             return TripDay(index: index, day: trip.day(index), stops: entries, drivingSeconds: driving[index],
                            hasEstimatedDrive: estimated[index], sunrise: first?.sun.sunrise, sunset: first?.sun.sunset,
-                           timeZoneIdentifier: first?.timeZoneIdentifier, transferTiming: trip.transferTiming(intoDay: index))
+                           timeZoneIdentifier: first?.timeZoneIdentifier,
+                           transferTiming: entries.first?.schedule?.transferTiming ?? .morning)
         }
     }
 }

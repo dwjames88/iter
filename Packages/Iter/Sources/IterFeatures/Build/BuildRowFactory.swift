@@ -20,31 +20,17 @@ struct BuildRowContext {
     var basis: [LegKey: DriveBasis]
 }
 
-/// What the layout knows about each stop's schedule and each day's driving, found once per mapping.
+/// What the layout knows about each stop's schedule and what each day's drives read on the timeline, found once per mapping. It decides
+/// nothing about which rule a transfer used or which day a drive belongs to: the plan did (`StopSchedule.transferTiming`,
+/// `TripDriveItem.drivenOnDay`, `TripDayGroup.drivingSeconds`, `TripDayGroup.overnightAfter`).
 struct BuildLayoutFacts {
-    /// Every leg driven on a day, with the day it is driven on.
-    struct Driving {
-        var seconds: TimeInterval = 0
-        var shownMinutes = 0
-        var estimated = false
-    }
-
     var schedules: [UUID: StopSchedule] = [:]
-    /// The stop before each stop in trip order.
-    var previous: [UUID: Stop] = [:]
-    var driving: [Int: Driving] = [:]
+    /// Per day, the minutes of its drives as the timeline shows them (`BuildDrive.shownMinutes`).
+    var shownMinutes: [Int: Int] = [:]
 
     init(layout: TripDayLayout) {
         for group in layout.groups {
-            for entry in group.stops {
-                if let schedule = entry.schedule { schedules[entry.id] = schedule }
-                if let before = entry.previous { previous[entry.id] = before }
-            }
-        }
-        // A drive belongs to the day it is driven on: the day of the stop it arrives at, except an evening-before transfer, which
-        // is driven the day before. "Evening before" is the rule the scheduler used (the drive item carries `StopSchedule.transferTiming`),
-        // not the trip's setting, so a leave after an overnight lodging counts toward the morning's day.
-        for group in layout.groups {
+            for entry in group.stops { if let schedule = entry.schedule { schedules[entry.id] = schedule } }
             for item in group.items {
                 let drive: TripDriveItem
                 switch item {
@@ -52,15 +38,11 @@ struct BuildLayoutFacts {
                 case .stop, .addStop: continue
                 }
                 guard let leg = drive.leg else { continue }
-                var day = group.index
-                if drive.transferTiming == .eveningBefore,
-                   let previous = group.stops.first(where: { $0.id == drive.toStopID })?.previous { day = previous.dayIndex }
-                var total = driving[day] ?? Driving()
-                total.seconds += leg.seconds
-                if let leaveBy = drive.leaveBy { total.shownMinutes += BuildClock.minutes(from: leaveBy, to: leaveBy.addingTimeInterval(leg.seconds)) }
-                else { total.shownMinutes += Int((leg.seconds / 60).rounded()) }
-                if leg.isEstimate { total.estimated = true }
-                driving[day] = total
+                if let leaveBy = drive.leaveBy {
+                    shownMinutes[drive.drivenOnDay, default: 0] += BuildClock.minutes(from: leaveBy, to: leaveBy.addingTimeInterval(leg.seconds))
+                } else {
+                    shownMinutes[drive.drivenOnDay, default: 0] += Int((leg.seconds / 60).rounded())
+                }
             }
         }
     }
@@ -87,22 +69,8 @@ enum BuildRowFactory {
         case .transfer(let item, let night):
             .transfer(BuildTransfer(day: row.day, drive: item.map { drive($0, schedule: facts.schedules[$0.toStopID], context: context) },
                                     timing: context.trip.transferTiming(intoDay: row.day), canChooseTiming: row.day > 0,
-                                    overnight: overnightOfTransfer(item, boundary: night, day: row.day, facts: facts, context: context)))
+                                    overnight: night.map(overnight(_:))))
         }
-    }
-
-    /// Where you slept before the transfer into `day`. The layout puts you near the destination when the trip asks for an evening-before
-    /// transfer, but when the scheduler used the morning rule instead (the previous stop is a lodging you slept at) you slept
-    /// at that stop.
-    private static func overnightOfTransfer(_ item: TripDriveItem?, boundary: OvernightBoundary?, day: Int, facts: BuildLayoutFacts,
-                                            context: BuildRowContext) -> BuildOvernight? {
-        if let item, item.transferTiming == .morning, context.trip.transferTiming(intoDay: day) == .eveningBefore,
-           let slept = facts.previous[item.toStopID] {
-            return BuildOvernight(afterDay: boundary?.afterDay ?? day - 1,
-                                  place: slept.place.locality.isEmpty ? slept.place.name : slept.place.locality,
-                                  coordinate: slept.place.coordinate)
-        }
-        return boundary.map(overnight(_:))
     }
 
     static func overnight(_ boundary: OvernightBoundary) -> BuildOvernight {
@@ -126,12 +94,11 @@ enum BuildRowFactory {
     }
 
     static func dayHeader(_ group: TripDayGroup, facts: BuildLayoutFacts, context: BuildRowContext) -> BuildDayHeader {
-        let driving = facts.driving[group.index] ?? .init()
         let moon = moonPhase(of: group)
         return BuildDayHeader(index: group.index, date: group.date, sunrise: group.sunrise, sunset: group.sunset, timeZone: group.timeZone,
-                              stopCount: group.stopCount, drivingSeconds: driving.seconds, hasEstimatedDrive: driving.estimated,
+                              stopCount: group.stopCount, drivingSeconds: group.drivingSeconds, hasEstimatedDrive: group.hasEstimatedDrive,
                               conflictCount: group.conflictCount, best: best(of: group, context: context),
-                              drivingShownMinutes: driving.shownMinutes, light: lightSpans(of: group),
+                              drivingShownMinutes: facts.shownMinutes[group.index] ?? 0, light: lightSpans(of: group),
                               moonIllumination: moon?.illumination, moonPhaseName: moon?.name)
     }
 

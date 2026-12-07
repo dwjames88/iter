@@ -25,6 +25,9 @@ public struct TripDriveItem: Identifiable, Sendable, Equatable {
     public var transferTiming: TransferTiming?
     /// The note about this drive (the arriving stop's `driveNote`).
     public var note: String = ""
+    /// The day the drive is made on, as the plan decided it: the day of the stop it arrives at, except an evening-before transfer
+    /// the scheduler really used, which is made the day before, after the previous stop.
+    public var drivenOnDay: Int = 0
 
     public var id: UUID { toStopID }
     public var fits: Bool { shortBySeconds == nil }
@@ -156,7 +159,8 @@ public struct TripDayLayout: Sendable, Equatable {
                 suggestion: suggestions.first { $0.dayIndex == day.index }, items: items, overnightAfter: nil))
         }
         // Where you sleep: the most recent stop of this or an earlier day (a day with no stops keeps you where you were).
-        // Before an evening-before transfer into the next day, you sleep near that day's first stop, the destination.
+        // Before an evening-before transfer into the next day that the scheduler used, you sleep near that day's first stop, the
+        // destination; after an overnight lodging the transfer is the morning's whatever the trip asks for, and you sleep at the lodging.
         var lastStop: TripStopEntry?
         for position in groups.indices.dropLast() {
             if let last = days[position].stops.last { lastStop = last }
@@ -182,12 +186,13 @@ public struct TripDayLayout: Sendable, Equatable {
             return TripDriveItem(toStopID: entry.id, fromName: previous.place.name, fromLocality: previous.place.locality, fromStart: false,
                                  leg: entry.schedule?.legFromPrevious, leaveBy: entry.schedule?.leaveBy,
                                  leaveZone: previous.place.timeZone, shortBySeconds: entry.driveShortBySeconds,
-                                 transferTiming: entry.schedule?.transferTiming, note: entry.stop.driveNote)
+                                 transferTiming: entry.schedule?.transferTiming, note: entry.stop.driveNote, drivenOnDay: entry.drivenOnDay)
         }
         if let start = entry.startPlace {
             return TripDriveItem(toStopID: entry.id, fromName: start.name, fromLocality: start.locality, fromStart: true,
                                  leg: entry.schedule?.legFromPrevious, leaveBy: entry.schedule?.leaveBy,
-                                 leaveZone: start.timeZone, shortBySeconds: nil, transferTiming: nil, note: entry.stop.driveNote)
+                                 leaveZone: start.timeZone, shortBySeconds: nil, transferTiming: nil, note: entry.stop.driveNote,
+                                 drivenOnDay: entry.drivenOnDay)
         }
         return nil
     }

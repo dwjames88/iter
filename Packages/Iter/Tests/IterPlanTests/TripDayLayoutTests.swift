@@ -233,3 +233,101 @@ import IterSky
         #expect(utc.component(.hour, from: before) == 12)
     }
 }
+
+// MARK: - The rule the scheduler used decides which day a drive belongs to and where you slept
+
+/// The sample trip's Wednesday night, in the harness: day 0 ends at a lodging you sleep in, day 1 opens with a light stop, and the trip
+/// asks for an evening-before transfer into day 1. The scheduler cannot drive in the evening from a bed you are already in, so it uses the
+/// morning rule: the drive is Thursday's, and you slept at the lodging.
+@Suite struct TransferRuleUsedTests {
+    let h = TripHarness()
+
+    private func overnightTrip(timing: TransferTiming = .eveningBefore, lodgingDwell: Int = 0) -> Trip {
+        Trip(name: "Test", startDay: TripHarness.start, dayCount: 2, stops: [
+            Stop(place: h.mesa, dayIndex: 0, session: .goldenMorning),
+            Stop(place: h.delicate, dayIndex: 0, session: .goldenEvening, dwellMinutes: lodgingDwell, kind: .lodging),
+            Stop(place: h.horseshoe, dayIndex: 1, session: .goldenEvening),
+        ], transferTimings: [1: timing])
+    }
+
+    @Test func theDriveOutOfAnOvernightLodgingIsTheNextDaysDespiteTheEveningSetting() {
+        let b = h.build(overnightTrip())
+        #expect(b.schedule.schedule(for: b.days[1].stops[0].id)?.transferTiming == .morning)
+        #expect(b.days[0].drivingSeconds == 3600)          // Mesa Arch to the lodging only
+        #expect(b.days[1].drivingSeconds == 3600)          // the lodging to Horseshoe Bend, driven in the morning
+        #expect(b.layout.groups.map(\.drivingSeconds) == [3600, 3600])
+    }
+
+    @Test func theTripDaysTransferTimingIsTheRuleUsed() {
+        let b = h.build(overnightTrip())
+        #expect(b.trip.transferTiming(intoDay: 1) == .eveningBefore)       // the setting
+        #expect(b.days[1].transferTiming == .morning)                       // the rule used
+        #expect(b.days[0].transferTiming == .morning)
+    }
+
+    @Test func youSleptAtTheLodgingNotNearTheDestination() {
+        let b = h.build(overnightTrip())
+        let night = b.layout.groups[0].overnightAfter
+        #expect(night?.placeName == h.delicate.name && night?.coordinate == h.delicate.coordinate)
+        // The transfer row between the days names the same night.
+        let rows = TripBuilderRow.make(b.layout)
+        guard case .transfer(_, let overnight)? = rows.map(\.kind).first(where: { if case .transfer = $0 { true } else { false } }) else {
+            Issue.record("expected a transfer row"); return
+        }
+        #expect(overnight?.placeName == h.delicate.name)
+    }
+
+    @Test func theDriveItemSaysWhichDayItIsDrivenOn() {
+        let b = h.build(overnightTrip())
+        guard case .driveIn(let drive)? = b.layout.groups[1].items.first else { Issue.record("driveIn"); return }
+        #expect(drive.transferTiming == .morning && drive.drivenOnDay == 1)
+        guard case .drive(let same)? = b.layout.groups[0].items.dropFirst().first else { Issue.record("drive"); return }
+        #expect(same.drivenOnDay == 0)
+    }
+
+    @Test func aRealEveningBeforeTransferIsStillTheDayBeforesAndYouSleepAtTheDestination() {
+        // A lodging with a dwell frees you, and a plain light stop always does: the evening drive is real.
+        let trip = Trip(name: "Test", startDay: TripHarness.start, dayCount: 2, stops: [
+            Stop(place: h.mesa, dayIndex: 0, session: .goldenMorning),
+            Stop(place: h.delicate, dayIndex: 0, session: .goldenEvening),
+            Stop(place: h.horseshoe, dayIndex: 1, session: .goldenEvening),
+        ], transferTimings: [1: .eveningBefore])
+        let b = h.build(trip)
+        #expect(b.days[1].stops[0].schedule?.transferTiming == .eveningBefore)
+        #expect(b.days[0].drivingSeconds == 2 * 3600 && b.days[1].drivingSeconds == 0)
+        #expect(b.days[1].transferTiming == .eveningBefore)
+        #expect(b.layout.groups[0].overnightAfter?.placeName == h.horseshoe.name)
+        guard case .driveIn(let drive)? = b.layout.groups[1].items.first else { Issue.record("driveIn"); return }
+        #expect(drive.drivenOnDay == 0)
+    }
+
+    @Test func aLodgingWithADwellFreesYouSoTheEveningSettingIsReal() {
+        let b = h.build(overnightTrip(lodgingDwell: 30))
+        #expect(b.days[1].stops[0].schedule?.transferTiming == .eveningBefore)
+        #expect(b.days[0].drivingSeconds == 2 * 3600 && b.days[1].drivingSeconds == 0)
+        #expect(b.layout.groups[0].overnightAfter?.placeName == h.horseshoe.name)
+    }
+
+    @Test func theMorningSettingIsUnchangedAndTheTotalIsTheSumOfTheLegs() {
+        let b = h.build(overnightTrip(timing: .morning))
+        #expect(b.days.map(\.drivingSeconds) == [3600, 3600])
+        #expect(b.layout.groups[0].overnightAfter?.placeName == h.delicate.name)
+        for timing in [TransferTiming.morning, .eveningBefore] {
+            let t = h.build(overnightTrip(timing: timing))
+            #expect(t.days.reduce(0) { $0 + $1.drivingSeconds } == t.schedule.stops.reduce(0) { $0 + ($1.legFromPrevious?.seconds ?? 0) })
+        }
+    }
+
+    @Test func aDayAfterAnEmptyDayIsDrivenByTheRuleUsedToo() {
+        // Day 1 has no stops; the lodging on day 0 is where you are on day 2 when it opens: still a morning drive.
+        let trip = Trip(name: "Test", startDay: TripHarness.start, dayCount: 3, stops: [
+            Stop(place: h.mesa, dayIndex: 0, session: .goldenMorning),
+            Stop(place: h.delicate, dayIndex: 0, session: .goldenEvening, kind: .lodging),
+            Stop(place: h.horseshoe, dayIndex: 2, session: .goldenEvening),
+        ], transferTimings: [2: .eveningBefore])
+        let b = h.build(trip)
+        #expect(b.days.map(\.drivingSeconds) == [3600, 0, 3600])
+        #expect(b.days[2].transferTiming == .morning)
+        #expect(b.layout.groups[1].overnightAfter?.placeName == h.delicate.name)
+    }
+}
