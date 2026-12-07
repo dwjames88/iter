@@ -61,10 +61,17 @@ extension FindModel {
 
     func placeForRow(_ d: DiscoveredPlace) -> Place {
         // A result that is a place you already saved (or made) is that place: the row says Saved and the card acts on the one record.
-        if let saved = savedPlace(matching: d.name, at: d.coordinate.value) { return saved }
+        if let saved = savedPlace(matching: d.name, at: d.coordinate.value) {
+            let fixed = PlaceZone.isFixedOffset(saved.timeZoneIdentifier)
+            rowZones[d.id] = PlaceZone(identifier: saved.timeZoneIdentifier, basis: fixed ? .estimate : .library)
+            return saved
+        }
         if let p = places[d.id] { return p }
-        var place = d.makePlace(timeZoneIdentifier: OwnSpotEditor.estimatedTimeZone(at: d.coordinate.value), locality: area?.name ?? "",
-                                discoveredAt: now(), id: UUID())
+        // The zone of a found place: a catalogue place's own zone, else one within 150 km, else the longitude guess, marked as such. (A
+        // zone the source itself stated would come first; the discovery pipeline does not carry one yet.)
+        let zone = rowZones[d.id] ?? PlaceZone.resolve(at: d.coordinate.value, name: d.name)
+        rowZones[d.id] = zone
+        var place = d.makePlace(timeZoneIdentifier: zone.identifier, locality: area?.name ?? "", discoveredAt: now(), id: UUID())
         place.externalID = d.id
         place.createdAt = now()
         places[d.id] = place
@@ -142,6 +149,7 @@ extension FindModel {
                 c.place.timeZoneIdentifier = zone
                 self.card = c
             }
+            self.zoneLookedUp(rowID: key, placeID: place.id, zone: zone)
         }
     }
 

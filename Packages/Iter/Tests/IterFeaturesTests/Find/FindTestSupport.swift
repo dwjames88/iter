@@ -67,7 +67,7 @@ struct Rig {
          streetLevel: (any StreetLevelImageryProvider)? = FindFixtures.StreetLevel(coveredNear: FindFixtures.mesaArch),
          configuration: FindConfiguration = Rig.fastFind, undoable: Bool = false, scores: (any FindScoreSource)? = nil,
          now: @escaping @Sendable () -> Date = { FindFixtures.retrievedAt }, completer: (any SearchCompleting)? = nil,
-         recents: RecentSearches? = nil) throws {
+         recents: RecentSearches? = nil, classic: Bool = false) throws {
         library = LibraryStore(container: try IterStoreSchema.makeInMemoryContainer())
         undo.groupsByEvent = false
         if undoable { library.undoManager = undo }
@@ -79,6 +79,11 @@ struct Rig {
         model = FindModel(discovery: used, placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: streetLevel,
                           magnetic: WorldMagneticModelProvider(), gridReference: MGRSProvider(), library: library, preferences: preferences,
                           location: provider, now: now, configuration: configuration, scores: scores, completer: completer, recents: recents)
+        // The old screens' rules: the engine's order and each place's own window (the Maps-style Results are the default).
+        if classic {
+            model.sort = nil
+            model.scoreTarget = .next
+        }
     }
 
     /// One user action = one undo group (the app gets this from the run loop).

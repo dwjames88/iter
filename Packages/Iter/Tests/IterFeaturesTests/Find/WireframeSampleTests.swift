@@ -122,18 +122,21 @@ import IterConditions
     @Test func viewpointsNearCanyonlandsGivesTheSheetsTwoRows() async throws {
         let c = try Self.container()
         let find = c.makeFindModel(configuration: Self.fast)
-        // The sheet's chips read "Sunrise" and "Tomorrow" (Scores for: Sunrise tomorrow, Tue, Dec 8): the window is Sunrise, the day is "next".
-        // With the window left to each place's own, Dead Horse Point (a found place, with no best light of its own) scores its sunset.
-        find.scoreTarget = FindScoreTarget(kind: .goldenMorning)
         find.text = "viewpoints near Canyonlands"
         find.submit()
         #expect(await waitUntil(.seconds(30)) {
-            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive?.basis.isRouted == true }
+            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive?.basis.isRouted == true } && find.sortPhase == .sorted
                 && Self.settled(c) { find.rows.map { row in (find.scoreTargets[row.id]?.place.id ?? UUID(), row.score?.day) } }
         })
         #expect(find.area?.name == "Canyonlands")
         #expect(find.progress.done == 3 && find.progress.total == 3, "\"3 sources\"")
         #expect(find.chips.contains { $0.state == .unavailable }, "Apple Intelligence, Reddit and Google are not set up")
+        // The chips read "Sunrise" and "Tomorrow" by default: the next sunrise or sunset window that has not ended at 6:20 PM, for both rows.
+        let target = try #require(find.resolvedScoreTarget)
+        #expect(find.scoreTarget == .nextLight && target.window == .goldenMorning && target.day == LocalDay(year: 2026, month: 12, day: 8) && target.dayOffset == 1)
+        #expect(target.zoneIdentifier == "America/Denver" && !target.zoneIsEstimate)
+        #expect(find.sort == .bestLight && find.rows.map(\.name) == ["Mesa Arch", "Dead Horse Point"], "Best Light: 58 before 55, as wireframe 09 lists them")
+        #expect(find.rows.allSatisfy { $0.zone?.isEstimate == false })
         let rows = Dictionary(uniqueKeysWithValues: find.rows.map { ($0.name, $0) })
         let mesa = try #require(rows["Mesa Arch"]), dead = try #require(rows["Dead Horse Point"])
         #expect(Set(rows.keys) == ["Mesa Arch", "Dead Horse Point"])

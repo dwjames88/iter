@@ -4,6 +4,8 @@ import IterModel
 import IterSources
 import IterStore
 import IterConditions
+import IterPlan
+import IterSky
 
 /// Everything the sidebar, All Trips and Saved Places read, and every library action. `@MainActor @Observable`; rows are
 /// `Equatable` values rebuilt from the repositories whenever `LibraryStore.revision` moves (an observation hop, no polling
@@ -25,6 +27,10 @@ public final class LibraryModel {
     public private(set) var pinnedTripFolders: [FolderRow] = []
     /// The trip to feature: the soonest one that has not finished.
     public private(set) var nextTrip: TripRow?
+    /// The Next Trip card's first stop and what the countdown counts to; nil when there is no next trip, or it has no stops the
+    /// scheduler can time. Read from `IterPlan.Scheduler`, with the sun's own windows (`LightEngine`), so it is the number the builder
+    /// shows for that stop.
+    public private(set) var nextTripStart: NextTripStart?
     /// Saved and own places, most recently changed first; places changed at the same instant (a fixed clock, a bulk import, the
     /// sample seed) go by name, then id, so the order is the same on every launch.
     public private(set) var savedPlaces: [PlaceRow] = []
@@ -138,6 +144,7 @@ public final class LibraryModel {
         let past = all.filter { $0.endDay < today }.sorted { ($0.startDay, $0.name, $0.id.uuidString) > ($1.startDay, $1.name, $1.id.uuidString) }
         set(\.trips, upcoming + past)
         set(\.nextTrip, upcoming.first)
+        set(\.nextTripStart, upcoming.first.flatMap(startOfTrip))
         set(\.pinnedTrips, tripRepo.pinned().map(row))
 
         let tripFolderRows = folderRepo.list(kind: .trips).map {
@@ -155,6 +162,37 @@ public final class LibraryModel {
         }
         set(\.placeFolders, placeFolderRows)
         set(\.pinnedPlaceFolders, folderRepo.pinned(kind: .locations).compactMap { p in placeFolderRows.first { $0.id == p.id } })
+    }
+
+    /// The first stop of a trip as the scheduler times it. Windows come from the light engine for each light stop's own place and day;
+    /// a drive from the trip's start place is `Leg.estimate` (straight line × 1.3 at 70 km/h, what the sample router answers), so
+    /// `driveIsEstimate` says so. With no start place no leg is needed and nothing here is an estimate.
+    private func startOfTrip(_ row: TripRow) -> NextTripStart? {
+        guard let record = store.trips.trip(id: row.id) else { return nil }
+        let trip = record.value()
+        let start = trip.startPlaceID.flatMap { store.places.value(id: $0) }
+        let at = now()
+        var windows: SessionWindows = [:]
+        var coordinates: [UUID: Coordinate] = [:]
+        for stop in trip.stops {
+            coordinates[stop.id] = stop.place.coordinate
+            guard stop.kind == .light else { continue }
+            let light = FindScore.engine.dayLight(for: stop.place, on: trip.day(stop.dayIndex), inputs: nil, unavailable: [], now: at)
+            if let span = light.window(stop.session)?.span { windows[stop.id] = span }
+        }
+        if let start { coordinates[start.id] = start.coordinate }
+        let scheduler = Scheduler()
+        var legs: [LegKey: Leg] = [:]
+        for pair in scheduler.legPairsNeeded(for: trip, start: start, windows: windows) {
+            guard let a = coordinates[pair.from], let b = coordinates[pair.to] else { continue }
+            legs[pair] = Leg.estimate(from: a, to: b)
+        }
+        let schedule = scheduler.schedule(trip: trip, start: start, windows: windows, legs: legs)
+        guard let first = schedule.stops.first, let stop = trip.stops.first(where: { $0.id == first.stopID }) else { return nil }
+        let counts: NextTripStart.Counts = start != nil && first.leaveBy != nil ? .leave : .firstStop
+        return NextTripStart(tripID: row.id, stopID: stop.id, placeID: stop.place.id, stopName: stop.place.name, zoneIdentifier: stop.place.timeZoneIdentifier,
+                             arriveBy: first.arriveBy, leaveBy: first.leaveBy, counts: counts, target: counts == .leave ? first.leaveBy : first.arriveBy,
+                             driveIsEstimate: start != nil && first.legFromPrevious?.isEstimate == true)
     }
 
     /// Assigns only a changed value, so the observation registrar does not fire for an identical rebuild.
@@ -220,7 +258,9 @@ public final class LibraryModel {
     public func refreshScoreDays() {
         var moved = false
         for (id, target) in scoreTargets {
-            guard let place = store.places.value(id: id), scoreDay(for: place) != target.day else { continue }
+            guard let place = store.places.value(id: id) else { continue }
+            let slot = scoreSlot(for: place)
+            guard slot.day != target.day || slot.kind != target.kind else { continue }
             scoreSource?.cancel(id, day: target.day)
             scoreTargets[id] = nil
             scores[id] = nil
@@ -229,8 +269,11 @@ public final class LibraryModel {
         if moved { requestVisible() }
     }
 
-    private func scoreDay(for place: Place) -> LocalDay {
-        scoreTarget.day ?? FindScore.nextDay(for: place, kind: scoreTarget.kind, now: now())
+    /// The window and day a place is scored for: `scoreTarget` read at the place itself, in its own zone, by the model's clock. The
+    /// default (each place's own window, "next") leaves the window nil and finds the place's own next day.
+    private func scoreSlot(for place: Place) -> (day: LocalDay, kind: LightWindowKind?) {
+        let r = scoreTarget.resolve(center: place.coordinate, zone: place.timeZone, now: now())
+        return (r.day ?? FindScore.nextDay(for: place, kind: r.window, now: now()), r.window)
     }
 
     private func dropScores() {
@@ -258,11 +301,11 @@ public final class LibraryModel {
             for id in visible {
                 guard let place = store.places.value(id: id) else { continue }
                 shown.insert(id)
-                let day = scoreDay(for: place)
-                guard scoreTargets[id]?.day != day else { continue }
-                scoreTargets[id] = ScoreTarget(place: place, day: day, kind: scoreTarget.kind)
+                let slot = scoreSlot(for: place)
+                guard scoreTargets[id]?.day != slot.day || scoreTargets[id]?.kind != slot.kind else { continue }
+                scoreTargets[id] = ScoreTarget(place: place, day: slot.day, kind: slot.kind, zoneIsEstimate: PlaceZone.isFixedOffset(place.timeZoneIdentifier))
                 scores[id] = nil
-                scoreSource.request(place, day: day, priority: .onScreen)
+                scoreSource.request(place, day: slot.day, priority: .onScreen)
             }
             if !shown.isEmpty { scoreSource.setVisible(shown) }
             observeScores()
@@ -302,7 +345,7 @@ public final class LibraryModel {
         var changed = false
         for (id, state) in states {
             guard let target = targets[id] else { continue }
-            let next = FindScore.make(state: state, place: target.place, now: at, day: target.day, kind: target.kind)
+            let next = FindScore.make(state: state, place: target.place, now: at, day: target.day, kind: target.kind, zoneIsEstimate: target.zoneIsEstimate)
             if scores[id] != next { scores[id] = next; changed = true }
         }
         if changed { applyPlaceOverlay() }

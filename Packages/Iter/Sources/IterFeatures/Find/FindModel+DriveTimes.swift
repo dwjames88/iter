@@ -73,11 +73,13 @@ extension FindModel {
         }
     }
 
-    /// Asks for the drive time of up to `driveTimeCount` visible results that have none yet (the selected result first).
+    /// Asks for the drive time of up to `driveTimeCount` visible results that have none yet (the selected result first). Under
+    /// Shortest Drive every row is asked for, since the order needs all of them.
     func startDriveTimes() {
         routeQueue.cancel()
         guard let origin = location.current, configuration.driveTimeCount > 0 else { return }
-        var ids = rows.prefix(configuration.driveTimeCount).map(\.id)
+        let count = sort == .shortestDrive ? rows.count : configuration.driveTimeCount
+        var ids = rows.prefix(count).map(\.id)
         if let selectedID, rows.contains(where: { $0.id == selectedID }), !ids.contains(selectedID) { ids.insert(selectedID, at: 0) }
         let targets: [(id: String, destination: Coordinate)] = ids.compactMap { id in
             guard driveRoutes[id] == nil, !driveFailed.contains(id), let row = rows.first(where: { $0.id == id }) else { return nil }
@@ -92,6 +94,7 @@ extension FindModel {
             if let route, route.seconds > 0 { self.driveRoutes[id] = route } else { self.driveFailed.insert(id) }
             self.refreshRow(id)
             self.refreshCardDrive(id)
+            self.routesChanged()
         }
     }
 }
