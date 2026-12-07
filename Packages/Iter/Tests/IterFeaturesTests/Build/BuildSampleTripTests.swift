@@ -180,8 +180,9 @@ private struct SampleTrip {
         #expect((0...3).map { t.header(day: $0).drivingShownMinutes } == [7, 133 + 188 + 22, 38 + 57, 126 + 24])
         let wednesday = t.header(day: 1)
         // Wednesday does not own the 38 min Moab to Mesa Arch drive, although the trip's setting is evening before.
-        #expect(abs(wednesday.drivingSeconds - (7994.0 + 11294.1 + 1345.7)) < 0.5)
-        #expect(abs(t.header(day: 2).drivingSeconds - (2302.1 + 3396.3)) < 0.5)
+        #expect(abs(wednesday.engineDrivingSeconds - (7994.0 + 11294.1 + 1345.7)) < 0.5)
+        #expect(abs(t.header(day: 2).engineDrivingSeconds - (2302.1 + 3396.3)) < 0.5)
+        #expect(wednesday.drivingSeconds == (133 + 188 + 22) * 60 && t.header(day: 2).drivingSeconds == 95 * 60)
         // The trip: the rows add up to what the header shows. The engine's own sum is two minutes more.
         #expect(BuildRow.drivingShownMinutes(of: t.rows) == 595)           // 9 h 55 min
         let engineSeconds = t.schedule.stops.reduce(0.0) { $0 + ($1.legFromPrevious?.seconds ?? 0) }
@@ -244,5 +245,29 @@ private struct SampleTrip {
         #expect(delicate.stopID == t.stop("Delicate Arch").id)
         #expect(delicate.leaveBy == t.plan("Delicate Arch").leaveBy)
         #expect(hm(delicate.leaveBy) == "13:57")
+    }
+
+    @Test func theHeadersDrivingIsTheSumOfTheDurationsShownNotTheEnginesSum() throws {
+        // The model the app builds for the sample trip, at the wireframes' clock, before any route is fetched (every leg estimated).
+        var options = LaunchOptions()
+        options.fixedLocation = Coordinate(latitude: 38.5733, longitude: -109.5498)
+        options.seedTrip = true
+        let container = try AppContainer.sample(options: options, now: { sampleNow }, seed: true)
+        let trip = try #require(container.library.trips.values().first { $0.name == SampleLibrary.tripName })
+        let model = container.makeBuildModel(tripID: trip.id)
+        defer { model.close() }
+        let header = try #require(model.header)
+        let days = model.rows.compactMap { if case .dayHeader(let h) = $0.kind { h } else { nil } }
+        // 9 h 55 min is what the drive rows add up to: 7 + 133 + 188 + 22 + 38 + 57 + 126 + 24.
+        #expect(header.drivingShownMinutes == 595 && header.drivingSeconds == 595 * 60)
+        #expect(header.drivingShownMinutes == BuildRow.drivingShownMinutes(of: model.rows))
+        #expect(header.drivingShownMinutes == days.reduce(0) { $0 + $1.drivingShownMinutes })
+        #expect(days.map(\.drivingShownMinutes) == [7, 343, 95, 150])
+        // The engine's own sum is still there, under a name that says so: 35,809.8 s is 9 h 57 min.
+        #expect(abs(header.engineDrivingSeconds - 35_809.8) < 0.5)
+        #expect(Int((header.engineDrivingSeconds / 60).rounded()) == 597)
+        #expect(abs(header.engineDrivingSeconds - days.reduce(0) { $0 + $1.engineDrivingSeconds }) < 1e-6)
+        let driveSeconds = model.rows.compactMap(\.drive).reduce(0.0) { $0 + ($1.seconds ?? 0) }
+        #expect(abs(header.engineDrivingSeconds - driveSeconds) < 1e-6)
     }
 }

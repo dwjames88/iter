@@ -98,8 +98,16 @@ public struct BuildHeader: Equatable, Sendable {
     public var endDay: LocalDay
     public var dayCount: Int
     public var stopCount: Int
-    /// Every drive of the trip added up (the start place's drive included).
-    public var drivingSeconds: TimeInterval
+    /// The trip's driving as the timeline shows it, in whole minutes: the sum of the durations shown on every drive row (the start
+    /// place's drive included), each the difference of the clock times shown (`BuildDrive.shownMinutes`). This is the total the header
+    /// reads, so the rows a user can see add up to it (DESIGN 6.1); it is `BuildRow.drivingShownMinutes(of:)` and equals the sum of the
+    /// days' `BuildDayHeader.drivingShownMinutes`.
+    public var drivingShownMinutes: Int
+    /// What a screen formats for the header's driving total: `drivingShownMinutes` as seconds.
+    public var drivingSeconds: TimeInterval { TimeInterval(drivingShownMinutes) * 60 }
+    /// Every drive of the trip added up exactly, as the engine has it (the start place's drive included). A minute or two different
+    /// from the shown total on a long trip; for a reader that needs the true duration rather than the one the rows add up to.
+    public var engineDrivingSeconds: TimeInterval
     public var drivingMeters: Double
     /// Some of that driving is a straight-line estimate.
     public var drivingIncludesEstimate: Bool
@@ -107,14 +115,15 @@ public struct BuildHeader: Equatable, Sendable {
     public var issueCount: Int
     public var isPinned: Bool
 
-    public init(name: String, startDay: LocalDay, endDay: LocalDay, dayCount: Int, stopCount: Int, drivingSeconds: TimeInterval,
-                drivingMeters: Double, drivingIncludesEstimate: Bool, issueCount: Int, isPinned: Bool) {
+    public init(name: String, startDay: LocalDay, endDay: LocalDay, dayCount: Int, stopCount: Int, drivingShownMinutes: Int,
+                engineDrivingSeconds: TimeInterval, drivingMeters: Double, drivingIncludesEstimate: Bool, issueCount: Int, isPinned: Bool) {
         self.name = name
         self.startDay = startDay
         self.endDay = endDay
         self.dayCount = dayCount
         self.stopCount = stopCount
-        self.drivingSeconds = drivingSeconds
+        self.drivingShownMinutes = drivingShownMinutes
+        self.engineDrivingSeconds = engineDrivingSeconds
         self.drivingMeters = drivingMeters
         self.drivingIncludesEstimate = drivingIncludesEstimate
         self.issueCount = issueCount
@@ -467,13 +476,16 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var sunset: Date?
     public var timeZone: TimeZone
     public var stopCount: Int
-    /// Every leg driven that day, as the engine has it: the drives between the day's stops, the drive into its first stop when
-    /// that is made in the morning (or from the start place), and the next day's drive into its first stop when that is made the
-    /// evening before. "Evening before" is the rule the scheduler actually used (`StopSchedule.transferTiming`), not the trip's setting.
-    public var drivingSeconds: TimeInterval
-    /// The same legs as the timeline shows them (`BuildDrive.shownMinutes`): the sum of the durations shown, which is what the
-    /// day's Driving reads so the rows add up (DESIGN 6.1).
+    /// Every leg driven that day, as the timeline shows them (`BuildDrive.shownMinutes`): the sum of the durations shown, in whole
+    /// minutes, which is what the day's Driving reads so the rows add up (DESIGN 6.1), and the days add up to the header's total. The
+    /// legs are the drives between the day's stops, the drive into its first stop when that is made in the morning (or from the start
+    /// place), and the next day's drive into its first stop when that is made the evening before. "Evening before" is the rule the
+    /// scheduler actually used (`StopSchedule.transferTiming`), not the trip's setting; the plan decides it (`TripDriveItem.drivenOnDay`).
     public var drivingShownMinutes: Int
+    /// What a screen formats for the day's driving: `drivingShownMinutes` as seconds.
+    public var drivingSeconds: TimeInterval { TimeInterval(drivingShownMinutes) * 60 }
+    /// The same legs added up exactly, as the engine has them (`TripDayGroup.drivingSeconds`).
+    public var engineDrivingSeconds: TimeInterval
     public var hasEstimatedDrive: Bool
     public var conflictCount: Int
     public var best: BuildBestWindow?
@@ -486,8 +498,8 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var id: Int { index }
 
     public init(index: Int, date: LocalDay, sunrise: Date?, sunset: Date?, timeZone: TimeZone, stopCount: Int,
-                drivingSeconds: TimeInterval, hasEstimatedDrive: Bool, conflictCount: Int, best: BuildBestWindow?,
-                drivingShownMinutes: Int? = nil, light: DayLightSpans = DayLightSpans(), moonIllumination: Double? = nil,
+                drivingShownMinutes: Int, engineDrivingSeconds: TimeInterval, hasEstimatedDrive: Bool, conflictCount: Int,
+                best: BuildBestWindow?, light: DayLightSpans = DayLightSpans(), moonIllumination: Double? = nil,
                 moonPhaseName: MoonPhase.Name? = nil) {
         self.index = index
         self.date = date
@@ -495,11 +507,11 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
         self.sunset = sunset
         self.timeZone = timeZone
         self.stopCount = stopCount
-        self.drivingSeconds = drivingSeconds
+        self.drivingShownMinutes = drivingShownMinutes
+        self.engineDrivingSeconds = engineDrivingSeconds
         self.hasEstimatedDrive = hasEstimatedDrive
         self.conflictCount = conflictCount
         self.best = best
-        self.drivingShownMinutes = drivingShownMinutes ?? Int((drivingSeconds / 60).rounded())
         self.light = light
         self.moonIllumination = moonIllumination
         self.moonPhaseName = moonPhaseName

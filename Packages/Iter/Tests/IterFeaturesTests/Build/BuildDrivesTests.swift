@@ -243,6 +243,13 @@ import IterStore
         // The first drive is a transfer card on day 1 with no morning or evening choice.
         let transfer = try #require(model.transferRows.first { $0.day == 0 })
         #expect(transfer.canChooseTiming == false && transfer.overnight == nil)
+        // The start place's drive is in the header's driving and in day 1's, as the rows show it, once routes are fetched too.
+        let header = try #require(model.header)
+        let days = model.rows.compactMap { if case .dayHeader(let d) = $0.kind { d } else { nil } }
+        #expect(header.drivingShownMinutes == BuildRow.drivingShownMinutes(of: model.rows))
+        #expect(header.drivingShownMinutes == days.reduce(0) { $0 + $1.drivingShownMinutes })
+        #expect(days[0].drivingShownMinutes >= first.shownMinutes ?? Int.max)
+        #expect(abs(header.engineDrivingSeconds - model.driveRows.reduce(0.0) { $0 + ($1.seconds ?? 0) }) < 1e-6)
         model.setStartPlace(nil)
         #expect(model.startPlace == nil)
         model.close()

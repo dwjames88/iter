@@ -70,6 +70,13 @@ import IterStore
         #expect(header.startDay == h.day && header.endDay == h.day.adding(days: 3))
         #expect(header.drivingIncludesEstimate)
         #expect(header.drivingSeconds > 0)
+        // The header's driving is what the rows add up to, whole minutes; the engine's exact sum is kept apart.
+        let days = model.rows.compactMap { if case .dayHeader(let d) = $0.kind { d } else { nil } }
+        #expect(header.drivingShownMinutes == BuildRow.drivingShownMinutes(of: model.rows))
+        #expect(header.drivingShownMinutes == days.reduce(0) { $0 + $1.drivingShownMinutes })
+        #expect(header.drivingSeconds == TimeInterval(header.drivingShownMinutes) * 60)
+        #expect(abs(header.engineDrivingSeconds - model.driveRows.reduce(0.0) { $0 + ($1.seconds ?? 0) }) < 1e-6)
+        #expect(abs(header.engineDrivingSeconds - header.drivingSeconds) < 150)
         #expect(model.dayItems.map(\.stopCount) == [1, 2, 2, 1])
         #expect(model.dayItems.map(\.index) == [0, 1, 2, 3])
         // With no score, a day's session is its first stop's window.

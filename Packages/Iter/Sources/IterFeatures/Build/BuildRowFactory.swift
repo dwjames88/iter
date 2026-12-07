@@ -96,9 +96,9 @@ enum BuildRowFactory {
     static func dayHeader(_ group: TripDayGroup, facts: BuildLayoutFacts, context: BuildRowContext) -> BuildDayHeader {
         let moon = moonPhase(of: group)
         return BuildDayHeader(index: group.index, date: group.date, sunrise: group.sunrise, sunset: group.sunset, timeZone: group.timeZone,
-                              stopCount: group.stopCount, drivingSeconds: group.drivingSeconds, hasEstimatedDrive: group.hasEstimatedDrive,
-                              conflictCount: group.conflictCount, best: best(of: group, context: context),
-                              drivingShownMinutes: facts.shownMinutes[group.index] ?? 0, light: lightSpans(of: group),
+                              stopCount: group.stopCount, drivingShownMinutes: facts.shownMinutes[group.index] ?? 0,
+                              engineDrivingSeconds: group.drivingSeconds, hasEstimatedDrive: group.hasEstimatedDrive,
+                              conflictCount: group.conflictCount, best: best(of: group, context: context), light: lightSpans(of: group),
                               moonIllumination: moon?.illumination, moonPhaseName: moon?.name)
     }
 
