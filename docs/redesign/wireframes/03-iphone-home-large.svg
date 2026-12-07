@@ -80,7 +80,7 @@
 <circle cx="34" cy="414" r="18" fill="#ededed"/>
 <path d="M26.8,419.2 L29.6,419.2 L30.8,410.0 L37.2,410.0 L38.4,419.2 L41.2,419.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="402" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mesa Arch</text>
-<text x="64" y="422" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">38 min drive · 28 mi</text>
+<text x="64" y="422" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 38 min drive</text>
 <text x="64" y="441" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyonlands National Park, UT</text>
 <rect x="267" y="387" width="119" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M292.06,402.725 L305.06,402.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -93,7 +93,7 @@
 <circle cx="34" cy="490" r="18" fill="#ededed"/>
 <path d="M26.8,495.2 L29.6,495.2 L30.8,486.0 L37.2,486.0 L38.4,495.2 L41.2,495.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="478" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Delicate Arch</text>
-<text x="64" y="498" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">22 min drive · 16 mi</text>
+<text x="64" y="498" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 22 min drive</text>
 <text x="64" y="517" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arches National Park, UT</text>
 <rect x="267" y="463" width="119" height="40" rx="12" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M292.06,478.725 L305.06,478.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -106,7 +106,7 @@
 <circle cx="34" cy="566" r="18" fill="#ededed"/>
 <path d="M26.8,571.2 L29.6,571.2 L30.8,562.0 L37.2,562.0 L38.4,571.2 L41.2,571.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="554" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Goblin Valley</text>
-<text x="64" y="574" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">1 h 52 min drive · 81 mi</text>
+<text x="64" y="574" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 1 h 52 min drive</text>
 <text x="64" y="593" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Goblin Valley State Park, UT</text>
 <rect x="267" y="539" width="119" height="40" rx="12" fill="#b5b5b5" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M292.06,554.7249999999999 L305.06,554.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>

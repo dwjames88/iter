@@ -32,14 +32,15 @@ SUN_GO = (7.177, 7.627, 8.237, 17.876, 18.485, 18.935)  # Mesa Arch, Sat 24 Oct:
 
 WEEK = [("Tue", "8"), ("Wed", "9"), ("Thu", "10"), ("Fri", "11"), ("Sat", "12"), ("Sun", "13"), ("Mon", "14")]
 WEEK_ROWS = [("Sunrise", "sunrise", [58, 81, 82, 75, 27, 82, 83], [0, 0, 0, 1, 1, 1, 1]),
-             ("Sunset", "sunset", [36, 78, 75, 74, 43, 71, 81], [0, 0, 0, 1, 1, 1, 1]),
+             ("Golden hour", "sunset", [36, 78, 75, 74, 43, 71, 81], [0, 0, 0, 1, 1, 1, 1]),
              ("Night", "moon", [28, 34, 41, 33, 61, 36, 34], [0, 0, 1, 1, 1, 1, 1])]
 
-SAVED = [("Mesa Arch", "38 min drive · 28 mi", "Canyonlands National Park, UT", "sunrise", "7:24 AM", 58, "tomorrow", "butte"),
-         ("Delicate Arch", "22 min drive · 16 mi", "Arches National Park, UT", "sunset", "4:14 PM", 31, "tomorrow", "butte"),
-         ("Goblin Valley", "1 h 52 min drive · 81 mi", "Goblin Valley State Park, UT", "sunset", "4:20 PM", 46, "tomorrow", "butte"),
-         ("Horseshoe Bend", "4 h 45 min drive · 206 mi", "Page, AZ", "sunrise", "7:26 AM", 85, "tomorrow", "mountain"),
-         ("Tunnel View", "16 h 32 min drive · 719 mi", "Yosemite National Park, CA", "sunset", "3:59 PM", 58, "tomorrow · PST", "mountain")]
+# In sample mode every drive is an estimate (DriveTime.isEstimate), so the figure line reads "about ... drive" with no distance.
+SAVED = [("Mesa Arch", "about 38 min drive", "Canyonlands National Park, UT", "sunrise", "7:24 AM", 58, "tomorrow", "butte"),
+         ("Delicate Arch", "about 22 min drive", "Arches National Park, UT", "sunset", "4:14 PM", 31, "tomorrow", "butte"),
+         ("Goblin Valley", "about 1 h 52 min drive", "Goblin Valley State Park, UT", "sunset", "4:20 PM", 46, "tomorrow", "butte"),
+         ("Horseshoe Bend", "about 4 h 45 min drive", "Page, AZ", "sunrise", "7:26 AM", 85, "tomorrow", "mountain"),
+         ("Tunnel View", "about 16 h 32 min drive", "Yosemite National Park, CA", "sunset", "3:59 PM", 58, "tomorrow · PST", "mountain")]
 
 
 def halo_text(s, x, y, text, size=11, weight=600, anchor="middle"):
@@ -118,8 +119,7 @@ def section_header(s, x, y, w, title, action=None, size=17):
         s.text(x + w, y, action, size=size - 2, weight=500, fill=SEC, anchor="end")
 
 
-FIG_W = {"38 min drive · 28 mi": 136, "22 min drive · 16 mi": 133, "1 h 52 min drive · 81 mi": 157,
-         "4 h 45 min drive · 206 mi": 168, "16 h 32 min drive · 719 mi": 175}     # measured, SF 15 pt regular
+FIG_W = {}     # a routed figure ("38 min drive · 28 mi") would be measured here; the sample has none
 
 
 def place_row(s, x, y, w, name, figure, detail, kind, time, score, day=None, icon="pin", low=False):
@@ -239,14 +239,14 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
         ("step", "6:46 AM", "Park · 9 min margin", None),
         ("step", "6:55 AM", "Walk in · 10 min", None),
         ("step", "7:05 AM", "Set up · 20 min", None),
-        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82), None),
+        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82, "Ridge hides the first 8 min"), None),
         ("spare", "8:07 AM", "Spare 5 h 50 min", None),
         ("leave", "1:57 PM", "Leave Mesa Arch", ("check", "Fits")),
         ("drive", None, "57 min · 41 mi", "Estimated"),
         ("step", "2:54 PM", "Park · 10 min margin", None),
         ("step", "3:04 PM", "Walk in · 50 min", None),
         ("step", "3:54 PM", "Set up · 20 min", None),
-        ("stop", "4:14 PM", ("7", "Delicate Arch", "Golden hour · until 4:56 PM", "sunset", 77), None),
+        ("stop", "4:14 PM", ("7", "Delicate Arch", "Golden hour · until 4:46 PM", "sunset", 77, "Ridge hides the last 10 min"), None),
         ("add", None, "Add Stop", None),
     ]
     heights = {"leave": 52, "drive": 36, "step": 34, "stop": 80, "spare": 34, "add": 44}
@@ -257,11 +257,12 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
     tw = right - (8 if mac else 10) - cw - 8 - tx
 
     def row_h(kind, a):
-        return heights[kind] * k
+        extra = (14 if mac else 18) if kind == "stop" and a[5] else 0      # the terrain line
+        return heights[kind] * k + extra
 
     y0 = y
     total = sum(row_h(r[0], r[2]) for r in rows)
-    last_stop = heights["stop"] * k / 2 + heights["add"] * k
+    last_stop = row_h("stop", rows[-2][2]) / 2 + heights["add"] * k
     s.line(spine, y0 + 16 * k, spine, min(y0 + total - last_stop, bottom), stroke=LINE, sw=2)
     for kind, t, a, b in rows:
         h = row_h(kind, a)
@@ -288,15 +289,20 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
             s.circle(spine, base - fs_sub * 0.4, 3.5, fill=PANEL, stroke=SEC, sw=1.5)
             s.text(cx, base - 2, a, size=fs_sub, fill=INK if kind == "step" else SEC)
         elif kind == "stop":
-            # The chip sits on the name's line; the second line runs the module's full width, so it never wraps.
-            num, name, sub, wk, sc = a
+            # The chip sits on the name's line; the window line and the terrain line run the module's full width.
+            num, name, sub, wk, sc, note = a
+            step = 14 if mac else 18
+            top = y + h / 2 - (step / 2 if note else 0)
             s.rect(bx, y + 4, right - bx, h - 8, fill=FILL, r=10 if mac else 14)
             s.text(x + m + lane, y + h / 2 + fs_time * 0.35, t, size=fs_time, weight=600, anchor="end")
             s.circle(spine, y + h / 2, pr, fill=ACCENT, stroke=PANEL, sw=2)
             s.text(spine, y + h / 2 + (3.8 if mac else 4.8), num, size=11 if mac else 14, weight=700, fill=WHITE, anchor="middle")
-            s.text(tx, y + h / 2 - (2 if mac else 3), fit(name, tw, fs_head, 600), size=fs_head, weight=600)
-            s.text(tx, y + h / 2 + (13 if mac else 18), sub, size=fs_sub if mac else 13, fill=SEC)
-            s.chip(right - (8 if mac else 10) - cw, y + h / 2 - (2 if mac else 3) - ch * 0.68, wk, "", sc, size="compact", mac=mac)
+            s.text(tx, top - (2 if mac else 3), fit(name, tw, fs_head, 600), size=fs_head, weight=600)
+            s.text(tx, top + (13 if mac else 18), sub, size=fs_sub if mac else 13, fill=SEC)
+            if note:
+                s.icon("mountain", tx + 6, top + (13 if mac else 18) + step - 4, 10 if mac else 12, SEC)
+                s.text(tx + 16, top + (13 if mac else 18) + step, note, size=fs_sub if mac else 13, fill=SEC)
+            s.chip(right - (8 if mac else 10) - cw, top - (2 if mac else 3) - ch * 0.68, wk, "", sc, size="compact", mac=mac)
         elif kind == "add":
             s.circle(spine, y + h / 2, 9 if mac else 11, fill=PANEL, stroke=SEC, sw=1.5, dash="3 2")
             s.icon("plus", spine, y + h / 2, 9 if mac else 11, SEC)
@@ -315,7 +321,7 @@ def trip_header(s, x, y, w, mac=False, start=True):
     y += s.pairs(x + m, y, w - 2 * m, [("Dates", "Dec 8 – 11"), ("Stops", "9"), ("Driving", "9 h 55 min"), ("Distance", "433 mi")], mac=mac)
     y += 4 if mac else 6
     s.icon("flask", x + m + 6, y + (7 if mac else 9), 10 if mac else 13, SEC)
-    s.text(x + m + (15 if mac else 20), y + (10 if mac else 13), "Sample data · forecasts for all 9 stops",
+    s.text(x + m + (15 if mac else 20), y + (10 if mac else 13), "Sample data · forecasts for all 9 stops · drives estimated",
            size=10 if mac else 13, fill=SEC)
     return y + (20 if mac else 26)
 
@@ -360,7 +366,7 @@ def week_grid(s, x, y, w, mac=False, narrow=False):
                 s.text(bx + (cw - 4) / 2, y + 19, str(v), size=15, weight=700, fill=WHITE if v >= 62 else INK, anchor="middle")
             y += 28 + (12 if r < 2 else 0)
         return y
-    label = 66 if not narrow else 26
+    label = 88 if not narrow else 26
     cw = (w - label) / 7.0
     for i, (d, n) in enumerate(WEEK):
         s.text(x + label + cw * i + cw / 2, y + fs, d, size=fs, fill=SEC, anchor="middle")
@@ -392,7 +398,9 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
     gap = 12 if mac else 16
 
     # Next light
-    h = (142 if mac else 184) + (16 if narrow else 0)
+    tl = 16 if mac else 22                                   # the terrain line (wraps to two lines in a narrow panel)
+    tl2 = (12 if narrow else 0)
+    h = (142 if mac else 184) + (16 if narrow else 0) + tl + tl2
     s.rect(x, y, w, h, fill=FILL, r=r)
     s.text(x + pad, y + pad + fo, "Sunrise in", size=fo, weight=600, fill=SEC)
     s.text(x + w - pad, y + pad + fo, "tomorrow, Tue, Dec 8", size=fo, weight=600, fill=SEC, anchor="end")
@@ -403,7 +411,14 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
         s.text(x + pad, y + 90, "golden until 8:05 AM", size=fo, fill=SEC)
     else:
         s.text(x + w - pad, y + (74 if mac else 94), "golden until 8:05 AM", size=fo, fill=SEC, anchor="end")
-    s.light_bar(x + pad, y + (88 if mac else 112) + (16 if narrow else 0), w - 2 * pad, h=8 if mac else 10, windows=((7.40, 8.09),),
+    ty = y + (74 if mac else 94) + (16 if narrow else 0) + (15 if mac else 20)
+    s.icon("mountain", x + pad + 6, ty - 4, 10 if mac else 13, INK)
+    if narrow:
+        s.text(x + pad + 16, ty, "Sun clears the ridge at 7:32 AM,", size=fo)
+        s.text(x + pad + 16, ty + 12, "8 min after sunrise", size=fo)
+    else:
+        s.text(x + pad + (16 if mac else 20), ty, "Sun clears the ridge at 7:32 AM, 8 min after sunrise", size=fo)
+    s.light_bar(x + pad, y + (88 if mac else 112) + (16 if narrow else 0) + tl + tl2, w - 2 * pad, h=8 if mac else 10, windows=((7.40, 8.09),),
                 sun=SUN_TUE, labels="sun-narrow" if narrow else "sun", rise="7:24 AM", sets="4:58 PM", mac=mac)
     s.text(x + pad, y + h - pad, "Sample data · run 6:00 PM · just now", size=fo, fill=SEC)
     s.text(x + w - pad - 10, y + h - pad, "Why 58", size=fo, weight=600, anchor="end")
@@ -480,7 +495,7 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
     return y
 
 
-def place_header(s, x, y, w, mac=False, narrow=False, facts="Desert · 38 min drive · 28 mi · Saved"):
+def place_header(s, x, y, w, mac=False, narrow=False, facts="Desert · about 38 min drive · Saved"):
     """Name beside the large chip; locality and facts on their own full-width lines. Returns the y below the action row."""
     cw, ch = (139, 44) if mac else (170, 56)
     s.chip(x + w - cw, y, "sunrise", "7:24 AM", 58, size="large", mac=mac)
@@ -533,7 +548,7 @@ def iphone_search():
     s.rect(x, y, w, 60, fill=FILL, r=14)
     s.icon("sparkle", x + 24, y + 30, 20)
     s.rich(x + 48, y + 26, [("Ask Iter for ", 400), ("arch", 700), (" photo spots", 400)], size=17)
-    s.text(x + 48, y + 46, "Basic search · Sample places", size=13, fill=SEC)
+    s.text(x + 48, y + 46, "Sample places", size=13, fill=SEC)
     y += 60 + 26
     s.text(x, y, "Saved", size=13, weight=600, fill=SEC)
     y += 8
@@ -776,8 +791,8 @@ def results_sidebar(s, selected=0):
     chips_row(s, 20, 136, 280, [("Sunrise", "sunrise"), ("Tomorrow", None), ("Arch 1", None), ("Viewpoint 1", None)], h=24, size=11)
     s.clip_end()
     y = 172
-    rows = [("Mesa Arch", "38 min drive · 28 mi", "Arch · 1 source", "7:24 AM", 58, True),
-            ("Dead Horse Point", "22 min drive · 16 mi", "Viewpoint · 1 source", "7:23 AM", 55, False)]
+    rows = [("Mesa Arch", "about 38 min drive", "Arch · 1 source", "7:24 AM", 58, True),
+            ("Dead Horse Point", "about 22 min drive", "Viewpoint · 1 source", "7:23 AM", 55, False)]
     for i, (name, sub, src, t, sc, saved) in enumerate(rows):
         mac_result_row(s, y, name, sub, src, "sunrise", t, sc, selected=(i == selected), saved=saved)
         y += 68
@@ -803,7 +818,7 @@ def mac_place_card(s, cx, cy, cw, ch, docked=False):
         s.text(cx + 32, cy + 18, "2 Places", size=13)
         s.icon("share", cx + cw - 22, cy + 14, 12)
         y0 = cy + 34
-    y = place_header(s, cx + 16, y0, cw - 32, mac=True, narrow=docked, facts="Arch · 38 min drive · 28 mi · Single source")
+    y = place_header(s, cx + 16, y0, cw - 32, mac=True, narrow=docked, facts="Arch · about 38 min drive · Single source")
     s.clip_begin(cx, y - 2, cw, cy + ch - y)
     place_modules(s, cx + 16, y, cw - 32, mac=True, bottom=cy + ch, narrow=docked)
     s.clip_end()

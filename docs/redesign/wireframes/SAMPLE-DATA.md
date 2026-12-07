@@ -38,12 +38,12 @@ Written 6 December 2026, revised the same day after REVIEW-2. Every number in th
 
 First stop of Canyon Country: Horseshoe Bend, park by **3:44 PM** tomorrow (15:44:21). The trip has no start place, so there is no first leave-by and E21 changes nothing here. From 6:20 PM that is **21 h 24 min**.
 
-Saved places, with the place's own window tomorrow (the day chip reads "Tomorrow" because every daylight window of 7 Dec has passed). Drive figures are `Leg.estimate` from Moab (straight line × 1.3 at 70 km/h), which is what `SampleRouting` returns.
+Saved places, with the place's own window tomorrow (the day chip reads "Tomorrow" because every daylight window of 7 Dec has passed). Drive figures are `Leg.estimate` from Moab (straight line × 1.3 at 70 km/h), which is what `SampleRouting` returns. **Every sample drive is an estimate, so a row shows it as "about 38 min drive" with no distance** (DESIGN 6.1); the road-distance column is what the estimate holds and appears only on the trip's timeline rows, which are labelled "Estimated".
 
 | Place | Locality | Category | Window tomorrow | Starts | Score | Drive | Road distance |
 |---|---|---|---|---|---:|---|---|
 | Mesa Arch (pinned; folder Desert Favourites) | Canyonlands National Park, UT | desert | Sunrise (golden morning) | 7:24 AM | 58 | 38 min | 44.8 km = 28 mi |
-| Delicate Arch (folder) | Arches National Park, UT | desert | Sunset (golden evening) | 4:14 PM | 31 | 22 min | 25.3 km = 16 mi |
+| Delicate Arch (folder) | Arches National Park, UT | desert | Golden hour (golden evening) | 4:14 PM | 31 | 22 min | 25.3 km = 16 mi |
 | Goblin Valley | Goblin Valley State Park, UT | desert | Sunset | 4:20 PM | 46 | 1 h 52 min | 130.8 km = 81 mi |
 | Horseshoe Bend (folder) | Page, AZ | landscape | Sunrise | 7:26 AM | 85 | 4 h 45 min | 332.0 km = 206 mi |
 | Tunnel View | Yosemite National Park, CA | landscape | Sunset | 3:59 PM PST | 58 | 16 h 32 min | 1,157 km = 719 mi |
@@ -61,6 +61,8 @@ Query "viewpoints near Canyonlands" from Moab. The sample catalogue returns **tw
 | Mesa Arch | Arch | 38 min | 28 mi | One source | 7:24 AM | 58 |
 | Dead Horse Point | Viewpoint | 22 min | 26.2 km = 16 mi | One source | 7:23 AM | 55 |
 
+The two rows read "about 38 min drive" and "about 22 min drive". Every row is scored on one shared window, the next sunrise or golden hour that has not ended at the search area: at this clock, sunrise tomorrow. The order is Best Light, 58 before 55.
+
 ## 3. Mesa Arch, the place card (frames 05, 09, 14)
 
 Now is 6:20 PM on Mon 7 Dec. Elevation 1,860 m (6,102 ft). Walk in 10 min. Facing 100°.
@@ -70,7 +72,7 @@ Now is 6:20 PM on Mon 7 Dec. Elevation 1,860 m (6,102 ft). Walk in 10 min. Facin
 | Next daylight window | Sunrise (golden morning), tomorrow Tue 8 Dec, 7:24:09 AM to 8:05:21 AM |
 | Countdown | 13 h 04 min |
 | Score | 58, Good, high confidence |
-| Terrain | The ridge ends the window 8 min early (485 s) |
+| Terrain | The ridge **delays the start** of direct light by 485 s: the effective window is 7:32:15 to 8:05:21 AM. Shown as "Sun clears the ridge at 7:32 AM, 8 min after sunrise" (7:24 to 7:32 as displayed). The chip and the countdown keep 7:24 AM. (An earlier version of this sheet said the ridge ends the window early; that was wrong.) The same day's golden hour, 4:17:27 to 4:58:39 PM, loses its end: direct light until 4:45:27 PM |
 | Sunrise, sunset | 7:24 AM at 119° ESE (118.8°); 4:58 PM at 241° WSW (241.1°) |
 | Moon | 0% lit, new; rises 7:23 AM at 125° SE; sets 4:29 PM. No moon lines on the map (they draw above 10%) |
 | Milky Way core | Not visible |
@@ -84,7 +86,7 @@ Light this week at Mesa Arch (scores; L marks low confidence, M medium):
 | Window | Tue 8 | Wed 9 | Thu 10 | Fri 11 | Sat 12 | Sun 13 | Mon 14 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Sunrise (golden morning) | 58 | 81 M | 82 M | 75 L | 27 L | 82 L | 83 L |
-| Sunset (golden evening) | 36 | 78 M | 75 M | 74 L | 43 L | 71 L | 81 L |
+| Golden hour (golden evening) | 36 | 78 M | 75 M | 74 L | 43 L | 71 L | 81 L |
 | Night | 28 | 34 M | 41 L | 33 L | 61 L | 36 L | 34 L |
 
 Sun at Mesa Arch on Tue 8 Dec: civil dawn 6:54 AM, sunrise 7:24 AM, sun at +6° 8:05 AM, +6° again 4:17 PM, sunset 4:58 PM, civil dusk 5:28 PM.
@@ -114,6 +116,7 @@ Day 3 is two light stops after a night at Lodging in Moab (stop 5, fixed arrival
 | | Set up (`setUpBy`) | 15:54:44 | 15:54:44 | 3:54 PM, 20 min |
 | 7 | Delicate Arch, golden hour starts (`window.start`, sun at +6°) | 16:14:44 | 16:14:44 | 4:14 PM; score 77 |
 | | Window ends at sunset | 16:56:21 | 16:56:21 | 4:56 PM |
+| | **Terrain** (`LightWindow.effectiveSpan`, from the stop's conditions report) | Mesa Arch: direct light from 07:34:01 (493 s after sunrise). Delicate Arch: direct light until 16:46:21 (600 s before sunset) | the same | Mesa Arch: "Sunrise · until 8:07 AM", "Ridge hides the first 8 min". Delicate Arch: "Golden hour · until 4:46 PM", "Ridge hides the last 10 min" (E24) |
 
 - The leave from the lodging has no spare figure and no fit word: the engine does not check a departure after an overnight stay.
 - Driving by day, each the sum of the durations shown: Tue 7 min, Wed 343 min (5 h 43 min), Thu 95 min, Fri 150 min (2 h 30 min); 595 min in all, which is the trip's 9 h 55 min. The engine now reports exactly these.
@@ -153,7 +156,7 @@ Trip "Canyonlands Weekend". You are in Moab. Stop 1 (Dead Horse Point) is done. 
 |---|---|
 | Morning blue hour | 7:10:36 to 7:37:37 AM |
 | Sunrise (golden morning) | 7:37:37 to 8:14:13 AM |
-| Sunset (golden evening) | 5:52:33 to 6:29:07 PM |
+| Golden hour (golden evening) | 5:52:33 to 6:29:07 PM |
 | Evening blue hour | **6:29:07 to 6:56:07 PM** |
 | Night | 7:57:43 to 10:57:43 PM |
 
@@ -179,4 +182,23 @@ Arithmetic drawn in the tray: blue hour 6:29 PM − set up 20 min − walk in 8 
 
 Lock Screen strip, to scale from now to the end of blue hour (4:17 to 6:56 PM, 159 min): leave at 11 min, park at 91 min, blue hour from 132 min.
 
-Under E22 (Go counts the walk-in), for the examples in DESIGN 7.1: "Leave now" runs from 4:28 PM for the 13 min margin, to 4:41 PM. Leaving at 4:47 PM you park at 6:07 PM, reach the arch at 6:15 PM, are ready at 6:35 PM: Late · 6 min.
+### The other cases
+
+`GoSample` is four feasible trips (`GoSamplePlan`), all on Sat 24 and Sun 25 Oct 2026 with the light engine's windows; a case's clock is the moment it is about. Figures from `GoSample.<case>.snapshot(now: renderNow)`.
+
+| Case | Trip | Clock | Next stop and window | Leave by | Reads |
+|---|---|---|---|---|---|
+| `armedEarly` | `mesaEvening` | Sat 9:11 PM | Fisher Towers, sunrise 7:36 to 8:13 AM Sun | Sun 6:23 AM (30 min drive; park 6:53 AM) | On time · Leave 6:23 AM tomorrow |
+| `leaveSoon` | `mesaEvening` | Sat 4:17 PM | Mesa Arch, blue hour 6:29 to 6:56 PM | 4:28 PM | above; unchanged |
+| `leaveNow` | `mesaEvening` | Sat 4:18 PM | the same | 4:17 PM (1 h 30 min live drive, margin 14 min; park 5:48 PM) | Leave now · margin left 13 min |
+| `betweenStops` | `mesaEvening` | Sat 4:17 PM | the same | 4:39 PM (1 h 10 min drive) | On time · leave in 22 min |
+| `drivingOnTime` | `deadHorseEvening` | Sat 5:01 PM | Dead Horse Point, golden hour 5:51 to 6:28 PM | 4:52 PM; arrive 5:22 PM (park by 5:21 PM) | On time · arrive in 21 min. The engine's status is `leaveNow`; while driving that reads On time |
+| `drivingLate` | `bothEvenings` | Sat 5:01 PM | the same | 4:26 PM; arrive 5:46 PM | Late · 15 min. Next best: Mesa Arch blue hour 6:29 PM, arrive 6:01 PM |
+| `drivingMissed` | `bothEvenings` | Sat 5:01 PM | the same | 3:04 PM; arrive 7:01 PM | Missed. Next best: Mesa Arch, arrive 6:41 PM |
+| `atStopShooting` | `deadHorseEvening` | Sat 5:53 PM | at Dead Horse Point, in the window | next leg: free 6:28 PM, leave by 7:43 PM for Moab lodging | Fits · light ends in 35 min |
+| `atStopStayCost` | `deadHorseEvening` | Sat 5:58 PM | the same | next leg: leave by 6:04 PM, 1,410 s before the window ends | Does not fit · short 24 min · light ends in 30 min |
+| `betweenOvernight` | `driveTonight` | Sat 7:05 PM | Fisher Towers, sunrise 7:36 AM Sun | Sun 4:55 AM (1 h 50 min drive); the engine suggests driving tonight | On time · Leave 4:55 AM tomorrow · "Or drive tonight" |
+| `nextWindowForecast` | `mesaEvening` | Sun 9:00 AM | Delicate Arch, golden hour 5:49 to 6:25 PM | 3:54 PM (50 min drive) | On time · leave in 6 h 54 min · forecast 71 |
+| `finished` | `mesaEvening` | Sun 7:00 PM | none | | finished |
+
+Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM for the 13 min margin, to 4:41 PM.

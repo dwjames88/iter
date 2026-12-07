@@ -16,6 +16,7 @@ Written 6 December 2026, revised the same day after [REVIEW-1.md](REVIEW-1.md) a
    | `IterGoActivity/GoSnapshotSamples.swift` | E23 | P, phase 1 |
    | `IterConditions/ReportAssembler.swift` | E16 | C1, phase 1 |
    | `IterPlan/Live/LiveSchedule.swift` | E22 | G, phase 2 |
+   | `IterGo/Snapshot/GoSnapshotBuilder.swift`, `IterGoActivity/GoSnapshot.swift` | E24 (b), the terrain-adjusted end in Go | G, phase 2 |
    | `IterSourcesLive/Apple/MapKitSearchCompleter.swift` (new), `MapKitPlaceSearch.swift` | E2 (the adapter), E3 | Q, phase 3 |
    | `IterGo/Handoff/NavigationHandoff.swift` | E9 | H, phase 3 |
    | `IterGo/Notifications/**` (wording, and the one new trigger of DESIGN.md 7.3) | 7.3 | O, phase 4 |
@@ -151,6 +152,8 @@ scripts/bench-pins.sh         # Mac render copy: current app and new shell, 0 / 
 scripts/bench-pins.sh --ios   # the same on the simulator
 grep -rn "_variant\|NSSelectorFromString\|setValue(.*forKey: \"_" Packages/Iter/Sources/IterMap Packages/Iter/Sources/IterScreens/Panel Mac/Sources/Shell2 iOS/Sources/Shell2   # nothing
 ```
+
+**E24 (a)** (`BuildStop.effectiveWindow` and `terrainLostSeconds`, in `IterFeatures/Build/BuildValues.swift` and `BuildRowFactory.swift`) belongs to worker P and is wanted before the screens worker builds the trip screen: without it a stop row shows the window's own end and no terrain line, and K5 will differ from wireframe 06 by those two lines.
 
 **After the first build of the kit** (7 December): the kit worker's follow-ups are listed in DESIGN.md, "Changes after the first build" (phone rows of three lines, action tiles four across with `ActionTileStyle`, the week grid's grouping, the timeline's plate gap and large-text fixes). The screens worker builds from DESIGN.md as it now stands; the chip sizes there are the built ones.
 

@@ -45,7 +45,7 @@
 <rect x="16" y="138" width="370" height="60" rx="14" fill="#ededed"/>
 <path d="M40,160.0 L42.0,166.0 L48.0,168 L42.0,170.0 L40,176.0 L38.0,170.0 L32.0,168 L38.0,166.0 Z" fill="none" stroke="#111111" stroke-width="1.81818" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="64" y="164" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" fill="#111111" xml:space="preserve"><tspan font-weight="400">Ask Iter for </tspan><tspan font-weight="700">arch</tspan><tspan font-weight="400"> photo spots</tspan></text>
-<text x="64" y="184" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Basic search · Sample places</text>
+<text x="64" y="184" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sample places</text>
 <text x="16" y="224" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Saved</text>
 <circle cx="34" cy="260" r="18" fill="#ededed"/>
 <path d="M30.25,254.0 L37.75,254.0 L37.75,266.0 L34,262.625 L30.25,266.0 Z" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
