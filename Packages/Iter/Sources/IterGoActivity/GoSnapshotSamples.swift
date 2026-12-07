@@ -9,6 +9,13 @@ import IterModel
 /// stop's place and day (Sat 24 and Sun 25 October 2026), cut to the minute: Mesa Arch's golden evening is 5:52 to 6:29 PM and its
 /// blue evening 6:29 to 6:56 PM, so a stop is timed to a sunset a photographer can check. `GoSampleLightTests` holds each
 /// window to `LightEngine.sessionWindow` within 60 seconds. The cases differ in the moment they are viewed, not in the light.
+///
+/// **The status is the engine's.** A case never says a status `LiveSchedule` would not give at its own `renderNow`: the leave status,
+/// leave-by, arrival and earliest departure of the next stop, every row of the schedule, the cost of staying and the alternative are
+/// what the engine answers for the trip this fixture describes, and "shooting" is only said while the window runs. The rule is
+/// `LiveStatus` (blueprint D9: `leaveSoon` within 15 minutes of leave-by; `leaveNow` from leave-by while set-up can still be made;
+/// `late` when you would arrive after set-up; `missed` when you would arrive after the window ends). `GoSampleStatusTests` replays every
+/// case through `LiveSchedule.make` and fails on any difference.
 public enum GoSample: String, CaseIterable, Sendable {
     /// No run.
     case idle
@@ -26,7 +33,7 @@ public enum GoSample: String, CaseIterable, Sendable {
     case drivingMissed
     /// At a stop, shooting: live sky blended with an observation, the window running, the plan fits.
     case atStopShooting
-    /// At a stop, staying costs the next stop ("Leave by 18:40 to make blue hour at X").
+    /// At a stop, shooting, and staying costs the next stop ("Leave by 18:04 to make Moab lodging, 23 min before this window ends").
     case atStopStayCost
     /// Just arrived automatically (geofence): "Not yet" undo for 2 minutes.
     case arrivedUndo
@@ -49,26 +56,27 @@ public enum GoSample: String, CaseIterable, Sendable {
     /// No window within the live horizon: the next window's forecast score with its trend.
     case nextWindowForecast
 
-    /// The moment this case is meant to be viewed. The windows are the light engine's, so the clock moves to the moment each case
-    /// is about, keeping the figure it exists to show:
-    /// - Mesa Arch cases (`leaveSoon`, `leaveNow`, `betweenStops`, `paused`, `powerSaving`, `idle`): 4:17 PM, 132 minutes before Mesa
-    ///   Arch's blue hour (6:29 PM), so "leave in 11 min" stands for `leaveSoon`.
+    /// The moment this case is meant to be viewed. The windows are the light engine's and the statuses are the engine's at that moment,
+    /// so the clock moves to the moment each case is about, keeping the figure it exists to show:
+    /// - Mesa Arch cases (`leaveSoon`, `betweenStops`, `paused`, `powerSaving`, `idle`): 4:17 PM, 132 minutes before Mesa Arch's blue
+    ///   hour (6:29 PM), so "leave in 11 min" stands for `leaveSoon`. `leaveNow`: 4:18 PM, a minute after its leave-by (4:17 PM).
     /// - Dead Horse Point cases (`drivingOnTime`, `drivingLate`, `drivingMissed`, `offline`, `alert`): 5:01 PM, 50 minutes before its
     ///   golden hour (5:51 PM). `stale`: 4:51 PM, 60 minutes before.
-    /// - `atStopShooting`: 5:53 PM, golden hour running at Dead Horse Point with 35 minutes left (it ends 6:28 PM).
-    /// - `atStopStayCost`, `arrivedUndo`: 5:32 PM, at Dead Horse Point before its golden hour, 3 minutes before the leave-by for Mesa
-    ///   Arch's blue hour. Golden hour at Dead Horse Point ends a minute before blue hour begins at Mesa Arch, so staying to the end
-    ///   of one always costs the other.
+    /// - At Dead Horse Point with its golden hour running (5:51 to 6:28 PM): `atStopShooting` at 5:53 PM, 35 minutes left;
+    ///   `atStopStayCost` at 5:58 PM; `arrivedUndo` at 5:55 PM. The next stop in all three is Moab lodging (Mesa Arch is skipped: its
+    ///   blue hour begins at 6:29 PM, a minute after this golden hour ends, so both cannot be shot).
     /// - `armedEarly`, `betweenOvernight`: 4:31 PM, 15 h 5 min before tomorrow's sunrise at Fisher Towers (7:36 AM).
     /// - `nextWindowForecast`: 5:01 PM, 24 h 48 min before Delicate Arch's golden hour tomorrow (5:49 PM).
     /// - `finished`: 4:37 PM on 25 October, the afternoon after.
     public var renderNow: Date {
         switch self {
-        case .idle, .leaveSoon, .leaveNow, .betweenStops, .paused, .powerSaving: EngineDay.start(.mesaArch, minutesBefore: 132)
+        case .idle, .leaveSoon, .betweenStops, .paused, .powerSaving: EngineDay.start(.mesaArch, minutesBefore: 132)
+        case .leaveNow: EngineDay.start(.mesaArch, minutesBefore: 131)
         case .drivingOnTime, .drivingLate, .drivingMissed, .offline, .alert: EngineDay.start(.deadHorse, minutesBefore: 50)
         case .stale: EngineDay.start(.deadHorse, minutesBefore: 60)
         case .atStopShooting: EngineDay.end(.deadHorse, minutesBefore: 35)
-        case .atStopStayCost, .arrivedUndo: EngineDay.start(.mesaArch, minutesBefore: 57)
+        case .atStopStayCost: EngineDay.start(.deadHorse, minutesBefore: -7)
+        case .arrivedUndo: EngineDay.start(.deadHorse, minutesBefore: -4)
         case .armedEarly, .betweenOvernight: EngineDay.start(.fisherTowers, minutesBefore: 905)
         case .nextWindowForecast: EngineDay.start(.delicateArch, minutesBefore: 1488)
         case .finished: EngineDay.sunset.addingTimeInterval(1328 * 60)
@@ -197,15 +205,20 @@ private enum EngineDay {
 private struct Frame {
     let now: Date
     let anchor: Date
+    /// When Moab lodging must be reached, if it is not the late-dinner default (the frame's sunset + 140 minutes). The stay-cost cases
+    /// have a 7:10 PM arrival to keep, which is what makes staying at Dead Horse Point cost something.
+    let lodgingArrival: Date?
 
     init(now: Date, for sample: GoSample) {
         self.now = now
         anchor = sample.renderNow
+        lodgingArrival = [GoSample.atStopStayCost, .arrivedUndo].contains(sample) ? EngineDay.sunset.addingTimeInterval(41 * 60) : nil
     }
 
     init(now: Date, anchor: Date) {
         self.now = now
         self.anchor = anchor
+        lodgingArrival = nil
     }
 
     func at(_ minutes: Double) -> Date { now.addingTimeInterval(minutes * 60) }
@@ -221,7 +234,7 @@ private struct Frame {
         EngineDay.windows[s].map { ($0.kind, rel($0.start), rel($0.end)) }
     }
     func arriveBy(_ s: Spot) -> Double {
-        guard let w = window(s) else { return sunset + 140 }
+        guard let w = window(s) else { return lodgingArrival.map(rel) ?? sunset + 140 }
         return w.start - 20 - s.walkIn
     }
     /// 5 minutes plus 10 % of the drive.
@@ -280,12 +293,41 @@ private struct Frame {
         }
     }
 
-    /// The remaining schedule from `spots`; the first item carries the live numbers, later ones their planned chain.
+    /// `LiveStatus` for a stop (blueprint D9), in minutes from now: you leave at the latest of now, its leave-by and when the chain frees
+    /// you, and arrive a drive later. After the window ends it is missed; after set-up begins, late; from the leave-by, leave now; within
+    /// 15 minutes of it, leave soon; else early. `GoSampleStatusTests` checks every use of this against `LiveSchedule`.
+    func status(_ s: Spot, drive: TimeInterval? = nil, freedAt: Double? = nil) -> (status: GoLeaveStatus, arrival: Double, leaveBy: Double) {
+        let d = (drive ?? s.driveSeconds) / 60
+        let lb = leaveBy(s, drive: drive)
+        let arrival = max(0, lb, freedAt ?? -.infinity) + d
+        let w = window(s)
+        let setUpBy = w.map { $0.start - 20 } ?? arriveBy(s)
+        if let w, arrival > w.end { return (.missed, arrival, lb) }
+        if arrival > setUpBy { return (.late, arrival, lb) }
+        if lb <= 0 { return (.leaveNow, arrival, lb) }
+        if lb <= 15 { return (.leaveSoon, arrival, lb) }
+        return (.early, arrival, lb)
+    }
+
+    /// When the stop frees you, in minutes from now: the window's end for a light stop (or your arrival, if later); nil for an
+    /// overnight lodging, which frees you whenever the next stop says.
+    func departure(of s: Spot, arrival: Double) -> Double? {
+        guard let w = window(s) else { return nil }
+        return max(w.end, arrival)
+    }
+
+    /// The remaining schedule from `spots`; the first item carries the live numbers (`first`), later ones the chain: each is left no earlier
+    /// than the previous stop frees you, so a stop that cannot follow the one before it says late or missed.
     func schedule(_ spots: [Spot], first: (leaveBy: Double?, arrival: Double?, status: GoLeaveStatus)) -> [GoScheduleItem] {
-        spots.enumerated().map { i, s in
-            if i == 0 { return GoScheduleItem(stop: info(s), leaveBy: first.leaveBy.map(at), arrival: first.arrival.map(at), status: first.status) }
-            let l = leaveBy(s)
-            return GoScheduleItem(stop: info(s), leaveBy: at(l), arrival: at(l + s.driveSeconds / 60), status: .early)
+        var freedAt: Double?
+        return spots.enumerated().map { i, s in
+            if i == 0 {
+                freedAt = first.arrival.flatMap { departure(of: s, arrival: $0) }
+                return GoScheduleItem(stop: info(s), leaveBy: first.leaveBy.map(at), arrival: first.arrival.map(at), status: first.status)
+            }
+            let chained = status(s, freedAt: freedAt)
+            freedAt = departure(of: s, arrival: chained.arrival)
+            return GoScheduleItem(stop: info(s), leaveBy: at(chained.leaveBy), arrival: at(chained.arrival), status: chained.status)
         }
     }
 
@@ -481,13 +523,13 @@ private enum GoSampleFactory {
 
     private static func atStopStayCost(_ now: Date) -> GoSnapshot {
         let f = Frame(now: now, for: .atStopStayCost)
-        let l = f.leaveBy(.mesaArch)
-        let dhEnd = f.window(.deadHorse)!.end          // where you are: its golden hour ends here, after Mesa Arch's leave-by
-        var s = f.base(.atStop, current: .deadHorse, next: .mesaArch)
-        s.leave = f.leave(.mesaArch, .leaveSoon)
-        s.drive = GoDriveInfo(arrival: f.at(l + 19), driveSeconds: 1140, driveMeters: nil, source: .planned, asOf: f.ago(25))
-        s.stay = GoStayInfo(plannedDeparture: f.at(dhEnd), latestDeparture: f.at(l), cutsShortBySeconds: (dhEnd - l) * 60, nextStopName: "Mesa Arch",
-                            nextWindowKind: .blueEvening)
+        let l = f.leaveBy(.lodging)                    // 7:10 PM check-in less 55 min of driving and the margin: 6:04 PM
+        let dhEnd = f.window(.deadHorse)!.end          // golden hour runs to 6:28 PM, after that leave-by: staying costs the check-in
+        var s = f.base(.atStop, current: .deadHorse, next: .lodging)
+        s.leave = f.leave(.lodging, .leaveSoon)
+        s.drive = GoDriveInfo(arrival: f.at(l + 55), driveSeconds: 3300, driveMeters: nil, source: .planned, asOf: f.ago(25))
+        s.stay = GoStayInfo(plannedDeparture: f.at(dhEnd), latestDeparture: f.at(l), cutsShortBySeconds: (dhEnd - l) * 60, nextStopName: "Moab lodging",
+                            nextWindowKind: nil)
         s.sky = f.sky(.deadHorse, live: 72, forecast: 66, confidence: .high, trend: .steady, basis: .blended, asOfAgo: 2)
         s.weather = [f.observed(.here, agoMin: 5, temp: 6.0, cloud: 0.2, vis: 40, wind: 2.8, distance: 38),
                      f.forecastWx(.stop(Spot.deadHorse.id), agoMin: 2, temp: 6.4, cloud: 0.2, wind: 3.4)]
@@ -495,20 +537,20 @@ private enum GoSampleFactory {
         s.sources = ["NOAA HRRR", "KCNY METAR"]
         s.hours = f.hours(for: .deadHorse, bases: obsHours, cloud: [0.2, 0.18, 0.2, 0.26, 0.3, 0.35], temp: 6.2)
         s.sourceDetails = f.details(forecastAge: 2, obs: true, obsAge: 5)
-        s.schedule = f.schedule([.mesaArch, .lodging, .fisherTowers, .delicateArch], first: (l, l + 19, .leaveSoon))
+        s.schedule = f.schedule([.lodging, .fisherTowers, .delicateArch], first: (l, l + 55, .leaveSoon))
         s.here = Coordinate(latitude: 38.4838, longitude: -109.7412)
         return s
     }
 
     private static func arrivedUndo(_ now: Date) -> GoSnapshot {
         let f = Frame(now: now, for: .arrivedUndo)
-        let l = f.leaveBy(.mesaArch)
-        let dhEnd = f.window(.deadHorse)!.end          // where you are: its golden hour ends here, after Mesa Arch's leave-by
-        var s = f.base(.atStop, current: .deadHorse, next: .mesaArch)
-        s.leave = f.leave(.mesaArch, .leaveSoon)
-        s.drive = GoDriveInfo(arrival: f.at(l + 19), driveSeconds: 1140, driveMeters: nil, source: .planned, asOf: f.ago(1))
-        s.stay = GoStayInfo(plannedDeparture: f.at(dhEnd), latestDeparture: f.at(l), cutsShortBySeconds: (dhEnd - l) * 60, nextStopName: "Mesa Arch",
-                            nextWindowKind: .blueEvening)
+        let l = f.leaveBy(.lodging)                    // as `atStopStayCost`: leave by 6:04 PM for the 7:10 PM check-in
+        let dhEnd = f.window(.deadHorse)!.end
+        var s = f.base(.atStop, current: .deadHorse, next: .lodging)
+        s.leave = f.leave(.lodging, .leaveSoon)
+        s.drive = GoDriveInfo(arrival: f.at(l + 55), driveSeconds: 3300, driveMeters: nil, source: .planned, asOf: f.ago(1))
+        s.stay = GoStayInfo(plannedDeparture: f.at(dhEnd), latestDeparture: f.at(l), cutsShortBySeconds: (dhEnd - l) * 60, nextStopName: "Moab lodging",
+                            nextWindowKind: nil)
         s.sky = f.sky(.deadHorse, live: 63, forecast: 60, confidence: .medium, trend: .steady, basis: .blended, asOfAgo: 2)
         s.weather = [f.observed(.here, agoMin: 4, temp: 7.1, cloud: 0.3, vis: 35, wind: 3.2, distance: 38),
                      f.forecastWx(.stop(Spot.deadHorse.id), agoMin: 2, temp: 7.4, cloud: 0.3, wind: 3.8)]
@@ -517,7 +559,7 @@ private enum GoSampleFactory {
         s.sources = ["NOAA HRRR", "KCNY METAR"]
         s.hours = f.hours(for: .deadHorse, bases: obsHours, cloud: [0.3, 0.28, 0.3, 0.34, 0.4, 0.45], temp: 7)
         s.sourceDetails = f.details(forecastAge: 2, obs: true, obsAge: 4)
-        s.schedule = f.schedule([.mesaArch, .lodging, .fisherTowers, .delicateArch], first: (l, l + 19, .leaveSoon))
+        s.schedule = f.schedule([.lodging, .fisherTowers, .delicateArch], first: (l, l + 55, .leaveSoon))
         s.here = Coordinate(latitude: 38.4837, longitude: -109.7411)
         return s
     }

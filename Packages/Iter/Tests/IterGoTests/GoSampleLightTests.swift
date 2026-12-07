@@ -132,6 +132,11 @@ private func engineWindow(_ stop: GoStopInfo, kind: LightWindowKind) -> TimeSpan
         // when you would get there from now, which is after leave-by once you are driving.)
         for item in (s.schedule ?? []).dropFirst() {
             guard let itemLeave = item.leaveBy, let arrival = item.arrival, let by = item.stop.arriveBy else { continue }
+            // A row nothing holds back is a drive after its leave-by; a late or missed one is held by the stop before it, so it arrives later.
+            guard let status = item.status, status != .late, status != .missed else {
+                #expect(arrival >= itemLeave, "\(sample) \(item.stop.name)")
+                continue
+            }
             let driveSeconds = arrival.timeIntervalSince(itemLeave)
             let itemMargin = LiveSchedule.safetyMargin(forDriveSeconds: driveSeconds)
             #expect(abs(itemLeave.addingTimeInterval(driveSeconds + itemMargin).timeIntervalSince(by)) < 1, "\(sample) \(item.stop.name)")
@@ -139,18 +144,25 @@ private func engineWindow(_ stop: GoStopInfo, kind: LightWindowKind) -> TimeSpan
     }
 
     @Test func sunsetAtDeadHorsePointEndsGoldenHourAMinuteBeforeBlueHourBeginsAtMesaArch() throws {
-        // Why the stay-cost and just-arrived cases are viewed before golden hour: it ends at 6:28 PM there, and Mesa Arch's blue hour
-        // begins at 6:29 PM 30 km away, so staying to the end of one costs the other.
+        // Why the at-stop cases skip Mesa Arch: golden hour at Dead Horse Point ends at 6:28 PM and Mesa Arch's blue hour begins at
+        // 6:29 PM 19 minutes away, so staying to the end of one costs the other. The stay-cost cases pay for the 7:10 PM check-in instead.
         let s = GoSample.atStopStayCost.snapshot(now: GoSample.atStopStayCost.renderNow)
         let dh = try #require(s.current)
         let golden = try #require(engineWindow(dh, kind: .goldenEvening))
         #expect(hm(golden.start) == "17:51" && hm(golden.end) == "18:28")
+        let mesa = GoSample.leaveSoon.snapshot(now: GoSample.leaveSoon.renderNow).next
+        let blue = try #require(mesa.flatMap { engineWindow($0, kind: .blueEvening) })
+        #expect(hm(blue.start) == "18:29" && golden.end.addingTimeInterval(60) > blue.start - 1)
         let stay = try #require(s.stay)
-        #expect(hm(stay.plannedDeparture) == "18:28" && hm(stay.latestDeparture) == "17:35")
-        #expect(hm(GoSample.atStopStayCost.renderNow) == "17:32")
-        // Leave by 5:35 PM is 3 minutes away, so "Leave soon" is true at 5:32 PM.
+        #expect(hm(stay.plannedDeparture) == "18:28" && hm(stay.latestDeparture) == "18:04")
+        #expect(hm(GoSample.atStopStayCost.renderNow) == "17:58")
+        // Leave by 6:04 PM is 6 minutes away, so "Leave soon" is true at 5:58 PM.
         let leaveBy = try #require(s.leave?.leaveBy)
         #expect(s.leave?.status == .leaveSoon && leaveBy.timeIntervalSince(s.generatedAt) < 15 * 60 && leaveBy > s.generatedAt)
+        // 7:10 PM check-in, 55 min of driving and a margin of 5 min + 5 min 30 s: 6:04:30 PM.
+        let drive = try #require(s.drive)
+        #expect(drive.driveSeconds == 3300 && LiveSchedule.safetyMargin(forDriveSeconds: 3300) == 630)
+        #expect(abs(leaveBy.timeIntervalSince(s.next!.arriveBy!.addingTimeInterval(-3300 - 630))) < 1)
     }
 
     @Test func aSampleTakenAtAnotherNowMovesWithIt() throws {

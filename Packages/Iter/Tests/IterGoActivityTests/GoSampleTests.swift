@@ -78,11 +78,11 @@ func sampleActivityContentIsUnderTwoKilobytes(_ sample: GoSample) throws {
 /// Each case is viewed at the moment it is about (E23: the windows are the light engine's, so the clock moves instead). Sat 24
 /// October 2026 in Moab: sunset 18:29 at Mesa Arch, 18:28 at Dead Horse Point; sunrise Sunday 07:36 at Fisher Towers.
 private let renderClock: [GoSample: String] = [
-    .idle: "2026-10-24 16:17", .leaveSoon: "2026-10-24 16:17", .leaveNow: "2026-10-24 16:17", .betweenStops: "2026-10-24 16:17",
+    .idle: "2026-10-24 16:17", .leaveSoon: "2026-10-24 16:17", .leaveNow: "2026-10-24 16:18", .betweenStops: "2026-10-24 16:17",
     .paused: "2026-10-24 16:17", .powerSaving: "2026-10-24 16:17",
     .drivingOnTime: "2026-10-24 17:01", .drivingLate: "2026-10-24 17:01", .drivingMissed: "2026-10-24 17:01", .offline: "2026-10-24 17:01",
     .alert: "2026-10-24 17:01", .nextWindowForecast: "2026-10-24 17:01", .stale: "2026-10-24 16:51",
-    .atStopShooting: "2026-10-24 17:53", .atStopStayCost: "2026-10-24 17:32", .arrivedUndo: "2026-10-24 17:32",
+    .atStopShooting: "2026-10-24 17:53", .atStopStayCost: "2026-10-24 17:58", .arrivedUndo: "2026-10-24 17:55",
     .armedEarly: "2026-10-24 16:31", .betweenOvernight: "2026-10-24 16:31", .finished: "2026-10-25 16:37",
 ]
 
@@ -133,29 +133,31 @@ func sampleLightWindowsStartAtPlausibleLocalHours(_ sample: GoSample) throws {
     }
 }
 
-@Test func atStopSamplesPutYouAtTheStopWithItsWindowRunningOrAboutToStart() throws {
+@Test func atStopSamplesAreShootingInsideTheWindowAndTheNextStopIsMoabLodging() throws {
     for sample in [GoSample.atStopShooting, .atStopStayCost, .arrivedUndo] {
         let now = sample.renderNow
         let s = sample.snapshot(now: now)
         let current = try #require(s.current)
         let start = try #require(current.windowStart), end = try #require(current.windowEnd)
-        #expect(end > now)
+        // The hero says "Now Shooting" and counts the window down: golden hour at Dead Horse Point (17:51 to 18:28) is running.
+        #expect(start <= now && now < end, "\(sample)")
         #expect(s.sky?.stopID == current.id && s.sky?.basis == .blended && s.sky?.liveScore != nil)
         #expect(s.hours?.contains { $0.isInWindow } == true)
         #expect(s.weather.contains { $0.subject == .stop(current.id) })
-        if sample == .atStopShooting {
-            // Golden hour at Dead Horse Point is running, 35 minutes from its end (18:28).
-            #expect(start < now && abs(end.timeIntervalSince(now) - 35 * 60) < 1)
-        } else {
-            // Golden hour begins 19 minutes from now: you are early. It ends at 18:28, after Mesa Arch's leave-by.
-            #expect(abs(start.timeIntervalSince(now) - 19 * 60) < 1 && abs(end.timeIntervalSince(now) - 56 * 60) < 1)
-        }
+        // Mesa Arch is skipped (its blue hour starts a minute after this golden hour ends): the next stop is the lodging.
+        #expect(s.next?.name == "Moab lodging" && s.schedule?.first?.stop.name == "Moab lodging")
     }
-    // Staying for all of the golden hour costs the blue hour at Mesa Arch: leave by 17:35 against free at 18:28.
-    let cost = GoSample.atStopStayCost.snapshot(now: GoSample.atStopStayCost.renderNow)
-    #expect(cost.next?.name == "Mesa Arch" && cost.next?.windowKind == .blueEvening)
-    let stay = try #require(cost.stay)
-    #expect(abs((stay.cutsShortBySeconds ?? 0) - (52.9 * 60)) < 90)
-    #expect(stay.latestDeparture == cost.leave?.leaveBy)
-    #expect(try #require(stay.latestDeparture) > cost.generatedAt)        // 17:35 is still ahead of 17:32: Leave soon is true
+    let shooting = GoSample.atStopShooting.snapshot(now: GoSample.atStopShooting.renderNow)
+    #expect(abs(try #require(shooting.current?.windowEnd).timeIntervalSince(shooting.generatedAt) - 35 * 60) < 1)
+    #expect(shooting.stay?.cutsShortBySeconds == nil)
+    // Staying for all of the golden hour costs the 7:10 PM check-in: leave by 18:04 against free at 18:28, 23 minutes of the window.
+    for sample in [GoSample.atStopStayCost, .arrivedUndo] {
+        let cost = sample.snapshot(now: sample.renderNow)
+        let stay = try #require(cost.stay)
+        #expect(abs((stay.cutsShortBySeconds ?? 0) - (23.5 * 60)) < 90, "\(sample)")
+        #expect(stay.nextStopName == "Moab lodging" && stay.nextWindowKind == nil)
+        #expect(stay.latestDeparture == cost.leave?.leaveBy)
+        #expect(try #require(stay.latestDeparture) > cost.generatedAt, "\(sample): the leave-by is still ahead")
+        #expect(cost.leave?.status == .leaveSoon)
+    }
 }
