@@ -65,16 +65,21 @@ struct TimelineRowFrame<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.self) private var env
+    // The nodes grow with the text, so a number or a symbol in them is never larger than its circle.
+    @ScaledMetric(relativeTo: .caption) private var plateSize = TimelineMetrics.plate
+    @ScaledMetric(relativeTo: .caption) private var carSize = TimelineMetrics.driveNode
+    @ScaledMetric(relativeTo: .caption) private var dotSize = TimelineMetrics.dot
+    @ScaledMetric(relativeTo: .caption) private var ringSize = TimelineMetrics.ring
 
     private var collapsed: Bool { typeSize >= TimelineMetrics.collapsesFrom }
     private var lane: CGFloat { collapsed ? 0 : TimelineMetrics.laneWidth(locale: locale, dynamicTypeSize: typeSize) }
 
     private var nodeSize: CGFloat {
         switch node {
-        case .dot: TimelineMetrics.dot
-        case .ring: TimelineMetrics.ring
-        case .car: TimelineMetrics.driveNode
-        case .plate: TimelineMetrics.plate
+        case .dot: dotSize
+        case .ring: ringSize
+        case .car: carSize
+        case .plate: plateSize
         }
     }
 
@@ -84,7 +89,7 @@ struct TimelineRowFrame<Content: View>: View {
 
     /// Content starts this far after the spine's centre; a plate is wider, and the module starts a gap clear of its edge.
     private var contentLeading: CGFloat {
-        if case .plate = node { return TimelineMetrics.plate / 2 + TimelineMetrics.moduleGap }
+        if case .plate = node { return plateSize / 2 + TimelineMetrics.moduleGap }
         return IterTimelineMetrics.contentGap
     }
 
@@ -147,15 +152,15 @@ struct TimelineRowFrame<Content: View>: View {
         let card = IterColor.resolve("background/control", in: env)
         switch node {
         case .dot:
-            Circle().fill(ink).frame(width: TimelineMetrics.dot, height: TimelineMetrics.dot)
+            Circle().fill(ink).frame(width: dotSize, height: dotSize)
         case .ring:
             Circle().fill(card).overlay(Circle().strokeBorder(ink, lineWidth: IterStroke.regular))
-                .frame(width: TimelineMetrics.ring + 2, height: TimelineMetrics.ring + 2)
+                .frame(width: ringSize + 2, height: ringSize + 2)
         case .car:
             Circle().fill(card)
                 .overlay(Circle().strokeBorder(IterColor.resolve("separator/default", in: env), lineWidth: IterStroke.thin))
                 .overlay(Image(systemName: "car").font(IterFont.caption2).foregroundStyle(IterText.secondary).imageScale(.small))
-                .frame(width: TimelineMetrics.driveNode, height: TimelineMetrics.driveNode)
+                .frame(width: carSize, height: carSize)
         case .plate(let number, let symbol):
             Circle().fill(IterTone.accentEmphasis)
                 .overlay {
@@ -165,7 +170,7 @@ struct TimelineRowFrame<Content: View>: View {
                         Image(systemName: symbol).font(IterFont.caption2.weight(.semibold)).foregroundStyle(IterTone.onAccent)
                     }
                 }
-                .frame(width: TimelineMetrics.plate, height: TimelineMetrics.plate)
+                .frame(width: plateSize, height: plateSize)
         }
     }
 

@@ -46,3 +46,10 @@ public extension IterSize {
     /// The old name of `hitTargetMac`.
     static let hitTarget: CGFloat = hitTargetMac
 }
+
+public extension IterGrid {
+    /// The old row heights, 32 and 48, which the old screens lay their rows out with. The registry's `grid/row/single` and
+    /// `grid/row/double` are the Mac sidebar's 28 and 40 now (`sidebarRowSingle`, `sidebarRowDouble`).
+    static let rowSingle: CGFloat = 32
+    static let rowDouble: CGFloat = 48
+}

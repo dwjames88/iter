@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func gallery() async throws {
-        try await ComponentSnapshot.assertMatches(Gallery(), name: "light-bar", size: CGSize(width: 380, height: 500))
+        try await ComponentSnapshot.assertMatches(Gallery(), name: "light-bar", size: CGSize(width: 380, height: 500), axHeightScale: 1.8)
     }
 
     @Test func nowIsDrawnOnlyOnTheBarsOwnDay() {

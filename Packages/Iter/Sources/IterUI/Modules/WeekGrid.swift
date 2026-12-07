@@ -66,7 +66,21 @@ public struct WeekGrid: View {
     @Binding public var selection: Selection?
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.self) private var env
+
+    // The tile, the cell's narrowest width and the symbol column grow with the text, so no score or weekday is ever cut.
+    #if os(macOS)
+    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 20
+    @ScaledMetric(relativeTo: .subheadline) private var cellMin: CGFloat = 28
+    private static let labelWidth: CGFloat = 66, pitch: CGFloat = 26, tile: CGFloat = 20
+    #else
+    @ScaledMetric(relativeTo: .subheadline) private var tileHeight: CGFloat = 26
+    @ScaledMetric(relativeTo: .subheadline) private var cellMin: CGFloat = 32
+    private static let labelWidth: CGFloat = 74, pitch: CGFloat = 32, tile: CGFloat = 26
+    #endif
+    @ScaledMetric(relativeTo: .footnote) private var narrowLabel: CGFloat = 26
+    private static let corner: CGFloat = 7
 
     public init(columns: [Column], rows: [Row], isNarrow: Bool = false, selection: Binding<Selection?>) {
         self.columns = columns
@@ -75,44 +89,68 @@ public struct WeekGrid: View {
         self._selection = selection
     }
 
-    #if os(macOS)
-    private static let labelWidth: CGFloat = 66, narrowLabelWidth: CGFloat = 26, tile: CGFloat = 20, pitch: CGFloat = 26
-    #else
-    private static let labelWidth: CGFloat = 74, narrowLabelWidth: CGFloat = 26, tile: CGFloat = 26, pitch: CGFloat = 32
-    #endif
-    private static let corner: CGFloat = 7
+    /// Symbols only in the label column: a narrow panel, and every accessibility size (the words would not fit 74 pt).
+    private var symbolsOnly: Bool { isNarrow || typeSize >= .accessibility1 }
+    private var labelColumnWidth: CGFloat { symbolsOnly ? narrowLabel : Self.labelWidth }
+    private var rowGap: CGFloat { Self.pitch - Self.tile }
 
+    /// The label column is pinned; the seven columns sit beside it and scroll sideways when they do not fit at the text size.
     public var body: some View {
-        Grid(alignment: .center, horizontalSpacing: 4, verticalSpacing: Self.pitch - Self.tile) {
+        HStack(alignment: .top, spacing: 4) {
+            labelColumn
+            ViewThatFits(in: .horizontal) {
+                cells
+                ScrollView(.horizontal, showsIndicators: false) { cells.fixedSize(horizontal: true, vertical: false) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            Text("Wed").font(IterFont.caption).lineLimit(1)
+            Text("10").font(IterFont.caption.weight(.semibold).monospacedDigit()).lineLimit(1)
+        }
+    }
+
+    private var labelColumn: some View {
+        VStack(alignment: .leading, spacing: rowGap) {
+            header.hidden()                                   // the header row's height, so the labels line up with the tiles
+            ForEach(rows) { row in label(row.kind) }
+        }
+        .frame(width: labelColumnWidth, alignment: .leading)
+    }
+
+    private var cells: some View {
+        Grid(alignment: .center, horizontalSpacing: 4, verticalSpacing: rowGap) {
             GridRow {
-                Color.clear.frame(width: isNarrow ? Self.narrowLabelWidth : Self.labelWidth, height: 1)
                 ForEach(columns) { column in
                     VStack(spacing: 0) {
-                        Text(column.weekday).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                        Text(column.date).font(IterFont.caption.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
+                        Text(column.weekday).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1)
+                        Text(column.date).font(IterFont.caption.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary).lineLimit(1)
                     }
-                    .frame(maxWidth: .infinity)
+                    .fixedSize()
+                    .frame(minWidth: cellMin, maxWidth: .infinity)
                     .accessibilityHidden(true)
                 }
             }
             ForEach(rows) { row in
                 GridRow {
-                    label(row.kind)
                     ForEach(Array(row.cells.enumerated()), id: \.offset) { i, cell in
                         if i < columns.count { tile(cell, column: columns[i], kind: row.kind) }
                     }
                 }
             }
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func label(_ kind: LightWindowKind) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: LightText.symbol(kind)).font(IterFont.footnote).foregroundStyle(IterText.secondary).frame(width: 18)
-            if !isNarrow { Text(LightText.name(kind)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
+            Image(systemName: LightText.symbol(kind)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                .frame(width: symbolsOnly ? nil : 18)
+            if !symbolsOnly { Text(LightText.name(kind)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
         }
-        .frame(width: isNarrow ? Self.narrowLabelWidth : Self.labelWidth, alignment: .leading)
+        .frame(height: tileHeight)
         .accessibilityHidden(true)
     }
 
@@ -135,11 +173,10 @@ public struct WeekGrid: View {
                     }
                 }
                 .font(IterFont.subheadline.weight(.bold).monospacedDigit())
-                .minimumScaleFactor(0.8)
                 .lineLimit(1)
                 outline(shape, selected: selected, lowConfidence: cell.isLowConfidence, ink: ink, hasScore: hasScore, score: cell.score)
             }
-            .frame(maxWidth: .infinity, minHeight: Self.tile, maxHeight: Self.tile)
+            .frame(minWidth: cellMin, maxWidth: .infinity, minHeight: tileHeight, maxHeight: tileHeight)
             .contentShape(shape)
         }
         .buttonStyle(.plain)

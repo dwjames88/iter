@@ -52,6 +52,6 @@ import Testing
     }
 
     @Test func gallery() async throws {
-        try await ComponentSnapshot.assertMatches(Gallery(), name: "score-chip", size: CGSize(width: 740, height: 560))
+        try await ComponentSnapshot.assertMatches(Gallery(), name: "score-chip", size: CGSize(width: 740, height: 560), axHeightScale: 1.6)
     }
 }

@@ -51,7 +51,7 @@ public struct PlaceRowView: View {
             self.dayCaption = dayCaption
         }
 
-        func view(size: ScoreChip.Size) -> ScoreChip {
+        @MainActor func view(size: ScoreChip.Size) -> ScoreChip {
             ScoreChip(kind: kind, time: time, zone: zone, score: score, size: size, state: state, band: band, confidence: confidence,
                       dayWord: dayCaption)
         }
@@ -73,6 +73,8 @@ public struct PlaceRowView: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
+    /// The 36 pt circle grows with the text, so the symbol in it never outgrows it.
+    @ScaledMetric(relativeTo: .headline) private var circleSize: CGFloat = 36
 
     public init(name: String, subtitle: String, thirdLine: String? = nil, symbol: CategorySymbol, chip: Chip? = nil, factLine: String? = nil,
                 style: Style = .platform, isResults: Bool = false, isSelected: Bool = false, action: @escaping () -> Void = {}) {
@@ -135,7 +137,7 @@ public struct PlaceRowView: View {
         CategorySymbolImage(symbol)
             .font(IterFont.subheadline)
             .foregroundStyle(IterText.primary)
-            .frame(width: 36, height: 36)
+            .frame(width: circleSize, height: circleSize)
             .background(.fill.tertiary, in: .circle)
             .accessibilityHidden(true)
     }

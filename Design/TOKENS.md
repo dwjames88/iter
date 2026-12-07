@@ -203,8 +203,8 @@ Every token, its values and its one job. Generated from the registry.
 | `grid/inset` | 16 | Inset of every module card and list: first lane starts, last lane ends this far from the edge. |
 | `grid/lane/gap` | 8 | Gap between lanes in a row. |
 | `grid/lane/disclosure` | 16 | Width of the disclosure (chevron) lane. |
-| `grid/row/single` | 32 | Mac only: a one-line sidebar row (the system list's 28). iOS rows use grid/row/touch. |
-| `grid/row/double` | 48 | Mac only: a two-line sidebar row (40, the Mac PlaceRow). iOS rows use grid/row/touch. |
+| `grid/row/single` | 28 | Mac only: a one-line sidebar row (the system list's 28). iOS rows use grid/row/touch. |
+| `grid/row/double` | 40 | Mac only: a two-line sidebar row (40, the Mac PlaceRow). iOS rows use grid/row/touch. |
 | `grid/row/touch` | 44 | iOS rows: the minimum row height and touch target. |
 | `event/pinShadowRadius` | 4 | Map pin label shadow radius (the pin only; the score chip itself is content and has no shadow). |
 | `event/pinShadowRadiusSelected` | 12 | Shadow radius under the selected map pin label. |

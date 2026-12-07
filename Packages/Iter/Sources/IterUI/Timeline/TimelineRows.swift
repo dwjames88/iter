@@ -17,7 +17,7 @@ public enum LeaveDetail: Sendable, Hashable {
     case eveningBefore
     case text(String)
 
-    func view(locale: Locale) -> some View {
+    @MainActor @ViewBuilder func view(locale: Locale) -> some View {
         Group {
             switch self {
             case .status(let word): StatusLabel(word, locale: locale)
@@ -394,7 +394,7 @@ public struct TransferRow: View {
                         Button(String(localized: "Morning Of", bundle: .module, locale: locale, comment: "Transfer rule menu item")) { onChoose(.morning) }
                     } label: {
                         Image(systemName: "ellipsis.circle").font(IterFont.subheadline).foregroundStyle(IterText.secondary)
-                            .frame(minWidth: 28, minHeight: 28)
+                            .frame(minWidth: IterSize.hitTargetPlatform, minHeight: IterSize.hitTargetPlatform)
                     }
                     .menuStyle(.button).buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Transfer timing", bundle: .module, locale: locale, comment: "VoiceOver: the transfer rule menu"))

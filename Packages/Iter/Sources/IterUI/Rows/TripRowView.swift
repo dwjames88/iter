@@ -33,6 +33,7 @@ public struct TripRowView: View {
     public let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .headline) private var circleSize: CGFloat = 36
 
     public init(name: String, detail: String? = nil, trailing: String? = nil, style: Style = .platform, isSelected: Bool = false,
                 action: @escaping () -> Void = {}) {
@@ -74,6 +75,8 @@ public struct TripRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
                     if let detail { Text(detail).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(typeSize >= .accessibility1 ? 3 : 1).truncationMode(.tail) }
+                    // At the largest sizes the date moves under the text instead of beside it, so it is never dropped.
+                    if typeSize >= .accessibility1, let trailing { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary) }
                 }
                 Spacer(minLength: 8)
                 if let trailing, typeSize < .accessibility1 { Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1) }
@@ -101,7 +104,7 @@ public struct TripRowView: View {
         let image = Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
         switch style {
         case .phone:
-            image.font(IterFont.subheadline).foregroundStyle(IterText.primary).frame(width: 36, height: 36)
+            image.font(IterFont.subheadline).foregroundStyle(IterText.primary).frame(width: circleSize, height: circleSize)
                 .background(.fill.tertiary, in: .circle).accessibilityHidden(true)
         case .sidebarNext, .sidebar:
             image.font(IterFont.subheadline).foregroundStyle(IterText.secondary).frame(width: 20).accessibilityHidden(true)

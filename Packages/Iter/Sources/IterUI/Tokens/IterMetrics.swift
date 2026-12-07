@@ -21,9 +21,9 @@ public enum IterGrid {
     public static let inset = d("grid/inset")
     public static let laneGap = d("grid/lane/gap")
     public static let disclosureLane = d("grid/lane/disclosure")
-    /// Mac only: a one-line and a two-line sidebar row.
-    public static let rowSingle = d("grid/row/single")
-    public static let rowDouble = d("grid/row/double")
+    /// Mac only: a one-line and a two-line sidebar row (28 and 40, which the system list sets).
+    public static let sidebarRowSingle = d("grid/row/single")
+    public static let sidebarRowDouble = d("grid/row/double")
     /// iOS rows.
     public static let rowTouch = d("grid/row/touch")
 }

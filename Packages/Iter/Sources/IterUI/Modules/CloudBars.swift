@@ -20,6 +20,7 @@ public struct CloudBars: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.self) private var env
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(high: Double?, mid: Double?, low: Double?) {
         layers = [Layer(.high, high), Layer(.mid, mid), Layer(.low, low)]
@@ -38,6 +39,29 @@ public struct CloudBars: View {
     }
 
     public var body: some View {
+        if typeSize >= .accessibility1 { stacked } else { grid }
+    }
+
+    /// From `accessibility1` each layer is its label and percentage over its bar, so no word is cut.
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(layers) { layer in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(label(layer.height)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                        Spacer(minLength: 8)
+                        Text(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? "–")
+                            .font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
+                    }
+                    bar(layer).frame(height: 8)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(label(layer.height)), \(layer.fraction.map { NumberText.percent($0, locale: locale) } ?? String(localized: "no data", bundle: .module, locale: locale, comment: "VoiceOver: no value"))")
+            }
+        }
+    }
+
+    private var grid: some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
             ForEach(layers) { layer in
                 GridRow {

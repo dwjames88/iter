@@ -25,13 +25,15 @@ struct RampDot: View {
         Text(score, format: .number.locale(env.locale))
             .font(IterFont.caption2.weight(.bold).monospacedDigit())
             .foregroundStyle(fill.foreground)
-            .minimumScaleFactor(0.8)
             .lineLimit(1)
-            .frame(width: diameter, height: diameter)
-            .background(fill.background, in: .circle)
+            .fixedSize()
+            // A circle for two digits; a score of 100 widens it into a capsule rather than shrinking the text below the minimum.
+            .padding(.horizontal, score >= 100 ? 3 : 0)
+            .frame(minWidth: diameter, minHeight: diameter)
+            .background(fill.background, in: .capsule)
             .overlay {
-                if env.iterContrast == .increased { Circle().strokeBorder(IterColor.resolve("text/primary", in: env), lineWidth: IterStroke.thin) }
-                else if Double(score) < IterEvent.hairlineBelowScore { Circle().strokeBorder(IterTone.separator, lineWidth: IterStroke.hairline) }
+                if env.iterContrast == .increased { Capsule().strokeBorder(IterColor.resolve("text/primary", in: env), lineWidth: IterStroke.thin) }
+                else if Double(score) < IterEvent.hairlineBelowScore { Capsule().strokeBorder(IterTone.separator, lineWidth: IterStroke.hairline) }
             }
     }
 }

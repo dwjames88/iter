@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func vocabulary() async throws {
-        try await ComponentSnapshot.assertMatches(Gallery(), name: "status-label", size: CGSize(width: 370, height: 760))
+        try await ComponentSnapshot.assertMatches(Gallery(), name: "status-label", size: CGSize(width: 370, height: 760), axHeightScale: 3.2)
     }
 
     @Test func everyRoleHasItsOwnSymbolAndTheWordsAreTheList() {

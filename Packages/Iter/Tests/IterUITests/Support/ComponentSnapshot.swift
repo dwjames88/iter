@@ -55,7 +55,8 @@ enum ComponentSnapshot {
                               tolerance: ImageDiff = ImageDiff(), sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for variant in variants {
             let canvas = CGSize(width: size.width, height: ceil(size.height * (variant.typeSize != nil ? (axHeightScale ?? variant.heightScale) : 1)))
-            let staged = Stage { view }
+            // Top-leading in the canvas: a taller-than-canvas rendering is cut at the bottom, never at both ends.
+            let staged = Stage { view }.frame(width: canvas.width, height: canvas.height, alignment: .topLeading).clipped()
             let actual = try await Snapshot.image(staged, appearance: variant.appearance, size: canvas, contrast: variant.contrast,
                                                   typeSize: variant.typeSize, locale: variant.locale)
             let url = url(name: name, variant: variant)

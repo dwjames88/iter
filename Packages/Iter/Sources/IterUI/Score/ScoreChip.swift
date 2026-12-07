@@ -121,9 +121,16 @@ public struct ScoreChip: View {
     @ViewBuilder
     private func scoreText(_ spec: ScoreChipMetrics.Spec, field: CGFloat, color: Color) -> some View {
         let font = IterFont.font(for: spec.score)
+        let three = (score ?? 0) >= 100 && !isUnscored
         Group {
             if let score, !isUnscored {
                 Text(score, format: .number.locale(locale)).font(font).foregroundStyle(color)
+                    .fixedSize()
+                    // A score of 100 is one digit wider than the field. It takes the gap and most of the trailing padding, and is
+                    // scaled only as far as that needs, never below the platform's smallest text (11 pt iOS, 10 pt Mac). Nothing
+                    // else is ever reduced to fit, and it is never truncated.
+                    .scaleEffect(three ? threeDigitScale(spec, field: field) : 1, anchor: .trailing)
+                    .offset(x: three ? max(spec.padding - 2, 0) : 0)
             } else if state.contains(.noForecast) {
                 Text("–").font(font.weight(.regular)).foregroundStyle(color)
             } else {
@@ -131,11 +138,23 @@ public struct ScoreChip: View {
             }
         }
         .lineLimit(1)
-        // A score of 100 is one digit wider than the field; it shrinks into the field and most of the gap, so it never
-        // touches the time. Nothing else is ever reduced to fit.
-        .minimumScaleFactor(0.6)
         .frame(width: field + max(spec.gap - 2, 0), alignment: .trailing)
         .padding(.leading, min(spec.gap, 2))
+    }
+
+    /// The scale that fits "100" into the field, the gap and the trailing padding, floored at the platform's smallest text.
+    private func threeDigitScale(_ spec: ScoreChipMetrics.Spec, field: CGFloat) -> CGFloat {
+        #if os(macOS)
+        let smallest: CGFloat = 10
+        #else
+        let smallest: CGFloat = 11
+        #endif
+        let dts = ScoreChipMetrics.capped(typeSize)
+        let natural = FontMeasure.width("100", token: spec.score, dynamicTypeSize: dts)
+        // The field, the gap less 3 pt (so the time is never touched) and the trailing padding less 2 pt (so the edge never is).
+        let available = field + max(spec.gap - 3, 0) + max(spec.padding - 2, 0)
+        let base = FontMeasure.font(spec.score, dts).pointSize
+        return min(1, max(available / max(natural, 1), smallest / max(base, 1)))
     }
 
     private var isUnscored: Bool { state.contains(.loading) || state.contains(.noForecast) || score == nil }

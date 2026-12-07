@@ -135,6 +135,8 @@ struct TokenRegistryTests {
             IterSize.hitTargetTouch,
             IterSize.legDirection,
             IterGrid.rowTouch,
+            IterGrid.sidebarRowSingle,
+            IterGrid.sidebarRowDouble,
             IterModuleMetrics.padding,
             IterTimelineMetrics.spineGap,
             IterTimelineMetrics.contentGap,
@@ -197,7 +199,8 @@ struct TokenRegistryTests {
             IterFont.moduleTitle, IterFont.captionStrong, IterFont.scoreLarge, IterFont.scoreMedium, IterFont.scoreBadge,
             IterFont.time, IterFont.timeSmall,
         ]
-        let _: [CGFloat] = [IterRadius.panel, IterSize.controlHeight, IterSize.controlHeightLarge, IterSize.hitTarget]
+        let _: [CGFloat] = [IterRadius.panel, IterSize.controlHeight, IterSize.controlHeightLarge, IterSize.hitTarget, IterGrid.rowSingle, IterGrid.rowDouble]
+        #expect(IterGrid.rowSingle == 32 && IterGrid.rowDouble == 48 && IterGrid.sidebarRowSingle == 28 && IterGrid.sidebarRowDouble == 40 && IterGrid.rowTouch == 44)
         #expect(IterSpace.md == 12 && IterSpace.lg == 16)
     }
 

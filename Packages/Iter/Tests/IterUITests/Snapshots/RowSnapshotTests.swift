@@ -58,12 +58,34 @@ import Testing
         }
     }
 
+    /// The five custom symbols beside SF Symbols of the same kind, at three sizes: the grid, the weight and the optical size must match.
+    private struct Symbols: View {
+        var body: some View {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach([Font.title, Font.body, Font.footnote], id: \.self.hashValue) { font in
+                    HStack(spacing: 22) {
+                        ForEach(["iter.arch", "iter.butte", "iter.canyon", "iter.cave", "iter.bridge"], id: \.self) { CategorySymbolImage(.custom($0)) }
+                        Divider().frame(height: 24)
+                        ForEach(["binoculars", "mountain.2", "water.waves", "drop", "building.columns"], id: \.self) { CategorySymbolImage(.system($0)) }
+                    }
+                    .font(font)
+                    .foregroundStyle(IterTone.ink)
+                }
+            }
+            .frame(width: 400, alignment: .leading)
+        }
+    }
+
+    @Test func customSymbols() async throws {
+        try await ComponentSnapshot.assertMatches(Symbols(), name: "category-symbols", size: CGSize(width: 432, height: 190))
+    }
+
     @Test func phoneRows() async throws {
-        try await ComponentSnapshot.assertMatches(PhoneRows(), name: "rows-phone", size: CGSize(width: 402, height: 740))
+        try await ComponentSnapshot.assertMatches(PhoneRows(), name: "rows-phone", size: CGSize(width: 402, height: 740), axHeightScale: 3.8)
     }
 
     @Test func sidebarRows() async throws {
-        try await ComponentSnapshot.assertMatches(SidebarRows(), name: "rows-sidebar", size: CGSize(width: 322, height: 520))
+        try await ComponentSnapshot.assertMatches(SidebarRows(), name: "rows-sidebar", size: CGSize(width: 322, height: 520), axHeightScale: 1.2)
     }
 
     @Test func categorySymbolsFollowTheTable() {

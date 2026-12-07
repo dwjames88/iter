@@ -73,11 +73,11 @@ import Testing
     }
 
     @Test func placeCardModules() async throws {
-        try await ComponentSnapshot.assertMatches(Card(), name: "modules-card", size: CGSize(width: 402, height: 780))
+        try await ComponentSnapshot.assertMatches(Card(), name: "modules-card", size: CGSize(width: 402, height: 780), axHeightScale: 3.4)
     }
 
     @Test func narrowAndGlass() async throws {
-        try await ComponentSnapshot.assertMatches(Narrow(), name: "modules-narrow", size: CGSize(width: 312, height: 330))
+        try await ComponentSnapshot.assertMatches(Narrow(), name: "modules-narrow", size: CGSize(width: 312, height: 330), axHeightScale: 3.0)
     }
 
     @Test func actionTileMinimumHeightFollowsTheSpec() {

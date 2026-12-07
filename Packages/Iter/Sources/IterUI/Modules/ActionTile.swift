@@ -48,9 +48,11 @@ public struct ActionTile: View {
     private var symbol: String { isDone ? (doneSystemImage ?? systemImage) : systemImage }
 
     public var body: some View {
+        let prominent = emphasis == .prominent && !isDone
         let label = Label(title, systemImage: symbol).labelStyle(TileLabelStyle(layout: layout))
+            .foregroundStyle(!isEnabled ? AnyShapeStyle(IterText.secondary) : (prominent ? AnyShapeStyle(IterTone.onAccent) : AnyShapeStyle(IterText.primary)))
         Group {
-            if emphasis == .prominent && !isDone {
+            if prominent {
                 Button(action: action) { label }.buttonStyle(.borderedProminent).tint(IterTone.accentEmphasis)
             } else {
                 Button(action: action) { label }.buttonStyle(.bordered)

@@ -74,7 +74,7 @@ import Testing
     }
 
     @Test func arithmetic() async throws {
-        try await ComponentSnapshot.assertMatches(Arithmetic(), name: "timeline-arithmetic", size: CGSize(width: 362, height: 300))
+        try await ComponentSnapshot.assertMatches(Arithmetic(), name: "timeline-arithmetic", size: CGSize(width: 362, height: 300), axHeightScale: 2.6)
     }
 
     @Test func thursday() async throws {
