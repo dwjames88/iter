@@ -198,7 +198,7 @@ struct MapProbeView: View {
                 #if os(macOS)
                 surfaces(top: proxy.safeAreaInsets.top).ignoresSafeArea()
                 #else
-                phoneSheet(safeTop: proxy.safeAreaInsets.top)
+                phoneSheet(safe: proxy.safeAreaInsets)
                 #endif
             }
             .mapSurfaceSpace()
@@ -258,7 +258,7 @@ struct MapProbeView: View {
     }
     #else
     /// iPhone: a flat stand-in for the sheet at its lowest resting detent, which sets the mark's bottom inset (104).
-    @ViewBuilder private func phoneSheet(safeTop: Double) -> some View {
+    @ViewBuilder private func phoneSheet(safe: EdgeInsets) -> some View {
         let lowest = 84.0, inset = 10.0
         VStack {
             Spacer()
@@ -269,8 +269,9 @@ struct MapProbeView: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear {
-            session.setInsets(MapInsetsPolicy.phone(.init(lowestRestingDetent: lowest, sheetInset: inset, currentTop: lowest + inset,
-                                                         safeAreaTop: safeTop)))
+            session.setInsets(MapInsetsPolicy.phone(.init(lowestRestingDetent: lowest, sheetInset: inset, currentTop: lowest + inset),
+                                                    systemSafeArea: MapEdgeInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom,
+                                                                                  trailing: safe.trailing)))
         }
     }
     #endif
@@ -300,7 +301,12 @@ struct MapProbeView: View {
         if let heading = config.heading { session.rotate(to: heading) }
         detail += " pins=\(handle.annotationCount) route=\(config.route) controls=\(config.controls) mode=\(config.mode.rawValue)"
         let m = session.insets.mark
-        MapProbe.log("insets mark top=\(m.top) leading=\(m.leading) bottom=\(m.bottom) trailing=\(m.trailing) mapView-safe=\(handle.mapView.safeAreaInsets) additional=\(handle.mapView.additionalSafeAreaInsets) bounds=\(handle.mapView.bounds.size)")
+        #if os(macOS)
+        let applied = "additional=\(handle.mapView.additionalSafeAreaInsets)"
+        #else
+        let applied = "directionalLayoutMargins=\(handle.mapView.directionalLayoutMargins)"
+        #endif
+        MapProbe.log("insets mark top=\(m.top) leading=\(m.leading) bottom=\(m.bottom) trailing=\(m.trailing) mapView-safe=\(handle.mapView.safeAreaInsets) \(applied) bounds=\(handle.mapView.bounds.size)")
         // Let the first commit, the first tiles and the annotation views go by before calling the content ready.
         try? await Task.sleep(for: .milliseconds(300))
         ready(detail)
@@ -311,7 +317,7 @@ struct MapProbeView: View {
             for case let annotation as MKAnnotation in handle.mapView.selectedAnnotations {
                 if let view = handle.mapView.view(for: annotation) {
                     let p = handle.mapView.convert(annotation.coordinate, toPointTo: handle.mapView)
-                    MapProbe.log("selected pin frame=\(view.frame) coordinate-at=\(p) centerOffset=\(view.centerOffset) mapFlipped=\(handle.mapView.isFlipped)")
+                    MapProbe.log("selected pin frame=\(view.frame) coordinate-at=\(p) centerOffset=\(view.centerOffset)")
                 }
             }
             let all = handle.mapView.annotations.compactMap { $0 as? NSObject }.map { String(describing: type(of: $0)) }

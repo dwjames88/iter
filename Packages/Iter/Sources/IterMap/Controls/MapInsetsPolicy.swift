@@ -68,7 +68,7 @@ public enum MapInsetsPolicy {
 
     // MARK: iPhone
 
-    /// The sheet's resting positions and the safe area, for the phone (3.7).
+    /// The sheet's resting positions, for the phone (3.7).
     public struct PhoneSheet: Equatable, Sendable {
         /// The height of the sheet at the lowest resting detent of the panel's current root (Home, Go): the mark sits above it.
         public var lowestRestingDetent: Double
@@ -76,30 +76,32 @@ public enum MapInsetsPolicy {
         public var sheetInset: Double
         /// The sheet's top now, as a distance up from the screen's bottom edge: the camera frames above it at small and medium.
         public var currentTop: Double
-        /// The safe area's top (status bar, Dynamic Island).
-        public var safeAreaTop: Double
 
-        public init(lowestRestingDetent: Double, sheetInset: Double, currentTop: Double, safeAreaTop: Double = 0) {
+        public init(lowestRestingDetent: Double, sheetInset: Double, currentTop: Double) {
             self.lowestRestingDetent = lowestRestingDetent
             self.sheetInset = sheetInset
             self.currentTop = currentTop
-            self.safeAreaTop = safeAreaTop
         }
     }
 
     /// The mark's gap above the sheet's lowest resting position (G36: 10 pt above).
     public static let markGapAboveSheet = 10.0
 
-    /// iPhone (3.7): `directionalLayoutMargins.bottom` = the lowest resting detent of the panel's current root + the sheet inset + 10.
-    /// It changes only when the root or the text size changes, and does not follow the sheet upward, so the mark sits 10 pt above the
-    /// sheet's lowest resting position and is covered only while the sheet is raised. The framing area is the map above the sheet's
+    /// iPhone (3.7): the mark sits 10 pt above the sheet's lowest resting position, that is `lowestRestingDetent + sheetInset + 10`
+    /// up from the screen's bottom edge (104 on Home, 204 in Go). It changes only when the root or the text size changes, and does not
+    /// follow the sheet upward, so the mark is covered only while the sheet is raised. The framing area is the map above the sheet's
     /// current top, less 16 on every side, less the control stack's column on the trailing side.
-    public static func phone(_ sheet: PhoneSheet, cell: Double = MapControlMetrics.touchCell) -> MapInsets {
+    ///
+    /// **`mark` is what is added to the system's safe area, not the total**: UIKit adds the safe area to a view's layout margins, so
+    /// 104 set on a map with a 34 pt home-indicator inset is a margin of 138 (measured in the probe: `directionalLayoutMargins.bottom`
+    /// read back 138 and the mark sat 34 pt above where 3.7 puts it). So `mark.bottom` is the distance less the safe area's bottom,
+    /// never below zero. Pass the container's real safe area; with none, `mark` is the total.
+    public static func phone(_ sheet: PhoneSheet, systemSafeArea: MapEdgeInsets = .zero, cell: Double = MapControlMetrics.touchCell) -> MapInsets {
         let bottom = sheet.lowestRestingDetent + sheet.sheetInset + markGapAboveSheet
-        let mark = MapEdgeInsets(top: 0, leading: 0, bottom: bottom, trailing: 0)
-        let framing = MapEdgeInsets(top: sheet.safeAreaTop + framingMargin, leading: framingMargin,
-                                    bottom: max(sheet.currentTop, sheet.lowestRestingDetent + sheet.sheetInset) + framingMargin,
-                                    trailing: framingMargin + controlColumn(cell: cell))
+        let mark = MapEdgeInsets(top: 0, leading: 0, bottom: max(0, bottom - systemSafeArea.bottom), trailing: 0)
+        let framing = MapEdgeInsets(top: systemSafeArea.top + framingMargin, leading: systemSafeArea.leading + framingMargin,
+                                    bottom: max(sheet.currentTop, bottom - markGapAboveSheet) + framingMargin,
+                                    trailing: systemSafeArea.trailing + framingMargin + controlColumn(cell: cell))
         return MapInsets(mark: mark, framing: framing)
     }
 

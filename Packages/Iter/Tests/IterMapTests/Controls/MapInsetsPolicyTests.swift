@@ -52,21 +52,30 @@ import Testing
 
     @Test func theMarkSitsTenPointsAboveTheSheetsLowestRestingPosition() {
         // Home: 104. Go: 204 (3.7).
-        let home = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94, safeAreaTop: 59))
+        let home = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94))
         #expect(home.mark == MapEdgeInsets(top: 0, leading: 0, bottom: 104, trailing: 0))
-        let go = P.phone(.init(lowestRestingDetent: 184, sheetInset: 10, currentTop: 194, safeAreaTop: 59))
+        let go = P.phone(.init(lowestRestingDetent: 184, sheetInset: 10, currentTop: 194))
         #expect(go.mark.bottom == 204)
     }
 
+    @Test func theHomeIndicatorsSafeAreaIsAlreadyInTheMapsMargins() {
+        // Measured: 104 set on a map with a 34 pt bottom safe area was a margin of 138, so only 70 is added.
+        let home = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94), systemSafeArea: MapEdgeInsets(top: 59, bottom: 34))
+        #expect(home.mark.bottom == 70)
+        #expect(home.mark.bottom + 34 == 104, "the margin UIKit ends up with is the distance 3.7 asks for")
+        let tiny = P.phone(.init(lowestRestingDetent: 0, sheetInset: 0, currentTop: 0), systemSafeArea: MapEdgeInsets(bottom: 34))
+        #expect(tiny.mark.bottom == 0, "never a negative margin")
+    }
+
     @Test func theMarkDoesNotFollowTheSheetUpButTheFramingDoes() {
-        let low = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94, safeAreaTop: 59))
-        let raised = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 420, safeAreaTop: 59))
+        let low = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94))
+        let raised = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 420))
         #expect(low.mark == raised.mark, "the mark changes only when the root or the text size does")
         #expect(raised.framing.bottom == 420 + 16 && low.framing.bottom == 94 + 16)
     }
 
     @Test func thePhoneFramingKeepsOffTheStatusBarTheEdgesAndTheControlColumn() {
-        let insets = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94, safeAreaTop: 59))
+        let insets = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94), systemSafeArea: MapEdgeInsets(top: 59, bottom: 34))
         #expect(insets.framing.top == 59 + 16 && insets.framing.leading == 16 && insets.framing.trailing == 16 + 56)
     }
 
