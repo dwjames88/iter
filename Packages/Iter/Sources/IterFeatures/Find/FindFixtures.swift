@@ -150,17 +150,24 @@ public enum FindFixtures {
     }
 
     /// A router that answers with the straight line times 1.3 at 70 km/h, plus a fixed minute, after `delay`; never when `hangs`.
-    /// Counts calls and the most that ran at once.
+    /// Counts calls and the most that ran at once. Every figure is an estimate and the double says so: its `Route` has
+    /// `isEstimate` true unless a test sets `isEstimate` false, and `meters` is the straight line times 1.3, not a measured road
+    /// distance. Nothing may present it as one.
     public final class Routing: RoutingProvider, Sendable {
         public let descriptor = FindFixtures.descriptor(.appleDirections, "Apple Maps Directions", kinds: [.routing, .eta])
         public let delay: Duration
         public let hangs: Bool
+        /// The flags the answered `Route` carries, for tests that follow them to a row.
+        public let isTrafficAware: Bool
+        public let isEstimate: Bool
         private struct Counts { var calls = 0; var running = 0; var peak = 0; var cancelled = 0; var destinations: [Coordinate] = [] }
         private let counts = Mutex(Counts())
 
-        public init(delay: Duration = .zero, hangs: Bool = false) {
+        public init(delay: Duration = .zero, hangs: Bool = false, isTrafficAware: Bool = false, isEstimate: Bool = true) {
             self.delay = delay
             self.hangs = hangs
+            self.isTrafficAware = isTrafficAware
+            self.isEstimate = isEstimate
         }
 
         public var calls: Int { counts.withLock { $0.calls } }
@@ -168,9 +175,7 @@ public enum FindFixtures {
         public var cancelledCalls: Int { counts.withLock { $0.cancelled } }
         public var destinations: [Coordinate] { counts.withLock { $0.destinations } }
 
-        public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route { throw SourceError.noSource }
-
-        public func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {
+        public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
             counts.withLock { $0.calls += 1; $0.running += 1; $0.peak = max($0.peak, $0.running); $0.destinations.append(to) }
             defer { counts.withLock { $0.running -= 1 } }
             do {
@@ -180,8 +185,15 @@ public enum FindFixtures {
                 counts.withLock { $0.cancelled += 1 }
                 throw SourceError.cancelled
             }
-            let seconds = from.distance(to: to) * 1.3 / (70_000.0 / 3600.0) + 60
-            return ETA(seconds: seconds, arrival: departing.addingTimeInterval(seconds), departing: departing)
+            let meters = from.distance(to: to) * 1.3
+            let seconds = meters / (70_000.0 / 3600.0) + 60
+            return Route(path: [from, to], seconds: seconds, meters: meters, departing: departing, isTrafficAware: isTrafficAware,
+                         isEstimate: isEstimate)
+        }
+
+        public func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {
+            let route = try await route(from: from, to: to, departing: departing)
+            return ETA(seconds: route.seconds, arrival: departing.addingTimeInterval(route.seconds), departing: departing)
         }
     }
 

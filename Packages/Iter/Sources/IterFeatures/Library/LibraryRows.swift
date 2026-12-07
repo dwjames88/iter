@@ -17,6 +17,10 @@ public struct TripRow: Equatable, Identifiable, Sendable {
 
     /// The last day of the trip.
     public var endDay: LocalDay { startDay.adding(days: dayCount - 1) }
+
+    /// Whole days from `today` to the trip's first day: 0 starts today, 1 tomorrow (the row's trailing "today", "tomorrow" or date,
+    /// DESIGN.md 2.1); negative once it has started. `LibraryModel.today` is the day for the model's clock and zone.
+    public func daysUntilStart(from today: LocalDay) -> Int { today.days(to: startDay) }
 }
 
 /// A folder with how many items it holds.
@@ -28,7 +32,8 @@ public struct FolderRow: Equatable, Identifiable, Sendable {
     public var isPinned: Bool
 }
 
-/// A saved or own place as one row.
+/// A saved or own place as one row. `score` and `drive` are filled only for rows a screen has said are on view
+/// (`LibraryModel.setVisiblePlaces(_:)`, DESIGN.md E19); every other row has none, which is not the same as no forecast.
 public struct PlaceRow: Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
@@ -41,6 +46,15 @@ public struct PlaceRow: Equatable, Identifiable, Sendable {
     public var folderID: UUID?
     public var isPinned: Bool
     public var updatedAt: Date
+    /// The place is saved to Saved Places (an own spot's record is saved too: `origin == .user` tells them apart, and Home keeps
+    /// those under See All).
+    public var isSaved: Bool = true
+    /// The score of the place's own window on its next day (or the day `LibraryModel.scoreTarget` names): "58", "–" while loading,
+    /// the no-forecast style when nothing could score it. Nil: not asked for (the row is not on view, or no scoring is wired).
+    public var score: FindScore? = nil
+    /// The drive from where you are. Time and distance come from one route; until the router answers it is the straight-line
+    /// estimate (`basis == .straightLine`, "about 25 min", no distance). Nil: the row is not on view, or there is no location.
+    public var drive: DriveTime? = nil
 }
 
 /// What an import did, in counts a toast can say ("Added 2 trips, updated 1").

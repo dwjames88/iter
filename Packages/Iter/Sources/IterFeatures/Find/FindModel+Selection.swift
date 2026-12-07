@@ -52,7 +52,7 @@ extension FindModel {
     }
 
     private func startDriveTimesForSelection() {
-        guard phase == .finished, location.current != nil, let id = selectedID, driveSeconds[id] == nil, !driveFailed.contains(id),
+        guard phase == .finished, location.current != nil, let id = selectedID, driveRoutes[id] == nil, !driveFailed.contains(id),
               !fetchingDrive.contains(id) else { return }
         startDriveTimes()
     }
@@ -60,6 +60,8 @@ extension FindModel {
     // MARK: Cards
 
     func placeForRow(_ d: DiscoveredPlace) -> Place {
+        // A result that is a place you already saved (or made) is that place: the row says Saved and the card acts on the one record.
+        if let saved = savedPlace(matching: d.name, at: d.coordinate.value) { return saved }
         if let p = places[d.id] { return p }
         var place = d.makePlace(timeZoneIdentifier: OwnSpotEditor.estimatedTimeZone(at: d.coordinate.value), locality: area?.name ?? "",
                                 discoveredAt: now(), id: UUID())

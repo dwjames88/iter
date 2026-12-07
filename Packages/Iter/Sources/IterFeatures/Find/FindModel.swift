@@ -16,12 +16,15 @@ import IterDiscovery
 public final class FindModel {
     // MARK: Observable state
 
-    /// The search field. Setting it refreshes `suggestions`.
+    /// The search field. Setting it refreshes `suggestions`, `localMatches` and `tripMatches` in the same call (no frame between), and
+    /// hands the text to the completer, with no added debounce (DESIGN.md E4, section 10).
     public var text: String = "" {
-        didSet { if text != oldValue { suggestions = Self.suggestions(for: text) } }
+        didSet { if text != oldValue { textChanged() } }
     }
     public internal(set) var suggestions: FindSuggestions = .none
-    public internal(set) var phase: FindPhase = .idle
+    public internal(set) var phase: FindPhase = .idle {
+        didSet { if oldValue == .lookingUp, phase == .finished { recordPendingQuery(count: matches.count) } }
+    }
     /// Typed-lookup matches: your saved places first, then Apple Maps.
     public internal(set) var matches: [PlaceMatch] = []
     /// The per-source list for the current discovery run, including sources that cannot be used (Reddit, Google).
@@ -45,6 +48,39 @@ public final class FindModel {
     public internal(set) var cardScore: FindScore?
     /// Set when Search Here is asked with no map region to search.
     public internal(set) var notice: String?
+
+    // MARK: Suggestions (DESIGN.md 2.2, E4)
+
+    /// The completer's rows for the typed text, in its order, with any that duplicate a Saved row dropped. Empty until the completer
+    /// answers (nothing spins), when the text is blank, when there is no completer, and while it is unavailable.
+    public internal(set) var completions: [SearchCompletion] = []
+    /// Your saved places that match the typed text, at once, best match first, each with its score when one is wired. At most
+    /// `maxLocalMatches`.
+    public internal(set) var localMatches: [PlaceMatch] = []
+    /// Your trips that match the typed text, soonest first. At most `maxLocalMatches`.
+    public internal(set) var tripMatches: [TripMatch] = []
+    /// Set while the completer cannot answer: the `footnote` line of Suggestions (DESIGN.md 2.2, "States"). Saved rows and the Ask
+    /// and Coordinates rows stay.
+    public internal(set) var completionNotice: CompletionNotice?
+    /// The most Saved rows (places, and again trips) one entry shows.
+    public static let maxLocalMatches = 6
+    /// The Recents list of Home; nil when the container made none. Searches that finish and places opened from a completion go in.
+    @ObservationIgnored public let recents: RecentSearches?
+
+    /// What a search the user typed is called in Recents, until it finishes.
+    @ObservationIgnored var pendingRecent: String?
+    @ObservationIgnored let completer: (any SearchCompleting)?
+    @ObservationIgnored let gridReference: any GridReferenceProvider
+    @ObservationIgnored var rawCompletions: [SearchCompletion] = []
+    @ObservationIgnored var completionTasks: [Task<Void, Never>] = []
+    @ObservationIgnored var completionOpenGeneration = 0
+    @ObservationIgnored var libraryIndex: (revision: Int, places: [Place])?
+
+    /// Which light window and day the score chips ask for (E6). `.next` (the default): each place's own window on its next day.
+    /// Setting a different target forgets the scores held and asks again, so no chip ever shows the old day's number.
+    public var scoreTarget: FindScoreTarget = .next {
+        didSet { if scoreTarget != oldValue { scoreTargetChanged() } }
+    }
 
     // MARK: Collaborators and internals
 
@@ -79,7 +115,8 @@ public final class FindModel {
     @ObservationIgnored var startedAt: TimeInterval = 0
     @ObservationIgnored var stoppedAt: TimeInterval?
     @ObservationIgnored var selectedKinds: Set<FeatureKind> = []
-    @ObservationIgnored var driveSeconds: [String: TimeInterval] = [:]
+    /// The router's answer for each row that has one: time, distance and both flags from the one `Route` (E18).
+    @ObservationIgnored var driveRoutes: [String: Route] = [:]
     @ObservationIgnored var driveFailed: Set<String> = []
     @ObservationIgnored var fetchingDrive: Set<String> = []
     @ObservationIgnored var places: [String: Place] = [:]
@@ -93,34 +130,37 @@ public final class FindModel {
 
     @ObservationIgnored var runGeneration = 0
     @ObservationIgnored var lookupGeneration = 0
-    @ObservationIgnored var driveGeneration = 0
     @ObservationIgnored var selectionGeneration = 0
     @ObservationIgnored var runTask: Task<Void, Never>?
     @ObservationIgnored var lookupTask: Task<Void, Never>?
     @ObservationIgnored var tickTask: Task<Void, Never>?
-    @ObservationIgnored var driveTask: Task<Void, Never>?
+    @ObservationIgnored let routeQueue: RouteQueue
     @ObservationIgnored var lookTask: Task<Void, Never>?
 
     public convenience init(discovery: any DiscoveryRunning, placeSearch: any PlaceSearchProvider, geocoder: any Geocoder, routing: any RoutingProvider,
                 streetLevel: (any StreetLevelImageryProvider)?, magnetic: any MagneticModelProvider, gridReference: any GridReferenceProvider,
                 library: LibraryStore, preferences: Preferences, location: any LocationProviding,
                 now: @escaping @Sendable () -> Date, configuration: FindConfiguration = FindConfiguration(),
-                scores: (any FindScoreSource)? = nil) {
+                scores: (any FindScoreSource)? = nil, completer: (any SearchCompleting)? = nil, recents: RecentSearches? = nil) {
         self.init(discoveryFactory: { discovery }, placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: streetLevel,
                   magnetic: magnetic, gridReference: gridReference, library: library, preferences: preferences, location: location, now: now,
-                  configuration: configuration, scores: scores)
+                  configuration: configuration, scores: scores, completer: completer, recents: recents)
     }
 
     public init(discoveryFactory: @escaping @MainActor () -> any DiscoveryRunning, placeSearch: any PlaceSearchProvider, geocoder: any Geocoder, routing: any RoutingProvider,
                 streetLevel: (any StreetLevelImageryProvider)?, magnetic: any MagneticModelProvider, gridReference: any GridReferenceProvider,
                 library: LibraryStore, preferences: Preferences, location: any LocationProviding,
                 now: @escaping @Sendable () -> Date, configuration: FindConfiguration = FindConfiguration(),
-                scores: (any FindScoreSource)? = nil) {
+                scores: (any FindScoreSource)? = nil, completer: (any SearchCompleting)? = nil, recents: RecentSearches? = nil) {
         self.scoreSource = scores
+        self.completer = completer
+        self.recents = recents
+        self.gridReference = gridReference
         self.runnerFactory = discoveryFactory
         self.placeSearch = placeSearch
         self.geocoder = geocoder
         self.routing = routing
+        self.routeQueue = RouteQueue(routing: routing, width: configuration.driveTimeConcurrency)
         self.streetLevel = streetLevel
         self.library = library
         self.preferences = preferences
@@ -129,14 +169,37 @@ public final class FindModel {
         self.configuration = configuration
         self.spots = OwnSpotEditor(library: library, geocoder: geocoder, magnetic: magnetic, grid: gridReference, now: now)
         refreshLibraryPins()
+        startCompletionStreams()
     }
 
     // MARK: Suggestions
 
-    static func suggestions(for text: String) -> FindSuggestions {
+    static func suggestions(for text: String, grid: (any GridReferenceProvider)? = nil) -> FindSuggestions {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .none }
-        return FindSuggestions(lookup: t, ask: FindIntent.classify(t) == .ask ? t : nil, feature: FeatureAreaQuery.parse(t))
+        return FindSuggestions(lookup: t, ask: FindIntent.classify(t) == .ask ? t : nil, feature: FeatureAreaQuery.parse(t), askText: t,
+                               coordinate: Self.coordinate(in: t, grid: grid))
+    }
+
+    /// The Coordinates row's pin: a latitude and longitude (or an Apple Maps link) through the existing parser, or an MGRS reference
+    /// through the grid provider. MGRS is tried only for text that looks like one (letters and digits, no word of plain letters
+    /// after the first), so a place name never pays for it.
+    static func coordinate(in text: String, grid: (any GridReferenceProvider)?) -> Coordinate? {
+        if let c = CoordinateParser.parse(text) { return c }
+        guard let grid, text.count >= 5, text.contains(where: \.isNumber), text.allSatisfy({ $0.isLetter || $0.isNumber || $0 == " " }) else { return nil }
+        return try? grid.coordinate(fromMGRS: text)
+    }
+
+    private func textChanged() {
+        suggestions = Self.suggestions(for: text, grid: gridReference)
+        rebuildLocalMatches()
+        completer?.update(fragment: text, region: region)
+        if suggestions.lookup == nil {
+            rawCompletions = []
+            if !completions.isEmpty { completions = [] }
+        } else {
+            rebuildCompletions()
+        }
     }
 
     // MARK: Map region
@@ -167,12 +230,14 @@ public final class FindModel {
         let s = suggestions
         guard let query = s.lookup else { return }
         if s.feature != nil { runDiscovery(query) } else { lookUp(query) }
+        pendingRecent = query
     }
 
     /// The Ask Iter suggestion: run the text as an AI discovery search whatever it looks like.
     public func askIter() {
         guard let query = suggestions.lookup else { return }
         runDiscovery(query)
+        pendingRecent = query
     }
 
     /// Search Here: discovery over the visible map region. Never moves the map. The field's text says what to look for
@@ -196,6 +261,7 @@ public final class FindModel {
 
     /// Stops the run and ignores anything it still sends. What arrived stays on screen, marked as stopped.
     public func cancel() {
+        pendingRecent = nil
         runGeneration += 1
         lookupGeneration += 1
         runTask?.cancel(); runTask = nil
@@ -224,7 +290,7 @@ public final class FindModel {
         raw = []
         rawStatuses = []
         firstSeen = [:]
-        driveSeconds = [:]
+        driveRoutes = [:]
         driveFailed = []
         fetchingDrive = []
         selectedKinds = []
@@ -306,7 +372,10 @@ public final class FindModel {
         progress.isRunning = false
         rebuildChips()
         rebuildRows()
-        if phase == .finished { startDriveTimes() }
+        if phase == .finished {
+            recordPendingQuery(count: rows.count)
+            startDriveTimes()
+        }
     }
 
     private func upsert(_ s: SourceStatus) {
