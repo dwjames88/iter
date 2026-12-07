@@ -179,6 +179,7 @@ import Testing
         #else
         // Mac metrics: a 66 pt label column, a 28 pt row pitch, a 22 pt tile.
         #expect(abs(tile00.height - 22) < 0.1, "tile \(tile00.height)")
+        #expect(module.height >= 160 - 0.1, "the Mac module is at least 160: \(module.height)")
         // The label column form, where it fits (not in a module as narrow as 327 pt, which takes the stacked form).
         if moduleWidth > 330 { #expect(abs(tile10.minY - tile00.minY - 28) < 0.1, "row pitch \(tile10.minY - tile00.minY)") }
         print("WEEKGRID mac", moduleWidth, "module", module.height, "tile", tile00.size, "pitch", tile10.minY - tile00.minY)

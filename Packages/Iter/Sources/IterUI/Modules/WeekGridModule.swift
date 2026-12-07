@@ -22,8 +22,17 @@ public struct WeekGridModule: View {
         self._selection = selection
     }
 
+    /// DESIGN 2.4 module 4: about 268 pt on a phone (the content decides), at least 160 on the Mac.
+    static var minHeight: CGFloat? {
+        #if os(macOS)
+        160
+        #else
+        nil
+        #endif
+    }
+
     public var body: some View {
-        ModuleCard(minContentWidth: WeekGrid.minimumStackedWidth) {
+        ModuleCard(minContentWidth: WeekGrid.minimumStackedWidth, minHeight: Self.minHeight) {
             TitleLegendLayout {
                 Text(title).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary)
                     .accessibilityAddTraits(.isHeader)

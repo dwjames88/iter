@@ -13,12 +13,16 @@ import SwiftUI
 public struct ModuleCard<Content: View, Accessory: View>: View {
     public let title: String?
     public var minContentWidth: CGFloat?
+    /// The module's least height (a module is as tall as its content, and at least this).
+    public var minHeight: CGFloat?
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
-    public init(title: String? = nil, minContentWidth: CGFloat? = nil, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    public init(title: String? = nil, minContentWidth: CGFloat? = nil, minHeight: CGFloat? = nil, @ViewBuilder accessory: () -> Accessory,
+                @ViewBuilder content: () -> Content) {
         self.title = title
         self.minContentWidth = minContentWidth
+        self.minHeight = minHeight
         self.accessory = accessory()
         self.content = content()
     }
@@ -35,7 +39,7 @@ public struct ModuleCard<Content: View, Accessory: View>: View {
             content
         }
         .modifier(ModulePadding(minContentWidth: minContentWidth))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
         .background { ModuleBackground(corner: IterRadius.module) }
         .accessibilityElement(children: .contain)
     }
@@ -100,7 +104,7 @@ struct ModuleBackground: View {
 }
 
 public extension ModuleCard where Accessory == EmptyView {
-    init(title: String? = nil, minContentWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, minContentWidth: minContentWidth, accessory: { EmptyView() }, content: content)
+    init(title: String? = nil, minContentWidth: CGFloat? = nil, minHeight: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, minContentWidth: minContentWidth, minHeight: minHeight, accessory: { EmptyView() }, content: content)
     }
 }
