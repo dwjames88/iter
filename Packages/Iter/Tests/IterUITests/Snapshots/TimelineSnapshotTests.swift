@@ -14,7 +14,7 @@ import Testing
     private struct Thursday: View {
         var body: some View {
             let z = S.denver
-            VStack(alignment: .leading, spacing: 0) {
+            PrefixedColumn(width: 370) {
                 LeaveRow(leaveBy: S.at(10, 6, 8, 35), zone: z, title: "Leave Lodging in Moab", detail: .latestTimeToLeave, spine: .start)
                 DriveRow(leave: S.at(10, 6, 8, 35), park: S.at(10, 6, 46, 57), meters: 44_800, basis: "Estimated")
                 ParkRow(park: S.at(10, 6, 46, 57), next: S.at(10, 6, 55, 47), zone: z)
@@ -31,7 +31,6 @@ import Testing
                 StopRow(window: .goldenEvening, start: S.at(10, 16, 14, 44), end: S.at(10, 16, 56, 21), zone: z, number: 7, name: "Delicate Arch",
                         chip: S.chip(.goldenEvening, S.at(10, 16, 14, 44), 77, band: .great, confidence: .high), spine: .end)
             }
-            .frame(width: 370, alignment: .leading)
         }
     }
 
@@ -41,7 +40,7 @@ import Testing
 
         var body: some View {
             let z = S.denver
-            VStack(alignment: .leading, spacing: 0) {
+            PrefixedColumn(width: 370) {
                 LeaveRow(leaveBy: S.at(10, 5, 2), zone: z, title: "Leave Sunset Point", detail: .status(.tight(spare: 240)), spine: .start)
                 LeaveRow(leaveBy: S.at(10, 9, 30), zone: z, title: "Leave Goblin Valley", detail: .status(.doesNotFit(short: 540)))
                 LeaveRow(leaveBy: S.at(10, 12, 44), zone: z, title: "Leave Delicate Arch", detail: .noFixedArrival, dayWord: "Fri")
@@ -59,7 +58,6 @@ import Testing
                 StopRow(window: .blueEvening, start: S.at(10, 16, 56), end: S.at(10, 17, 26), zone: z, number: 8, name: "Goblin Valley State Park Overlook",
                         chip: S.chip(.blueEvening, S.at(10, 16, 56), 100, state: [.lowConfidence], band: .epic, confidence: .low), spine: .end)
             }
-            .frame(width: 370, alignment: .leading)
         }
     }
 
@@ -149,5 +147,115 @@ import Testing
         #expect(TimeText.shortDuration(TripText.total(of: shown), locale: Locale(identifier: "en_US")) == "9 h 55 min")
         // The day's: 38 + 57 = 1 h 35 min.
         #expect(TimeText.shortDuration(TripText.total(of: [38 * 60, 57 * 60]), locale: Locale(identifier: "en_US")) == "1 h 35 min")
+    }
+
+    // MARK: Measured
+
+    /// DESIGN 4.4 at the default text size, 12-hour clock: the lane, the spine 22 after it so the plate clears the times by 8, one content
+    /// edge for every row, the stop module on that edge with the compact chip on the name's line, the row heights.
+    @Test func timelineMeasured() async throws {
+        let probe = try await Measure.frames(Thursday(), width: 370, height: 900)
+        let lane = TimelineMetrics.laneWidth(timeStyle: .twelveHour)
+        let ring = probe.rect("r2.node"), plate = probe.rect("r5.node"), dot = probe.rect("r0.node"), car = probe.rect("r1.node")
+        #if os(iOS)
+        #expect(abs(lane - 76) <= 2, "lane \(lane), designer 76")
+        let gap: CGFloat = 22, edge: CGFloat = 21, plateSize: CGFloat = 26
+        #else
+        let gap: CGFloat = 18, edge: CGFloat = 17, plateSize: CGFloat = 20
+        #endif
+        // One spine: every node centred on it, 22 [18] after the lane.
+        for name in ["r0.node", "r1.node", "r2.node", "r5.node", "r6.node", "r12.node"] {
+            #expect(abs(probe.rect(name).midX - (lane + gap)) < 0.5, "\(name) centre \(probe.rect(name).midX), spine \(lane + gap)")
+        }
+        #expect(abs(plate.width - plateSize) < 0.5)
+        // The plate clears the lane (and so the widest time in it) by 8 pt: the lane's width includes a 1 pt allowance.
+        #expect(abs((plate.minX - lane) - (gap - plateSize / 2)) < 0.5, "plate to lane \(plate.minX - lane)")
+        #expect(plate.minX - probe.rect("r5.time").maxX >= 8 - 0.5, "plate to its time \(plate.minX - probe.rect("r5.time").maxX)")
+        // One content edge: the plate's radius plus 8 [7] after the spine's centre, for every row and for the stop module.
+        let edges = (0...12).map { probe.rect("r\($0).content").minX }
+        #expect(edges.allSatisfy { abs($0 - edges[0]) < 0.1 }, "content edges \(edges)")
+        #expect(abs(edges[0] - (lane + gap + edge)) < 0.5, "content edge \(edges[0]), spine + \(edge)")
+        #expect(abs(probe.rect("r5.module").minX - edges[0]) < 0.1 && abs(probe.rect("r12.module").minX - edges[0]) < 0.1, "the stop module starts on the edge")
+        // Heights: Leave 52, Drive 36, Park 34, stop row 80 with a 72 module.
+        let h = (0...12).map { probe.rect("r\($0).row").height }
+        #if os(iOS)
+        #expect(h[0] >= 52 - 0.1 && h[1] >= 36 - 0.1 && h[2] >= 34 - 0.1 && h[5] >= 80 - 0.1 && probe.rect("r5.module").height >= 72 - 0.1, "heights \(h)")
+        #endif
+        // The compact chip is on the name's line, the window line across the module's width under both.
+        let name = probe.rect("r5.name"), chip = probe.rect("r5.chip"), window = probe.rect("r5.window"), module = probe.rect("r5.module")
+        #expect(abs(chip.midY - name.midY) < 1.5 && chip.maxX <= module.maxX - IterModuleMetrics.padding + 0.5, "chip \(chip) beside the name \(name)")
+        #expect(window.minY >= name.maxY - 0.5 && abs(window.minX - name.minX) < 0.1, "window line under the name: \(window)")
+        print("TIMELINE lane", lane, "spine", dot.midX, "plate", plate.width, "plate to lane", plate.minX - lane, "content edge", edges[0], "heights", h.map { Int($0.rounded()) },
+              "module", module.height, "chip", chip.width, "x", chip.height, "car", car.width, "ring", ring.width)
+    }
+
+    /// From `accessibility1` every row's text, a stop's time and its module share one content edge; the compact chip is on its own line
+    /// under the window line, whole, so the score is never dropped. (iOS only: text does not scale on the Mac.)
+    @Test func largeTextKeepsOneEdgeAndTheScore() async throws {
+        #if os(iOS)
+        let probe = try await Measure.frames(Thursday(), width: 370, height: 2600, typeSize: .accessibility3)
+        let edges = (0...12).map { probe.rect("r\($0).content").minX }
+        #expect(edges.allSatisfy { abs($0 - edges[0]) < 0.1 }, "content edges at AX3: \(edges)")
+        for i in [5, 12] {
+            let time = probe.rect("r\(i).time"), module = probe.rect("r\(i).module"), window = probe.rect("r\(i).window"), chip = probe.rect("r\(i).chip")
+            #expect(abs(time.minX - edges[0]) < 0.1, "stop \(i): the time starts on the edge \(time.minX), \(edges[0])")
+            #expect(abs(module.minX - edges[0]) < 0.1, "stop \(i): the module starts on the edge")
+            #expect(time.maxY <= module.minY + 0.5, "the time is above its module")
+            #expect(chip.minY >= window.maxY - 0.5 && chip.width > 0, "the chip is on its own line under the window line: \(chip) \(window)")
+        }
+        // One spine at every size.
+        let xs = [0, 1, 2, 5, 12].map { probe.rect("r\($0).node").midX }
+        #expect(xs.allSatisfy { abs($0 - xs[0]) < 0.5 }, "spine \(xs)")
+        #endif
+    }
+
+    /// The drive is dashed (2 on, 4 off) for the whole stretch from the Leave dot to the Park ring, in one unbroken rhythm across the
+    /// three rows it runs through; the spine is solid below the ring. Measured on the rendered pixels at 2x.
+    @Test func theDriveSpineIsDashedFromTheDotToTheRing() async throws {
+        let (probe, image) = try await Measure.render(Thursday(), width: 370, height: 900)
+        let px = try #require(Pixels(image))
+        let scale = Double(image.width) / 370
+        let spineX = Int((probe.rect("r2.node").midX * scale).rounded())
+        let bgX = Int(((probe.rect("r2.node").midX + 7) * scale).rounded())
+        func ink(_ y: Int) -> Bool {
+            let a = px.rgba(spineX, y), b = px.rgba(bgX, y)
+            return abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b) > 12
+        }
+        func runs(_ from: CGFloat, _ to: CGFloat) -> [(on: Bool, start: Int, length: Int)] {
+            var out: [(Bool, Int, Int)] = []
+            var y = Int((from * scale).rounded(.up))
+            let end = Int((to * scale).rounded(.down))
+            while y < end {
+                let on = ink(y)
+                var n = 0
+                while y + n < end && ink(y + n) == on { n += 1 }
+                out.append((on, y, n)); y += n
+            }
+            return out
+        }
+        let s2 = scale / 2   // pixels per dash unit pair: a period of 6 pt is 6 * scale px
+        let period = 6 * scale
+        // The stretch: below the Leave dot, either side of the car, down to the Park ring.
+        let stretches: [(CGFloat, CGFloat)] = [(probe.rect("r0.node").maxY + 1, probe.rect("r1.node").minY - 1), (probe.rect("r1.node").maxY + 1, probe.rect("r2.node").minY - 1)]
+        var starts: [Int] = []
+        for (a, b) in stretches {
+            let r = runs(a, b)
+            #expect(r.count >= 4, "dashes between \(a) and \(b): \(r)")
+            for run in r.dropFirst().dropLast() {
+                if run.on { #expect(Double(run.length) <= 2 * scale + 1.5, "a dash is 2 pt: \(run)"); starts.append(run.start) }
+                else { #expect(Double(run.length) <= 4 * scale + 1.5, "a gap is 4 pt: \(run)") }
+            }
+        }
+        // Every dash starts at the same phase of the 6 pt period, counted from the column's top, across the rows.
+        let phases = starts.map { Double($0).truncatingRemainder(dividingBy: period) }
+        let spread = (phases.max() ?? 0) - (phases.min() ?? 0)
+        #expect(spread <= 1.5 || spread >= period - 1.5, "dash phases \(phases) of a \(period) px period")
+        _ = s2
+        // Solid below the ring: no gap from the ring to the next row's node.
+        let below = runs(probe.rect("r2.node").maxY + 1, probe.rect("r3.node").minY - 1)
+        #expect(below.count == 1 && below[0].on, "the spine is solid below the ring: \(below)")
+        // And nothing above the Leave dot: the spine starts at it.
+        let above = runs(2, probe.rect("r0.node").minY - 1)
+        #expect(above.allSatisfy { !$0.on }, "no spine above the Leave dot: \(above)")
     }
 }

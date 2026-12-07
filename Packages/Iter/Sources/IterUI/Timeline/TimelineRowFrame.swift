@@ -68,6 +68,31 @@ public enum TimelineSpine: Sendable, Hashable {
     case through, start, end, alone
 }
 
+/// Which halves of a row's spine are dashed (2 on, 4 off): the drive is dashed for the whole stretch from the Leave dot to the Park
+/// ring, so the Leave row dashes below its dot, the Drive row all the way, and the Park row above its ring.
+struct TimelineDash: OptionSet, Hashable {
+    let rawValue: Int
+    static let above = TimelineDash(rawValue: 1)
+    static let below = TimelineDash(rawValue: 2)
+    static let both: TimelineDash = [.above, .below]
+}
+
+public extension EnvironmentValues {
+    /// True inside a `timelineColumn()`: rows then phase their dashes from the column's top, so a dashed stretch that runs through
+    /// several rows is one unbroken pattern.
+    @Entry internal var iterInTimelineColumn: Bool = false
+}
+
+private let timelineColumnSpace = "iterTimelineColumn"
+
+public extension View {
+    /// Marks a stack of timeline rows as one column: the dashed spine of a drive keeps its rhythm across the rows it runs through.
+    /// Apply it to the `VStack` or `LazyVStack` that holds the rows.
+    func timelineColumn() -> some View {
+        coordinateSpace(name: timelineColumnSpace).environment(\.iterInTimelineColumn, true)
+    }
+}
+
 /// One row of a day: a time lane, the spine with its node, and the content (DESIGN 4.4). Heights are minimums.
 struct TimelineRowFrame<Content: View>: View {
     /// Where the time and the node sit: on the content's first line (a leave, a drive, a step), or centred on the row (a
@@ -78,7 +103,7 @@ struct TimelineRowFrame<Content: View>: View {
     var node: TimelineNode
     var alignment: Alignment = .firstLine
     var spine: TimelineSpine = .through
-    var dashed = false
+    var dash: TimelineDash = []
     var minHeight: CGFloat
     /// The text style of the content's first line: its line height sets where the node and the time sit.
     var firstLine: TextStyleName = .subheadline
@@ -87,6 +112,7 @@ struct TimelineRowFrame<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.self) private var env
+    @Environment(\.iterInTimelineColumn) private var inColumn
     // The nodes grow with the text, so a number or a symbol in them is never larger than its circle.
     @ScaledMetric(relativeTo: .caption) private var plateSize = TimelineMetrics.plate
     @ScaledMetric(relativeTo: .caption) private var carSize = TimelineMetrics.driveNode
@@ -105,29 +131,32 @@ struct TimelineRowFrame<Content: View>: View {
         }
     }
 
-    /// The spine's centre. Nodes grow with the text, so the gap between the lane and the spine grows with the largest of them (the stop
-    /// plate): a scaled plate never reaches into the time, and with the lane gone it never leaves the row's edge. Every row computes
-    /// the same number, so the spine is one straight line.
-    private var spineX: CGFloat { lane + max(IterTimelineMetrics.spineGap, plateSize / 2 + 3) }
+    /// How far the stop plate (the largest node) has grown past its default size, half of it on each side.
+    private var plateGrowth: CGFloat { (plateSize - TimelineMetrics.plate) / 2 }
 
-    /// Content starts this far after the spine's centre; a plate is wider, and the module starts a gap clear of its edge.
-    private var contentLeading: CGFloat {
-        if case .plate = node { return plateSize / 2 + TimelineMetrics.moduleGap }
-        // Content starts a gap clear of the node, which grows with the text.
-        return max(IterTimelineMetrics.contentGap, nodeSize / 2 + 8)
-    }
+    /// The spine's centre: the lane plus `timeline/spineGap` (22 [18]), which clears the stop plate from the lane's times by 8 pt, and
+    /// more as the plate grows with the text. With the lane gone it is that gap alone. Every row computes the same number, so the
+    /// spine is one straight line.
+    private var spineX: CGFloat { lane + IterTimelineMetrics.spineGap + plateGrowth }
+
+    /// **One content edge** for every row at every text size: the plate's radius plus 8 [7] after the spine's centre
+    /// (`timeline/contentGap`, 21 [17], plus the plate's growth). Every row's text and the stop module's leading edge start here, whatever
+    /// its node, and with the lane collapsed so does a row's time.
+    private var contentEdge: CGFloat { spineX + IterTimelineMetrics.contentGap + plateGrowth }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            Color.clear.frame(width: spineX + contentLeading, height: 0)
+            Color.clear.frame(width: contentEdge, height: 0)
             VStack(alignment: .leading, spacing: 2) {
-                if collapsed, let time { timeText(time, alignment: .leading) }
+                if collapsed, let time { timeText(time, alignment: .leading).iterProbe("time") }
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .iterProbe("content")
             .padding(.vertical, 4)
         }
         .frame(minHeight: minHeight, alignment: .top)
+        .background { Color.clear.iterProbe("row") }
         .background(alignment: .topLeading) { spineAndLane }
         // A row reads as one line: the time, then what happens at it.
         .accessibilityElement(children: .combine)
@@ -144,11 +173,13 @@ struct TimelineRowFrame<Content: View>: View {
         GeometryReader { g in
             let h = g.size.height
             let y = mid(h)
+            let columnY = inColumn ? g.frame(in: .named(timelineColumnSpace)).minY : 0
             ZStack(alignment: .topLeading) {
-                spineLine(height: h, mid: y).accessibilityHidden(true)
-                nodeView.position(x: spineX, y: y).accessibilityHidden(true)
+                spineLine(height: h, mid: y, columnY: columnY).accessibilityHidden(true)
+                nodeView.iterProbe("node").position(x: spineX, y: y).accessibilityHidden(true)
                 if !collapsed, let time {
                     timeText(time, alignment: .trailing)
+                        .iterProbe("time")
                         .frame(width: lane, alignment: .trailing)
                         .position(x: lane / 2, y: y)
                 }
@@ -158,15 +189,25 @@ struct TimelineRowFrame<Content: View>: View {
 
     // MARK: Spine
 
-    private func spineLine(height: CGFloat, mid: CGFloat) -> some View {
+    private func spineLine(height: CGFloat, mid: CGFloat, columnY: CGFloat) -> some View {
         let top: CGFloat = (spine == .start || spine == .alone) ? mid : 0
         let bottom: CGFloat = (spine == .end || spine == .alone) ? mid : height
         let color: Color = env.iterContrast == .increased ? IterColor.resolve("text/primary", in: env) : IterColor.resolve("separator/default", in: env)
-        return Path { p in
-            p.move(to: CGPoint(x: spineX, y: top))
-            p.addLine(to: CGPoint(x: spineX, y: bottom))
+        // Two halves, split at the node, so either can be dashed; the node covers the join.
+        let pieces: [(from: CGFloat, to: CGFloat, dashed: Bool)] = [(top, min(mid, bottom), dash.contains(.above)), (max(mid, top), bottom, dash.contains(.below))]
+            .filter { $0.to > $0.from }
+        return ZStack {
+            ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                Path { p in
+                    p.move(to: CGPoint(x: spineX, y: piece.from))
+                    p.addLine(to: CGPoint(x: spineX, y: piece.to))
+                }
+                .stroke(color, style: piece.dashed
+                        // 2 on, 4 off, phased from the column's top so the pattern runs unbroken through the rows of a drive.
+                        ? StrokeStyle(lineWidth: TimelineMetrics.spineWidth, lineCap: .butt, dash: [2, 4], dashPhase: (columnY + piece.from).truncatingRemainder(dividingBy: 6))
+                        : StrokeStyle(lineWidth: TimelineMetrics.spineWidth, lineCap: .butt))
+            }
         }
-        .stroke(color, style: StrokeStyle(lineWidth: TimelineMetrics.spineWidth, lineCap: .butt, dash: dashed ? [3, 3] : []))
     }
 
     // MARK: Nodes

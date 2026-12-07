@@ -97,7 +97,7 @@ public struct LeaveRow: View {
     }
 
     public var body: some View {
-        TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine,
+        TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine, dash: .below,
                          minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
             TimelineTap(corner: 8, action: action) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -130,7 +130,7 @@ public struct DriveRow: View {
     }
 
     public var body: some View {
-        TimelineRowFrame(time: nil, node: .car, spine: spine, dashed: true, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
+        TimelineRowFrame(time: nil, node: .car, spine: spine, dash: .both, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
             let line = Text(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: locale))
                 .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
             // The basis sits trailing on the same line when both fit, else under the drive: a word is never broken to fit.
@@ -172,7 +172,7 @@ public struct ParkRow: View {
     }
 
     public var body: some View {
-        TimelineRowFrame(time: TimelineTime(park, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine,
+        TimelineRowFrame(time: TimelineTime(park, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine, dash: .above,
                          minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(line).font(IterFont.subheadline).foregroundStyle(IterText.primary)
@@ -303,21 +303,25 @@ public struct StopRow: View {
     public var body: some View {
         TimelineRowFrame(time: TimelineTime(windowStart, zone: zone, locale: locale, dayWord: dayWord),
                          node: .plate(number: number, symbol: nil), alignment: .centre, spine: spine,
-                         minHeight: TimelineMetrics.stopHeight + 8) {
+                         minHeight: TimelineMetrics.stopHeight) {
             Button(action: action) {
-                // The name and the chip share the top line; the window line runs the whole width under both, so "Golden hour · until
-                // 4:56 PM" is on one line like "Sunrise · until 8:07 AM" on every phone, not only on the wide ones.
+                // The name and the compact chip share the top line; the window line runs the module's whole width under both, so
+                // "Golden hour · until 4:56 PM" is on one line like "Sunrise · until 8:07 AM" on every phone. From `accessibility1` the
+                // chip moves to its own line under the window line, at its capped size: the score is never dropped.
+                let chipOnOwnLine = typeSize >= .accessibility1
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .center, spacing: 0) {
-                        Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                        Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).iterProbe("name")
                         Spacer(minLength: 12)
-                        if let chip, typeSize < .accessibility1 { chip.view(size: .compact) }
+                        if let chip, !chipOnOwnLine { chip.view(size: .compact).iterProbe("chip") }
                     }
-                    windowLine
+                    windowLine.iterProbe("window")
+                    if let chip, chipOnOwnLine { chip.view(size: .compact).iterProbe("chip").padding(.top, 6) }
                 }
-                .padding(.horizontal, IterModuleMetrics.padding)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight, alignment: .leading)
+                .padding(IterModuleMetrics.padding)
+                // The row is 80 [58]; the module is that less the row's 4 pt above and below.
+                .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight - 8, alignment: .leading)
+                .iterProbe("module")
                 .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
                 .iterFocusRing(cornerRadius: TimelineMetrics.moduleCorner)
                 .contentShape(.rect)
@@ -435,7 +439,7 @@ public struct PlaceStopRow<Accessory: View>: View {
     }
 
     public var body: some View {
-        TimelineRowFrame(time: time, node: .plate(number: nil, symbol: symbol), alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight + 8) {
+        TimelineRowFrame(time: time, node: .plate(number: nil, symbol: symbol), alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight) {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
@@ -444,9 +448,8 @@ public struct PlaceStopRow<Accessory: View>: View {
                 Spacer(minLength: 12)
                 accessory
             }
-            .padding(.horizontal, IterModuleMetrics.padding)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight, alignment: .leading)
+            .padding(IterModuleMetrics.padding)
+            .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight - 8, alignment: .leading)
             .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
             .accessibilityElement(children: .combine)
         }
@@ -481,7 +484,7 @@ public struct TransferRow: View {
 
     public var body: some View {
         let parts = TripText.transferParts(transfer, today: today, locale: locale)
-        TimelineRowFrame(time: TimelineTime(transfer.leaveBy, zone: transfer.zone, locale: locale), node: .dot, spine: spine,
+        TimelineRowFrame(time: TimelineTime(transfer.leaveBy, zone: transfer.zone, locale: locale), node: .dot, spine: spine, dash: .below,
                          minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {

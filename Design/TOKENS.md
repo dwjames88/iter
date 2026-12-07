@@ -231,10 +231,10 @@ Every token, its values and its one job. Generated from the registry.
 | `size/lightRing/large` | 64 | Score ring in headers. |
 | `size/hitTargetMac` | 28 | Minimum pointer target on the Mac (the renamed size/hitTarget). |
 | `size/hitTargetTouch` | 44 | Minimum touch target on iOS. |
-| `size/pinPlate/width` | 52 | A result pin's plate: 52 x 28 (DESIGN 5.3). |
+| `size/pinPlate/width` | 64 | A result pin's plate: 64 x 28, the compact chip's size, so a score of 100 fits (DESIGN 5.3). |
 | `size/pinPlate/height` | 28 | A result pin's plate height. |
-| `size/pinPlateSelected/width24` | 96 | A selected result pin's plate with a 24-hour clock: 96 x 32. |
-| `size/pinPlateSelected/width12` | 112 | A selected result pin's plate with a 12-hour clock: 112 x 32. |
+| `size/pinPlateSelected/width24` | 106 | A selected result pin's plate with a 24-hour clock: 106 x 32. |
+| `size/pinPlateSelected/width12` | 128 | A selected result pin's plate with a 12-hour clock: 128 x 32. |
 | `size/pinPlateSelected/height` | 32 | A selected result pin's plate height. |
 | `size/clusterPlate/width` | 58 | A cluster's plate: 58 x 28. |
 | `size/clusterPlate/height` | 28 | A cluster's plate height. |
@@ -272,15 +272,15 @@ Every token, its values and its one job. Generated from the registry.
 | `stroke/focusRingOffset` | 2 | Gap between a control and its focus ring. |
 | `module/padding/ios` | 16 | Padding on all four sides of every module, iOS. Module heights are minimums. |
 | `module/padding/mac` | 12 | Padding on all four sides of every module, Mac. |
-| `timeline/spineGap/ios` | 16 | Timeline: from the end of the time lane to the spine's centre, iOS. The lane's width is measured, not a token. |
-| `timeline/spineGap/mac` | 14 | Timeline: from the end of the time lane to the spine's centre, Mac. |
-| `timeline/contentGap/ios` | 20 | Timeline: from the spine's centre to the content, iOS. |
-| `timeline/contentGap/mac` | 16 | Timeline: from the spine's centre to the content, Mac. |
+| `timeline/spineGap/ios` | 22 | Timeline: from the end of the time lane to the spine's centre, iOS: the stop plate's radius (13) plus 8 clear of the lane's times, plus 1. The lane's width is measured, not a token. |
+| `timeline/spineGap/mac` | 18 | Timeline: from the end of the time lane to the spine's centre, Mac: the plate's radius (10) plus 8. |
+| `timeline/contentGap/ios` | 21 | Timeline: from the spine's centre to the content edge, iOS: the plate's radius (13) plus 8. One content edge for every row; it grows with the plate. |
+| `timeline/contentGap/mac` | 17 | Timeline: from the spine's centre to the content edge, Mac: the plate's radius (10) plus 7. |
 | `lightBar/height/ios` | 12 | The light bar's height, iOS. |
 | `lightBar/height/mac` | 10 | The light bar's height, Mac. |
 | `chip/compact/ios/height` | 28 | Score chip, compact, iOS: height at the default text size (scales with Dynamic Type up to accessibility1). |
 | `chip/compact/ios/corner` | 9 | Score chip, compact, iOS: corner radius. |
-| `chip/compact/ios/padding` | 6 | Score chip, compact, iOS: leading and trailing padding. |
+| `chip/compact/ios/padding` | 5 | Score chip, compact, iOS: leading and trailing padding. |
 | `chip/compact/ios/gap` | 4 | Score chip, compact, iOS: gap between the time column and the score. |
 | `chip/compact/mac/height` | 24 | Score chip, compact, Mac: height at the default text size (scales with Dynamic Type up to accessibility1). |
 | `chip/compact/mac/corner` | 8 | Score chip, compact, Mac: corner radius. |

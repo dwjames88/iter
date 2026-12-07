@@ -26,11 +26,11 @@ public enum TimelineMetrics {
     #if os(macOS)
     static let leaveHeight: CGFloat = 38, driveHeight: CGFloat = 26, stepHeight: CGFloat = 24, stopHeight: CGFloat = 58
     static let plate: CGFloat = 20, driveNode: CGFloat = 18, dot: CGFloat = 10, ring: CGFloat = 7
-    static let moduleCorner: CGFloat = 10, moduleGap: CGFloat = 6
+    static let moduleCorner: CGFloat = 10
     #else
     static let leaveHeight: CGFloat = 52, driveHeight: CGFloat = 36, stepHeight: CGFloat = 34, stopHeight: CGFloat = 80
     static let plate: CGFloat = 26, driveNode: CGFloat = 22, dot: CGFloat = 10, ring: CGFloat = 7
-    static let moduleCorner: CGFloat = 14, moduleGap: CGFloat = 7
+    static let moduleCorner: CGFloat = 14
     #endif
     static let spineWidth: CGFloat = 2
 }

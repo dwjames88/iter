@@ -205,17 +205,24 @@ public struct IterInk: ShapeStyle {
 /// The text colours of the kit's components: the system's vibrant `.primary` and `.secondary` on glass (`isOnGlass`, DESIGN 5.1),
 /// and the First Light tokens `text/primary` and `text/secondary` (with the Increase Contrast value) on an opaque ground.
 public struct IterText: ShapeStyle, Sendable {
-    enum Level: Sendable { case primary, secondary }
+    enum Level: Sendable { case primary, secondary, tertiary }
     let level: Level
 
     public static let primary = IterText(level: .primary)
     public static let secondary = IterText(level: .secondary)
+    /// Decoration and disabled labels only; never information.
+    public static let tertiary = IterText(level: .tertiary)
 
     public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         if environment.isOnGlass {
-            return level == .primary ? AnyShapeStyle(HierarchicalShapeStyle.primary) : AnyShapeStyle(HierarchicalShapeStyle.secondary)
+            switch level {
+            case .primary: return AnyShapeStyle(HierarchicalShapeStyle.primary)
+            case .secondary: return AnyShapeStyle(HierarchicalShapeStyle.secondary)
+            case .tertiary: return AnyShapeStyle(HierarchicalShapeStyle.tertiary)
+            }
         }
-        return AnyShapeStyle(IterColor.resolve(level == .primary ? "text/primary" : "text/secondary", in: environment))
+        let token = switch level { case .primary: "text/primary"; case .secondary: "text/secondary"; case .tertiary: "text/tertiary" }
+        return AnyShapeStyle(IterColor.resolve(token, in: environment))
     }
 }
 
