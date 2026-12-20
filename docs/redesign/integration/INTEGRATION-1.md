@@ -22,7 +22,7 @@ runtime lays out a system view differently (proved by a control, see 4); REAL BR
 
 | Bundle | A + D | D (words) | G | H | H1 | REAL BREAK | fails only under load |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| IterScreensTests, Mac | 16 (builder-panel, 8 tests) | 7 expectations (GoSectionTests, 4 tests) | 4 (saved-places, saved-places-folder) | 0 | 0 | 2 (conditions-compass-0645) | builder-panel layout (section 7) |
+| IterScreensTests, Mac | 16 (builder-panel, 8 tests) | 7 expectations (GoSectionTests, 4 tests) + 2 images (conditions-compass-0645) | 4 (saved-places, saved-places-folder) | 0 | 0 | 0 | builder-panel layout (section 7) |
 | IterUITests, Mac | 0 | 0 | 0 | 0 | 10 (conditions-data-state-large-0 to 4) | 0 | 0 |
 | IterUITests, iOS 27.2 simulator | 0 | 0 | 0 | 4 (controls-map-stack 2, builder-header-card 2) | 24 | 7 (controls-place-actions 2, category-symbols 5) | 0 |
 | Hosted Mac, hosted iOS 27.2, hosted iOS 26.5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -113,8 +113,8 @@ The builder-panel rows are from the run of those tests alone, which is what was 
 
 | image | platform, bundle | pixels differing | blurMax / moved clusters | snapdiff | what differs | cause | action |
 |---|---|---:|---|---|---|---|---|
-| `conditions-compass-0645-dark` | Mac, IterScreensTests | 0.659% | 191 / 0 | NOT-H | 'Sunset' chip became 'Golden hour' and the row grew: the last chip 'Night' is cut off at the card's right edge | D + REAL BREAK (clip) | left failing |
-| `conditions-compass-0645-light` | Mac, IterScreensTests | 0.652% | 175 / 0 | NOT-H | 'Sunset' chip became 'Golden hour' and the row grew: the last chip 'Night' is cut off at the card's right edge | D + REAL BREAK (clip) | left failing |
+| `conditions-compass-0645-dark` | Mac, IterScreensTests | 0.659% | 191 / 0 | NOT-H | 'Sunset' chip became 'Golden hour' (wider): the chip row is a horizontal ScrollView, so the last chip 'Night' now begins past the card's right edge and is reached by scrolling; the screen is deleted in phase 2 | D | re-recorded, own commit (section 8) |
+| `conditions-compass-0645-light` | Mac, IterScreensTests | 0.652% | 175 / 0 | NOT-H | 'Sunset' chip became 'Golden hour' (wider): the chip row is a horizontal ScrollView, so the last chip 'Night' now begins past the card's right edge and is reached by scrolling; the screen is deleted in phase 2 | D | re-recorded, own commit (section 8) |
 | `conditions-data-state-large-0-dark` | Mac, IterUITests | 4.300% | 150 / 0 | NOT-H | content 9 pt lower, text crisper (ContentUnavailableView centres on 27.3); same pixel counts on the 055f03fb tree | H1 | re-recorded `eb8ed33b` |
 | `conditions-data-state-large-0-light` | Mac, IterUITests | 3.957% | 145 / 0 | NOT-H | content 9 pt lower, text crisper (ContentUnavailableView centres on 27.3); same pixel counts on the 055f03fb tree | H1 | re-recorded `eb8ed33b` |
 | `conditions-data-state-large-1-dark` | Mac, IterUITests | 6.611% | 245 / 0 | NOT-H | content 9 pt lower, text crisper (ContentUnavailableView centres on 27.3); same pixel counts on the 055f03fb tree | H1 | re-recorded `eb8ed33b` |
@@ -194,11 +194,8 @@ Failing non-image expectations (IterScreensTests, `GoSectionTests`, all D; the s
 
 Copies of the reference, actual and diff of each are under `docs/redesign/integration/real-breaks/<name>/` (the iOS ones are prefixed `ios-`).
 
-1. **`conditions-compass-0645-light` and `-dark`** (IterScreensTests, `ConditionsSnapshotTests.compassAtTwoTimes`). Cause D ("Sunset" chip is now "Golden hour", wider). Defect: the chip row of the compass module no longer fits, and the last chip "Night" is cut off at the card's right edge.
-   The row is `ScrubControls` in `Sources/IterScreens/Conditions/ConditionsSkyModules.swift` (lines 362 to 392; the chip is line 384, a bordered `Button` with `Label(LightText.shortName(kind))` inside a horizontal `ScrollView`). It is an old screen. The only shared piece is
-   `LightText.shortName` (`Sources/IterUI/Text/LightText.swift:30`, "Blue AM", "Sunrise", "Golden hour", "Blue PM", "Night"), which nothing under `IterScreens/Panel/` calls (searched), so the new place card has no such row; the new week grid uses the full names in its 88 pt label column (DESIGN decision 5 of the first-build changes).
-2. **`controls-place-actions-light` and `-dark`, iOS 27.2** (IterUITests, `ControlsSnapshotTests.placeActions`). The tile labels truncate: "Add to T...", "Open in..." (the reference truncated harder: "Add t...", "Direc...", "Open..."). Stale and truncated, before the redesign too (the old tree fails identically). Not re-recorded because the render has truncated text.
-3. **`category-symbols-light-12h`, `-dark-12h`, `-contrast-12h`, `-ax3-12h`, `-light-24h`, iOS 27.2** (IterUITests, `RowSnapshotTests`, redesign component references). Every symbol is one pixel lower on 27.2 with Xcode 27.3 (the recording tree fails the same). The iOS gallery (432 x 190 pt) also cuts the last symbol of its second row ("museum") at the right edge, in the reference too; the Mac gallery fits.
+1. **`controls-place-actions-light` and `-dark`, iOS 27.2** (IterUITests, `ControlsSnapshotTests.placeActions`). The tile labels truncate: "Add to T...", "Open in..." (the reference truncated harder: "Add t...", "Direc...", "Open..."). Stale and truncated, before the redesign too (the old tree fails identically). Not re-recorded because the render has truncated text.
+2. **`category-symbols-light-12h`, `-dark-12h`, `-contrast-12h`, `-ax3-12h`, `-light-24h`, iOS 27.2** (IterUITests, `RowSnapshotTests`, redesign component references). Every symbol is one pixel lower on 27.2 with Xcode 27.3 (the recording tree fails the same). The iOS gallery (432 x 190 pt) also cuts the last symbol of its second row ("museum") at the right edge, in the reference too; the Mac gallery fits.
    Fix is in the kit's gallery size or wrapping (`RowSnapshotTests.swift:179`), then a re-record on 27.2.
 
 Not a break, but said so it is not missed: the iOS 26.5 simulator now fails 22 of the 28 iOS references re-recorded here (they were recorded on a 26.x runtime on 22 November, and fail on 27.2), plus the 2 place-actions. The package default for iOS is 27.2 (TESTING-iOS.md), so the references now match that; commit `7403cc8e` is separate if you would rather keep the 26.x ones.
@@ -237,7 +234,7 @@ All of these ran on the final tree (HEAD `7403cc8e` plus this page), macOS 27.3,
 | `saved-places`, `saved-places-folder` | compare again; three filtered runs in a row passed after the re-record, and both passed again inside the final whole-suite run |
 | `BuilderPanelSnapshotTests` | passed in the final whole-suite run (suite time 435 s) as well as alone (62 to 66 s) |
 
-Left failing, and only these: `conditions-compass-0645-light` and `-dark` (Mac), `controls-place-actions-light` and `-dark` and the five `category-symbols-*-ios` images (iOS 27.2).
+Left failing, and only these: `controls-place-actions-light` and `-dark` and the five `category-symbols-*-ios` images (iOS 27.2).
 
 
 ## 10. Notes for the owners of other files
