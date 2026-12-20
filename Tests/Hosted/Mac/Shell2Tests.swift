@@ -180,6 +180,22 @@ final class Window2Harness {
         #expect(h.inspectorWidth == Window2Layout.inspector.ideal && h.sidebarWidth == Window2Layout.sidebar.ideal)
     }
 
+    @Test func theSidebarStepsAsideWhileATripIsOpenInAWindowUnder1040AndComesBack() async throws {
+        let h = try Window2Harness(CGSize(width: 960, height: 700), ["-IterPanel", "trip"])
+        #expect(await h.wait { h.inspectorWidth > 0 && h.sidebarWidth == 0 }, "the inspector opened, so the sidebar went away")
+        #expect(h.toolbarLabels.first == "Show Sidebar", "and the toolbar offers it back")
+        h.navigator.path = []
+        #expect(await h.wait { h.sidebarWidth == Window2Layout.sidebar.ideal }, "closing the trip closes the inspector and restores the sidebar")
+        #expect(h.toolbarLabels.first == "Hide Sidebar" && h.toolbarLabels.last == "Show Trip Inspector")
+    }
+
+    @Test func theInspectorStartsHiddenWithItsSwitchAndItsButtonStaysForTheOpenTrip() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "trip", "-IterInspector", "NO"])
+        #expect(await h.wait { h.toolbarLabels.contains("Show Trip Inspector") })
+        #expect(h.inspectorWidth == 0 && h.navigator.split.trip != nil, "the trip is open and its inspector is not showing")
+        #expect(h.sidebarWidth == Window2Layout.sidebar.ideal, "the sidebar still shows the Library with the trip selected")
+    }
+
     // MARK: The card
 
     @Test func theCardFloatsAtItsOffsetsBelowTheToolbarAndAboveTheWindowsBottom() async throws {
