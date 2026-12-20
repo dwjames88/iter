@@ -23,7 +23,9 @@ import SwiftUI
 /// | `-IterMapProbeHeading degrees` | rotates the map, so the compass shows |
 /// | `-IterMapProbeMode explore\|driving\|satellite` | the map mode |
 /// | `-IterMapProbeLight YES` | selects the first sample result and draws its light-direction lines and labels |
-/// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100) |
+/// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100), or seeded result N when pins are seeded |
+/// | `-IterMapProbeZoom span` | after seeding, puts the camera on that span (degrees) around `-IterMapProbeZoomCentre lat,lon` or the camera's centre |
+/// | `-IterMapProbeDump YES` | 2 s after ready, logs the visible views, clusters, overlaps over 2 pt (P7) and the places-in-view count sum |
 /// | `-IterClock 12\|24` | the clock the selected plate shows its time in ("7:24 AM" or "07:24") |
 /// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost); `lines`, `stops` or `area` draws only that part |
 /// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
@@ -311,6 +313,16 @@ struct MapProbeView: View {
         if config.seedCount > 0 {
             let report = handle.seedPins(count: config.seedCount, center: config.camera.center, span: config.camera.span, mix: config.mix)
             MapProbe.log("seeded \(report.count) pins apply-ms=\(String(format: "%.1f", report.applyMilliseconds)) total-ms=\(String(format: "%.1f", report.totalMilliseconds))")
+            // With seeded pins, -IterMapProbeSelect N selects seeded result N.
+            if let n = config.select, session.layers.results.indices.contains(n - 1) {
+                session.select(.place(session.layers.results[n - 1].placeID), from: .map)
+            }
+        }
+        if let zoom = MapProbe.value("-IterMapProbeZoom").flatMap(Double.init), zoom > 0 {
+            // The camera after the pins are seeded, so a zoomed-in look shows the same field of pins.
+            let centre = MapProbe.value("-IterMapProbeZoomCentre")?.split(separator: ",").compactMap { Double($0) }
+            let c = centre?.count == 2 ? Coordinate(latitude: centre![0], longitude: centre![1]) : config.camera.center
+            handle.setCamera(center: c, span: zoom)
         }
         if let heading = config.heading { session.rotate(to: heading) }
         detail += " pins=\(handle.annotationCount) route=\(config.route) controls=\(config.controls) mode=\(config.mode.rawValue)"
@@ -336,6 +348,35 @@ struct MapProbeView: View {
             }
             let all = handle.mapView.annotations.compactMap { $0 as? NSObject }.map { String(describing: type(of: $0)) }
             MapProbe.log("annotations in map=\(all.count) kinds=\(Dictionary(grouping: all, by: { $0 }).mapValues(\.count))")
+            let overlaps = handle.overlaps()
+            let sum = handle.placesInView()
+            let clusters = frames.filter { $0.id.hasPrefix("cluster:") }
+            MapProbe.log("visible views=\(frames.count) clusters=\(clusters.count) singles=\(frames.count - clusters.count) overlaps-over-2pt=\(overlaps.count)"
+                         + " worst=\(overlaps.map { max($0.width, $0.height) }.max().map { String(format: "%.1f", $0) } ?? "0")"
+                         + " places-in-view=\(sum.inView) covered=\(sum.covered) drawn-annotations=\(sum.drawn) their-count=\(sum.drawnCount) selected=\(handle.mapView.selectedAnnotations.count)")
+            for o in overlaps.prefix(5) { MapProbe.log("overlap \(o.first) \(o.second) \(String(format: "%.1f x %.1f", o.width, o.height))") }
+            // Annotations MapKit holds in the visible rect without a view on screen: hidden by MapKit (a collision with a higher
+            // priority) or not laid out.
+            var unseen: [String] = []
+            for annotation in handle.mapView.annotations(in: handle.mapView.visibleMapRect) {
+                guard let a = annotation as? MKAnnotation, !(a is MKUserLocation) else { continue }
+                let view = handle.mapView.view(for: a)
+                if view == nil || view?.superview == nil || view?.isHidden == true {
+                    let p = handle.mapView.convert(a.coordinate, toPointTo: handle.mapView)
+                    unseen.append("\((a.title ?? nil) ?? "?")@\(Int(p.x)),\(Int(p.y))\(view == nil ? " no-view" : (view?.isHidden == true ? " hidden" : " detached")) prio=\(view?.displayPriority.rawValue ?? -1)")
+                }
+            }
+            MapProbe.log("in view without a shown view: \(unseen.count) \(unseen.prefix(12).joined(separator: "; "))")
+            // For each hidden view: its frame, and every other annotation view (shown or not) whose frame touches it.
+            let allViews: [(String, CGRect, Bool, Float)] = handle.mapView.annotations.compactMap { a in
+                guard let v = handle.mapView.view(for: a), v.superview != nil else { return nil }
+                return (((a.title ?? nil) ?? String(describing: type(of: a))), v.frame, v.isHidden, v.displayPriority.rawValue)
+            }
+            for (name, frame, hidden, prio) in allViews where hidden {
+                let touching = allViews.filter { $0.0 != name && $0.1.intersects(frame.insetBy(dx: -1, dy: -1)) }
+                    .map { "\($0.0) \(Int($0.1.minX)),\(Int($0.1.minY)) \(Int($0.1.width))x\(Int($0.1.height))\($0.2 ? " hidden" : "") p\(Int($0.3))" }
+                MapProbe.log("hidden \(name) p\(Int(prio)) frame=\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)) touches: \(touching.joined(separator: " | "))")
+            }
         }
 
         if let seconds = config.panSeconds {
@@ -347,7 +388,7 @@ struct MapProbeView: View {
             let buckets = Dictionary(grouping: result.intervalsMilliseconds, by: { Int($0.rounded()) }).mapValues(\.count)
             MapProbe.log("intervals " + buckets.keys.sorted().map { "\($0):\(buckets[$0]!)" }.joined(separator: " "))
             let s = handle.statistics
-            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds))")
+            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds)) places=\(s.places) handed=\(s.handedAnnotations) hand-overs=\(s.handOvers) cluster-levels=\(s.clusterLevels) levels-on-main=\(s.clusterLevelsOnMain) last-level-ms=\(String(format: "%.2f", s.lastClusterLevelMilliseconds)) longest-main-level-ms=\(String(format: "%.2f", s.longestMainClusterLevelMilliseconds)) levels-discarded=\(s.clusterLevelsDiscarded)")
         }
     }
 }

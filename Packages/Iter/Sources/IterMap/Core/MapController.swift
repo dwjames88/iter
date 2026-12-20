@@ -27,6 +27,17 @@ public struct MapStatistics: Equatable, Sendable {
     public var averagePinRenderMilliseconds = 0.0
     public var overlayApplies = 0
     public var commandsRun = 0
+    /// The clusterer (`PinClusterer`, `ClusterEngine`): the places it was given, the annotations it last handed to MapKit (at most
+    /// 250), the levels it worked out (and how many on the main thread, the last one's time and the longest on the main thread),
+    /// levels thrown away because the places changed while they were worked out, and hand-overs.
+    public var places = 0
+    public var handedAnnotations = 0
+    public var clusterLevels = 0
+    public var clusterLevelsOnMain = 0
+    public var lastClusterLevelMilliseconds = 0.0
+    public var longestMainClusterLevelMilliseconds = 0.0
+    public var clusterLevelsDiscarded = 0
+    public var handOvers = 0
 
     /// Views reused as a fraction of the views requested.
     public var reuseFraction: Double { viewRequests == 0 ? 0 : 1 - Double(viewsCreated) / Double(viewRequests) }
@@ -51,13 +62,13 @@ public final class MapController: NSObject {
     private(set) var environmentVersion = 0
     public internal(set) var statistics = MapStatistics()
 
-    // Annotations by id.
+    // Annotations by id: what MapKit holds, which is what the clusterer handed over (`clustering`), not every place.
     var annotations: [String: IterAnnotation] = [:]
     private(set) var specs: [String: AnnotationSpec] = [:]
     private var lastAnnotationInput: AnnotationInput?
     var isApplyingAnnotations = false
-    /// The clusters MapKit made, weakly, so a score arriving can refresh the ones on screen.
-    let clusters = NSHashTable<MKClusterAnnotation>.weakObjects()
+    /// Every place, and the clusters and the viewport window that decide what MapKit is given (DESIGN.md 3.3 point 6).
+    let clustering = ClusterEngine()
 
     // Overlays and extension points.
     let overlays = OverlayRegistry()
@@ -127,6 +138,7 @@ public final class MapController: NSObject {
         super.init()
         configureMapView(showsUserLocation: showsUserLocation)
         environment = PinEnvironment.current(of: mapView)
+        clustering.onLevelReady = { [weak self] in self?.handOver() }
         startObserving()
         sync()
     }
@@ -264,7 +276,21 @@ public final class MapController: NSObject {
         let input = AnnotationInput(layers: layers, selection: selection, region: region, providerRevision: providerRevision)
         guard input != lastAnnotationInput else { return }
         lastAnnotationInput = input
-        let next = currentSpecs(layers: layers, selection: selection, region: region)
+        clustering.setPlaces(currentSpecs(layers: layers, selection: selection, region: region),
+                             sizeFactor: Double(environment.sizeBucket.factor)) { [self] spec in
+            // What a pin that never clusters covers: its bitmap around its anchor (rendered now; it is about to be shown anyway).
+            let pin = renderedPin(for: spec.content)
+            let size = pin.image.size
+            return PinClusterer.Box(minX: -Double(pin.anchor.x), maxX: Double(size.width - pin.anchor.x),
+                                    minY: -Double(pin.anchor.y), maxY: Double(size.height - pin.anchor.y))
+        }
+        handOver()
+        syncMapKitSelection(AnnotationFlattener(layers: layers, selection: selection, visibleRegion: region))
+    }
+
+    /// What the clusterer hands MapKit for the camera now, applied as a diff of what MapKit holds.
+    func handOver() {
+        let next = clustering.handOver(clusterCamera())
         let changes = AnnotationDiff.changes(from: specs, to: next)
         if !changes.isEmpty {
             let started = CACurrentMediaTime()
@@ -278,7 +304,21 @@ public final class MapController: NSObject {
             statistics.annotationsUpdated += changes.updated.count
         }
         specs = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        syncMapKitSelection(AnnotationFlattener(layers: layers, selection: selection, visibleRegion: region))
+    }
+
+    /// The camera moved (every frame of a gesture or an animation, and when it settles): hand over again only if it went far
+    /// enough or crossed a zoom bucket. Cheap otherwise: a bucket and a rectangle test.
+    func cameraMoved() {
+        guard clustering.needsHandOver(clusterCamera()) else { return }
+        handOver()
+    }
+
+    /// The camera as the clusterer needs it: the visible map rect and its scale. Nil before the map has a size.
+    func clusterCamera() -> ClusterEngine.Camera? {
+        let size = mapView.bounds.size
+        let rect = mapView.visibleMapRect
+        guard size.width > 0, size.height > 0, !rect.isNull, rect.size.width > 0, rect.size.width.isFinite else { return nil }
+        return ClusterEngine.Camera(visible: rect, pointsPerMapPoint: Double(size.width) / rect.size.width)
     }
 
     private func applyChanges(_ changes: AnnotationChanges) {
@@ -295,32 +335,17 @@ public final class MapController: NSObject {
             annotations[spec.id] = a
             toAdd.append(a)
         }
-        var refreshed = false
         for spec in changes.updated {
+            // A score arriving, a cluster gaining or losing members: the same annotation, a new picture.
             guard let existing = annotations[spec.id] else { continue }
-            let leavesOrJoinsClustering = existing.spec.clusteringIdentifier != spec.clusteringIdentifier
-            if leavesOrJoinsClustering {
-                // MapKit decides clustering when it creates a view. The selected pin (taken out of clustering) must not stay absorbed
-                // in a cluster, and a deselected one must rejoin: a fresh annotation is the public way to make it ask again.
-                toRemove.append(existing)
-                let fresh = IterAnnotation(spec: spec)
-                annotations[spec.id] = fresh
-                toAdd.append(fresh)
-            } else if existing.apply(spec), let view = mapView.view(for: existing) as? IterAnnotationView {
+            if existing.apply(spec), let view = mapView.view(for: existing) as? IterAnnotationView {
                 view.configure()
-                refreshed = true
             }
         }
+        // One pass: the clusters out and their members in (or the reverse) in the same run-loop turn, so no frame shows both or
+        // neither.
         if !toRemove.isEmpty { mapView.removeAnnotations(toRemove) }
         if !toAdd.isEmpty { mapView.addAnnotations(toAdd) }
-        if refreshed || !changes.updated.isEmpty { refreshClusters() }
-    }
-
-    /// A score arriving changes a member; the cluster that holds it re-reads its members for its colour and count.
-    func refreshClusters() {
-        for cluster in clusters.allObjects {
-            (mapView.view(for: cluster) as? IterAnnotationView)?.configure()
-        }
     }
 
     /// Keeps MapKit's own selection equal to the session's, so tapping a pin that was selected from the panel and then deselected
@@ -358,12 +383,16 @@ public final class MapController: NSObject {
     func environmentChanged() {
         let new = PinEnvironment.current(of: mapView)
         guard new != environment else { return }
+        let resized = new.sizeBucket != environment.sizeBucket
         environment = new
         environmentVersion += 1
         for annotation in mapView.annotations(in: mapView.visibleMapRect) {
             (mapView.view(for: annotation as! any MKAnnotation) as? IterAnnotationView)?.configure()
         }
-        refreshClusters()
+        if resized {
+            // Larger pins need more room: the clusters are worked out again for the new size.
+            lastAnnotationInput = nil
+        }
         scheduleSync()
         statistics.pinsCached = cache.count
     }
@@ -377,6 +406,15 @@ public final class MapController: NSObject {
         statistics.pinsCached = c.count
         statistics.averagePinRenderMilliseconds = c.averageRenderMilliseconds
         statistics.viewsCreated = IterAnnotationView.created
+        let k = clustering.statistics
+        statistics.places = k.places
+        statistics.handedAnnotations = k.handed
+        statistics.clusterLevels = k.levelsComputed
+        statistics.clusterLevelsOnMain = k.levelsComputedOnMain
+        statistics.lastClusterLevelMilliseconds = k.lastLevelMilliseconds
+        statistics.longestMainClusterLevelMilliseconds = k.longestMainLevelMilliseconds
+        statistics.clusterLevelsDiscarded = k.levelsDiscarded
+        statistics.handOvers = k.handOvers
         return statistics
     }
 }

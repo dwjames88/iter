@@ -44,8 +44,11 @@ public final class MapDebugHandle {
     /// Everything the controller has counted.
     public var statistics: MapStatistics { controller.refreshStatistics() }
 
-    /// The pins on the map: Iter's own annotations, not the clusters MapKit makes of them (a windowed map lists those too).
-    public var annotationCount: Int { controller.mapView.annotations.reduce(0) { $0 + ($1 is IterAnnotation ? 1 : 0) } }
+    /// The places the map draws, each as itself or inside a cluster: what the layers hold, whatever the camera.
+    public var annotationCount: Int { controller.clustering.places.count }
+
+    /// The annotations MapKit holds now: what the clusterer handed over near the viewport (at most 250), clusters included.
+    public var handedCount: Int { controller.mapView.annotations.reduce(0) { $0 + ($1 is IterAnnotation ? 1 : 0) } }
 
     // MARK: Seeding
 
@@ -143,14 +146,31 @@ public final class MapDebugHandle {
         var out: [(String, CGRect)] = []
         let map = controller.mapView
         for case let annotation as IterAnnotation in map.annotations(in: map.visibleMapRect) {
-            if let view = map.view(for: annotation), view.superview != nil, !view.isHidden { out.append((annotation.annotationID, view.frame)) }
-        }
-        for cluster in controller.clusters.allObjects {
-            if let view = map.view(for: cluster), view.superview != nil, !view.isHidden {
-                out.append(("cluster:\(cluster.memberAnnotations.count)", view.frame))
-            }
+            guard let view = map.view(for: annotation), view.superview != nil, !view.isHidden else { continue }
+            let id = annotation.spec.clusterMembers.map { "cluster:\($0.count)" } ?? annotation.annotationID
+            out.append((id, view.frame))
         }
         return out
+    }
+
+    /// The count check of 3.3: the places whose coordinate is in the visible rect; how many of them are in an annotation MapKit
+    /// holds (as themselves or as a member of a cluster); and the annotations in the visible rect with the places they stand for (a
+    /// cluster counts its members). Every place in view is covered when `covered == inView`. (A cluster drawn just inside the edge
+    /// may count members just outside it, and the reverse, so `drawnCount` is close to `inView`, not equal.)
+    public func placesInView() -> (inView: Int, covered: Int, drawn: Int, drawnCount: Int) {
+        let map = controller.mapView
+        let rect = map.visibleMapRect
+        var handedMembers = Set<String>()
+        for case let annotation as IterAnnotation in map.annotations {
+            if let members = annotation.spec.clusterMembers { handedMembers.formUnion(members) } else { handedMembers.insert(annotation.annotationID) }
+        }
+        let inView = controller.clustering.places.filter { rect.contains(MKMapPoint(MapKitBridge.coordinate($0.coordinate))) }
+        var drawnCount = 0, drawn = 0
+        for case let annotation as IterAnnotation in map.annotations(in: rect) {
+            drawn += 1
+            drawnCount += annotation.spec.clusterMembers?.count ?? 1
+        }
+        return (inView.count, inView.filter { handedMembers.contains($0.id) }.count, drawn, drawnCount)
     }
 
     /// Pairs of visible annotation frames that overlap by more than `tolerance` points in both directions (P7: 2 pt). The views'
