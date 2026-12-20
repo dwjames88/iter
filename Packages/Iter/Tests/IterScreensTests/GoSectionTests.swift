@@ -52,7 +52,7 @@ struct GoSectionTests {
     @Test func driveAndArrivalAgainstLight() {
         let s = F.before()
         #expect(GoText.driveLine(s.drive!, locale: Locale(identifier: "en_GB")).hasPrefix("48 min"))
-        #expect(GoText.arrivalAgainstLight(s, locale: loc) == "Arrive 17:53 · 27 min before sunset")
+        #expect(GoText.arrivalAgainstLight(s, locale: loc) == "Arrive 17:53 · 27 min before golden hour")
     }
 
     @Test func eveningBeforeAndEarliest() {
@@ -66,30 +66,30 @@ struct GoSectionTests {
         let s = F.driving()
         #expect(GoText.arriveHeadline(s, locale: loc) == "Arrive 17:42")
         #expect(GoText.arriveCountdown(s, now: now, locale: loc) == "in 1 hr, 19 min")
-        #expect(GoText.drivingStatus(s, locale: loc).text == "38 min before sunset")
+        #expect(GoText.drivingStatus(s, locale: loc).text == "38 min before golden hour")
         let late = GoText.drivingStatus(F.driving(status: .late, late: 6 * 60), locale: loc)
         #expect(late.text == "6 min after set-up")
         #expect(late.tone == .late)
-        #expect(GoText.drivingStatus(F.driving(status: .missed), locale: loc).text == "Sunset over on arrival")
+        #expect(GoText.drivingStatus(F.driving(status: .missed), locale: loc).text == "Golden hour over on arrival")
     }
 
     @Test func alternative() {
         #expect(GoText.alternative(F.driving(), locale: loc) == nil)
         let a = GoText.alternative(F.driving(status: .missed, alternative: true), locale: loc)
         #expect(a?.title == "Next best: Dead Horse Point")
-        #expect(a?.detail == "Evening Blue Hour 18:20 · arrive 18:05")
+        #expect(a?.detail == "Blue hour 18:20 · arrive 18:05")
     }
 
     @Test func windowLeftAndStay() {
         let s = F.atStop()
         // current window ends 19:00, now 16:23 -> 2 hr, 37 min
-        #expect(GoText.windowLeft(s, now: F.at(18, 37), locale: loc) == "Sunset · 23 min left")
-        #expect(GoText.windowLeft(s, now: F.at(19, 5), locale: loc) == "Sunset · over")
+        #expect(GoText.windowLeft(s, now: F.at(18, 37), locale: loc) == "Golden hour · 23 min left")
+        #expect(GoText.windowLeft(s, now: F.at(19, 5), locale: loc) == "Golden hour · over")
         let fits = GoText.stayCost(s, locale: loc)
         #expect(fits?.text == "Shoot until 18:52 as planned")
         #expect(fits?.warns == false)
         let cut = GoText.stayCost(F.atStop(cuts: 12 * 60), locale: loc)
-        #expect(cut?.text == "Leave by 18:40 to make evening blue hour at Dead Horse Point, 12 min before this window ends")
+        #expect(cut?.text == "Leave by 18:40 to make blue hour at Dead Horse Point, 12 min before this window ends")
         #expect(cut?.warns == true)
     }
 
