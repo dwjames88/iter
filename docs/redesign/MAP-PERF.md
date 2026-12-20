@@ -235,6 +235,34 @@ A one-run set with the load recorded (the bench now prints it), taken at load1 1
 8.3 ms, 40 pins 24.5; new map with overlays 0 pins 20.3, 40 pins 16.7, 500 16.7, 2,000 16.7 (98.8 fps), 10,000 16.8; no overlays 16.7
 at every count (2,000: 102.8 fps); the four verdicts PASS, each printed `[DISTURBED: 1-minute load up to 65.0, above 8; not a gate result]`.
 
+**Later, the same evening (iOS 27.2 Simulator, the final clusterer, 3012d64a; load1 per run recorded by the bench, 20 to 270).** The
+gate aborted at its last row ("the app was not ready after 300 s" for the no-overlay 10,000 pins, with other builds loading the
+machine), so the verdict lines are computed from the 34 runs that completed by the same rule, and are marked as the bench marks them.
+The iOS 26.5 gate aborted after ten runs the same way. Every p95 is the 60 Hz display's one frame, 16.7 ms, at every pin count, for
+the current app as well:
+
+| Map | Pins | runs | fps | p95 ms | p95 min to max | hitch ms/s | load1 max |
+|---|---:|---:|---:|---:|---|---:|---:|
+| current app | 0 | 3 | 59.7 | **16.7** | 16.7 to 16.7 | 5.6 | 20 |
+| current app | 40 | 3 | 58.3 | **16.7** | 16.7 to 16.7 | 28.2 | 53 |
+| new map, sample trip | 0 | 3 | 58.3 | **16.7** | 16.7 to 16.7 | 27.8 | 55 |
+| new map, sample trip | 40 | 3 | 59.3 | **16.7** | 16.7 to 16.7 | 11.1 | 43 |
+| new map, sample trip | 500 | 3 | 60.0 | **16.7** | 16.7 to 16.7 | 0.0 | 45 |
+| new map, sample trip | 2,000 | 3 | 60.0 | **16.7** | 16.7 to 16.7 | 0.0 | 40 |
+| new map, no overlay | 0 | 3 | 59.7 | **16.7** | 16.7 to 16.7 | 5.6 | 169 |
+| new map, no overlay | 40 | 3 | 60.0 | **16.7** | 16.7 to 16.7 | 0.0 | 191 |
+| new map, no overlay | 500 | 3 | 56.3 | **16.7** | 16.7 to 16.7 | 61.1 | 148 |
+| new map, no overlay | 2,000 | 3 | 58.8 | **16.7** | 16.7 to 16.7 | 19.4 | 218 |
+| new map, sample trip | 10,000 | 3 | 59.8 | **16.7** | 16.7 to 16.7 | 3.4 | 271 |
+| new map, no overlay | 10,000 | 1 | 59.5 | **16.7** | 16.7 to 16.7 | 8.8 | 259 |
+
+```
+gate (a), with overlays: new map at 2,000 pins p95 16.7 ms vs current app at 40 pins 16.7 ms: PASS [DISTURBED: 1-minute load up to 53, above 8; not a gate result]
+gate (b), with overlays: new map at 2,000 pins p95 16.7 ms vs 1.5 x its own at 40 pins (16.7 x 1.5 = 25.0 ms): PASS (1.00 x) [DISTURBED: 1-minute load up to 53; not a gate result]
+gate (a), no overlays: new map at 2,000 pins p95 16.7 ms vs current app at 40 pins 16.7 ms: PASS [DISTURBED: 1-minute load up to 218, above 8; not a gate result]
+gate (b), no overlays: new map at 2,000 pins p95 16.7 ms vs 1.5 x its own at 40 pins (16.7 x 1.5 = 25.0 ms): PASS (1.00 x) [DISTURBED: 1-minute load up to 218; not a gate result]
+```
+
 ## The clusterer, and what it replaced
 
 **What it does.** `PinClusterer` works out, for one zoom bucket (a quarter of a zoom level), which places of one family (result,
