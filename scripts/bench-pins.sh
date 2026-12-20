@@ -15,6 +15,10 @@
 #   scripts/bench-pins.sh --debug --no-build    Debug builds, existing build
 #   ITER_BENCH_EXTRA="-IterMapProbeRoute NO" scripts/bench-pins.sh --probe 2000
 #                                               extra launch switches for every run (word-split), e.g. the probe's ablations
+# Load: the 1-minute load average (`sysctl -n vm.loadavg`) is read before every run and printed beside it ("load1="), shown as the
+# `load` column (the highest of a row's runs), and a verdict taken with any run of the rows it compares above 8 (ITER_BENCH_MAX_LOAD)
+# is printed as DISTURBED: a figure taken while other builders and simulators run says nothing about the map, in either direction,
+# because the current app's 40-pin baseline is disturbed too. Such a set guides; it is not a gate result.
 # Mac: the render copy launched with `open -g -n`, its window below the desktop picture (as scripts/shot-mac.sh), so the map is
 # composited and the display link runs. The window is never visible. It stops only its own process. iOS: shot-ios.sh --no-shot.
 # What it measures and what not: Rig/Shared/PanBench.swift and MapDebugHandle.runPanBench (main-thread frame pacing from the
@@ -121,20 +125,23 @@ else
   }
 fi
 
-record() { # variant n line: the store's seeding time (current app) or the probe's hand-over time, and the probe's counters
+load1() { sysctl -n vm.loadavg | awk '{print $2}'; }   # "{ 9.36 9.59 13.44 }" -> 9.36
+
+record() { # variant n line: the store's seeding time (current app) or the probe's hand-over time, the load before the run, and the probe's counters
   local seed stats
   seed="$(sed -n 's/^iter-rig: seeded .* in \([0-9]*\) ms$/\1/p; s/^iter-probe: seeded .* total-ms=\([0-9.]*\).*$/\1/p' "$LOG" | head -1)"
   stats="$(grep -m1 '^iter-probe: stats' "$LOG" | sed 's/^iter-probe: stats //' || true)"
-  echo "$1|$2|${seed:-0}|$3|$stats" >> "$OUTFILE"
+  echo "$1|$2|${seed:-0}|${RUN_LOAD:-0}|$3|$stats" >> "$OUTFILE"
 }
 
 echo "== $LABEL: pan benchmark, $RUNS run(s) each of: $(IFS=,; echo "${PLAN[*]}")${EXTRA_SWITCHES[*]:+ (extra switches: ${EXTRA_SWITCHES[*]})}"
 for step in "${PLAN[@]}"; do
   read -r variant n <<< "$step"
   for r in $(seq 1 "$RUNS"); do
+    RUN_LOAD="$(load1)"
     one_run "$variant" "$n" || exit 1
-    IFS='|' read -r _ _ _ line stats <<< "$(tail -1 "$OUTFILE")"
-    echo "   $variant pins=$n run $r: ${line#iter-pan: }"
+    IFS='|' read -r _ _ _ load line stats <<< "$(tail -1 "$OUTFILE")"
+    echo "   $variant pins=$n run $r: load1=$load ${line#iter-pan: }"
     [ -n "$stats" ] && echo "      map: $stats"
   done
 done
@@ -143,13 +150,14 @@ BENCH_FILE="$OUTFILE" BENCH_LABEL="$LABEL" BENCH_MODE="$MODE" /usr/bin/python3 -
 import os, re, statistics
 rows = {}
 for l in open(os.environ["BENCH_FILE"]):
-    variant, n, seed, line, _ = l.rstrip("\n").split("|", 4)
+    variant, n, seed, load, line, _ = l.rstrip("\n").split("|", 5)
     d = {k: float(v) for k, v in re.findall(r"([a-z0-9\-]+)=([\d.]+)", line.replace("interval-ms ", ""))}
     d["seed"] = float(seed)
+    d["load"] = float(load)
     rows.setdefault((variant, int(n)), []).append(d)
 names = {"current": "current app", "new": "new map", "bare": "new, no ovl"}
 print(os.environ["BENCH_LABEL"] + ": median of runs, p95 also as min to max")
-print(f"{'map':<12} {'pins':>5} {'drawn':>6} {'seed ms':>8} {'fps':>6} {'median':>7} {'p95':>6} {'p95 min..max':>13} {'max':>6} {'hitch ms/s':>11} {'main busy ms/s':>15}")
+print(f"{'map':<12} {'pins':>5} {'drawn':>6} {'seed ms':>8} {'fps':>6} {'median':>7} {'p95':>6} {'p95 min..max':>13} {'max':>6} {'hitch ms/s':>11} {'main busy ms/s':>15} {'load1 max':>10}")
 med = {}
 for key in sorted(rows, key=lambda k: (["current", "new", "bare"].index(k[0]), k[1])):
     rs = rows[key]
@@ -157,7 +165,9 @@ for key in sorted(rows, key=lambda k: (["current", "new", "bare"].index(k[0]), k
     p95s = [r["p95"] for r in rs]
     med[key] = m("p95")
     print(f"{names[key[0]]:<12} {key[1]:5d} {m('pins'):6.0f} {m('seed'):8.0f} {m('fps'):6.1f} {m('median'):7.1f} {m('p95'):6.1f} "
-          f"{min(p95s):6.1f}..{max(p95s):<6.1f} {m('max'):6.1f} {m('hitch-ms-per-s'):11.1f} {m('main-busy-ms-per-s'):15.1f}")
+          f"{min(p95s):6.1f}..{max(p95s):<6.1f} {m('max'):6.1f} {m('hitch-ms-per-s'):11.1f} {m('main-busy-ms-per-s'):15.1f} {max(r['load'] for r in rs):10.1f}")
+limit = float(os.environ.get("ITER_BENCH_MAX_LOAD", "8"))
+load = lambda *keys: max((r["load"] for k in keys for r in rows.get(k, [])), default=0)
 if os.environ["BENCH_MODE"] == "gate":
     old40 = med.get(("current", 40))
     print()
@@ -166,7 +176,9 @@ if os.environ["BENCH_MODE"] == "gate":
         if None in (old40, new40, new2k): continue
         a = new2k <= old40
         b = new2k <= 1.5 * new40
-        print(f"gate (a), {what}: new map at 2,000 pins p95 {new2k:.1f} ms vs current app at 40 pins {old40:.1f} ms: {'PASS' if a else 'FAIL'}")
+        busiest = load(("current", 40), (v, 40), (v, 2000))
+        note = f" [DISTURBED: 1-minute load up to {busiest:.1f}, above {limit:g}; not a gate result]" if busiest > limit else f" [1-minute load up to {busiest:.1f}]"
+        print(f"gate (a), {what}: new map at 2,000 pins p95 {new2k:.1f} ms vs current app at 40 pins {old40:.1f} ms: {'PASS' if a else 'FAIL'}{note}")
         print(f"gate (b), {what}: new map at 2,000 pins p95 {new2k:.1f} ms vs 1.5 x its own at 40 pins ({new40:.1f} x 1.5 = {1.5 * new40:.1f} ms): "
-              f"{'PASS' if b else 'FAIL'} ({new2k / new40:.2f} x)")
+              f"{'PASS' if b else 'FAIL'} ({new2k / new40:.2f} x){note}")
 EOF
