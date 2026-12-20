@@ -22,7 +22,7 @@ private func loaded(place: Place = ConditionsFixtures.place, now: @escaping @Sen
         let d = today.adding(days: n)
         feed.set(.ready(report(d)), place: place.id, day: d)
     }
-    _ = await waitUntil { m.week.contains { $0.cells.contains { $0.load != .loading } } }
+    _ = await waitUntil { m.weekTiers.count == days.count } // the model holds every report the feed was given
     return (m, feed)
 }
 
