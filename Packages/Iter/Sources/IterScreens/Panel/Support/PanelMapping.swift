@@ -1,0 +1,109 @@
+import Foundation
+import IterFeatures
+import IterModel
+import IterSky
+import IterUI
+
+/// Model values onto the kit's plain values (the kit takes values and knows no model). One place, so a chip on Home, a row in Results
+/// and the header of a place card are built the same way and cannot disagree.
+@MainActor
+enum PanelMapping {
+    // MARK: Chips
+
+    /// The chip's state flags: loading ("–" and a pulse), no forecast (card fill, en dash), low confidence (the dashed outline; also a
+    /// quick forecast, which the full one will replace) and stale (the clock badge).
+    static func chipState(_ s: FindScore) -> ScoreChip.State {
+        var state: ScoreChip.State = []
+        switch s.state {
+        case .loading: state.insert(.loading)
+        case .noForecast: state.insert(.noForecast)
+        case .scored: break
+        }
+        if !s.hasWindow, s.value == nil { state.insert(.noForecast) }
+        if s.value != nil, s.isLowConfidence || s.isQuick { state.insert(.lowConfidence) }
+        if s.isStale, s.value != nil { state.insert(.stale) }
+        return state
+    }
+
+    static func level(_ c: Confidence?) -> ConfidenceLevel? {
+        switch c {
+        case .low?: .low
+        case .medium?: .medium
+        case .high?: .high
+        case nil: nil
+        }
+    }
+
+    static func band(_ b: LightBand?) -> ScoreBand? { b.flatMap { ScoreBand(rawValue: $0.rawValue) } }
+
+    /// The caption under a chip: the day word when the window's day is not today in the place's zone ("tonight" for a night window),
+    /// then the zone's abbreviation when the place's clock differs from the device's at that instant, or the offset of an estimated zone
+    /// (DESIGN 4.1, "Changes after the value workers" 2).
+    static func caption(_ s: FindScore, device: TimeZone, now: Date, locale: Locale) -> ChipCaption {
+        let today = LocalDay(now, in: s.timeZone)
+        let night = s.kind == .night
+        let word: String? = (s.day != today || night) ? TimeText.dayWord(s.day, today: today, isNight: night, locale: locale) : nil
+        return ChipCaption.make(dayWord: word, zoneAbbreviation: s.zoneAbbreviation(comparedTo: device), zoneIsEstimate: s.zoneIsEstimate,
+                                zone: s.timeZone, start: s.start, locale: locale)
+    }
+
+    static func chip(_ s: FindScore, device: TimeZone, now: Date, locale: Locale) -> PlaceRowView.Chip {
+        PlaceRowView.Chip(kind: s.kind, time: s.start, zone: s.timeZone, score: s.value, state: chipState(s), band: band(s.band),
+                          confidence: level(s.confidence), caption: caption(s, device: device, now: now, locale: locale))
+    }
+
+    // MARK: The week grid
+
+    /// A cell of the week grid from the model's. A provisional cell (a score from an earlier forecast tier) keeps its number and is drawn with
+    /// the low-confidence dash until the full forecast replaces it (DESIGN 2.4 "Quick forecast"); only a cell with no answer yet is loading.
+    static func weekCell(_ c: WeekCell) -> WeekGrid.Cell {
+        WeekGrid.Cell(score: c.score, isLowConfidence: c.isLowConfidence || c.isProvisional, isLoading: c.load == .loading, confidence: level(c.confidence))
+    }
+
+    // MARK: Light bars
+
+    /// The place card's bar: the day's sun events, read off the windows the engine gave (blue morning starts at civil dawn, golden morning
+    /// ends with the sun 6° up, golden evening starts with it 6° down, blue evening ends at civil dusk).
+    static func lightBarDay(_ t: LightTimeline, zone: TimeZone) -> LightBar.Day {
+        func span(_ kind: LightWindowKind) -> TimeSpan? { t.windows.first { $0.kind == kind }?.span }
+        return LightBar.Day(start: t.dayStart, end: t.dayEnd, zone: zone, civilDawn: span(.blueMorning)?.start, sunrise: t.sunrise,
+                            goldenMorningEnd: span(.goldenMorning)?.end, goldenEveningStart: span(.goldenEvening)?.start, sunset: t.sunset,
+                            civilDusk: span(.blueEvening)?.end)
+    }
+
+    // MARK: Drives
+
+    /// `PlaceRowView.Figure` from a `DriveTime`: routed means a router answered and did not call its route an estimate. A drive whose
+    /// seconds are unknown uses its whole minutes. Never 0.
+    static func figure(_ d: DriveTime?) -> PlaceRowView.Figure? {
+        guard let d else { return nil }
+        return PlaceRowView.Figure(seconds: d.seconds ?? TimeInterval(d.minutes * 60), meters: d.meters, isRouted: d.basis.isRouted, isEstimate: d.isEstimate)
+    }
+
+    // MARK: Words
+
+    /// "Sunrise 7:24 AM tomorrow" (a window's name, its start and its day word): the line that stands for a compact chip.
+    static func windowLine(_ s: FindScore, now: Date, locale: Locale) -> String {
+        let name = LightText.name(s.kind)
+        let t = TimeText.time(s.start, in: s.timeZone, locale: locale)
+        let today = LocalDay(now, in: s.timeZone)
+        var line = "\(name) \(t)"
+        if s.day != today || s.kind == .night { line += " " + TimeText.dayWord(s.day, today: today, isNight: s.kind == .night, locale: locale) }
+        if let abbreviation = ChipCaptionText.zoneSuffix(s, device: nil) { line += " " + abbreviation }
+        return line
+    }
+
+    /// The kind symbol of a place: its feature kind's when it has one, else its category's.
+    static func symbol(kinds: [FeatureKind], category: PlaceCategory?) -> CategorySymbol {
+        if let k = kinds.first { return CategorySymbol.symbol(k) }
+        return CategorySymbol.symbol(category ?? .landscape)
+    }
+}
+
+/// The zone suffix on a window line: only for a place whose clock is a guess, where the offset is the only honest thing to say.
+enum ChipCaptionText {
+    static func zoneSuffix(_ s: FindScore, device: TimeZone?) -> String? {
+        guard s.zoneIsEstimate else { return nil }
+        return TimeText.gmtOffset(s.timeZone, at: s.start)
+    }
+}
