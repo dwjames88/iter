@@ -54,6 +54,7 @@ import Testing
     @Test func noTwoDrawnAnnotationsOverlapByMoreThanTwoPointsAtFiveCameraPositions() {
         let (session, c) = controller(phone)
         _ = session
+        defer { c.tearDown() }
         let handle = MapDebugHandle(controller: c)
         handle.seedPins(count: 2000, center: Fixtures.moab, span: 0.5, mix: .mixed)
         for (centre, span) in fiveCameras() {
@@ -72,6 +73,7 @@ import Testing
     @Test func theSampleTripsLabelsAndStopsDoNotOverlapAtFiveCameraPositions() {
         for size in [phone, CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
             let (session, c) = controller(size)
+            defer { c.tearDown() }
             session.layers.trip = Fixtures.sampleTrip()
             MapDebugHandle(controller: c).seedPins(count: 2000, center: Fixtures.moab, span: 0.5, mix: .mixed)
             for (centre, span) in fiveCameras() {
@@ -95,6 +97,7 @@ import Testing
         for size in [CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
             let (session, c) = controller(size)
             _ = session
+            defer { c.tearDown() }
             let handle = MapDebugHandle(controller: c)
             // 2.5 km up over a 4 km square, at 0, 55 and 60 degrees (the phone's view takes 35 at most from there), and 250 m up
             // over a 500 m square at 65 and 70 degrees and the most the map takes, 75: 2,000 pins either way.

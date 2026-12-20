@@ -111,7 +111,8 @@ final class ClusterEngine {
             }
         }
         statistics.places = specs.count
-        let next = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles, labels: labels)
+        let next = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles, labels: labels,
+                                singles: ClusterFootprints.singles(factor: sizeFactor))
         guard next != clusterer else { return }
         clusterer = next
         generation += 1

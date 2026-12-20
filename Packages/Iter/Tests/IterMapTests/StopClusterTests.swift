@@ -137,6 +137,7 @@ import Testing
             let session = MapSession()
             let c = MapController(session: session, showsUserLocation: false)
             c.mapView.frame = CGRect(origin: .zero, size: size)
+            defer { c.tearDown() }
             for e in IterMapStandard.extensions() { c.install(e) }
             session.layers.trip = Fixtures.sampleTrip()
             let allLegs = session.layers.trip!.legs.count

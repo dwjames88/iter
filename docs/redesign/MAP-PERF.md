@@ -524,6 +524,16 @@ nothing needs the real app. In order, from `~/Developer/Active/Iter-wt-c1` on br
    P7 dump: `build/mapperf/p7.sh mac` is in a worker's scratch, the five cameras are in "Leg labels") and
    `scripts/bench-pins.sh --ios --gate` on both runtimes.
 
+**A separate finding: `IterMapTests` cannot run whole on this Mac now, and it is not this branch's change.** Since the console session
+ended, a whole-target run of `IterMapTests` dies with SIGTRAP: `MKAnnotationManager dequeueReusableAnnotationRepresentationWithIdentifier:` makes
+an `MKMarkerAnnotationView`, whose `-[NSView setFrameSize:]` fails AppKit's geometry validation (`_NSViewValidateGeometry`), on a map that a
+finished test left behind, when a later test lets the run loop turn. **The untouched tree (`ec0f0f88`, checked in a scratch worktree) dies
+the same way**, so it is the session, not the change. Run one process per suite, 20 of the 23 suites pass that way (summary lines in the
+report; `MacHostTests` too), and three older suites (`MapControllerTests`, `MapDebugHandleTests`, `MapPerformanceTests`) still crash for
+12 of their 33 tests even one test at a time: the tests that put annotations on a map and finish, which in a logged-in session are
+fine (the whole target was 182 green on the Mac, iOS 27.2 and iOS 26.5 before). My own host tests end with `MapController.tearDown()`
+(empty the map), which is enough for them. The command to confirm, on a logged-in Mac: `swift test -j 2 --filter IterMapTests`.
+
 What each fix has and lacks: **F1, F2, F3, F6 and rule 6 have package tests on macOS (the real `MKMapView`, no window, the map's own
 projection) and lack iOS runs of the same tests and the Simulator pictures; F5 has one measurement and no fix.** The macOS tests do not
 show MapKit's own layout of the views (a test process does not move a view for a later camera), which is the picture's job.

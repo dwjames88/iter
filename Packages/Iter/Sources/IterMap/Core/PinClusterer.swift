@@ -117,6 +117,10 @@ struct PinClusterer: Sendable, Equatable {
     let denseFamilies: Set<String>
     let obstacles: [Obstacle]
     let labels: [Label]
+    /// What a group of one place covers, by family, where it is less than the family's footprint (a stop is a circle 36, its cluster
+    /// a capsule up to 120 wide): the footprint decides which places group and keeps groups apart, this keeps labels and what is
+    /// placed after from standing off a lone stop by the width of a capsule it is not drawn as.
+    let singles: [String: Footprint]
     /// The union of the footprints: how far from its seed a member of a group can be, in points at the scale of a bucket.
     let largest: Box
     /// Nothing to place: no item clusters and no label slides.
@@ -130,13 +134,14 @@ struct PinClusterer: Sendable, Equatable {
     /// before it (`placeLabel`); the results come after the labels and keep clear of those too. So nothing is ever absorbed into a
     /// group for a label's sake: the label moves.
     init(items: [Item], footprints: [String: Footprint], familyOrder: [String] = ["stop", "saved", "stop-dim", "result"],
-         denseFamilies: Set<String> = ["result", "saved"], obstacles: [Obstacle] = [], labels: [Label] = []) {
+         denseFamilies: Set<String> = ["result", "saved"], obstacles: [Obstacle] = [], labels: [Label] = [], singles: [String: Footprint] = [:]) {
         self.items = items
         self.footprints = footprints
         self.familyOrder = familyOrder
         self.denseFamilies = denseFamilies
         self.obstacles = obstacles
         self.labels = labels
+        self.singles = singles
         largest = footprints.values.reduce(Box(minX: -22, maxX: 22, minY: -22, maxY: 22)) { $0.union($1) }
     }
 
@@ -322,7 +327,7 @@ struct PinClusterer: Sendable, Equatable {
                 }
             }
             for g in familyGroups {
-                let r = rect(g.x, g.y, f, scale: scale, turned: turned)
+                let r = rect(g.x, g.y, g.count == 1 ? singles[family] ?? f : f, scale: scale, turned: turned)
                 placed.insert(r)
                 prior.insert(r)
                 solid.insert(r)
@@ -448,6 +453,17 @@ enum ClusterFootprints {
         let single = footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: otherDay))], factor: factor)
         let half = Double(PinMetrics.stopClusterMaxWidth) / 2 * factor, high = (Double(PinMetrics.stopClusterHeight) / 2 + 4) * factor
         return single.union(PinClusterer.Box(minX: -half, maxX: half, minY: -high, maxY: high))
+    }
+
+    /// What a lone place of each family covers (its own picture, not its cluster's): the circle of a stop, the plate of a result.
+    static func singles(factor: Double) -> [String: PinClusterer.Footprint] {
+        let result = PinContent.Result(score: 100, window: nil, timeText: nil, lowConfidence: false, saved: true)
+        return [
+            "result": footprint(of: [PinContent(kind: .result(result))], factor: factor),
+            "saved": footprint(of: [PinContent(kind: .saved(symbol: "mappin", ownSpot: false))], factor: factor),
+            "stop": footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: false))], factor: factor),
+            "stop-dim": footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: true))], factor: factor),
+        ]
     }
 
     /// Every family the flattener names, and what its members and its cluster look like (unselected: a selected place never clusters).

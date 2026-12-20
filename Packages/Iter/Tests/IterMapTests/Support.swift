@@ -186,3 +186,13 @@ extension MapController {
     /// The route lines the map holds (a leg is a casing and a line, or one line).
     var routeLineCount: Int { mapView.overlays.compactMap { $0 as? LineOverlay }.filter { $0.owner == RouteOverlayProvider.owner }.count }
 }
+
+extension MapController {
+    /// Empties the map before its test ends. MapKit keeps a map alive until the run loop turns, and a test that spins the run loop
+    /// (`MacHostTests`) then lets the leftover map's annotation timer make views for annotations whose delegate is gone: AppKit traps on
+    /// the marker view it makes (`NSViewValidateSize`, seen as SIGTRAP in the whole-suite run). A map with nothing on it has nothing to make.
+    func tearDown() {
+        mapView.removeAnnotations(mapView.annotations)
+        mapView.removeOverlays(mapView.overlays)
+    }
+}

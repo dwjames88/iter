@@ -40,6 +40,7 @@ import Testing
         PlatformAccessibility.reduceMotionOverride = true
         defer { PlatformAccessibility.reduceMotionOverride = nil }
         let (session, c) = controller()
+        defer { c.tearDown() }
         session.layers.trip = Fixtures.sampleTrip()
         session.tripOpened()                           // before the map has a size or its insets
         c.sync()
@@ -71,6 +72,7 @@ import Testing
         PlatformAccessibility.reduceMotionOverride = true
         defer { PlatformAccessibility.reduceMotionOverride = nil }
         let (session, c) = controller()
+        defer { c.tearDown() }
         session.zoomIn()
         session.zoomOut()
         session.setInsets(insets)
@@ -84,6 +86,7 @@ import Testing
         PlatformAccessibility.reduceMotionOverride = true
         defer { PlatformAccessibility.reduceMotionOverride = nil }
         let (session, c) = controller()
+        defer { c.tearDown() }
         c.mapView.frame = CGRect(origin: .zero, size: size)
         session.setInsets(insets)
         c.sizeChanged()
