@@ -28,6 +28,9 @@ struct AnnotationSpec: Hashable, Sendable {
     var isDraggable: Bool
     /// For a cluster the clusterer made: the ids of the places in it. A tap zooms to them (3.3 point 4).
     var clusterMembers: [String]? = nil
+    /// For a leg label: the leg's path. The label sits at `coordinate`, the middle of the leg, and the clusterer moves it along the
+    /// path, or beside it, where something else is drawn at the middle (`PinClusterer.placeLabel`).
+    var slidesAlong: [Coordinate]? = nil
 
     var isSelectable: Bool { selection != nil || clusterMembers != nil }
     var isCluster: Bool { clusterMembers != nil }

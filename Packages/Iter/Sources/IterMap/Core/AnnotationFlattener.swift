@@ -134,7 +134,7 @@ struct AnnotationFlattener {
                     id: "leg-label:\(leg.id)", coordinate: mid.coordinate,
                     content: PinContent(kind: .legLabel(text: leg.durationText, flag: leg.flag, flagText: leg.flagText)),
                     title: [leg.durationText, leg.flagText].compactMap { $0 }.joined(separator: ", "), selection: nil,
-                    clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false))
+                    clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false, slidesAlong: leg.path))
             }
             if inActiveDay {
                 let bucket = Int((mid.bearing / 5).rounded()) * 5 % 360
