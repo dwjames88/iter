@@ -122,7 +122,7 @@ Day 3 is two light stops after a night at Lodging in Moab (stop 5, fixed arrival
 - Driving by day, each the sum of the durations shown: Tue 7 min, Wed 343 min (5 h 43 min), Thu 95 min, Fri 150 min (2 h 30 min); 595 min in all, which is the trip's 9 h 55 min. The engine now reports exactly these.
 - Day driving on Thu: 38 + 57 = **1 h 35 min**. This assumes E8. Today the scheduler also drives Delicate Arch to the Friday fuel stop on Thursday (4:56 PM to 7:02 PM), which would make Thursday 3 h 41 min.
 - With E21, Go's leave-by for these legs is the same instant as the plan's: 6:08 AM and 1:57 PM.
-- **The sample trip has no tight leg.** One leg has no deadline: into "Fuel in Hanksville", a waypoint with no fixed time. Today the scheduler gives it `leaveBy = freeAt`, a spare of 0; under DESIGN 6.4 such a leg shows no spare and no fit word, and under E8 it is timed from Friday's Goblin Valley stop: leave by 12:44 PM on Friday, 2 h 06 min drive, fuel 20 min, leave the fuel stop by 3:28 PM for Goblin Valley. Tight and Does not fit are drawn in frame 13 and exist in `BuildPreviewData.canyonCountry(.driveDoesNotFit)`.
+- **The sample trip has no tight leg.** "Fuel in Hanksville" is a waypoint with no fixed time. Today the scheduler chains it from Thursday (`leaveBy = freeAt`, a spare of 0: leave Delicate Arch 4:56 PM Thu, arrive 7:02 PM). Under E8 (a) and E21 it opens Friday and is timed backward from Goblin Valley with the margin, so it is drawn as a planned stop (DESIGN 4.4, 6.4): its time is its arrive-by with no "about", the Park row carries the margin, and the leave into it reads "Latest time to leave", the first leave of a day, with no fit word and no spare. Friday is the last table of this section. Tight and Does not fit are drawn in frame 13 and exist in `BuildPreviewData.canyonCountry(.driveDoesNotFit)`.
 
 The day's light bar takes its morning from the first light stop and its evening from the last (E7):
 
@@ -143,6 +143,22 @@ The eight legs of the trip under E21 and E8 (leave-by, park time at leave-by, mi
 | Mesa Arch → Delicate Arch | 3,396 s | Thu 1:57 PM | 2:54 PM | 57 min |
 | Delicate Arch → Fuel in Hanksville | 7,573 s | Fri 12:44 PM | 2:50 PM | 126 min |
 | Fuel in Hanksville → Goblin Valley | 1,485 s | Fri 3:28 PM | 3:52 PM | 24 min |
+
+Fri 11 Dec under E8 (a) and E21, from Goblin Valley's set-up (16:00:17; no walk-in recorded) backward. No frame draws it; K5 renders it.
+
+| # | Row | With E8 (a) and E21 | Drawn |
+|---|---|---|---|
+| | Leave Delicate Arch (`leaveBy`) | 15:08:03 − 17 min 37 s − 2:06:13 = 12:44:13 | 12:44 PM, "Latest time to leave" |
+| | Drive | 7,573 s (2 h 06 min 13 s), 147.3 km | 2 h 6 min · 92 mi (12:44 to 2:50) |
+| | Park, leaving at leave-by | 12:44:13 + 2:06:13 = 14:50:26 | 2:50 PM |
+| | Margin | 300 + 757.3 = 1,057.3 s (17 min 37 s) | 18 min (2:50 to 3:08) |
+| 8 | Fuel in Hanksville, arrive-by (its leave-by − its 20 min dwell) | 15:08:03 | 3:08 PM, no "about"; 20 min stop |
+| | Leave Fuel in Hanksville (`leaveBy`) | 16:00:17 − 7 min 28.5 s − 24:45 = 15:28:03 | 3:28 PM |
+| | Drive | 1,485 s (24 min 45 s), 28.9 km | 24 min · 18 mi (3:28 to 3:52) |
+| | Park, leaving at leave-by | 15:28:03 + 24:45 = 15:52:48 | 3:52 PM |
+| | Margin | 300 + 148.5 = 448.5 s (7 min 28.5 s) | 8 min (3:52 to 4:00) |
+| | Park by and set up (`arriveBy` = `setUpBy`) | 16:00:17 | 4:00 PM, 20 min |
+| 9 | Goblin Valley, golden hour starts (`window.start`) | 16:20:17 | 4:20 PM; score 81 |
 
 ## 5. Go: `GoSample.leaveSoon`, corrected by E23 (frames 07, 08, 12)
 
