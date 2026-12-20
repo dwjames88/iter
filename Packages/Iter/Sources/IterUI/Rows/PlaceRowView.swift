@@ -158,6 +158,9 @@ public struct PlaceRowView: View {
     }
 
     private var stacksChip: Bool { typeSize >= .accessibility1 }
+    /// The phone row's circle is a decoration: from `accessibility1` it stops growing, and from `accessibility3` it goes, so the figure line
+    /// ("about 16 h 32 min drive", 4.3: whole, never wrapped) has the width of the row.
+    private var showsCircle: Bool { style == .phone && typeSize < .accessibility3 }
 
     /// The text's minimum height: it makes the row 76 high with three lines and 64 with two [Mac: 64 and 48], with 8 pt above and below.
     static func minTextHeight(style: Style, hasDetail: Bool) -> CGFloat {
@@ -189,7 +192,7 @@ public struct PlaceRowView: View {
         if stacksChip {
             // The chip moves under the text, on the text's leading edge, and the row states the chip's facts as a line of text.
             HStack(alignment: .top, spacing: 0) {
-                if style == .phone { circle.padding(.trailing, 12) }
+                if showsCircle { circle.padding(.trailing, 12) }
                 VStack(alignment: .leading, spacing: 8) {
                     textColumn
                     if let chip {
@@ -202,7 +205,7 @@ public struct PlaceRowView: View {
         } else {
             // 12 pt after the circle and 10 before the chip, once each: the text gets everything between.
             HStack(alignment: .center, spacing: 0) {
-                if style == .phone { circle.padding(.trailing, 12) }
+                if showsCircle { circle.padding(.trailing, 12) }
                 textColumn.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, chip == nil ? 0 : 10)
                 if let chip { chipColumn(chip) }
             }

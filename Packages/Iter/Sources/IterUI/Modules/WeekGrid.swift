@@ -175,7 +175,8 @@ public struct WeekGrid: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) { ForEach(columns) { headerCell($0, fixedWidth: nil) } }.iterProbe("week.header")
             ForEach(Array(rows.enumerated()), id: \.element.id) { r, row in
-                label(row.kind, showName: true)
+                // A narrow panel labels its rows with symbols alone (DESIGN 2.4), here as in the label column.
+                label(row.kind, showName: !symbolsOnly)
                     .frame(height: labelLine)
                     .iterProbe("week.label.\(r)")
                     .padding(.leading, Self.tileInset)
