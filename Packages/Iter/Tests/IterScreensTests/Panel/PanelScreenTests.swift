@@ -65,6 +65,23 @@ import IterUI
         nav.apply(.home);     #expect(PanelScreen(root: nav.root, top: nav.top) == .home)
     }
 
+    @Test func aLevelAddressedByRouteDrawsThatLevelAndNoOther() throws {
+        let f = try PanelFixture()
+        let nav = f.navigator, models = f.models
+        let place = UUID(), trip = UUID(), stop = UUID()
+        func screen(_ level: PanelRoute?) -> PanelScreen { PanelRoot(models: models, level: level).screen }
+
+        nav.beginSearch(); nav.showResults(); nav.showPlace(place)   // Results, then a place card over it
+        #expect(PanelRoot(models: models).screen == .place(place), "without a level the view follows the navigator's top, as before")
+        #expect(screen(nil) == .home && screen(.results) == .results && screen(.place(place)) == .place(place))
+        #expect(screen(.suggestions) == .suggestions && screen(.home) == .homeOverGo)
+        #expect(screen(.trip(trip)) == .trip(trip) && screen(.stop(trip: trip, stop: stop)) == .stop(trip: trip, stop: stop))
+        #expect(screen(.allTrips) == .seeAll && screen(.savedPlaces) == .seeAll)
+        nav.startGo()
+        #expect(screen(nil) == .goTray, "the root page is the Go tray while Go is the root")
+        #expect(screen(.results) == .results && PanelRoot(models: models).screen == .goTray)
+    }
+
     // MARK: Home (SAMPLE-DATA 1; wireframes 02 and 03)
 
     @Test func homeRowsReadAsTheSheetDoes() async throws {

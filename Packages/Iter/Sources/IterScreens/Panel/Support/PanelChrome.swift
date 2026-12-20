@@ -91,10 +91,7 @@ struct PanelSearchRow: View {
 
     private var moreMenu: some View {
         PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
-            Button(String(localized: "Settings", locale: locale), systemImage: "gearshape") {}
-            Button(String(localized: "Sources & Credits", locale: locale), systemImage: "list.bullet.rectangle") {}
-            Button(String(localized: "Score Legend", locale: locale), systemImage: "chart.bar") {}
-            Button(String(localized: "Import…", locale: locale), systemImage: "square.and.arrow.down") {}
+            PanelMoreMenuItems()
         }
     }
 
@@ -105,6 +102,37 @@ struct PanelSearchRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The items of the More menu beside the search field. Public so a shell that draws its own field (the iPhone sheet's navigation bar) shows
+/// the same menu.
+public struct PanelMoreMenuItems: View {
+    @Environment(\.locale) private var locale
+
+    public init() {}
+
+    public var body: some View {
+        Button(String(localized: "Settings", locale: locale), systemImage: "gearshape") {}
+        Button(String(localized: "Sources & Credits", locale: locale), systemImage: "list.bullet.rectangle") {}
+        Button(String(localized: "Score Legend", locale: locale), systemImage: "chart.bar") {}
+        Button(String(localized: "Import…", locale: locale), systemImage: "square.and.arrow.down") {}
+    }
+}
+
+/// The items of a trip's More menu, public for the same reason: the iPhone sheet's and the iPad inspector's bars draw the menu themselves.
+public struct PanelTripMenuItems: View {
+    @Environment(\.locale) private var locale
+
+    public init() {}
+
+    public var body: some View {
+        Button(String(localized: "Rename", locale: locale), systemImage: "pencil") {}
+        Button(String(localized: "Change Dates…", locale: locale), systemImage: "calendar") {}
+        Button(String(localized: "Set Start Place…", locale: locale), systemImage: "mappin.and.ellipse") {}
+        Button(String(localized: "Duplicate", locale: locale), systemImage: "plus.square.on.square") {}
+        Button(String(localized: "Move to Folder", locale: locale), systemImage: "folder") {}
+        Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
     }
 }
 
