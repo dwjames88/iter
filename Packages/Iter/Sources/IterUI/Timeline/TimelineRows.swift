@@ -610,7 +610,7 @@ public struct AddStopRow: View {
     }
 
     public var body: some View {
-        TimelineRowFrame(time: nil, node: .addStop, spine: spine, minHeight: IterSize.hitTargetPlatform, firstLine: .body) {
+        TimelineRowFrame(time: nil, node: .addStop, alignment: .centre, spine: spine, minHeight: IterSize.hitTargetPlatform, firstLine: .body) {
             TimelineTap(corner: 8, action: action) {
                 Text("Add Stop", bundle: .module).font(IterFont.body).foregroundStyle(IterText.primary)
                     .frame(minHeight: IterSize.hitTargetPlatform - 8, alignment: .leading)
