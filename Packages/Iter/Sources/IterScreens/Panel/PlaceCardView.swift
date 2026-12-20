@@ -28,6 +28,7 @@ public struct PlaceCardView: View {
     }
 
     private var find: FindModel { models.find }
+    private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
 
     public var body: some View {
         if let card = find.card {
@@ -64,12 +65,12 @@ public struct PlaceCardView: View {
     private func full(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PanelMetrics.margin) {
-                if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
+                PanelStateNotes(models: models, showsSample: false)
                 header(card, conditions)
                 actions(card)
-                TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, showsWhy: $showsWhy) }
+                TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
-                WeekModule(conditions: conditions, isNarrow: width < PanelMetrics.narrowBelow)
+                WeekModule(conditions: conditions, isNarrow: isNarrow)
                 SkyAtWindowModule(conditions: conditions, now: models.now)
                 HoursModule(conditions: conditions)
                 SunMoonModule(conditions: conditions)
@@ -91,21 +92,22 @@ public struct PlaceCardView: View {
     /// chip, and the facts line: "Desert · about 38 min drive · Saved" from the library, "Arch · about 38 min drive · Single source" from
     /// results (the kind and the verification are the result's).
     private func header(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
-        var chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) }
         // A score from an earlier forecast tier is not final: the chip carries the dash until the full forecast replaces it (DESIGN 2.4 "States").
-        if chip?.score != nil, let tier = conditions.headline?.tier, tier != .complete { chip?.state.insert(.lowConfidence) }
+        let chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale, isProvisional: conditions.headline.map { $0.tier != .complete } ?? false) }
         let name = Text(card.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+        let locality = Text(card.locality).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
         return VStack(alignment: .leading, spacing: 4) {
             if let chip {
-                PlaceHeaderLayout(stacksChip: typeSize >= .accessibility1) { name; ScoreChip(chip, size: .large) }
+                PlaceHeaderLayout(stacksChip: typeSize >= .accessibility1) {
+                    name
+                    ScoreChip(chip, size: .large)
+                    locality
+                    if let day = chip.caption?.text { Text(day).font(IterFont.caption).foregroundStyle(IterText.secondary).fixedSize() }
+                }
             } else {
                 name
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if !card.locality.isEmpty { Text(card.locality).font(IterFont.subheadline).foregroundStyle(IterText.secondary) }
-                Spacer(minLength: 8)
-                if let text = chip?.caption?.text { Text(text).font(IterFont.caption).foregroundStyle(IterText.secondary).fixedSize() }
+                if !card.locality.isEmpty { locality }
             }
             Text(facts(card)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
         }

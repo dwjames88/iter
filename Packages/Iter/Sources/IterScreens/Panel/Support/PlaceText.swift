@@ -18,6 +18,15 @@ enum PlaceText {
         }
     }
 
+    /// What the skyline takes of a window, in minutes, **as displayed**: the difference of the two clock times the screen shows (the window's
+    /// own edge and the effective one), which is also what the trip's terrain line says (6.1, D1): Mesa Arch on Thursday, 7:25 AM to 7:34 AM,
+    /// is 9 min, and the engine's 493 s is not rounded on its own. nil when the skyline changes nothing the clock shows.
+    static func terrainMinutes(_ w: WindowDetail) -> Int? {
+        guard let effective = w.effectiveSpan, let lost = w.terrainLostSeconds, lost > 0 else { return nil }
+        let shown = isMorning(w.kind) ? TripText.shownSeconds(from: w.span.start, to: effective.start) : TripText.shownSeconds(from: effective.end, to: w.span.end)
+        return shown >= 60 ? Int(shown / 60) : nil
+    }
+
     /// When the light ends, in the form of module 3: "golden until 8:05 AM" for a sunrise window, "until sunset 4:56 PM" for golden hour, and
     /// with a ridge on the evening side "direct light until 4:46 PM" (the terrain-adjusted end, DESIGN 6.4).
     static func lightEnds(_ w: WindowDetail, zone: TimeZone, locale: Locale) -> String {
@@ -26,7 +35,7 @@ enum PlaceText {
         case .goldenMorning:
             return String(localized: "golden until \(end)", locale: locale, comment: "Next light: a sunrise window's end")
         case .goldenEvening:
-            if let lost = w.terrainLostSeconds, lost >= 60 {
+            if terrainMinutes(w) != nil {
                 let direct = TimeText.time(w.effectiveEnd, in: zone, locale: locale)
                 return String(localized: "direct light until \(direct)", locale: locale, comment: "Next light: a golden hour cut by a ridge")
             }
@@ -40,17 +49,16 @@ enum PlaceText {
 
     /// The terrain line, only when the skyline changes the window: "Sun clears the ridge at 7:32 AM, 8 min after sunrise" for a morning
     /// window (the effective start) or "Sun goes behind the ridge at 4:46 PM, 10 min before sunset" for an evening one (the effective end).
+    /// The minutes are `terrainMinutes`: the trip's stop line gives the same figure.
     static func terrainLine(_ w: WindowDetail, zone: TimeZone, locale: Locale) -> String? {
-        guard let lost = w.terrainLostSeconds, lost >= 60, let effective = w.effectiveSpan else { return nil }
-        let minutes = TimeText.shortDuration(lost, locale: locale)
-        switch w.kind {
-        case .goldenMorning, .blueMorning:
+        guard let minutes = terrainMinutes(w), let effective = w.effectiveSpan else { return nil }
+        let shown = TimeText.shortDuration(TimeInterval(minutes) * 60, locale: locale)
+        if isMorning(w.kind) {
             let at = TimeText.time(effective.start, in: zone, locale: locale)
-            return String(localized: "Sun clears the ridge at \(at), \(minutes) after sunrise", locale: locale, comment: "Next light: the ridge delays the first direct light")
-        case .goldenEvening, .blueEvening, .night:
-            let at = TimeText.time(effective.end, in: zone, locale: locale)
-            return String(localized: "Sun goes behind the ridge at \(at), \(minutes) before sunset", locale: locale, comment: "Next light: the ridge ends the direct light early")
+            return String(localized: "Sun clears the ridge at \(at), \(shown) after sunrise", locale: locale, comment: "Next light: the ridge delays the first direct light")
         }
+        let at = TimeText.time(effective.end, in: zone, locale: locale)
+        return String(localized: "Sun goes behind the ridge at \(at), \(shown) before sunset", locale: locale, comment: "Next light: the ridge ends the direct light early")
     }
 
     // MARK: Why (module 3a)

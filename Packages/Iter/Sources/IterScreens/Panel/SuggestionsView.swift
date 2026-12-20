@@ -17,6 +17,8 @@ public struct SuggestionsView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.panelPresentation) private var presentation
+    @ScaledMetric(relativeTo: .headline) private var circle = PanelMetrics.symbolCircle
 
     public init(models: PanelModels, detent: PanelDetent = .large) {
         self.models = models
@@ -30,8 +32,7 @@ public struct SuggestionsView: View {
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if models.isSample { SampleRow() }
-                if models.isOffline { OfflineRow() }
+                PanelStateNotes(models: models).panelRowMargins()
                 if typed.isEmpty { emptyField } else { typing }
             }
             .padding(.bottom, 24)
@@ -74,7 +75,7 @@ public struct SuggestionsView: View {
             }
             ForEach(find.tripMatches) { t in
                 SuggestionLine(symbol: .system("point.topleft.down.to.point.bottomright.curvepath"), title: highlighted(t.name, t.nameHighlights),
-                               subtitle: Text(tripLine(t)), minHeight: 56, spokenTitle: t.name, action: { navigator.showTrip(t.id) })
+                               subtitle: Text(PanelMapping.tripLine(startDay: t.startDay, endDay: t.endDay, stops: t.stopCount, today: models.library.today, locale: locale)), minHeight: 56, spokenTitle: t.name, action: { navigator.showTrip(t.id) })
                 RowDivider()
             }
         }
@@ -97,7 +98,7 @@ public struct SuggestionsView: View {
             })
             RowDivider()
         }
-        if let notice = find.completionNotice { PanelNoticeLine(text: notice.text, systemImage: nil) }
+        if let notice = find.completionNotice { PanelNote(text: Text(notice.text), systemImage: nil).panelRowMargins().padding(.vertical, 8) }
     }
 
     // MARK: Row 1: Ask Iter
@@ -107,8 +108,10 @@ public struct SuggestionsView: View {
             find.askIter()
             navigator.showResults()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkle.magnifyingglass").font(IterFont.body).foregroundStyle(IterText.primary).frame(width: 36).accessibilityHidden(true)
+            // The icon sits in the slot a row's circle and its gap take, so this row's text starts where every row's does (DESIGN 2.2).
+            HStack(spacing: 0) {
+                Image(systemName: "sparkle.magnifyingglass").font(IterFont.body).foregroundStyle(IterText.primary).accessibilityHidden(true)
+                    .frame(width: presentation.symbolSlot(circle: circle))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ask Iter for \(Text(text).bold()) photo spots").font(IterFont.body).foregroundStyle(IterText.primary)
                         .lineLimit(typeSize >= .accessibility1 ? 4 : 2)
@@ -116,11 +119,11 @@ public struct SuggestionsView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
+            .padding(.trailing, PanelMetrics.askTrailing)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background(ModuleFill(), in: .rect(cornerRadius: 14, style: .continuous))
-            .contentShape(.rect(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: PanelMetrics.askRowHeight, alignment: .leading)
+            .background(ModuleFill(), in: .rect(cornerRadius: PanelMetrics.askCorner, style: .continuous))
+            .contentShape(.rect(cornerRadius: PanelMetrics.askCorner, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -163,11 +166,6 @@ public struct SuggestionsView: View {
 
     // MARK: Text
 
-    private func tripLine(_ t: TripMatch) -> String {
-        let today = models.library.today
-        return "\(TimeText.dateRange(from: t.startDay, to: t.endDay, today: today, locale: locale)) · \(InflectedCount.stops(t.stopCount, locale: locale))"
-    }
-
     /// The title with the typed characters in bold (`titleHighlights`): "Mesa **Arch**".
     private func highlighted(_ text: String, _ ranges: [Range<Int>]) -> Text {
         var out = AttributedString()
@@ -179,12 +177,7 @@ public struct SuggestionsView: View {
         return Text(out)
     }
 
-    private func listHeader(_ title: String) -> some View {
-        Text(title).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary)
-            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-            .padding(.horizontal, PanelMetrics.margin)
-            .accessibilityAddTraits(.isHeader)
-    }
+    private func listHeader(_ title: String) -> some View { PanelSectionHeader(title: title, style: .list) }
 }
 
 /// One suggestion row: a 36 pt circle with a symbol, a title in `body` with its subtitle in `subheadline`, and a compact chip trailing.
@@ -200,7 +193,8 @@ struct SuggestionLine: View {
     var action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var circle: CGFloat = 36
+    @Environment(\.panelPresentation) private var presentation
+    @ScaledMetric(relativeTo: .headline) private var circle = PanelMetrics.symbolCircle
 
     init(symbol: CategorySymbol, title: Text, subtitle: Text?, chip: PlaceRowView.Chip? = nil, minHeight: CGFloat,
          spokenTitle: String? = nil, spokenKind: String? = nil, action: @escaping () -> Void) {
@@ -216,10 +210,8 @@ struct SuggestionLine: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                CategorySymbolImage(symbol)
-                    .font(IterFont.subheadline).foregroundStyle(IterText.primary)
-                    .frame(width: circle, height: circle).background(ModuleFill(), in: .circle).accessibilityHidden(true)
+            HStack(spacing: 0) {
+                symbolView.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     title.font(IterFont.body).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
                     if let subtitle {
@@ -227,9 +219,7 @@ struct SuggestionLine: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if let chip {
-                    if typeSize < .accessibility1 { ScoreChip(chip, size: .compact) }
-                }
+                if let chip, typeSize < .accessibility1 { ScoreChip(chip, size: .compact) }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, PanelMetrics.margin)
@@ -240,6 +230,16 @@ struct SuggestionLine: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// A circle with the symbol in the sheet; in a sidebar the bare symbol (DESIGN 4.3), so a time is never pushed off its window's name.
+    @ViewBuilder private var symbolView: some View {
+        let image = CategorySymbolImage(symbol).font(IterFont.subheadline).foregroundStyle(IterText.primary)
+        if presentation == .sheet {
+            image.frame(width: circle, height: circle).background(ModuleFill(), in: .circle).padding(.trailing, PanelMetrics.symbolGap)
+        } else {
+            image.frame(width: PanelMetrics.sidebarSymbol).padding(.trailing, PanelMetrics.sidebarGap)
+        }
     }
 
     private var spoken: String {

@@ -47,11 +47,11 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k1-home-empty", size: size(.medium, PanelSize.widths[0]))
     }
 
-    /// Scores loading: the chips are drawn before any forecast has answered, so they hold their size with a dash.
+    /// Scores really loading: the score source never answers, so every chip shows its window and "–" with the pulse, and holds its size.
     @Test func k1HomeScoresLoading() async throws {
-        let f = try PanelFixture()
+        let f = try PanelFixture(scoresNeverAnswer: true)
         f.navigator.apply(.home, detent: .medium)
-        f.models.library.setVisiblePlaces([])
+        f.models.library.setVisiblePlaces(Set(f.models.library.homePlaces.map(\.id)))
         try await PanelSnapshot.assertMatches(root(f), name: "k1-home-loading", size: size(.medium, PanelSize.widths[0]))
     }
 
@@ -107,6 +107,7 @@ import IterModel
         let f = try PanelFixture()
         f.find.text = "viewpoints near Canyonlands"
         f.find.phase = .discovering
+        f.find.progress = FindProgress(done: 3, total: 5, elapsed: 1.2, isRunning: true)
         f.navigator.apply(.results)
         try await PanelSnapshot.assertMatches(root(f), name: "k3-results-searching", size: size(.medium, PanelSize.widths[0]))
     }
@@ -233,19 +234,25 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-empty", size: size(.large, PanelSize.widths[0]))
     }
 
-    /// A trip the model cannot find yet: the header's shape in placeholders, never a number.
-    @Test func k5TripLoading() async throws {
+    /// Every drive is being worked out (the router never answers): Leave and Park read "–:––", Drive says so and keeps its height, Walk in
+    /// and Set up keep their times (DESIGN 2.5 States).
+    @Test func k5TripDrivesLoading() async throws {
         let f = try PanelFixture()
-        f.navigator.apply(.trip, detent: .large, tripID: UUID())
-        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-loading", size: size(.large, PanelSize.widths[0]))
+        let model = try #require(f.stallDrives())
+        model.open()
+        #expect(await PanelFixture.wait(.seconds(30)) { !model.rows.isEmpty && model.isLoadingDrives })
+        model.selectDay(2)
+        f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-drives-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
 
     // MARK: K6 Go (wireframes 07 and 08)
 
+    /// The small detent is the tray's own height, measured at this width (DESIGN 7.1), so nothing is clipped and nothing is left empty.
     private func go(_ sample: GoSample, detent: PanelDetent, width: CGFloat, name: String, variants: [PanelVariant] = [.light]) async throws {
         let f = try PanelFixture(goSample: sample)
         f.navigator.apply(.go, detent: detent)
-        let height = detent == .small ? PanelSize.goSmall : PanelSize.height(detent, width: width)
+        let height = detent == .small ? try await PanelSnapshot.goTrayHeight(root(f), width: width) : PanelSize.height(detent, width: width)
         try await PanelSnapshot.assertMatches(root(f), name: "k6-go-\(name)-\(Int(width))-\(detent.rawValue)", size: CGSize(width: width, height: height), variants: variants)
     }
 
@@ -268,6 +275,7 @@ import IterModel
         try await go(.atStopShooting, detent: .medium, width: w, name: "atStopShooting")
         try await go(.atStopStayCost, detent: .small, width: w, name: "atStopStayCost")
         try await go(.paused, detent: .small, width: w, name: "paused")
+        try await go(.paused, detent: .medium, width: w, name: "paused")
         try await go(.finished, detent: .medium, width: w, name: "finished")
         try await go(.idle, detent: .small, width: w, name: "idle")
     }

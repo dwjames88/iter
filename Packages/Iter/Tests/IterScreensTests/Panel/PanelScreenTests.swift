@@ -203,13 +203,19 @@ import IterUI
         func t(_ d: Date) -> String { TimeText.time(d, in: zone, locale: l) }
         switch item.kind {
         case .spare(let free, let leaveBy, _): return "\(t(free)) Spare \(TimeText.shortDuration(TripText.shownSeconds(from: free, to: leaveBy), style: .padded, locale: l))"
-        case .leave(let leaveBy, _, let title, let detail, _, _): return "\(t(leaveBy)) \(title)" + (detail.map { " · " + words($0) } ?? "")
+        case .leave(let leaveBy, _, let title, let detail, _, _): return "\(leaveBy.map(t) ?? "–:––") \(title)" + (detail.map { " · " + words($0) } ?? "")
         case .drive(let leave, let park, let meters, let basis):
             return "\(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: l)) · \(basis ?? "")"
-        case .park(let park, let next, _, _): return "\(t(park)) Park" + (next.map { " · \(TimeText.shortDuration(TripText.shownSeconds(from: park, to: $0), locale: l)) margin" } ?? " · arrive about")
+        case .driveLoading: return "Working out the drive…"
+        case .park(let park, let next, _, _):
+            guard let park else { return "–:–– Park" }
+            return "\(t(park)) Park" + (next.map { " · \(TimeText.shortDuration(TripText.shownSeconds(from: park, to: $0), locale: l)) margin" } ?? " · arrive about")
         case .walkIn(let arriveBy, let setUpBy, _): return "\(t(arriveBy)) Walk in · \(TimeText.shortDuration(TripText.shownSeconds(from: arriveBy, to: setUpBy), locale: l))"
         case .setUp(let setUpBy, let start, _): return "\(t(setUpBy)) Set up · \(TimeText.shortDuration(TripText.shownSeconds(from: setUpBy, to: start), locale: l))"
-        case .stop(let s):
+        case .stop(let s, let arriveBy):
+            if s.kind != .light {
+                return "\(arriveBy.map(t) ?? s.arriveAbout.map { "about " + t($0) } ?? s.time.map(t) ?? "–:––") \(s.name)" + (arriveBy != nil ? " · \(s.dwellMinutes) min stop" : "")
+            }
             let line = s.windowStart.flatMap { start in s.lightEndsAt.map { StopWindowLine.parts(s.session, end: $0, zone: zone, locale: l) }.map { "\(t(start)) \(s.number) \($0.name) · \($0.detail)" } } ?? s.name
             return line + " \(s.name) \(s.score.map(String.init) ?? "–")" + (s.terrainNote.map { " · " + RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: l) } ?? "")
         }
@@ -287,19 +293,19 @@ import IterUI
     // MARK: Go (SAMPLE-DATA 5; wireframes 07 and 08, and the table of DESIGN 7.1)
 
     private func tray(_ sample: GoSample) -> GoTrayLines {
-        GoTrayText.lines(sample.snapshot(now: sample.renderNow), now: sample.renderNow, locale: Self.us)
+        GoTrayText.lines(sample.snapshot(now: sample.renderNow), now: sample.renderNow, device: PanelFixture.denver, locale: Self.us)
     }
 
     @Test func leaveSoonReadsAsWireframe07() {
         let l = tray(.leaveSoon)
         #expect(l.status?.text(locale: Self.us) == "Nearly time" && l.overline == "Leave in" && p(l.display) == "11 min")
-        #expect(p(l.line) == "by 4:28 PM today · Mesa Arch")
+        #expect(p(l.line.spoken) == "by 4:28 PM today · Mesa Arch")
         #expect(l.facts.map { p("\($0.label) \($0.value)") } == ["Drive · live 1 h 20 min", "Arrive 5:48 PM", "Blue hour 6:29 PM"])
         #expect(l.action == .navigate)
     }
 
     @Test func theOtherGoCasesReadByTheTableOf71() {
-        func read(_ s: GoSample) -> [String] { let l = tray(s); return [l.status?.text(locale: Self.us) ?? "", l.overline, l.display, l.line].map(p) }
+        func read(_ s: GoSample) -> [String] { let l = tray(s); return [l.status?.text(locale: Self.us) ?? l.info ?? "", l.overline, l.display, l.line.spoken].map(p) }
         #expect(read(.armedEarly) == ["On time", "Leave", "6:23 AM", "tomorrow, Sun, Oct 25 · Fisher Towers"])
         #expect(read(.betweenStops) == ["On time", "Leave in", "22 min", "by 4:39 PM today · Mesa Arch"])
         #expect(read(.leaveNow) == ["Leave now", "Margin left", "13 min", "set up by 6:09 PM · Mesa Arch"])
@@ -311,5 +317,101 @@ import IterUI
         #expect(read(.atStopStayCost)[0...2] == ["Does not fit · short 24 min", "Light ends in", "30 min"])
         #expect(read(.betweenOvernight) == ["On time", "Leave", "4:55 AM", "tomorrow, Sun, Oct 25 · Fisher Towers"])
         #expect(tray(.paused).action == .resume && tray(.finished).action == .close)
+    }
+
+    /// D4: once leave-by has passed, Arrive is what leaving now gives: 4:18 PM + 1 h 30 min = 5:48 PM (SAMPLE-DATA 5).
+    @Test func arriveIsWhatLeavingNowGives() {
+        let l = tray(.leaveNow)
+        #expect(l.facts.map { p("\($0.label) \($0.value)") }.contains("Arrive 5:48 PM"), "\(l.facts)")
+        #expect(l.facts.first { $0.label == "Arrive" }.map { p($0.value) } == "5:48 PM")
+    }
+
+    /// D14: line 4 breaks only between its parts and drops its window part first.
+    @Test func lineFourKeepsItsPhrasesAndDropsTheWindowFirst() {
+        let late = tray(.drivingLate).line
+        #expect(p(late.spoken) == "15 min after set-up should begin · golden hour 5:51 PM")
+        #expect(late.window == 1 && late.withoutWindow.parts.count == 1)
+        #expect(late.drawn.contains("golden\u{00A0}hour\u{00A0}"), "inside a part every space is a no-break space")
+        let stop = tray(.atStopStayCost).line
+        #expect(stop.parts.count == 2 && stop.window == 0 && stop.withoutWindow.parts.count == 1)
+    }
+
+    /// Paused says "Paused" as its status and carries the trip name with Resume; nothing is left empty (S13).
+    @Test func pausedHasAStatusAndNoEmptyDisplay() {
+        let l = tray(.paused)
+        #expect(l.info == "Paused" && l.display.isEmpty && l.overline.isEmpty && !l.line.isEmpty)
+    }
+
+    // MARK: D1: one figure for the terrain, in the trip and on the card
+
+    /// Mesa Arch on Thursday: 7:25 AM to 7:34 AM. The trip's stop line and the card's terrain line give the same minutes, from the same
+    /// two displayed times (the engine's 493 s is not rounded on its own).
+    @Test func theTripAndTheCardSayTheSameTerrainMinutes() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        let mesa = try #require(model.stops.first { $0.name == "Mesa Arch" })
+        let note = try #require(mesa.terrainNote)
+        #expect(note.minutes == 9)
+
+        let place = try #require(f.models.library.place(id: mesa.placeID))
+        let conditions = f.models.conditionsModel(for: place)
+        conditions.select(day: LocalDay(try #require(mesa.windowStart), in: PanelFixture.denver))
+        conditions.beginViewing()
+        #expect(await PanelFixture.wait { conditions.headlineWindow?.effectiveSpan != nil })
+        let detail = try #require(conditions.headlineWindow)
+        #expect(PlaceText.terrainMinutes(detail) == note.minutes)
+        let line = try #require(PlaceText.terrainLine(detail, zone: PanelFixture.denver, locale: Self.us)).replacingOccurrences(of: "\u{202F}", with: " ")
+        #expect(line.hasSuffix("9 min after sunrise") || line.hasSuffix("9\u{00A0}min after sunrise"), "\(line)")
+    }
+
+    // MARK: D3: Friday's fuel stop is a planned stop
+
+    @Test func fridayAddsUpAndDrawsTheFuelStopAsPlanned() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        let lines = TripTimeline.items(day: 3, rows: model.rows, locale: Self.us).map { p(describe($0, zone: PanelFixture.denver)) }
+        #expect(lines.prefix(6) == [
+            "12:44 PM Leave Delicate Arch · Latest time to leave",
+            "2 h 6 min · 92 mi · Estimated",
+            "2:50 PM Park · 18 min margin",
+            "3:08 PM Fuel in Hanksville · 20 min stop",
+            "3:28 PM Leave Fuel in Hanksville · Latest time to leave",
+            "24 min · 18 mi · Estimated",
+        ], "\(lines)")
+        #expect(!lines.contains { $0.contains("about") || $0.contains("No fixed arrival") })
+        // 2:50 + 18 = 3:08; + 20 min stop = 3:28.
+    }
+
+    // MARK: D10, N8: drives still being worked out
+
+    @Test func aLegWhoseDriveIsLoadingHasNoTimesButKeepsItsRows() async throws {
+        let f = try PanelFixture()
+        let model = try #require(f.stallDrives())
+        model.open()
+        #expect(await PanelFixture.wait(.seconds(30)) { !model.rows.isEmpty && model.isLoadingDrives })
+        let items = TripTimeline.items(day: 2, rows: model.rows, locale: Self.us)
+        let lines = items.map { p(describe($0, zone: PanelFixture.denver)) }
+        #expect(lines.contains("–:–– Leave Lodging in Moab") && lines.contains("Working out the drive…") && lines.contains("–:–– Park"), "\(lines)")
+        #expect(lines.contains { $0.hasPrefix("6:55 AM Walk in") } && lines.contains { $0.hasPrefix("7:05 AM Set up") }, "Walk in and Set up keep their times")
+    }
+
+    // MARK: D12: one rule for a dash
+
+    @Test func aDashIsLowConfidenceOrQuick() {
+        #expect(PanelMapping.isDashed(isLowConfidence: true, isProvisional: false))
+        #expect(PanelMapping.isDashed(isLowConfidence: false, isProvisional: true))
+        #expect(!PanelMapping.isDashed(isLowConfidence: false, isProvisional: false))
+    }
+
+    @Test func aQuickResultSaysSoInItsThirdLine() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        var row = try #require(f.find.rows.first)
+        row.score?.isQuick = true
+        #expect(p(PanelMapping.resultDetail(row, locale: Self.us).text).hasPrefix("Quick forecast · Arch"))
+        row.score?.isQuick = false
+        #expect(!PanelMapping.resultDetail(row, locale: Self.us).text.contains("Quick forecast"))
     }
 }

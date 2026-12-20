@@ -1,47 +1,67 @@
 import SwiftUI
 
-/// The place card's header row (DESIGN 2.4 module 1): the name beside the large chip, centred on the chip's height, wrapping to two lines;
-/// a name that needs a third line puts the chip under it instead, and so does a text size from `accessibility1`. Two subviews: the name,
-/// then the chip. A layout, because only the width it is given says how many lines the name needs.
+/// The place card's header block (DESIGN 2.4 module 1): the name beside the large chip, centred on the chip's height and wrapping to two
+/// lines, then the locality with the day word under the chip at the trailing edge. A name that needs a third line puts the chip under it
+/// instead, and so does a text size from `accessibility1`; the day word then follows the chip, beside it, not at the far end of a row.
+/// Subviews, in order: the name, the chip, the locality, and the day word (absent when the day is today). A layout, because only the
+/// width it is given says how many lines the name needs.
 struct PlaceHeaderLayout: Layout {
     var spacing: CGFloat = 12
+    /// The gap under the name and chip block.
+    var rowGap: CGFloat = 4
     /// From this text size the chip always goes under the name.
     var stacksChip: Bool = false
 
-    private struct Plan { var side: Bool; var name: CGSize; var chip: CGSize; var size: CGSize }
+    private struct Plan {
+        var side: Bool
+        var name: CGSize, chip: CGSize, locality: CGSize, day: CGSize
+        var top: CGFloat
+        var size: CGSize
+    }
 
     private func plan(width: CGFloat, subviews: Subviews) -> Plan {
-        guard subviews.count == 2 else { return Plan(side: false, name: .zero, chip: .zero, size: .zero) }
-        let name = subviews[0], chip = subviews[1]
+        guard subviews.count >= 3 else { return Plan(side: false, name: .zero, chip: .zero, locality: .zero, day: .zero, top: 0, size: .zero) }
+        let name = subviews[0], chip = subviews[1], locality = subviews[2]
+        let day = subviews.count > 3 ? subviews[3].sizeThatFits(.unspecified) : .zero
         let chipSize = chip.sizeThatFits(.unspecified)
         let oneLine = name.sizeThatFits(.unspecified).height
-        let nameWidth = max(0, width - chipSize.width - spacing)
-        let nameSide = name.sizeThatFits(ProposedViewSize(width: nameWidth, height: nil))
+        let nameSide = name.sizeThatFits(ProposedViewSize(width: max(0, width - chipSize.width - spacing), height: nil))
         // Lines = height over a one-line height (the name's line height does not change with its width).
         let lines = oneLine > 0 ? Int((nameSide.height / oneLine).rounded()) : 1
         if !stacksChip, lines <= 2 {
-            return Plan(side: true, name: nameSide, chip: chipSize, size: CGSize(width: width, height: max(nameSide.height, chipSize.height)))
+            let top = max(nameSide.height, chipSize.height)
+            let loc = locality.sizeThatFits(ProposedViewSize(width: max(0, width - day.width - (day.width > 0 ? spacing : 0)), height: nil))
+            let row = max(loc.height, day.height)
+            return Plan(side: true, name: nameSide, chip: chipSize, locality: loc, day: day, top: top, size: CGSize(width: width, height: top + rowGap + row))
         }
         let nameFull = name.sizeThatFits(ProposedViewSize(width: width, height: nil))
-        return Plan(side: false, name: nameFull, chip: chipSize, size: CGSize(width: width, height: nameFull.height + 8 + chipSize.height))
+        let loc = locality.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let chipRow = max(chipSize.height, day.height)
+        let top = nameFull.height + 8 + chipRow
+        return Plan(side: false, name: nameFull, chip: chipSize, locality: loc, day: day, top: top, size: CGSize(width: width, height: top + rowGap + loc.height))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width } + spacing
+        let w = proposal.width ?? subviews.prefix(2).reduce(0) { $0 + $1.sizeThatFits(.unspecified).width } + spacing
         return plan(width: w, subviews: subviews).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let p = plan(width: bounds.width, subviews: subviews)
-        guard subviews.count == 2 else { return }
+        guard subviews.count >= 3 else { return }
+        let hasDay = subviews.count > 3
         if p.side {
-            let h = p.size.height
-            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (h - p.name.height) / 2), anchor: .topLeading,
-                              proposal: ProposedViewSize(width: p.name.width, height: p.name.height))
-            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY + (h - p.chip.height) / 2), anchor: .topTrailing, proposal: ProposedViewSize(p.chip))
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (p.top - p.name.height) / 2), anchor: .topLeading, proposal: ProposedViewSize(width: p.name.width, height: p.name.height))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY + (p.top - p.chip.height) / 2), anchor: .topTrailing, proposal: ProposedViewSize(p.chip))
+            let y = bounds.minY + p.top + rowGap
+            subviews[2].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(p.locality))
+            if hasDay { subviews[3].place(at: CGPoint(x: bounds.maxX, y: y), anchor: .topTrailing, proposal: ProposedViewSize(p.day)) }
         } else {
             subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: p.name.height))
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.name.height + 8), anchor: .topLeading, proposal: ProposedViewSize(p.chip))
+            let rowY = bounds.minY + p.name.height + 8, rowH = max(p.chip.height, p.day.height)
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: rowY + (rowH - p.chip.height) / 2), anchor: .topLeading, proposal: ProposedViewSize(p.chip))
+            if hasDay { subviews[3].place(at: CGPoint(x: bounds.minX + p.chip.width + 8, y: rowY + rowH - p.day.height), anchor: .topLeading, proposal: ProposedViewSize(p.day)) }
+            subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.top + rowGap), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: p.locality.height))
         }
     }
 }
