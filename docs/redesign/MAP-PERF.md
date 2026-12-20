@@ -472,7 +472,7 @@ Rule 1 (first launch at 60 km) does not frame saved places, as the lead said, an
 
 **F5, measured on one runtime.** Probe `-IterMapProbeMark YES` (no pins, no route, the sheet stand-in 84 high and 10 in from the edge,
 so its top is 94 above the bottom; iPhone 17 Pro, iOS 26.5, 402 x 874, `directionalLayoutMargins.bottom` read back 104): the mark's
-ink (the lowest dark pixel of the logo and the Legal link, `build/mapperf/tools/ink.py` on the screenshot) ends **112.0 pt above the
+ink (the lowest dark pixel of the logo and the Legal link; `docs/redesign/map-perf/ink.py` reads it from the screenshot, with `png.py` beside it, no libraries needed) ends **112.0 pt above the
 screen's bottom edge, 8.0 pt above the margin**, so the gap to the sheet is **18.0 pt**, not 10 (the real shell's trip shot reads
 18.7 by the sheet's luminance step; the lead's 22 was read off the picture). MapKit's views for it: `MKAppleLogoLabel`, frame
 (10, 733.9, 50.2 x 39.1), whose bottom is 101 above the screen's bottom (3 pt inside the margin), and `MKAttributionLabel`, the Legal
@@ -510,7 +510,7 @@ nothing needs the real app. In order, from `~/Developer/Active/Iter-wt-c1` on br
    `directionalLayoutMargins.bottom` the probe prints, the ink's height above the bottom, and the difference):
    `ITER_SHOT_RUNTIME="iOS 27.2" scripts/shot-ios.sh --wait-for "mark map bounds" --settle 6 iphone light /tmp/mark-272.png -IterMapProbe YES -IterMapProbeMark YES -IterMapProbeSample NO -IterMapProbeRoute NO -IterMapProbeControls NO -IterMapCamera 38.57,-109.55,0.5`
    and the same with `ipad dark` for the iPad (kind `ipad`, its own runtime, 26.5), then
-   `python3 -I build/mapperf/tools/ink.py /tmp/mark-272.png 3 94` (the scale and the sheet stand-in's top, 94, as on the iPhone; on the
+   `python3 -I docs/redesign/map-perf/ink.py /tmp/mark-272.png 3 94` (the scale and the sheet stand-in's top, 94, as on the iPhone; on the
    iPad read the scale from the screenshot's width over the logged `bounds`). The iPhone 26.5 figures to compare are 104 and 112.0.
    If the three padding figures agree within 1 pt a constant is defensible; if they do not, the run-time reading is needed first.
 4. The "after" shots, the final build (the trip, then Results), each opened and compared with the "before" pictures above:
