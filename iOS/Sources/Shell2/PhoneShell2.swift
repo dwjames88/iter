@@ -43,7 +43,9 @@ struct PhoneShell2: View {
             .interactiveDismissDisabled()
     }
 
-    private func small(_ screen: Screen) -> PresentationDetent { .height(lowest - min(28, screen.safe.bottom)) }
+    /// Home's small is a top row and the clearance under it, so the detent is the height less the clearance. The Go tray's 204 is the room its
+    /// content needs (with the sample row above it, as the tray draws in sample mode), so the system's area comes on top of it.
+    private func small(_ screen: Screen) -> PresentationDetent { .height(navigator.root == .go ? lowest : lowest - min(28, screen.safe.bottom)) }
 
     /// The navigator's detent as the sheet's, and back: a drag writes the navigator, and the navigator moves the sheet.
     private func selection(_ screen: Screen) -> Binding<PresentationDetent> {
