@@ -61,4 +61,22 @@ enum PanelMetrics {
 
     /// A panel narrower than this is the docked Mac card or Slide Over: tiles go two by two, labels drop to symbols (DESIGN 2.4).
     static let narrowBelow: CGFloat = 300
+
+    /// Next light's least height: 184 [142] pt, and 22 [16] more with the terrain line (DESIGN 2.4 module 3).
+    static func nextLightHeight(hasTerrain: Bool) -> CGFloat {
+        #if os(macOS)
+        142 + (hasTerrain ? 16 : 0)
+        #else
+        184 + (hasTerrain ? 22 : 0)
+        #endif
+    }
+
+    /// Why opens as a popover from its link on the Mac and as a disclosure under Next light on the iPhone and iPad (DESIGN 2.4 module 3a).
+    static var whyIsPopover: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 }

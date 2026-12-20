@@ -167,6 +167,35 @@ enum PlaceText {
         }
     }
 
+    // MARK: Sources and stations
+
+    /// "NOAA HRRR · run 5:00 PM · 42 min ago" for a forecast and "KCNY · 18 min ago" for an observation (the age counts from the fetch
+    /// for the first and from the observation for the second, DESIGN 6.1); "Stale, as of 6:29 AM" in place of the age when it is old.
+    static func sourceLine(_ f: FreshnessFact, now: Date, zone: TimeZone, locale: Locale) -> String {
+        let observed = f.ageBasis == .observed
+        let at = observed ? (f.issuedAt ?? f.fetchedAt) : f.fetchedAt
+        if f.isStale { return "\(f.displayName) · \(DataText.staleText(asOf: at, now: now, in: zone, locale: locale))" }
+        return DataText.sourceLine(source: f.displayName, run: observed ? nil : f.issuedAt, fetchedAt: at, now: now, in: zone, locale: locale)
+    }
+
+    /// The Now module's line: "Canyonlands Field (KCNY) · 24 mi · 18 min ago"; a military airfield adds the engine's own origin label.
+    static func stationLine(_ o: StationObservation, now: Date, zone: TimeZone, locale: Locale) -> String {
+        var parts = [[o.stationName, o.stationID.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")]
+        if o.isMilitary { parts.append(o.originLabel) }
+        if let km = o.distanceKm { parts.append(TimeText.distance(kilometers: km, locale: locale)) }
+        parts.append(DataText.sourceAge(of: o.observedAt, now: now, in: zone, locale: locale))
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What the skyline does to a window, for Worth knowing: "The ridge delays direct light until 7:32 AM" (the effective start) or
+    /// "The ridge ends direct light at 4:45 PM" (the effective end).
+    static func horizonLine(_ s: HorizonInfo.Shortened, zone: TimeZone, locale: Locale) -> String {
+        if isMorning(s.kind) {
+            return String(localized: "The ridge delays direct light until \(TimeText.time(s.effective.start, in: zone, locale: locale))", locale: locale)
+        }
+        return String(localized: "The ridge ends direct light at \(TimeText.time(s.effective.end, in: zone, locale: locale))", locale: locale)
+    }
+
     // MARK: Drive and facts
 
     /// A drive in full (6.1): routed "38 min · 28 mi · Typical traffic"; a guess "about 38 min · straight-line estimate". Nil: no drive.

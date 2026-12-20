@@ -52,6 +52,17 @@ enum PanelMapping {
                           confidence: level(s.confidence), caption: caption(s, device: device, now: now, locale: locale))
     }
 
+    // MARK: Light bars
+
+    /// The place card's bar: the day's sun events, read off the windows the engine gave (blue morning starts at civil dawn, golden morning
+    /// ends with the sun 6° up, golden evening starts with it 6° down, blue evening ends at civil dusk).
+    static func lightBarDay(_ t: LightTimeline, zone: TimeZone) -> LightBar.Day {
+        func span(_ kind: LightWindowKind) -> TimeSpan? { t.windows.first { $0.kind == kind }?.span }
+        return LightBar.Day(start: t.dayStart, end: t.dayEnd, zone: zone, civilDawn: span(.blueMorning)?.start, sunrise: t.sunrise,
+                            goldenMorningEnd: span(.goldenMorning)?.end, goldenEveningStart: span(.goldenEvening)?.start, sunset: t.sunset,
+                            civilDusk: span(.blueEvening)?.end)
+    }
+
     // MARK: Drives
 
     /// `PlaceRowView.Figure` from a `DriveTime`: routed means a router answered and did not call its route an estimate. A drive whose
