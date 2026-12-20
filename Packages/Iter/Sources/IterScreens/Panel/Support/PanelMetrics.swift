@@ -83,6 +83,9 @@ enum PanelMetrics {
     /// A recent search in the sheet: 48 high (DESIGN 2.1).
     static let recentRowHeight: CGFloat = 48
 
+    /// The air above and below a suggestion row's two lines (rows are 52 and 56 high at the default size).
+    static let suggestionAir: CGFloat = 4
+
     /// The Ask Iter row (DESIGN 2.2): 60 high, corner 14, 12 of padding after its text.
     static let askRowHeight: CGFloat = 60
     static let askCorner: CGFloat = 14
@@ -101,6 +104,11 @@ enum PanelMetrics {
     static let arithmeticPopoverWidth: CGFloat = 280
     /// The Why popover's width on the Mac.
     static let whyPopoverWidth: CGFloat = 340
+    /// An hour's column in Hour by hour: its padding and the corner of its shade.
+    static let hourColumnInset: CGFloat = 6
+    static let hourColumnCorner: CGFloat = 8
+    /// A pushed level's bar: the circles and 4 pt of air.
+    static var barHeight: CGFloat { circle + 4 }
     /// Hour by hour's least height.
     static let hoursHeight: CGFloat = 96
     /// The cloud bars keep at least this much width beside the values (Sky at the window stays two columns while they have it).

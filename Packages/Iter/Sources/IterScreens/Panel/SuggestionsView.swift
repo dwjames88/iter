@@ -221,7 +221,8 @@ struct SuggestionLine: View {
                 Spacer(minLength: 4)
                 if let chip, typeSize < .accessibility1 { ScoreChip(chip, size: .compact) }
             }
-            .padding(.vertical, 8)
+            // A row is `minHeight` (52 or 56) high at the default size: its two lines and 4 pt of air are under that, so the minimum decides.
+            .padding(.vertical, PanelMetrics.suggestionAir)
             .padding(.horizontal, PanelMetrics.margin)
             .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
             .contentShape(.rect)

@@ -134,7 +134,7 @@ struct PanelBar<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, PanelMetrics.margin)
-        .frame(minHeight: PanelMetrics.circle + 4)
+        .frame(minHeight: PanelMetrics.barHeight)
     }
 }
 
