@@ -86,7 +86,7 @@ struct PanelSearchRow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: PanelMetrics.fieldHeight)
-        .background(.fill.tertiary, in: .capsule)
+        .background(ModuleFill(), in: .capsule)
         .contentShape(.capsule)
         .onChange(of: focused) { _, isFocused in if isFocused { onFocus() } }
         .accessibilityElement(children: .contain)
@@ -114,7 +114,7 @@ struct PanelSearchRow: View {
 // MARK: - Bar of a pushed level
 
 /// The bar of a pushed level: Back at the leading edge, the level's own buttons at the trailing edge, as 44 pt circles (28 on the Mac)
-/// filled with `.fill.tertiary`. A title shows between them when the detent leaves no room for the card's own name (the place card at
+/// filled with the control fill. A title shows between them when the detent leaves no room for the card's own name (the place card at
 /// small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the inspector, so the screens draw the same
 /// everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
 struct PanelBar<Trailing: View>: View {
@@ -141,15 +141,15 @@ struct PanelBar<Trailing: View>: View {
     }
 }
 
-/// A round plain button of the panel: a symbol on `.fill.tertiary`.
+/// A round plain button of the panel: a symbol on the control fill.
 struct PanelCircleButton: View {
     var systemImage: String
     var label: String
     var action: () -> Void = {}
 
     var body: some View {
-        Button(action: action) { PanelCircleLabel(systemImage: systemImage) }
-            .buttonStyle(.plain)
+        Button(action: action) { Image(systemName: systemImage) }
+            .buttonStyle(PanelCircleStyle())
             .accessibilityLabel(label)
     }
 }
@@ -161,20 +161,67 @@ struct PanelCircleMenu<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        Menu { content } label: { PanelCircleLabel(systemImage: systemImage) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        Menu { content } label: { Image(systemName: systemImage) }
+            .menuStyle(.button).buttonStyle(PanelCircleStyle()).menuIndicator(.hidden)
             .accessibilityLabel(label)
     }
 }
 
-private struct PanelCircleLabel: View {
-    var systemImage: String
+// The panel's buttons are drawn by button styles, never by a background on a label: a menu draws its label in a layer of its own, and a
+// translucent fill inside it is drawn twice (the kit's action tile does the same, for the same reason).
 
-    var body: some View {
-        Image(systemName: systemImage).font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
+/// A symbol in a 44 pt circle (28 on the Mac) on the control fill.
+struct PanelCircleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
             .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
-            .background(.fill.tertiary, in: .circle)
+            .background(ModuleFill(), in: .circle)
             .contentShape(.circle)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// A capsule button: the prominent one is `accent/emphasis` with an `accent/onAccent` label, the other the control fill with a primary one.
+/// `width` is the least width (Navigate is 124, Start Trip 112; a larger text grows it, a label is never cut); `fills` takes the width it is
+/// given; otherwise it is as wide as its label. Never under 44 pt high (28 on the Mac); the label's type is the caller's.
+struct PanelCapsuleStyle: ButtonStyle {
+    var isProminent = false
+    var width: CGFloat?
+    var fills = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isProminent ? AnyShapeStyle(IterTone.onAccent) : AnyShapeStyle(IterText.primary))
+            .padding(.horizontal, 16)
+            .frame(minWidth: width, maxWidth: fills ? .infinity : nil, minHeight: PanelMetrics.target)
+            .background(isProminent ? AnyShapeStyle(IterTone.accentEmphasis) : AnyShapeStyle(ModuleFill()), in: .capsule)
+            .contentShape(.capsule)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// A filter or menu chip of Results: a capsule 36 high (24 on the Mac) on the control fill, in a 44 pt touch area; selected, an ink outline.
+struct PanelChipStyle: ButtonStyle {
+    var isSelected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.primary)
+            .padding(.horizontal, 12)
+            .frame(minHeight: PanelChipStyle.height)
+            .background(ModuleFill(), in: .capsule)
+            .overlay { if isSelected { Capsule().strokeBorder(IterTone.ink, lineWidth: IterStroke.regular) } }
+            .frame(minHeight: PanelMetrics.target)
+            .contentShape(.rect)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+
+    static var height: CGFloat {
+        #if os(macOS)
+        24
+        #else
+        36
+        #endif
     }
 }
 

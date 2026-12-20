@@ -119,7 +119,7 @@ public struct SuggestionsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background(.fill.tertiary, in: .rect(cornerRadius: 14, style: .continuous))
+            .background(ModuleFill(), in: .rect(cornerRadius: 14, style: .continuous))
             .contentShape(.rect(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -219,11 +219,11 @@ struct SuggestionLine: View {
             HStack(spacing: 12) {
                 CategorySymbolImage(symbol)
                     .font(IterFont.subheadline).foregroundStyle(IterText.primary)
-                    .frame(width: circle, height: circle).background(.fill.tertiary, in: .circle).accessibilityHidden(true)
+                    .frame(width: circle, height: circle).background(ModuleFill(), in: .circle).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     title.font(IterFont.body).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
                     if let subtitle {
-                        subtitle.font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(typeSize >= .accessibility1 ? 2 : 1)
+                        subtitle.font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 4)

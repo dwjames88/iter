@@ -281,7 +281,7 @@ struct SkyAtWindowModule: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let summary = PlaceText.skySummary(detail, locale: locale) { Text(summary).font(IterFont.subheadline).foregroundStyle(IterText.primary) }
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 16) { clouds(hour); values(hour) }
+                        HStack(alignment: .top, spacing: 16) { clouds(hour).frame(minWidth: 170, maxWidth: .infinity); values(hour).fixedSize() }
                         VStack(alignment: .leading, spacing: 12) { clouds(hour); values(hour) }
                     }
                     SourceFoot(fact: conditions.freshness(for: .cloudLayers) ?? conditions.freshness(for: .forecast), now: now, zone: zone)
@@ -295,7 +295,7 @@ struct SkyAtWindowModule: View {
     private func clouds(_ h: HourRow) -> some View { CloudBars(high: h.cloudHigh, mid: h.cloudMid, low: h.cloudLow) }
 
     private func values(_ h: HourRow) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+        VStack(spacing: 4) {
             row(String(localized: "Visibility", locale: locale), h.visibilityKm.map { TimeText.distance(kilometers: $0, locale: locale) })
             row(String(localized: "Wind", locale: locale), h.windMs.map { NumberText.wind(metersPerSecond: $0, fromDegrees: h.windDirDeg, locale: locale) })
             row(String(localized: "Rain", locale: locale), h.precipChance.map { NumberText.percent($0, locale: locale) })
@@ -304,10 +304,12 @@ struct SkyAtWindowModule: View {
     }
 
     private func row(_ label: String, _ value: String?) -> some View {
-        GridRow {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label).font(IterFont.footnote).foregroundStyle(IterText.secondary)
-            Text(value ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary).gridColumnAlignment(.trailing)
+            Spacer(minLength: 0)
+            Text(value ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
         }
+        .accessibilityElement(children: .combine)
     }
 
     /// "MET Norway agrees" or "MET Norway differs by 30% cloud".
@@ -330,22 +332,28 @@ struct HoursModule: View {
     var body: some View {
         if !conditions.hours.isEmpty {
             let window = conditions.headline.flatMap { h in conditions.windows.first { $0.kind == h.kind }?.span }
+            // The strip opens at the hour before the window, so the hours that matter are the first on screen.
+            let first = window.flatMap { w in conditions.hours.last { $0.time <= w.start.addingTimeInterval(-3600) } }?.time
             IterUI.ModuleCard(title: String(localized: "Hour by Hour", locale: locale), minHeight: 96) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(conditions.hours) { h in
-                            let inside = window.map { $0.start < h.time.addingTimeInterval(3600) && h.time < $0.end } ?? false
-                            VStack(spacing: 4) {
-                                Text(TimeText.time(h.time, in: zone, locale: locale)).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                                Image(systemName: cloudSymbol(h)).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
-                                Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
-                                Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(conditions.hours) { h in
+                                let inside = window.map { $0.start < h.time.addingTimeInterval(3600) && h.time < $0.end } ?? false
+                                VStack(spacing: 4) {
+                                    Text(TimeText.time(h.time, in: zone, locale: locale)).font(IterFont.caption).foregroundStyle(IterText.secondary)
+                                    Image(systemName: cloudSymbol(h)).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
+                                    Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
+                                    Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
+                                }
+                                .padding(.vertical, 6).padding(.horizontal, 6)
+                                .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+                                .accessibilityElement(children: .combine)
+                                .id(h.time)
                             }
-                            .padding(.vertical, 6).padding(.horizontal, 6)
-                            .background(inside ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
-                            .accessibilityElement(children: .combine)
                         }
                     }
+                    .onAppear { if let first { proxy.scrollTo(first, anchor: .leading) } }
                 }
             }
         }

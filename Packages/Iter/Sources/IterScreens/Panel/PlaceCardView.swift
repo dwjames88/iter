@@ -64,7 +64,6 @@ public struct PlaceCardView: View {
     private func full(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PanelMetrics.margin) {
-                if models.isSample { SampleRow().padding(.horizontal, -PanelMetrics.margin) }
                 if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
                 header(card, conditions)
                 actions(card)

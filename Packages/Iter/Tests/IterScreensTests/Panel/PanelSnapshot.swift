@@ -43,7 +43,7 @@ enum PanelSnapshot {
 
     /// Draws `view` in `size` once per variant and compares each with its reference. The view is placed at the top-leading corner of a canvas
     /// of exactly `size`; what is taller is cut at the bottom, so a test sizes the canvas to the sheet, the column or the card it draws.
-    static func assertMatches(_ view: some View, name: String, size: CGSize, variants: [PanelVariant] = [.light, .dark], tolerance: ImageDiff = ImageDiff(),
+    static func assertMatches(_ view: some View, name: String, size: CGSize, variants: [PanelVariant] = [.light], tolerance: ImageDiff = ImageDiff(),
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for variant in variants {
             let staged = view

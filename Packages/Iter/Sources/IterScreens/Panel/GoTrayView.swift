@@ -67,6 +67,7 @@ public struct GoTrayView: View {
         if !l.display.isEmpty { Text(l.display).font(IterFont.display).foregroundStyle(IterText.primary).lineLimit(1).fixedSize() }
     }
 
+    /// Navigate, Resume and Close are the prominent action, 124 × 44; Done Here is the quiet one (DESIGN 7.1).
     private func button(_ action: GoTrayLines.Action) -> some View {
         let title: String
         switch action {
@@ -76,13 +77,9 @@ public struct GoTrayView: View {
         case .close: title = String(localized: "Close", locale: locale)
         }
         return Button {} label: {
-            Group {
-                if action == .navigate { Label(title, systemImage: "location.fill") } else { Text(title) }
-            }
-            .font(IterFont.headline).frame(minWidth: 124 - 32, minHeight: PanelMetrics.target)
+            if action == .navigate { Label(title, systemImage: "location.fill").font(IterFont.headline) } else { Text(title).font(IterFont.headline) }
         }
-        .buttonBorderShape(.capsule)
-        .modifier(TrayButtonStyle(isProminent: action != .doneHere))
+        .buttonStyle(PanelCapsuleStyle(isProminent: action != .doneHere, width: 124))
     }
 
     /// "Live sky" and the compact chip with its score: "Forecast" instead while the number is a forecast.
@@ -114,8 +111,7 @@ public struct GoTrayView: View {
         HStack(spacing: 8) {
             ForEach([driving ? String(localized: "I'm Here", locale: locale) : String(localized: "Leave Now", locale: locale),
                      String(localized: "Skip Stop", locale: locale), String(localized: "End Trip", locale: locale)], id: \.self) { title in
-                Button {} label: { Text(title).font(IterFont.body).frame(maxWidth: .infinity, minHeight: PanelMetrics.target) }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                Button {} label: { Text(title).font(IterFont.body) }.buttonStyle(PanelCapsuleStyle(fills: true))
             }
         }
         if let sky = s.sky { skyModule(sky, s) }
@@ -158,7 +154,7 @@ public struct GoTrayView: View {
         let zone = GoTrayText.zone(s)
         let stop = s.next ?? s.current
         let day = LocalDay(now, in: zone)
-        let left = s.remainingCount + (s.next == nil ? 0 : 1)
+        let left = (s.schedule ?? []).filter { $0.stop.dayIndex == stop?.dayIndex }.count
         let events = stop.map { Astronomy().sunEvents(on: day, at: $0.coordinate, in: zone) }
         let windows = (s.schedule ?? []).compactMap { item -> TimeSpan? in
             guard let a = item.stop.windowStart, let b = item.stop.windowEnd, LocalDay(a, in: zone) == day else { return nil }
@@ -168,7 +164,7 @@ public struct GoTrayView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Today").font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Text(String(localized: "\(InflectedCount.stops(left, locale: locale)) left today", locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                if left > 0 { Text(String(localized: "\(InflectedCount.stops(left, locale: locale)) left today", locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
             }
             if let events {
                 LightBar(day: LightBar.Day(start: day.start(in: zone), end: day.adding(days: 1).start(in: zone), zone: zone, civilDawn: events.civilDawn, sunrise: events.sunrise,
@@ -177,15 +173,6 @@ public struct GoTrayView: View {
                          summary: String(localized: "Light today. \(InflectedCount.stops(left, locale: locale)) left.", locale: locale))
             }
         }
-    }
-}
-
-/// The tray's button: prominent for the one action, bordered for Done Here (DESIGN 7.1). Content on the panel, never glass.
-private struct TrayButtonStyle: ViewModifier {
-    var isProminent: Bool
-
-    func body(content: Content) -> some View {
-        if isProminent { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
     }
 }
 

@@ -55,16 +55,14 @@ public struct TripView: View {
             } description: {
                 Text("Add a saved place, or search and choose Add to Trip.")
             } actions: {
-                Button("Add Stop") {}.buttonStyle(.bordered)
+                Button("Add Stop") {}.buttonStyle(PanelCapsuleStyle())
             }
         } else {
             dayStrip
             if let day = dayHeader { dayTitle(day) }
             timeline
-            Button { } label: {
-                Label(String(localized: "Add Stop", locale: locale), systemImage: "plus.circle.dashed").frame(minHeight: PanelMetrics.target)
-            }
-            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            Button {} label: { Label(String(localized: "Add Stop", locale: locale), systemImage: "plus.circle.dashed").font(IterFont.body) }
+                .buttonStyle(PanelCapsuleStyle())
         }
     }
 
@@ -81,18 +79,18 @@ public struct TripView: View {
     // MARK: Header
 
     private func headerView(_ h: BuildHeader) -> some View {
-        let distance = TimeText.roadDistance(meters: h.drivingMeters, locale: locale)
         let facts: [FactPairs.Fact] = [
             .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
             .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
             .init(String(localized: "Driving", locale: locale), TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), h.drivingIncludesEstimate ? String(localized: "about \(distance)", locale: locale) : distance),
+            .init(String(localized: "Distance", locale: locale), TimeText.roadDistance(meters: h.drivingMeters, locale: locale)),
         ]
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                startTrip(h)
+            let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            // Start Trip sits beside the name; when the text size leaves the name no room it goes under it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
+                VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
             }
             FactPairs(facts, columns: 4)
         }
@@ -102,8 +100,7 @@ public struct TripView: View {
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
         #if os(iOS)
         if (0...1).contains(today.days(until: h.startDay)) {
-            Button {} label: { Text("Start Trip").font(IterFont.headline).frame(minWidth: 112 - 24, minHeight: PanelMetrics.target) }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: 112))
         }
         #endif
     }

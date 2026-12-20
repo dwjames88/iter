@@ -180,7 +180,9 @@ enum PlaceText {
 
     /// The Now module's line: "Canyonlands Field (KCNY) · 24 mi · 18 min ago"; a military airfield adds the engine's own origin label.
     static func stationLine(_ o: StationObservation, now: Date, zone: TimeZone, locale: Locale) -> String {
-        var parts = [[o.stationName, o.stationID.map { "(\($0))" }].compactMap { $0 }.joined(separator: " ")]
+        let name = o.stationName ?? ""
+        let id = o.stationID.flatMap { name.contains($0) || name.contains("(") ? nil : "(\($0))" }
+        var parts = [[o.stationName, id].compactMap { $0 }.joined(separator: " ")]
         if o.isMilitary { parts.append(o.originLabel) }
         if let km = o.distanceKm { parts.append(TimeText.distance(kilometers: km, locale: locale)) }
         parts.append(DataText.sourceAge(of: o.observedAt, now: now, in: zone, locale: locale))

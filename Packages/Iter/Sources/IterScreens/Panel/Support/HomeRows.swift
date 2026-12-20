@@ -26,7 +26,7 @@ struct FolderRowView: View {
         Button(action: action) {
             HStack(spacing: 0) {
                 Image(systemName: "folder").font(IterFont.subheadline).foregroundStyle(IterText.primary)
-                    .frame(width: circle, height: circle).background(.fill.tertiary, in: .circle)
+                    .frame(width: circle, height: circle).background(ModuleFill(), in: .circle)
                     .padding(.trailing, 12).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
@@ -92,7 +92,7 @@ struct RecentRow: View {
         Button(action: action) {
             HStack(spacing: sheet ? 12 : 8) {
                 Image(systemName: "clock").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
-                    .frame(width: sheet ? symbol : 16, height: sheet ? symbol : 16).background(sheet ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .circle)
+                    .frame(width: sheet ? symbol : 16, height: sheet ? symbol : 16).background(sheet ? AnyShapeStyle(ModuleFill()) : AnyShapeStyle(.clear), in: .circle)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(IterFont.body).foregroundStyle(IterText.primary).lineLimit(1).truncationMode(.tail)
                     if sheet, let detail { Text(detail).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
@@ -132,7 +132,7 @@ struct CategoryChips: View {
                             .labelStyle(.titleAndIcon)
                             .padding(.horizontal, 14)
                             .frame(minHeight: 36)
-                            .background(.fill.tertiary, in: .capsule)
+                            .background(ModuleFill(), in: .capsule)
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
