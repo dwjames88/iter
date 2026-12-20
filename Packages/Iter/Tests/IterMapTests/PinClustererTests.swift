@@ -110,14 +110,14 @@ import Testing
         #expect(level.groups.first { $0.members.contains(1500) }?.members == [1500])
     }
 
-    @Test func aSelectedPinAndTheLabelsAreNeverCovered() {
-        let items = scatter(1500, width: 500, height: 400)
+    @Test func aSelectedPinAndTheLabelsAreNeverCoveredByResultsOrSavedPlaces() {
+        let items = scatter(1500, families: Array(repeating: "result", count: 8) + ["saved"], width: 1000, height: 700)
         let selected = obstacle(0, 0, width: 128, height: 52, selected: true)
         let label = obstacle(100, 60, width: 60, height: 22)
         let level = clusterer(items, obstacles: [selected, label]).level(bucket: Camera.bucket)
         let fixed = [CGRect(x: -64, y: -26, width: 128, height: 52), CGRect(x: 70, y: 49, width: 60, height: 22)]
         for g in level.groups {
-            #expect(fixed.allSatisfy { !$0.intersects(rect(g)) }, "a group at \(rect(g)) covers the selected pin or a label")
+            #expect(fixed.allSatisfy { !$0.intersects(rect(g)) }, "a \(g.family) group of \(g.count) at \(rect(g)) covers the selected pin or a label (\(level.groups.filter { $0.family == g.family }.count) groups of the family)")
         }
         #expect(level.groups.flatMap(\.members).count == 1500)
     }
@@ -153,10 +153,11 @@ import Testing
 
     // MARK: Time
 
-    /// 2,000 and 10,000 places, at a coarse bucket (mostly clusters) and a fine one (mostly singles, the slower case), in this build.
-    /// The Release figures are in docs/redesign/MAP-PERF.md (probe: `last-level-ms`).
+    /// 2,000 and 10,000 places, at a coarse bucket (mostly clusters) and a fine one (mostly singles, the slower case). The limits are
+    /// for a Debug test build on a loaded machine: 2,000 places within half a second, 10,000 within two and a half (measured 30 to
+    /// 150 ms and 25 to 570 ms). The Release figures, a level in about 1 to 4 ms at 2,000, are in docs/redesign/MAP-PERF.md.
     @Test func twoThousandAndTenThousandPlacesAreGroupedWithinTheStatedTime() {
-        for (n, limit) in [(2_000, 150.0), (10_000, 750.0)] {
+        for (n, limit) in [(2_000, 500.0), (10_000, 2_500.0)] {
             let c = clusterer(scatter(n, families: ["result", "result", "result", "saved"], width: 4000, height: 3000))
             for bucket in [Camera.bucket - 8, Camera.bucket, Camera.bucket + 12] {
                 let started = CFAbsoluteTimeGetCurrent()

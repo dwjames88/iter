@@ -54,7 +54,7 @@ struct PinClusterer: Sendable, Equatable {
         var y: Double
         var box: Box
         /// The selected pin keeps every family clear (it is drawn on top of everything). Labels, direction marks and the dropped
-        /// pin keep the dense families clear (results), as do the groups of the other families.
+        /// pin keep the dense families clear (results and saved places), as do the groups of the other families.
         var keepsEveryFamilyClear = false
     }
 
@@ -86,10 +86,11 @@ struct PinClusterer: Sendable, Equatable {
 
     /// `items` must be in seeding order already: the controller sorts by priority, then by the flattener's order. Families are
     /// placed in `familyOrder` (stops, saved places, then results), each keeping clear of the selected pin and of the groups of the
-    /// families placed before it. A dense family (results) also keeps clear of every other obstacle (labels, direction marks, the
-    /// dropped pin), so a result cluster never covers a stop, a saved place, a label or the selected pin.
+    /// families placed before it. A dense family (results and saved places) also keeps clear of every other obstacle (labels,
+    /// direction marks, the dropped pin), so a result cluster never covers a stop, a saved place, a label or the selected pin. Stops
+    /// do not: a stop beside a leg label is never absorbed into another stop's group for it.
     init(items: [Item], footprints: [String: Footprint], familyOrder: [String] = ["stop", "saved", "stop-dim", "result"],
-         denseFamilies: Set<String> = ["result"], obstacles: [Obstacle] = []) {
+         denseFamilies: Set<String> = ["result", "saved"], obstacles: [Obstacle] = []) {
         self.items = items
         self.footprints = footprints
         self.familyOrder = familyOrder
