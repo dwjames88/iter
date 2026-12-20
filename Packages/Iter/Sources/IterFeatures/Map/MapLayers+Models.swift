@@ -1,4 +1,5 @@
 import Foundation
+import IterGoActivity
 import IterModel
 
 /// The map's layers from the models (DESIGN.md 3.1, 3.2): what Find, the Library and the open trip hold, as the values the map draws.
@@ -11,8 +12,12 @@ import IterModel
 public enum ModelLayers {
     /// Results, saved places, the open trip and the searched area, in one value. A saved place that is a result, or a stop of the open
     /// trip, is drawn once, as that. `trip` is the open trip's model, or nil when no trip is open.
-    public static func layers(find: FindModel, library: LibraryModel, trip: BuildModel?,
+    ///
+    /// While Go runs (`go` is the Go tray's snapshot) the map draws only Go's own content (`go(_:)`): you, the leg to the next stop and
+    /// that stop. Nothing else competes with it.
+    public static func layers(find: FindModel, library: LibraryModel, trip: BuildModel?, go: GoSnapshot? = nil,
                               symbol: (PlaceCategory) -> String, time: (Date, TimeZone) -> String) -> MapLayers {
+        if let go, let running = Self.go(go) { return running }
         let results = results(find: find, time: time)
         let trip = trip.flatMap(Self.trip(of:))
         let drawn = Set(results.map(\.placeID)).union(trip?.stops.compactMap(\.placeID) ?? [])
@@ -29,6 +34,18 @@ public enum ModelLayers {
                              window: row.score?.kind, timeText: row.score.map { time($0.start, $0.timeZone) },
                              isLowConfidence: row.score?.isLowConfidence ?? false, isSaved: row.isSaved)
         }
+    }
+
+    /// Go, while a trip runs (DESIGN.md 7.1, wireframes 07 and 08): where you are, the leg from there to the next stop, and the next stop
+    /// as a stop pin on its own (the shell selects it). Nil when nothing runs (idle or finished) or there is no next stop. With no road
+    /// path in the snapshot the leg is the straight line between the two; the Go model's own road path replaces it in phase 2.
+    public static func go(_ snapshot: GoSnapshot) -> MapLayers? {
+        guard snapshot.phase != .idle, snapshot.phase != .finished, let next = snapshot.next, let tripID = snapshot.tripID else { return nil }
+        let stop = StopPin(tripID: tripID, stopID: next.id, coordinate: next.coordinate, name: next.name, number: next.number,
+                           role: next.kind == .lodging ? .lodging : .stop, day: next.dayIndex)
+        let leg = snapshot.here.map { [$0, next.coordinate] } ?? []
+        return MapLayers(trip: TripLayer(tripID: tripID, activeDay: next.dayIndex, stops: [stop]),
+                         go: GoLayer(remainingPath: leg, you: snapshot.here, nextStop: next.coordinate))
     }
 
     /// Your saved places and own spots, except those in `excluding`.

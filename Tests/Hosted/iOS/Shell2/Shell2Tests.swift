@@ -74,6 +74,7 @@ final class Shell2Harness<Content: View> {
 
 typealias PhoneHarness = Shell2Harness<PhoneShell2>
 typealias PanelHarness = Shell2Harness<SheetPanel>
+typealias MapHarness = Shell2Harness<Shell2Map>
 
 extension Shell2Harness where Content == SheetPanel {
     /// The sheet's content on its own, in the window: a presented sheet is not drawn offscreen, a hosted view is.
@@ -222,5 +223,33 @@ extension Shell2Harness where Content == PhoneShell2 {
         #expect(go.mark.bottom == 240.5 + 10 - 34, "the mark sits above the Go tray, not above Home's small sheet")
         let raised = resting.insets(top: 437, detent: .medium, lowest: 204, screenHeight: 874, safe: safe)
         #expect(raised.mark.bottom == go.mark.bottom)
+    }
+}
+
+/// Go on the map (7.1): the layers the Go sample gives, the next stop selected, and the one camera command that frames you and it.
+@MainActor
+@Suite(.serialized) struct Shell2GoMapTests {
+    @Test func enteringGoDrawsYouTheLegAndTheSelectedNextStopAndFramesThemOnce() async throws {
+        let h = try MapHarness(CGSize(width: 402, height: 874), switches: ["-IterPanel", "go", "-IterGoSample", "leaveSoon"]) { Shell2Map(shell: $0) }
+        let session = h.shell.session
+        #expect(await h.wait { session.layers.go != nil }, "Go's layers are on the map")
+        let go = try #require(session.layers.go)
+        let stop = try #require(session.layers.trip?.stops.first)
+        #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
+        #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
+
+        // The framing waits for the map's size and the shell's insets, which the sheet gives it on the phone.
+        #expect(session.selection == nil, "nothing is selected before the map can be framed")
+        session.setInsets(MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: 0))
+        #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
+        #expect(session.isFollowingGo)
+        let command = try #require(session.command)
+        #expect(command.reason == .goFollowing, "you and the next stop are framed (rule 13), not the trip")
+        guard case .fit(let region) = command.action else { Issue.record("not a fit: \(command.action)"); return }
+        #expect(region.contains(go.you!) && region.contains(stop.coordinate), "the box holds both")
+        let serial = command.serial
+        h.navigator.detent = .medium
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.command?.serial == serial, "no second command: following and reframing are phase 2's")
     }
 }
