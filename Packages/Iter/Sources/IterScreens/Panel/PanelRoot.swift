@@ -123,12 +123,7 @@ public struct PanelRoot: View {
 
     private var tripMenu: some View {
         PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the trip's More menu")) {
-            Button(String(localized: "Rename", locale: locale), systemImage: "pencil") {}
-            Button(String(localized: "Change Dates…", locale: locale), systemImage: "calendar") {}
-            Button(String(localized: "Set Start Place…", locale: locale), systemImage: "mappin.and.ellipse") {}
-            Button(String(localized: "Duplicate", locale: locale), systemImage: "plus.square.on.square") {}
-            Button(String(localized: "Move to Folder", locale: locale), systemImage: "folder") {}
-            Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+            PanelTripMenuItems()
         }
     }
 }
