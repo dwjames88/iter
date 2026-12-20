@@ -83,7 +83,8 @@ import Testing
 
     @Test func layersBecomeAnnotationsAndAnUpdateTouchesOnlyWhatChanged() {
         let (session, c) = make()
-        let pins = Fixtures.results(50)
+        let pins = Fixtures.grid(50)
+        c.look()
         session.layers.results = pins
         c.sync()
         #expect(c.mapView.annotations.count == 50)
@@ -121,7 +122,8 @@ import Testing
 
     @Test func removedPlacesLeaveTheMap() {
         let (session, c) = make()
-        session.layers.results = Fixtures.results(10)
+        c.look()
+        session.layers.results = Fixtures.grid(10)
         c.sync()
         session.layers.results = Array(session.layers.results.prefix(4))
         c.sync()
@@ -131,24 +133,26 @@ import Testing
 
     @Test func theSelectedPinLeavesClusteringAndComesBackWhenDeselected() {
         let (session, c) = make()
-        let pins = Fixtures.results(5)
+        let pins = Fixtures.grid(5)
+        c.look()
         session.layers.results = pins
         c.sync()
         let id = pins[2].placeID
         session.select(.place(id), from: .panel)
         c.sync()
         let selected = c.mapView.annotations.compactMap { $0 as? IterAnnotation }.first { $0.annotationID == "result:\(id.uuidString)" }
-        #expect(selected?.spec.clusteringIdentifier == nil)
+        #expect(selected?.spec.clusterFamily == nil)
         #expect(selected?.spec.priority == .required)
         #expect(c.mapView.selectedAnnotations.count == 1)
         #expect((c.mapView.selectedAnnotations.first as? IterAnnotation)?.annotationID == "result:\(id.uuidString)")
-        #expect(c.mapView.annotations.count == 5)        // re-made, not duplicated
+        // The same annotation in its new look, not a second one.
+        #expect(c.mapView.annotations.compactMap { $0 as? IterAnnotation }.filter { $0.annotationID == "result:\(id.uuidString)" }.count == 1)
 
         session.clearSelection()
         c.sync()
         #expect(c.mapView.selectedAnnotations.isEmpty)
         let back = c.mapView.annotations.compactMap { $0 as? IterAnnotation }.first { $0.annotationID == "result:\(id.uuidString)" }
-        #expect(back?.spec.clusteringIdentifier == "result")
+        #expect(back?.spec.clusterFamily == "result")
     }
 
     @Test func selectionFromThePanelDoesNotMoveTheCameraThroughTheMap() {
@@ -267,15 +271,16 @@ import Testing
     @MainActor
     final class FakeAnnotationProvider: MapAnnotationProviding {
         func annotationSpecs(for context: MapDrawContext) -> [AnnotationSpec] {
-            [AnnotationSpec(id: "extra", coordinate: Fixtures.moab, content: PinContent(kind: .dropped, isSelected: true), title: "Extra",
-                            selection: nil, clusteringIdentifier: nil, priority: .required, raisesToFront: false, isDraggable: false)]
+            [AnnotationSpec(id: "extra", coordinate: Camera.coordinate(0, 250), content: PinContent(kind: .dropped, isSelected: true), title: "Extra",
+                            selection: nil, clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false)]
         }
     }
 
     @Test func extraAnnotationsAreDiffedWithTheRest() {
         let (session, c) = make()
         c.register(annotationProvider: FakeAnnotationProvider())
-        session.layers.results = Fixtures.results(3)
+        c.look()
+        session.layers.results = Fixtures.grid(3)
         c.sync()
         #expect(ids(c).contains("extra"))
         #expect(c.mapView.annotations.count == 4)

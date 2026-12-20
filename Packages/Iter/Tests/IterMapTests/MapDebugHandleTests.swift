@@ -21,8 +21,11 @@ import Testing
         let report = handle.seedPins(count: 500, center: Fixtures.moab, span: 0.5)
         #expect(report.count == 500)
         #expect(session.layers.results.count == 500)
-        #expect(c.mapView.annotations.count == 500)
         #expect(handle.annotationCount == 500)
+        // MapKit holds what the clusterer hands over for the camera, not all 500; every place is in one of them.
+        #expect(handle.handedCount > 0 && handle.handedCount <= ClusterEngine.maximumHanded)
+        let view = handle.placesInView()
+        #expect(view.inView == 500 && view.covered == 500)
         #expect(report.applyMilliseconds > 0)
         handle.clearPins()
         #expect(c.mapView.annotations.isEmpty)
@@ -51,7 +54,10 @@ import Testing
         #expect(session.layers.results.count + session.layers.saved.count == 1000)
         #expect(session.layers.saved.contains { $0.isOwnSpot })
         #expect(session.layers.results.count > session.layers.saved.count)
-        #expect(c.mapView.annotations.count == 1000)
+        #expect(handle.annotationCount == 1000)
+        let view = handle.placesInView()
+        #expect(view.inView == 1000 && view.covered == 1000)
+        #expect(c.mapView.annotations.count <= ClusterEngine.maximumHanded)
     }
 
     @Test func savedMixIsTheOldRigsLoad() {
