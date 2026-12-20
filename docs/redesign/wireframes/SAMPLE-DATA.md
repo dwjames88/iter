@@ -26,7 +26,7 @@ Written 6 December 2026, revised the same day after REVIEW-2. Every number in th
 
 **Sizes.** The frames are drawn with the UI kit's built chip sizes (DESIGN 4.1) and the first-build decisions on phone rows, the week grid and the stop line (DESIGN, "Changes after the first build").
 
-**Formats.** US English, as the simulator shows by default: 12-hour clock, miles, Fahrenheit, mph, "35%". The engine's values are metric; conversions are below. A clock time is the engine's instant cut to the minute (7:25:47 shows as 7:25 AM). A duration between two clock times is the difference of the two times as shown (DESIGN 6.1).
+**Formats.** US English, as the simulator shows by default: 12-hour clock, miles, Fahrenheit, mph, "35%". The engine's values are metric; conversions are below. A clock time is the engine's instant cut to the minute (7:25:47 shows as 7:25 AM). A duration between or beside two clock times is the difference of the two times as shown (DESIGN 6.1), never the engine's seconds rounded on their own.
 
 ## 1. Library (frames 01 to 04, 10)
 
@@ -116,7 +116,7 @@ Day 3 is two light stops after a night at Lodging in Moab (stop 5, fixed arrival
 | | Set up (`setUpBy`) | 15:54:44 | 15:54:44 | 3:54 PM, 20 min |
 | 7 | Delicate Arch, golden hour starts (`window.start`, sun at +6°) | 16:14:44 | 16:14:44 | 4:14 PM; score 77 |
 | | Window ends at sunset | 16:56:21 | 16:56:21 | 4:56 PM |
-| | **Terrain** (`LightWindow.effectiveSpan`, from the stop's conditions report) | Mesa Arch: direct light from 07:34:01 (493 s after sunrise). Delicate Arch: direct light until 16:46:21 (600 s before sunset) | the same | Mesa Arch: "Sunrise · until 8:07 AM", "Ridge hides the first 8 min". Delicate Arch: "Golden hour · until 4:46 PM", "Ridge hides the last 10 min" (E24) |
+| | **Terrain** (`LightWindow.effectiveSpan`, from the stop's conditions report) | Mesa Arch: direct light from 07:34:01 (493 s after sunrise). Delicate Arch: direct light until 16:46:21 (600 s before sunset) | the same | Mesa Arch: "Sunrise · until 8:07 AM", "Ridge hides the first 9 min" (7:25 to 7:34 as displayed; the engine's 493 s is not rounded on its own), and the place card for that day reads "Sun clears the ridge at 7:34 AM, 9 min after sunrise". Delicate Arch: "Golden hour · until 4:46 PM", "Ridge hides the last 10 min" (4:46 to 4:56) (E24) |
 
 - The leave from the lodging has no spare figure and no fit word: the engine does not check a departure after an overnight stay.
 - Driving by day, each the sum of the durations shown: Tue 7 min, Wed 343 min (5 h 43 min), Thu 95 min, Fri 150 min (2 h 30 min); 595 min in all, which is the trip's 9 h 55 min. The engine now reports exactly these.

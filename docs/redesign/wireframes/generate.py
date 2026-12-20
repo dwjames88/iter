@@ -239,7 +239,7 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
         ("step", "6:46 AM", "Park · 9 min margin", None),
         ("step", "6:55 AM", "Walk in · 10 min", None),
         ("step", "7:05 AM", "Set up · 20 min", None),
-        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82, "Ridge hides the first 8 min"), None),
+        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82, "Ridge hides the first 9 min"), None),
         ("spare", "8:07 AM", "Spare 5 h 50 min", None),
         ("leave", "1:57 PM", "Leave Mesa Arch", ("check", "Fits")),
         ("drive", None, "57 min · 41 mi", "Estimated"),
