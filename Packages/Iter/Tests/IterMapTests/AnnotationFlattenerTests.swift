@@ -18,7 +18,7 @@ import Testing
         #expect(s.count == 12)
         for (i, id) in ids.enumerated() {
             let spec = s["result:\(id.uuidString)"]
-            #expect(spec?.clusteringIdentifier == "result")
+            #expect(spec?.clusterFamily == "result")
             #expect(spec?.priority == (i + 1 <= 10 ? .high : .low))
             #expect(spec?.selection == .place(id))
         }
@@ -27,8 +27,8 @@ import Testing
     @Test func savedPlacesAndOwnSpotsClusterOnlyWithEachOtherAndAreRequired() {
         let a = UUID(), b = UUID()
         let s = specs(MapLayers(saved: [Fixtures.saved(a), Fixtures.saved(b, own: true)]))
-        #expect(s["saved:\(a.uuidString)"]?.clusteringIdentifier == "saved")
-        #expect(s["saved:\(b.uuidString)"]?.clusteringIdentifier == "saved")
+        #expect(s["saved:\(a.uuidString)"]?.clusterFamily == "saved")
+        #expect(s["saved:\(b.uuidString)"]?.clusterFamily == "saved")
         #expect(s["saved:\(a.uuidString)"]?.priority == .required)
     }
 
@@ -60,8 +60,8 @@ import Testing
         let s = specs(MapLayers(trip: trip))
         let active = s["stop:\(stops[0].stopID.uuidString)"]
         let other = s["stop:\(stops[1].stopID.uuidString)"]
-        #expect(active?.clusteringIdentifier == "stop" && active?.priority == .required)
-        #expect(other?.clusteringIdentifier == "stop-dim" && other?.priority == .high)
+        #expect(active?.clusterFamily == "stop" && active?.priority == .required)
+        #expect(other?.clusterFamily == "stop-dim" && other?.priority == .high)
         #expect(other?.content.reuseIdentifier == "stop-dim")
     }
 
@@ -70,12 +70,12 @@ import Testing
         let layers = MapLayers(results: [Fixtures.result(id), Fixtures.result(other, rank: 2)])
         let s = specs(layers, selection: .place(id))
         let selected = s["result:\(id.uuidString)"]
-        #expect(selected?.clusteringIdentifier == nil)
+        #expect(selected?.clusterFamily == nil)
         #expect(selected?.priority == .required)
         #expect(selected?.raisesToFront == true)
         #expect(selected?.content.isSelected == true)
         #expect(selected?.content.name == "Mesa Arch")
-        #expect(s["result:\(other.uuidString)"]?.clusteringIdentifier == "result")
+        #expect(s["result:\(other.uuidString)"]?.clusterFamily == "result")
         #expect(s["result:\(other.uuidString)"]?.raisesToFront == false)
     }
 
@@ -104,7 +104,7 @@ import Testing
         let s = specs(MapLayers(droppedPin: DroppedPin(coordinate: Fixtures.moab)))
         let d = s["dropped"]
         #expect(d?.content.isSelected == true)
-        #expect(d?.clusteringIdentifier == nil)
+        #expect(d?.clusterFamily == nil)
         #expect(d?.priority == .required)
     }
 
@@ -145,7 +145,7 @@ import Testing
         #expect(s["leg-direction:ok"] != nil && s["leg-direction:tight"] != nil)
         #expect(s["leg-direction:otherDay"] == nil)
         #expect(s["leg-direction:ok"]?.priority == .high)
-        #expect(s["leg-direction:ok"]?.clusteringIdentifier == nil)
+        #expect(s["leg-direction:ok"]?.clusterFamily == nil)
         guard case .legDirection(let b)? = s["leg-direction:ok"]?.content.kind else { Issue.record("expected a direction"); return }
         #expect(b % 5 == 0)
     }
@@ -179,7 +179,7 @@ import Testing
     func spec(_ i: Int, score: Int = 50, at lat: Double = 38.5) -> AnnotationSpec {
         AnnotationSpec(id: "r\(i)", coordinate: Coordinate(latitude: lat, longitude: -109.5),
                        content: PinContent(kind: .result(.init(score: score, window: .goldenEvening, timeText: nil, lowConfidence: false, saved: false))),
-                       title: "t", selection: nil, clusteringIdentifier: "result", priority: .low, raisesToFront: false, isDraggable: false)
+                       title: "t", selection: nil, clusterFamily: "result", priority: .low, raisesToFront: false, isDraggable: false)
     }
 
     @Test func nothingChangedIsAnEmptyDiff() {

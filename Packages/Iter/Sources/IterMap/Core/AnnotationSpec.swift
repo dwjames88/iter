@@ -19,14 +19,21 @@ struct AnnotationSpec: Hashable, Sendable {
     var title: String
     /// What tapping it selects; nil for labels and direction marks, which are not selectable.
     var selection: MapSelection?
-    /// Annotations with the same identifier cluster when their frames collide; different identifiers never merge (3.3).
-    var clusteringIdentifier: String?
+    /// The family `PinClusterer` groups it with when pictures would collide ("result", "saved", "stop", "stop-dim"); nil never
+    /// clusters. Different families never merge (3.3). MapKit never sees it: MapKit's own clustering is not used.
+    var clusterFamily: String?
     var priority: AnnotationPriority
     /// The selected annotation is drawn above everything else.
     var raisesToFront: Bool
     var isDraggable: Bool
+    /// For a cluster the clusterer made: the ids of the places in it. A tap zooms to them (3.3 point 4).
+    var clusterMembers: [String]? = nil
+    /// For a leg label: the leg's path. The label sits at `coordinate`, the middle of the leg, and the clusterer moves it along the
+    /// path, or beside it, where something else is drawn at the middle (`PinClusterer.placeLabel`).
+    var slidesAlong: [Coordinate]? = nil
 
-    var isSelectable: Bool { selection != nil }
+    var isSelectable: Bool { selection != nil || clusterMembers != nil }
+    var isCluster: Bool { clusterMembers != nil }
 }
 
 /// What turning one set of specs into the next involves.

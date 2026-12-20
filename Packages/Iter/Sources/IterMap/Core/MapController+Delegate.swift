@@ -9,41 +9,25 @@ extension MapController: MKMapViewDelegate {
     // MARK: Views and clusters
 
     public func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
-        if annotation is MKUserLocation { return nil }
-        let identifier: String
-        if let pin = annotation as? IterAnnotation {
-            identifier = pin.spec.content.reuseIdentifier
-        } else if annotation is MKClusterAnnotation {
-            identifier = "cluster"
-        } else {
-            return nil   // Apple's own features and anything else: MapKit draws them.
-        }
+        // Apple's own features, the user location and anything else: MapKit draws them. MapKit makes no clusters (`PinClusterer`).
+        guard let pin = annotation as? IterAnnotation else { return nil }
         statistics.viewRequests += 1
-        let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier, for: annotation)
+        let view = mapView.dequeueReusableAnnotationView(withIdentifier: pin.spec.content.reuseIdentifier, for: annotation)
         guard let pinView = view as? IterAnnotationView else { return view }
         pinView.source = self
         pinView.configure()
         return pinView
     }
 
-    public func mapView(_ mapView: MKMapView, clusterAnnotationForMemberAnnotations memberAnnotations: [any MKAnnotation]) -> MKClusterAnnotation {
-        let cluster = MKClusterAnnotation(memberAnnotations: memberAnnotations)
-        if let content = ClusterSummary.content(for: memberAnnotations) {
-            cluster.title = ClusterSummary.accessibilityTitle(for: content)
-        }
-        clusters.add(cluster)
-        return cluster
-    }
-
     // MARK: Selection
 
     public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
         guard let session else { return }
-        if let cluster = view.annotation as? MKClusterAnnotation {
+        if let cluster = view.annotation as? IterAnnotation, let memberIDs = cluster.spec.clusterMembers {
             // A cluster is not selectable: tapping it zooms to its members (3.3 point 4, rule 9).
             mapView.deselectAnnotation(cluster, animated: false)
-            let members = cluster.members.compactMap { pin in
-                pin.spec.selection.map { MapPinRef(selection: $0, coordinate: pin.spec.coordinate) }
+            let members = memberIDs.compactMap { clustering.place(id: $0) }.compactMap { place in
+                place.selection.map { MapPinRef(selection: $0, coordinate: place.coordinate) }
             }
             session.clusterTapped(members: members)
             scheduleSync()
@@ -81,9 +65,13 @@ extension MapController: MKMapViewDelegate {
         currentMoveWasProgrammatic = command || isBenchmarking
     }
 
-    public func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {}
+    /// Every frame of a gesture or an animation: the clusterer hands over again if the camera went far enough or crossed a bucket.
+    public func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+        cameraMoved()
+    }
 
     public func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+        cameraMoved()
         guard let session else { return }
         let programmatic = currentMoveWasProgrammatic
         currentMoveWasProgrammatic = false

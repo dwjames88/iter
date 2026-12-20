@@ -54,6 +54,7 @@ extension MapController {
 
     /// The size arrived or changed: tell the session, and run any command that was waiting for a size.
     func sizeChanged() {
+        cameraMoved()
         guard let session else { return }
         publishViewport(to: session)
         scheduleSync()
