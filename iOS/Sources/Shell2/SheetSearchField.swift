@@ -27,7 +27,8 @@ struct SheetSearchField: ViewModifier {
     private var navigator: AppNavigator { models.navigator }
     private static let prompt = "Places, spots or a request"
     /// A root page with no bar starts below the sheet's grabber.
-    private static var grabberClearance: some View { Color.clear.frame(height: 12) }
+    static let grabberHeight: CGFloat = 12
+    private static var grabberClearance: some View { Color.clear.frame(height: grabberHeight) }
 
     // MARK: What the field does (the panel's search row: focus, Return, clear, Cancel)
 

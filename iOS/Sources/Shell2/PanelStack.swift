@@ -48,7 +48,7 @@ struct PanelPage: View {
     @ViewBuilder private var trailing: some View {
         if isCard {
             Button("Share", systemImage: "square.and.arrow.up") {}
-            Button("Close", systemImage: "xmark") { models.find.deselect(); models.navigator.back() }
+            Button(role: .close) { models.find.deselect(); models.navigator.back() }   // one level (D8)
         } else if case .trip = route {
             Button("Share", systemImage: "square.and.arrow.up") {}
             Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
