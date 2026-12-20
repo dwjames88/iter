@@ -1,0 +1,105 @@
+import SwiftUI
+import IterFeatures
+import IterMap
+import IterScreens
+import IterUI
+
+/// iPhone (and an iPad at compact width), as DESIGN.md 1.2 draws it: the one map full screen, and one system sheet over it that is
+/// always up and never dismissed. The panel is the sheet's content; the sheet's detent and the navigator's are kept in step both ways;
+/// the map's insets follow the sheet (3.7).
+struct PhoneShell2: View {
+    let shell: Shell2
+
+    /// 104 pt at the default text size (grabber 20, row 48, gap 8, home-indicator clearance 28), growing with the text to at most 148; the
+    /// Go tray is 204, to at most 280 (1.2). The system adds the home indicator's area below the detent, so the sheet is taller than this.
+    @ScaledMetric(relativeTo: .body) private var smallHeight = 104
+    @ScaledMetric(relativeTo: .body) private var goHeight = 204
+    @State private var sheetFrame = CGRect.zero
+    @State private var resting = SheetResting()
+
+    private var navigator: AppNavigator { shell.navigator }
+    private var lowest: CGFloat { navigator.root == .go ? min(goHeight, 280) : min(smallHeight, 148) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let screen = Screen(height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom, safe: proxy.safeAreaInsets)
+            ZStack { Shell2Map(shell: shell) }
+                .overlay { MapControlCluster(session: shell.session) }
+                .sheet(isPresented: .constant(true)) { sheet }
+                .task(id: InsetsInput(screen: screen, sheet: sheetFrame, lowest: lowest, detent: navigator.detent)) { await publishInsets(screen) }
+        }
+    }
+
+    // MARK: The sheet
+
+    private var sheet: some View {
+        SheetPanel(shell: shell)
+            .environment(\.isOnGlass, true)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheetFrame = $0 }
+            .presentationDetents([small, .medium, .large], selection: selection)
+            .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            .presentationDragIndicator(.visible)
+            .interactiveDismissDisabled()
+    }
+
+    private var small: PresentationDetent { .height(lowest) }
+
+    /// The navigator's detent as the sheet's, and back: a drag writes the navigator, and the navigator moves the sheet.
+    private var selection: Binding<PresentationDetent> {
+        Binding(get: { switch navigator.detent { case .small: small; case .medium: .medium; case .large: .large } },
+                set: { navigator.detent = $0 == .large ? .large : $0 == .medium ? .medium : .small })
+    }
+
+    // MARK: The map's insets
+
+    private struct Screen: Equatable {
+        var height: CGFloat
+        var safe: EdgeInsets
+    }
+
+    private struct InsetsInput: Equatable {
+        var screen: Screen
+        var sheet: CGRect
+        var lowest: CGFloat
+        var detent: PanelDetent
+    }
+
+    /// Reads the sheet's real frame once it has come to rest (a drag restarts the wait), then gives the session the insets of 3.7.
+    private func publishInsets(_ screen: Screen) async {
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled, sheetFrame != .zero else { return }
+        let safe = screen.safe
+        shell.session.setInsets(resting.insets(top: screen.height - sheetFrame.minY, detent: navigator.detent, lowest: lowest, screenHeight: screen.height,
+                                               safe: MapEdgeInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom, trailing: safe.trailing)))
+    }
+}
+
+/// Where the sheet has come to rest, and the map's insets for it (3.7): the mark 10 pt above the sheet's top at small, the framing area
+/// above its current top, and at large the last medium one. Distances are up from the screen's bottom edge, the sheet's gap to the
+/// edge included.
+struct SheetResting: Equatable {
+    /// The sheet's top the last time it rested at small, by the height small had then (home and Go differ).
+    private var smallTops: [CGFloat: CGFloat] = [:]
+    /// The sheet's top at the last resting detent below large.
+    private var mediumTop: CGFloat?
+
+    /// The insets for the sheet at rest at `detent` with its top at `top`. Until the sheet has rested at small the mark is under it, and
+    /// small's own height and the system's 8 pt gap stand in for its top.
+    mutating func insets(top: CGFloat, detent: PanelDetent, lowest: CGFloat, screenHeight: CGFloat, safe: MapEdgeInsets) -> MapInsets {
+        if detent == .small { smallTops[lowest] = top }
+        if detent != .large { mediumTop = top }
+        let sheet = MapInsetsPolicy.PhoneSheet(lowestRestingDetent: smallTops[lowest] ?? lowest + 8, sheetInset: 0, currentTop: mediumTop ?? screenHeight / 2)
+        return MapInsetsPolicy.phone(sheet, systemSafeArea: safe)
+    }
+}
+
+/// The sheet's content (DESIGN.md 1.2): the whole navigator path in one stack, with the search field on the root page.
+struct SheetPanel: View {
+    let shell: Shell2
+
+    var body: some View {
+        PanelStack(shell: shell, path: Binding(get: { shell.navigator.path }, set: { shell.navigator.path = $0 })) { page, level in
+            page.modifier(SheetSearchField(models: shell.models, isShown: PanelScreen(root: shell.navigator.root, top: level) != .goTray))
+        }
+    }
+}

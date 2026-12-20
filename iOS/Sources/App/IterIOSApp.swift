@@ -12,11 +12,15 @@ struct IterIOSApp: App {
         WindowGroup {
             switch IOSLaunch.result {
             case .ready(let shell):
-                #if DEBUG || ITER_RIG
-                if MapProbe.isRequested { MapProbeRoot() } else { IOSRoot(shell: shell) }   // -IterMapProbe (Rig/)
-                #else
-                IOSRoot(shell: shell)
-                #endif
+                if shell.container.options.shell == .new {
+                    Shell2Root(old: shell)   // -IterShell new (phase 1; the switch goes in phase 2)
+                } else {
+                    #if DEBUG || ITER_RIG
+                    if MapProbe.isRequested { MapProbeRoot() } else { IOSRoot(shell: shell) }   // -IterMapProbe (Rig/)
+                    #else
+                    IOSRoot(shell: shell)
+                    #endif
+                }
             case .failed(let failure): IOSStoreFailureView(failure: failure)
             }
         }
