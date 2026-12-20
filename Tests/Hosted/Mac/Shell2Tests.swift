@@ -21,17 +21,22 @@ final class Window2Harness {
     static let sample = ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498",
                          "-IterNow", "2026-12-07T18:20:00-07:00", "-IterShell", "new"]
 
-    let app: AppShell
     let shell: Shell2
     let window: NSWindow
     var navigator: AppNavigator { shell.navigator }
 
-    init(_ size: CGSize = CGSize(width: 1280, height: 820), _ switches: [String] = []) throws {
-        let container = try AppContainer.live(options: LaunchOptions(arguments: Self.sample + switches), bundleID: Snapshot.renderBundleID, environment: [:])
+    /// The app shell and the window's models for the launch switches of a render.
+    static func make(_ switches: [String]) throws -> (AppShell, Shell2) {
+        let container = try AppContainer.live(options: LaunchOptions(arguments: sample + switches), bundleID: Snapshot.renderBundleID, environment: [:])
         let defaults = UserDefaults(suiteName: "iter.shell2.tests.\(UUID().uuidString)")!
-        app = AppShell(container: container, smoke: SmokeSwitches(arguments: []),
+        let app = AppShell(container: container, smoke: SmokeSwitches(arguments: []),
                            updates: UpdateController(updater: nil, defaults: defaults, presentsWindow: false))
-        shell = Shell2(container: container)
+        return (app, Shell2(container: container))
+    }
+
+    init(_ size: CGSize = CGSize(width: 1280, height: 820), _ switches: [String] = []) throws {
+        let (app, shell) = try Self.make(switches)
+        self.shell = shell
         window = HiddenWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -205,6 +210,7 @@ final class Window2Harness {
 
     @Test func theDockingRuleIsTheFreeMapAgainst620() {
         #expect(!Window2Layout.docksCard(freeMapWidth: 620) && Window2Layout.docksCard(freeMapWidth: 619.5))
+        #expect(!Window2Layout.docksCard(freeMapWidth: 0), "a map not measured yet docks nothing, so a launch with a card does not push it")
         #expect(Window2Layout.sidebarVisibility(hasInspector: true, windowWidth: 1039) == .detailOnly)
         #expect(Window2Layout.sidebarVisibility(hasInspector: true, windowWidth: 1040) == .all)
         #expect(Window2Layout.sidebarVisibility(hasInspector: false, windowWidth: 800) == .all, "closing the inspector brings the sidebar back")
