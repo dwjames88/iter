@@ -6,12 +6,14 @@ compiling beside these runs). **The figures of 6 and 7 December were taken on ma
 figure under "The gate on macOS 27.3" was taken in one session on macOS 27.3 with Xcode 27.3.** The gate is P6 of DESIGN.md section
 10 as BUILD-PLAN "Gates" words it; the instruction was "make it accurate, fast".
 
-**Status on 20 December: the clusterer is finished, tested and in, and the gate has not been measured on a quiet machine.** Three
-other workers were building and running simulators beside every set below; the 1-minute load average was 25.7 at the first Mac set, 9.4
-at the second, and 70 to 120 for the last ones (83 and 122 read at 08:32 and 08:3x; the later sets ran before the bench recorded
-the load, so theirs is not known). By the rule below none of them is a gate result: they are the best figures there are, and they
-guide. The full gate (Mac with and without overlays, iOS 27.2 and 26.5, three runs each, current app at 40 pins in the same session)
-is to be run when the machine is quiet.
+**Status on 20 December, evening: the clusterer is finished, tested on the Mac and on both Simulator runtimes (182 tests), and in;
+leg labels keep clear of stops and the camera holds under tilt and rotation (below); the gate has not been measured on a quiet
+machine, and lead 3 (an empty new map at 100 fps against the old app's 117) is narrowed and not solved.** Other workers were
+building and running simulators beside every set below (1-minute load 25 to 530, and 6 to 8 only for the two short sets noted), and
+from 09:16 the Mac session's screen was locked, which stops the render copy's display link, so no Mac figure could be taken after
+that. By the rule below none of the sets is a gate result: they are the best figures there are, and they guide. The full gate (Mac
+with and without overlays, iOS 27.2 and 26.5, three runs each, current app at 40 pins in the same session) is to be run on an idle
+machine with the screen unlocked.
 
 ## The gate, and the one command that runs it
 
@@ -131,6 +133,9 @@ Each was measured against the build before it. "A/B" means saved copies of both 
 | 3 | Replace MapKit's clustering with a model-side clusterer (`PinClusterer`, `ClusterEngine`; below) | MapKit's own clustering pass (`_updateClusterableAnnotationViews`) is the cost where there is no overlay (132 ms/s against 22) and it re-forms clusters during the pan (about 2,300 views created per pan) | 27.2.1, after change 2, 2,000 pins: with overlays p95 20.1 ms, 87.5 fps; **no overlays p95 61.0 to 62.4 ms, 44 fps**, 6,966 view requests per pan | 27.3, disturbed sets (below), 2,000 pins: **both p95 16.7 ms, 101 to 103 fps**; **84 to 90 views created per pan** (one request each), 11 or 12 hand-overs: views created are a count, not a timing, and do not depend on the load | kept |
 | 4 | Every single place handed to MapKit is `.required` | MapKit hides a lower-priority view that comes within 1 to 14 pt of a `.required` one without touching it (`-IterMapProbeDump` lists the hidden views and every view near them), and a place MapKit hides is a place dropped | probe at 2,000 pins: 9 of 86 annotations in view had no view on screen (5 results, the grey stop 2 and the 3 leg direction marks) | 0 places hidden; the three left are leg direction marks, which yield to the leg label by design (3.2) | kept |
 | 5 | Engine refinements, each with a test: the camera's bucket is the one shown, the neighbours worked out ahead off the main thread; the window is padded by a group's reach; levels kept when only a picture changes; coarsening bounded at 16 buckets; no size, hand over only what never clusters | correctness and robustness, no pan effect expected | gate sets before (inherited engine) and after, both disturbed: p95 16.7 ms in every row | same | kept |
+| 6 | Leg labels placed after the ground and before the results, sliding along or beside the leg (section "Leg labels") | at the iPhone's first camera the stops at the ends of a short leg are 60 pt apart and a label sits on both | live iOS 27.2 probe, 2,000 mixed pins, five cameras: 3 overlaps (label over stop end, 3.3 to 6.0 pt) at camera 1, 0 elsewhere | live iOS 27.2: 0 at all five; package tests, 3 view sizes x 5 cameras, Mac and both Simulators: 0 | kept |
+| 7 | The camera under tilt and rotation: the projection's smallest scale, pictures as circles of their corners, a level per (bucket, turned), `visibleMapRect` where MapKit answers the pole ("Tilted and turned maps") | measured: a tilted or turned map needs up to 3.6 times the ground the clusterer assumed | at 55 and 60 degrees pictures lay on each other (needing 2.1 and 2.7 times the vertical room); 0 pins drawn at 75 degrees | 0 overlapping pairs over 2 pt at every pitch to 70 degrees and four headings, at most 1 at 75; the assumed ground is within 1.02 of what is needed at 32 cameras | kept |
+| 8 | Lead 3, the 0-pin gap: six MapKit settings off together (flat elevation, no scale bar, no user location, no rotate or pitch, no POI filter, default emphasis; a temporary switch, not committed) | the settings make MapKit draw more per frame | 0 pins, new map, no overlay: 102.8 fps, p95 16.7, 142 hitches (load 441) | 103.2 fps, p95 16.7, 140 hitches (load 428) | reverted (no effect) |
 
 Pins, clusters, the route labels and the selected pin were checked in captures after change 1 (the logged leg-label positions
 match the picture) and again after changes 3 to 5 (`build/mapperf/shots/c1-2000-default.png`, `-z0.12.png`, `-z0.03.png`, not in git):
@@ -271,6 +276,97 @@ hand-overs has no updates, only annotations entering and leaving); the clusters 
 and 10,000 places (`atMostTwoHundredAndFifty…`, `aVeryDenseViewIsCoarsenedToFitNotDropped`); a cluster shows the count and the best
 score (`aClusterShowsTheCount…`).
 
+## Tilted and turned maps
+
+The control cluster has a 3D button (55 degrees), the map takes two-finger rotation, and the clusterer had been written for a map
+that is north up and flat. Measured on macOS 27.3 with an `MKMapView` of 1,280 x 820 and of 466 x 678 points (the test process, a
+7 x 7 grid over the view, a 72 x 42 pt result chip), with the projection's own matrix at each point: how much more ground the
+pictures need between two anchors, along each map axis, than the clusterer assumed (1.00 is enough):
+
+| Camera | Ground needed, east-west | Ground needed, north-south |
+|---|---:|---:|
+| north up, flat | 1.00 | 1.00 |
+| turned 45 degrees | 1.12 | **1.92** |
+| turned 90 degrees | 0.58 | 1.71 |
+| tilted 35 degrees (the most MapKit takes above about 3 km) | 1.14 | 1.42 |
+| tilted 55 degrees (the 3D control; 800 m up) | 1.17 | **2.12** |
+| tilted 60 degrees (2 km up; the phone's window) | 0.97 | **2.69** |
+| tilted 65 degrees (200 m up) | 1.01 | 3.64 |
+| tilted 55 degrees, turned 45 | 1.70 | **2.92** |
+
+So with the 3D button pressed, pictures lay on each other by more than twice their own height, and `clusterCamera()` (the smallest
+of the four view edges' scales) did not see it: it reads a scale, and a tilted map's scale is not one number. MapKit's limit is
+60 degrees at 2 km, 75 at 200 m, and 35 above about 3 km whatever is asked (a request for 80 gets 75, a request for 90 gets 0).
+
+**What was changed, and why this way.** The projection is asked at nine points of the view (its corners, edge middles and centre),
+at each for how many map points one screen point moves along each screen axis; the larger singular value of that 2 x 2 matrix is the
+most ground a point covers there, and its inverse the smallest scale. A map that is turned or tilted (more than half a degree of
+either) is clustered at that smallest scale with `turned` set, and `PinClusterer.level(bucket:turned:)` then takes every picture as
+the circle through its corners (`Box.reach`) instead of its box: a circle holds a picture however the map is turned and however
+the pitch stretches it, so no assumption about the heading or the pitch is made at all. Two chips collide when their anchors are
+within the diagonal of the footprint (83 pt, not 72 x 42) in both directions. That is the simplest thing that holds everywhere: a
+box per heading and per pitch would be the tight answer, and would regroup the map at every few degrees of turn. Chosen against
+the alternative of per-axis factors, `kx` and `ky` as above, quantised into the level key. Cost: a tilted or turned map clusters
+more than it strictly needs to (a result chip needs 72 x 42, it is given 83 x 83); a north-up flat map is unchanged (the exact
+boxes, `turned == false`).
+
+- **Identity.** A level is `(bucket, turned)`. The smallest singular value does not depend on the heading, so turning the map does
+  not change the level (`turningTheMapDoesNotRegroupAndTiltingRegroupsOnlyAsTheScaleSteps`: the same key at headings 10, 45, 90,
+  180, 270 and 350 at 55 degrees); tilting changes it as the scale steps, a bucket (a quarter of a zoom level) at a time, as zooming
+  does. Leaving north up or flat (the first half degree) changes the level once. A cluster's id is its seed's, so whatever
+  cluster is on the map before and after a turn is the same cluster with the same members (`aClustersIdentityIsItsSeedsAndSurvivesTurningTheMap`).
+- **A corner with no coordinate.** At 75 degrees the top of the view is above the horizon, and `convert(_:toCoordinateFrom:)`
+  does not answer an invalid coordinate there: it answers **latitude 90**, the pole, which `CLLocationCoordinate2DIsValid` accepts.
+  The first version of the camera took that for a place, made the visible rect the whole world and the scale 5e-8, and clustered
+  everything into nothing (0 pins drawn at 75 degrees, found by the test, not by looking). A coordinate beyond Web Mercator's 85
+  degrees is now no coordinate; the rect is `visibleMapRect` (MapKit keeps it to what it draws: 270 x 600 m at 250 m up) and the scale
+  the smallest of the points that could be projected. Tested with a projection that has none above a line (`ClusterCameraTests`)
+  and live in the test process at 75 degrees.
+- **The limit.** At 75 degrees the ground near the horizon is squeezed to nothing and no scale keeps pictures apart there: the test
+  allows two touching pairs per view at 75 degrees (measured: at most one at each of the eight cameras, none at two of them) and
+  none at any lower pitch.
+  At 65 and 70 degrees the whole visible ground collapses into one to three clusters, which is what a scale of a few hundredths
+  says.
+
+Tests (`ClusterPlacementTests.noTwoDrawnAnnotationsOverlapWhenTheMapIsTiltedOrTurned`, `ClusterCameraTests`), on the Mac and on both
+Simulator runtimes: 2,000 mixed pins, a phone-sized and a Mac-sized view, pitch 0, 35 (what the phone's view takes at 2.5 km), 55,
+60, 65, 70 and 75, headings 0, 45, 90 and 200: **0 overlapping pairs over 2 pt at every pitch up to 70; at most 1 at 75**; and
+`theAssumedSeparationHoldsEverywhereOnScreenNorthUpTurnedAndTilted`: at 32 cameras the ground the pictures need, from the map's own
+projection at 49 points, is never more than 1.02 times what the clusterer assumes.
+
+## Leg labels
+
+DESIGN.md 3.2 says where a leg label is shown (the selected leg, and any leg that is Tight or does not fit) and nothing about where
+on the leg it sits; it sat at the middle, where the direction mark is. At the iPhone's default camera (0.5 degrees, 466 pt wide) the
+stops at the ends of the first day's legs are about 60 pt apart, the label is 22 high and its picture (with the room the bitmap
+keeps for strokes) 30, the stop's 36: no room, and the live probe on the iOS 27.2 Simulator counted three overlaps (a label over the
+end of a stop, 36 x 3.3, 36 x 5.3 and 36 x 6.0 pt). The labels are made in `AnnotationFlattener` and placed in `PinClusterer`, not
+in `IterMap/Overlays` (which draws lines and areas only), so the placement is in `Core`.
+
+**The rule.** The label is placed after the stops, saved places and other-day stops of the bucket and before the results, and
+keeps clear of everything placed before it and of the selected pin and the dropped pin: where it prefers (the middle of its leg) if
+nothing is there, else the nearest point along the leg, every 6 pt either way from the middle; else the nearest point beside the
+leg, up to 240 pt off it and 120 pt along it; else the place that covers least. Results then keep clear of the labels, as they kept
+clear of the old ones. The direction mark and the light labels (`.high`) do not count: MapKit hides them under a label as before.
+The spec says a label is **required** on those legs, so none is dropped when there is no clear point: it goes beside its leg (a
+design extension; the spec says nothing against it) or, with no room anywhere near, over the place it covers least.
+
+**Before and after, at the five cameras.** Live probe (`-IterMapProbeDump YES`, sample trip under 2,000 mixed pins) and the
+package tests (`ClusterPlacementTests.theSampleTripsLabelsAndStopsDoNotOverlapAtFiveCameraPositions`: a 390 x 844 phone, a 466 x 678
+phone and a 1,280 x 820 Mac window, the five cameras of the old P7 test):
+
+| | camera 1 (0.5 deg) | 2 (0.25) | 3 (0.1) | 4 (0.3) | 5 (0.06) |
+|---|---:|---:|---:|---:|---:|
+| iOS 27.2, live probe, before | **3** | 0 | 0 | 0 | 0 |
+| package tests, three view sizes, after (Mac, iOS 27.2, iOS 26.5) | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Mac live probe, before | 0 | 0 | 0 | 0 | 0 |
+| iOS 27.2, live probe, after (466 x 678, the app built at 3012d64a) | **0** | 0 | 0 | 0 | 0 |
+| Mac live probe, after | not re-measured: the Mac session's screen was locked, and with it locked the render copy's display link does not fire | | | | |
+
+A first version that searched 120 pt from the leg left one saved cluster under the Tight leg's label at the 390 x 844 phone's first
+camera (14 x 18 pt, found on the iOS Simulator and not on the Mac: label widths differ), and widening to 240 pt fixed it; the
+search is bounded (at most about 3,400 candidate places per label per level beside the leg and 800 along it, a few milliseconds even when none is clear).
+
 ## P7, and why the hosted layout test went
 
 P7 ("no two visible annotation frames overlap by more than 2 pt, at five scripted camera positions, `.required` ones included") is
@@ -332,8 +428,11 @@ off the visible rect (`their-count=252` against `covered=1585`): see "Open", sav
 ## Open, and not done
 
 - **The gate on a quiet machine.** Not measured (status at the top). Run `scripts/bench-pins.sh --gate`, `--ios --gate` and
-  `ITER_IOS_RUNTIME="iOS 26.5" scripts/bench-pins.sh --ios --gate` with nothing else compiling or running a simulator; each prints
-  its load and says DISTURBED if it was above 8.
+  `ITER_IOS_RUNTIME="iOS 26.5" scripts/bench-pins.sh --ios --gate` with nothing else compiling or running a simulator and the Mac
+  session unlocked; each prints its load and says DISTURBED if it was above 8. Two of the Simulator gates aborted on a row ("the
+  app was not ready after 300 s", at load 200 to 300: a simulator that cannot start in time), and the sets that did complete are in
+  "The gate on 27.3 and on the Simulators".
+- **Lead 3**, below: the experiment that decides it (`-IterMapProbeBare`) is built and waits for an unlocked Mac.
 - **Saved places can pack a phone's screen so that results cannot stand alone.** Results and saved places keep clear of each other,
   so where saved places fill the screen the results have nowhere to be a group, and a place that cannot start a group joins the
   nearest group of its family, wherever that is. Measured in a test with 2,000 mixed pins (about 330 saved places and own spots, one in
@@ -342,19 +441,30 @@ off the visible rect (`their-count=252` against `covered=1585`): see "Open", sav
   alone, or with a few dozen saved places, the groups are as many as the screen holds (the gate's runs, the Mac dumps above). MapKit's
   own clustering hid a result that collided with a saved pin; this keeps every result in a cluster that counts it. It is a design
   question (hide under the saved pin, collapse as now, or let them overlap), not decided here.
-- **A place that would cover a label, a direction mark or the selected pin joins the nearest group of its family**, which is how
-  3 of 848 places in view (0.25 degrees, mixed pins, Mac) were left in groups the window did not hand over before saved places were
-  made to keep clear of labels too (0 of 848 after).
+- **A result or saved place that would cover a direction mark or the selected pin joins the nearest group of its family**, wherever
+  that is. A leg label no longer does that to anything: the label moves instead ("Leg labels").
 - **Leg direction marks** are `.high` and MapKit hides one that is within about 14 pt of a `.required` view, as it did before the
-  clusterer (the label beside it). Results and saved places keep clear of a mark's box but not of that 14 pt, so one handed over
-  close to a mark can hide it; not seen in the captures, not measured.
-- **A tilted map** (the 3D control) is clustered at the scale of its farthest edge, so near the bottom pictures are further apart
-  than they need to be; nothing overlaps. Where a far corner is above the horizon (no coordinate) the camera falls back to
-  `visibleMapRect` and `bounds.width / rect.width`, which is the scale the iPhone showed to be 18 % off in the untilted case. Neither
-  was looked at in a capture (the probe has no pitch switch) or tested.
-- **DESIGN.md** still says MapKit makes the clusters (3.2 table, "made by MapKit"; 3.3 points 1 and 5) and names the fallback in
-  `IterFeatures`; the layer is in `IterMap/Core`. It is not mine to edit; the wording to change is in this document.
-- **Lead 3** below, an empty new map against the old one.
+  clusterer (the label beside it, and now a label that has slid along its leg leaves the mark showing). Results and saved places keep
+  clear of a mark's box but not of that 14 pt, so one handed over close to a mark can hide it; not seen in the captures, not measured.
+- **The horizon.** At 75 degrees of pitch the strip of ground near the horizon cannot be kept clear by any scale ("Tilted and turned
+  maps"): at most one touching pair in view in the tests. Every pitch up to 70 holds.
+- **A turned or tilted map clusters more than it needs to** (pictures as circles of their corners). A per-axis answer (`kx`, `ky`
+  in the level key) would be tighter and would regroup the map every few degrees of turn; not built.
+- **The tilted map was tested, not looked at**: the probe has no pitch switch, and the Mac screen was locked after the change.
+- **What DESIGN.md should say** (the owner's spec, not mine to edit; the next correction):
+  - 3.2, the cluster rows' last column: "made by MapKit" becomes "made by the model-side clusterer (3.3)".
+  - 3.2, the Leg label row: add "sits at the middle of its leg; where that is covered, at the nearest clear point along the leg, else
+    beside it. Never dropped".
+  - 3.3 point 1: "The model-side clusterer (`PinClusterer`, `IterMap/Core`) groups the places of one family whose pictures would collide
+    at the most zoomed-out scale of the zoom bucket (a quarter of a zoom level) and hands MapKit at most 250 finished annotations
+    near the camera. MapKit clusters nothing: no view has a `clusteringIdentifier`. Different families never merge."
+  - 3.3 point 2: "The selected annotation is never in a group, is `.required` with `zPriority = .max`, and no group or label is drawn over it."
+  - 3.3 point 5: "Groups depend on the zoom bucket, and on whether the map is turned or tilted, never on the viewport: nothing regroups while
+    the map slides, turns or stays in its bucket. Iter adds no animation of its own."
+  - 3.3 point 6: "Proven at 2,000 result pins by budgets P6 to P8 (section 10)", the rest struck: the clusterer is the design, in the layer
+    and not in `IterFeatures`.
+  - Section 10, P7's test column: "a package test puts each annotation where the map's own projection puts its coordinate and
+    finds overlaps (in a test process MapKit does not move a view for a later camera), and the probe's dump reads the live frames".
 
 ## The three leads the previous worker left
 
@@ -380,11 +490,69 @@ off the visible rect (`their-count=252` against `covered=1585`): see "Open", sav
    showed views with animation (9.3 ms/s against 0.6). Why an overlay changes MapKit's clustering cadence is inside MapKit and not
    visible from its public API, and it is **not explained**; what is established is that it is MapKit's clustering, because with the
    clusterer the two configurations are the same (16.7 ms, 101 and 103 fps at 2,000 pins on 27.3).
-3. **"An empty new map is slower than the old one."** **Still unexplained.** On 27.3 the new map at 0 pins reads p95 16.7 ms, about
-   100 fps (with the sample route and glass controls 16.7 to 20.3 ms, 98 fps; with no route, 16.7 ms, 100 to 107 fps) against the
-   current app's 8.3 ms and 116 to 118 fps; the median interval is 8.3 ms in both, and the new map's hitch time is 100 to 130 ms
-   a second where the old app's is 7 to 40. Ruled out: pins (the figure is the same at 0, 40, 500, 2,000
-   and 10,000), overlays (same with none), the route and the controls (same with neither), MapKit's clustering (nothing is
-   clustered at 0 pins), the pin bitmaps (none rendered). What is left is the cost of an `MKMapView` driven by `setCenter` on every
-   display-link tick in an `NSViewRepresentable` host, against the old app's SwiftUI `Map`; not profiled, because it does not
-   depend on pins and the gate's (a) and (b) are relative to it.
+3. **"An empty new map is slower than the old one."** The owner's four words include "fast", and the new map reads p95 16.7 ms
+   where the current app reads 8.3 at 0, 40, 500, 2,000 and 10,000 pins alike, on a 120 Hz display. **Not a cap. Narrowed to
+   MapKit's own per-frame render work, not solved.**
+
+   *(a) The instrument.* Both maps are panned by the same lines: `map.displayLink(target:selector:)` (`NSView.displayLink`, which
+   runs at the display's rate, 120 Hz here: `NSScreen.maximumFramesPerSecond`), the interval is the difference of two
+   `link.timestamp`s, the move is `setCenter(animated: false)` along the same sine (`PanBench.Driver` for the current app,
+   `PanDriver` in `MapDebugHandle` for the new one; nothing is stepped or sampled by a 60 Hz source). A 60 Hz cap would read as a
+   median of 16.7 ms and no frame at 8.3. Back to back in one session, 0 pins, Release, three rounds interleaved (load1 6.3 to 8.2,
+   two of nine runs 0.2 over the limit of 8; the pan lines, verbatim):
+
+   | Map | p95 ms | median ms | fps | hitches in the pan | hitch ms/s |
+   |---|---:|---:|---:|---:|---:|
+   | current app | 8.3, 8.3, 8.3 | 8.3 | 117.7, 117.3, 118.8 | 14, 16, 7 | 19.4, 22.2, 9.7 |
+   | new map, sample trip | 16.7, 16.7, 16.7 | 8.3 | 100.9, 100.0, 101.1 | 110, 116, 111 | 159.8, 166.9, 157.6 |
+   | new map, no overlay | 16.7, 16.7, 16.7 | 8.3 | 102.6, 101.0, 103.5 | 98, 110, 96 | 144.9, 158.4, 137.7 |
+
+   The new map's 932 frame intervals in a 9 s pan (the probe's histogram, whole milliseconds): **8 ms: 792 (85 %)**, 13: 14, 16: 1, 17: 98
+   (10.5 %), 19: 1, 20: 19, 21: 4, 22: 1, 25: 1, 30: 1. So 85 % of frames arrive at the display's own step; about 15 % arrive one
+   step late, which puts the 95th percentile into the next 8.3 ms bucket: p95 reads 16.7 because the late share is above 5 %, a
+   quantisation of the percentile, not a ceiling. It would read 8.3 below 5 % late (the old app: 1 to 2 %). The figure is
+   `16.7` at every pin count because the late frames are there with no pins at all.
+
+   *(b) The map.* Time Profiler of the new map at 0 pins (no overlay; load 6.0; 957 display frames of 8.33 ms): the main thread is
+   busy 3.2 ms a frame on average, so the work is not too much for a frame, and **143 frames (14.9 %) have 6 ms or more of the
+   8.33 busy**, the share that arrives late. In those frames, against the others, the extra time per frame is MapKit's: its own
+   display-link callback (`ggl::DisplayLink::onTimerFired` into `md::MapEngine::renderSceneSync`) takes 4.4 ms against 1.6, the
+   ECS flow (`ecs2::FlowExecutor`) 2.9 against 1.0, `runUpdatePhase` 1.5 against 0.6, the Metal encode (`EncodeRenderQueue`) 1.1
+   against 0.3; our `PanDriver.tick` is 0.5 against 0.2 and our delegate callbacks are about 0.02 (`regionDidChange` 8 ms/s, the
+   clusterer's camera 3 ms/s; `overlay-applies` reads 934 in a 9 s pan because the overlay input includes the region, so the
+   overlays are re-applied every frame, an empty diff when there is nothing to draw and not visible in the profile). `renderSceneSync` over the whole pan is 239 ms/s against 103 for the current app, 2.3
+   times, at the same camera and size. (A second profile of the same build at load 440 read 105 ms/s, so a profile under load
+   does not carry this figure; the one at load 6 does.) MapKit's work is a function of what it is asked to draw, and nothing in
+   our per-frame path is behind it. What it is asked is the same scene as the old app's, but the six settings tested differ
+   from the old app's: with **all six off together** (explore's realistic elevation, the scale bar, the user location, rotate and
+   pitch, the POI filter, the muted emphasis; a temporary launch switch, not committed) the result did not move: 102.8 fps, p95
+   16.7, 142 hitches against 103.2 fps, p95 16.7, 140 hitches (load 441 and 428: not a figure to quote, but the same scene
+   twice). On 27.2.1, with the controls off, 102.8 fps too. So it is not the configuration, not the controls, not the
+   pins, not the overlays, not the clusterer.
+
+   *The next experiment, built and not run:* `-IterMapProbeBare mapkit` is a bare `MKMapView` in an `NSViewRepresentable` and
+   nothing of ours on it (`iter`: with the explore configuration; `swiftui`: SwiftUI's `Map`, which is what the current app
+   draws), panned by `PanBench.Driver`, the driver the current app is panned by. `mapkit` at 117 fps would put the cost in what the
+   layer adds (the delegate's per-frame callbacks are the first thing to switch off); `mapkit` at 100 fps would put it in hosting an
+   `MKMapView` in a representable here, where the current app, a working reference at 117, shows a platform limit is not the answer.
+   **It could not be run:** from 09:16 the Mac session's screen was locked (`CGSSessionScreenIsLocked`), and with it locked the
+   render copy's display link does not fire (the current app, a build that worked at 09:00, then printed no pan line in 120 s). Run
+   `ITER_BENCH_EXTRA="-IterMapProbeBare mapkit" scripts/bench-pins.sh --probe -n 3 0` (and `iter`, `swiftui`) beside
+   `scripts/bench-pins.sh -n 3 0` on an unlocked, idle Mac.
+
+   *(c) iPhone.* `iOS/Info.plist` (not `project-ios.yml`, which points at it) has no `CADisableMinimumFrameDurationOnPhone`, and
+   nothing in the shipping map layer drives motion from a display link: the only `CADisplayLink`s are the rig's pan drivers
+   (`MapDebugHandle.runPanBench`, `PanBench`). The key lets an iPhone Pro run Core Animation and SwiftUI animations the app starts
+   at 120 Hz instead of 60; MapKit's own rendering and the system's gestures and sheets do not need it, and the current app does not
+   have it either, so it is no part of the 8.3 against 16.7 here, and the Simulator (60 Hz) cannot show it. If the shell's
+   animations are to run at 120 on a Pro, add to `iOS/Info.plist`:
+
+   ```
+   <key>CADisableMinimumFrameDurationOnPhone</key>
+   <true/>
+   ```
+
+   *What was changed for lead 3:* nothing in the map layer (no cause was found; the one ablation changed nothing and was removed);
+   the probe has the bare modes and `bench-pins.sh` runs a saved copy of the render copy (`ITER_BENCH_APP`). The 0-pin figures
+   before and after are therefore the same: current app 8.3 ms and 117 to 119 fps, new map 16.7 ms and 100 to 103 fps, at load
+   6 to 8 (above table).
