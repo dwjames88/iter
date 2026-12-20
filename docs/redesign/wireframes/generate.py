@@ -427,22 +427,23 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
     if y > bottom:
         return y
 
-    # The week. The legend sits in the title row; in a narrow panel it goes under the grid.
-    legend = "Dashed outline: low confidence"
+    # The week. The legend sits under the grid on a phone and in a narrow panel, and in the title row on the Mac card.
+    legend = "Dashed: low confidence or quick forecast"
+    under = narrow or not mac
     grid_top = y + pad + fo + (12 if mac else 14)
     s_mark = len(s.out)
     end = week_grid(s, x + pad, grid_top, w - 2 * pad, mac=mac, narrow=narrow)
-    h = end - y + pad + ((fo + 8) if narrow else 0)
+    h = end - y + pad + ((fo + 8) if under else 0)
     s.out.insert(s_mark, None)                       # the module's fill goes under the grid drawn above
     grid = s.out[s_mark + 1:]
     del s.out[s_mark:]
     s.rect(x, y, w, h, fill=FILL, r=r)
     s.out.extend(grid)
     s.text(x + pad, y + pad + fo, "Light This Week", size=fo, weight=600, fill=SEC)
-    if narrow:
+    if under:
         s.text(x + pad, y + h - pad, legend, size=fo, fill=SEC)
     else:
-        s.text(x + w - pad, y + pad + fo, legend, size=fo - (0 if mac else 1), fill=SEC, anchor="end")
+        s.text(x + w - pad, y + pad + fo, legend, size=fo, fill=SEC, anchor="end")
     y += h + gap
     if y > bottom:
         return y
@@ -1119,17 +1120,18 @@ def components():
     y = 126
     s.text(24, y, "States", size=11, fill=SEC)
     for i, (k, t_, sc, low, stale, lab) in enumerate((("sunset", "4:14 PM", 31, False, False, "score 31"), ("sunrise", "7:24 AM", 58, False, False, "score 58"),
-                                                     ("sunrise", "7:26 AM", 85, False, False, "score 85"), ("sunrise", "7:26 AM", 75, True, False, "low confidence"),
+                                                     ("sunrise", "7:26 AM", 85, False, False, "score 85"), ("sunrise", "7:26 AM", 75, True, False, "low confidence or quick forecast"),
                                                      ("sunset", "4:17 PM", 71, False, True, "stale: as of 6:29 AM"), ("sunrise", "7:24 AM", None, False, False, "no forecast"))):
         cx = 24 + i * 142
         s.chip(cx, y + 8, k, t_, sc, low=low, stale=stale)
-        s.text(cx + 59, y + 64, lab, size=10, fill=SEC, anchor="middle")
-    s.line(24, 204, 876, 204, stroke=HAIR)
+        for j, part in enumerate(lab.replace(" or ", "\nor ").split("\n")):     # "low confidence / or quick forecast"
+            s.text(cx + 59, y + 64 + 13 * j, part, size=10, fill=SEC, anchor="middle")
+    s.line(24, 212, 876, 212, stroke=HAIR)
 
     s.text(24, 230, "Map pins (touch target 44 × 44 on iOS; the point is the tail tip or the circle centre)", size=13, weight=600)
     s.rect(24, 242, 852, 196, fill=MAP, r=12)
     plates = [("result 64 × 28", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 55)),
-              ("low confidence", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 29, low=True)),
+              ("low confidence or quick forecast", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 29, low=True)),
               ("result, saved", lambda cx, cy: s.score_pin(cx, cy, "sunset", 41, saved=True)),
               ("selected 128 × 32", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 58, selected=True, time="7:24 AM")),
               ("cluster 58 × 28", lambda cx, cy: s.cluster(cx, cy - 20, 12, 80))]
