@@ -76,8 +76,8 @@ Now is 6:20 PM on Mon 7 Dec. Elevation 1,860 m (6,102 ft). Walk in 10 min. Facin
 | Sunrise, sunset | 7:24 AM at 119° ESE (118.8°); 4:58 PM at 241° WSW (241.1°) |
 | Moon | 0% lit, new; rises 7:23 AM at 125° SE; sets 4:29 PM. No moon lines on the map (they draw above 10%) |
 | Milky Way core | Not visible |
-| Sky at 7:00 AM | High cloud 44%, mid 0%, low 49%; visibility 18.5 km = 11 mi; wind 5.0 m/s = 11 mph from 248° (WSW), gusts 8.6 m/s = 19 mph; rain 17%; −0.2 °C = 32°F |
-| Contributors to 58 | Mid and high cloud +23; low cloud −20; terrain −6; rain −3; aerosol +2; visibility +2 |
+| Sky at 7:00 AM | High cloud 44%, mid 0%, low 49%; visibility 18.53 km = 12 mi (11.515 mi; the dump prints 18.5, and converting that would give 11); wind 5.0 m/s = 11 mph from 248° (WSW), gusts 8.6 m/s = 19 mph; rain 17%; −0.2 °C = 32°F |
+| Contributors to 58 | Mid and high cloud +23; low cloud −20; terrain −6; rain −3; aerosol +2; visibility +2. Each is measured as a mean over the window, 7:24:09 to 8:05:21 AM, every forecast hour weighted by its overlap: high and mid cloud 45%, low cloud 49.69% = 50%, rain 17%, visibility 18.48 km = 11 mi. Why 58 heads them "Averages over the window, 7:24 AM to 8:05 AM"; "Sky at Sunrise · 7:00 AM" shows that hour (low cloud 49%, 12 mi) |
 | Source | "Sample data", run 6:00 PM (01Z), fetched at the fixed clock ("just now") |
 | Station | "Sample airfield (not a real station)", 23 km, 25 min old, not military |
 

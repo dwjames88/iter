@@ -465,7 +465,7 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
         yy += 18 if mac else 24
     fx = x + w / 2 + 12
     yy = y + (74 if mac else 96)
-    for name, val in (("Visibility", "11 mi"), ("Wind", "11 mph WSW"), ("Rain", "17%"), ("Temperature", "32°F")):
+    for name, val in (("Visibility", "12 mi"), ("Wind", "11 mph WSW"), ("Rain", "17%"), ("Temperature", "32°F")):
         s.text(fx, yy, name, size=fo, fill=SEC)
         s.text(x + w - pad, yy, val, size=fo, weight=600, anchor="end")
         yy += 18 if mac else 24
