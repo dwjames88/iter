@@ -209,11 +209,14 @@ public struct PlaceRowView: View {
         }
     }
 
+    /// A decoration does not need to scale with the text: from `accessibility1` the circle stays at its default size, and the room it would
+    /// take goes to the figure line, which is never to wrap (4.3).
     private var circle: some View {
         CategorySymbolImage(symbol)
             .font(IterFont.subheadline)
+            .dynamicTypeSize(...(stacksChip ? DynamicTypeSize.large : DynamicTypeSize.accessibility5))
             .foregroundStyle(IterText.primary)
-            .frame(width: circleSize, height: circleSize)
+            .frame(width: stacksChip ? 36 : circleSize, height: stacksChip ? 36 : circleSize)
             .background(.fill.tertiary, in: .circle)
             .iterProbe("circle")
             .accessibilityHidden(true)
