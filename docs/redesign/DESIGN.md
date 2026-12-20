@@ -404,7 +404,7 @@ Wireframes: `05-iphone-place-card`; Mac: the card in `09-mac-main-place-card`.
 One view, `PlaceCardView`, in three containers: the iPhone sheet (pushed), the iPad sidebar (pushed), the Mac floating card (or docked). It replaces both the old Find place card and the old Conditions page.
 
 **Chrome.**
-- iPhone and iPad: the system navigation bar inside the panel. Leading: back. Trailing: Share (`ShareLink`), Close (`Button(role: .close)`, returns to the root). The inline title is the place name, hidden while the large name is on screen (`toolbarTitleDisplayMode(.inline)`).
+- iPhone and iPad: the system navigation bar inside the panel. Leading: back. Trailing: Share (`ShareLink`), Close (`Button(role: .close)`), which steps back exactly one level, to the list the card was opened from, at the scroll position it had (acceptance 5). Whether Back stays on a card where Close does the same is open ("Changes after REVIEW-3", D8). The inline title is the place name, hidden while the large name is on screen (`toolbarTitleDisplayMode(.inline)`).
 - Mac floating card: Share and Close as two 28 pt plain circular buttons at the card's top-trailing corner (fills, not glass: they sit on the card's glass). Esc closes.
 - Small detent (iPhone): the title bar plus one line: compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h" (`subheadline`).
 
@@ -461,7 +461,7 @@ Wireframes: `06-iphone-trip-day-timeline`, `10-mac-trip-inspector`, `11-ipad-tri
 | Part | iPhone [Mac] | Content and type | API |
 |---|---|---|---|
 | Bar | system bar in the panel; on Mac and iPad the inspector's top | Back (iPhone). Share menu (Share Trip…, Send to iPhone on Mac, Export…). More: Rename, Change Dates…, Set Start Place…, Duplicate, Move to Folder, Delete | `ShareLink`, `Menu` |
-| Header | name line 44 [30] high, then the facts | Name (`title` bold serif [`title2`]). **Start Trip** trailing, 112 × 44, prominent, on iOS when the trip's first day is today or tomorrow. Under the name, labelled pairs (4.6) on four equal columns: **Dates** "Dec 8 – 11"; **Stops** "9"; **Driving** "9 h 55 min"; **Distance** "433 mi" (with "about" when a leg is estimated) | `Button`, `.borderedProminent`; `Grid` |
+| Header | name line 44 [30] high, then the facts | Name (`title` bold serif [`title2`]). **Start Trip** trailing, 112 × 44, prominent, on iOS when the trip's first day is today or tomorrow. Under the name, labelled pairs (4.6) on four equal columns: **Dates** "Dec 8 – 11"; **Stops** "9"; **Driving** "9 h 55 min"; **Distance** "433 mi", with no "about": the readiness line's "drives estimated" carries the estimate for Distance and Driving alike | `Button`, `.borderedProminent`; `Grid` |
 | Readiness line | at least 20 [16] high | One status: "Forecasts for all 9 stops" (check), or "2 stops waiting for a forecast", or "Offline pack built 5:55 PM" / "Offline pack could not be built" (warning). It ends " · drives estimated" when any leg of the trip is an estimate (6.1). In sample mode it leads with the flask and "Sample data", so the sample reads "Sample data · forecasts for all 9 stops · drives estimated" | `conditionsProgress`, `BuildPackState` |
 | Day strip | cells at least 56 [44] high, equal width, 8 apart (6 apart while cells would otherwise be under 84 wide); a cell is never under 81 wide, and the strip scrolls sideways when the days do not fit at that width | "Thu 10" (`subheadline` semibold), "2 stops" (`caption`), and the day's best score in a 20 [16] pt ramp dot at the bottom trailing corner, inset 6; the cell's text starts 8 from its leading edge, and the count and the dot are never closer than 4 pt. From `accessibility1` the dot is replaced by the score as text on a third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: card fill and a 1.5 pt ink outline | `ScrollView(.horizontal)`; `Button` |
 | Day title | | "Day 3 · Thu, Dec 10" (`headline`). Under it, labelled pairs: **Stops** "2"; **Driving** "1 h 35 min"; **Moon** "4%" (E17) | |
@@ -479,7 +479,7 @@ Wireframes: `06-iphone-trip-day-timeline`, `10-mac-trip-inspector`, `11-ipad-tri
 | State | What shows |
 |---|---|
 | Empty trip | `ContentUnavailableView`: "No stops yet", "Add a saved place, or search and choose Add to Trip." with an Add Stop button |
-| Drive times loading | Drive rows show "Working out the drive…" with the row's height reserved; leave-by times show "–:––" |
+| Drive times loading | Drive rows show "Working out the drive…" with the row's height reserved; the Leave and Park rows show "–:––" in the lane; Walk in and Set up keep their times, which come from the window, not the drive |
 | Drive failed | Row status "No drive time. Retrying at 2:02 PM." (warning) |
 | No road route | Row status "Estimated · no road route found"; the map leg is dashed |
 | Does not fit | Leave row status "Does not fit · short 9 min" (danger); the day cell shows the warning symbol; a suggestion row offers "Reorder this day: 0 conflicts instead of 1" with Apply |
