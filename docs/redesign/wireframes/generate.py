@@ -106,10 +106,10 @@ def next_trip_card(s, x, y, w):
     cw = (w - 32)
     s.text(x + 16, y + 86, "Dates", size=12, fill=SEC)
     s.text(x + 16, y + 106, "Dec 8 – 11", size=15, weight=600)
-    s.text(x + 16 + cw * 0.30, y + 86, "Stops", size=12, fill=SEC)
-    s.text(x + 16 + cw * 0.30, y + 106, "9", size=15, weight=600)
-    s.text(x + 16 + cw * 0.46, y + 86, "First stop · 3:44 PM tomorrow", size=12, fill=SEC)
-    s.text(x + 16 + cw * 0.46, y + 106, "Horseshoe Bend", size=15, weight=600)
+    s.text(x + 16 + cw * 0.28, y + 86, "Stops", size=12, fill=SEC)
+    s.text(x + 16 + cw * 0.28, y + 106, "9", size=15, weight=600)
+    s.text(x + 16 + cw * 0.42, y + 86, "First stop · 3:44 PM tomorrow", size=12, fill=SEC)
+    s.text(x + 16 + cw * 0.42, y + 106, "Horseshoe Bend", size=15, weight=600)
     return h
 
 
