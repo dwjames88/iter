@@ -104,7 +104,7 @@ struct NextLightModule: View {
             }
             scoreLine(kind)
             if let terrain {
-                SlottedLine { Image(systemName: "mountain.2").font(IterFont.caption).accessibilityHidden(true) } words: {
+                SlottedLine { Image(systemName: "mountain.2").font(IterFont.caption2).accessibilityHidden(true) } words: {
                     Text(terrain).fixedSize(horizontal: false, vertical: true)
                 }
                 .font(IterFont.footnote).foregroundStyle(IterText.primary)
@@ -286,15 +286,16 @@ struct WeekModule: View {
                         longWeekday: c.day.noon(in: .gmt).formatted(Date.FormatStyle(locale: locale, timeZone: .gmt).weekday(.wide)))
     }
 
+    /// A grid column is named by its cell's `dayOffset` (`WeekGrid.Column.id`), not by its place in the row.
     private func selection(_ week: [WeekRow]) -> WeekGrid.Selection? {
         guard let kind = conditions.selectedWindow ?? conditions.headline?.kind, let row = week.first(where: { $0.kind == kind }),
-              let column = row.cells.firstIndex(where: { $0.day == conditions.selectedDay }) else { return nil }
-        return WeekGrid.Selection(column: column, kind: kind)
+              let cell = row.cells.first(where: { $0.day == conditions.selectedDay }) else { return nil }
+        return WeekGrid.Selection(column: cell.dayOffset, kind: kind)
     }
 
     private func choose(_ s: WeekGrid.Selection?, in week: [WeekRow]) {
-        guard let s, let row = week.first(where: { $0.kind == s.kind }), row.cells.indices.contains(s.column) else { return }
-        conditions.select(row.cells[s.column])
+        guard let s, let cell = week.first(where: { $0.kind == s.kind })?.cells.first(where: { $0.dayOffset == s.column }) else { return }
+        conditions.select(cell)
     }
 }
 
@@ -387,8 +388,8 @@ struct HoursModule: View {
                                 Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
                                 Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
                             }
-                            .padding(.vertical, 6).padding(.horizontal, 6)
-                            .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+                            .padding(PanelMetrics.hourColumnInset)
+                            .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: PanelMetrics.hourColumnCorner))
                             .accessibilityElement(children: .combine)
                         }
                     }
