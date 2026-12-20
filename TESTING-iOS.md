@@ -14,6 +14,8 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 `scripts/test-ios.sh` sets that for you, picks the runtime by name (never "newest") and refuses a device that is on 27.0.
 
+**Which runtime the pixel references belong to.** One set of reference images cannot match two runtimes, so every iOS snapshot reference (the new-design ones under `Design/snapshots/redesign/` and the older `-ios` ones under `Design/snapshots/rebuild/`) is recorded on the scripts' default, **iOS 27.2**, and compared there. The iOS 26.5 floor is checked by the app-hosted behaviour suite (`ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh`) and by screenshots, not by pixel references: `scripts/test-ios-package.sh IterUITests` on 26.5 is expected to differ in pixels and is not a gate.
+
 ## What is in the iOS app
 
 - **iPhone.** One always-present system sheet over a full-screen map, with the tab bar inside it: **Find, Trips, Saved, Go**. The sheet has three heights (peek, half, full). Settings is a gear on the sheet.
