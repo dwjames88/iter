@@ -53,11 +53,11 @@ public struct GoTrayView: View {
 
     private func tray(_ s: GoSnapshot, _ l: GoTrayLines) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 8) {
-                if let status = l.status { StatusLabel(status, size: .headline, locale: locale) }
-                if let info = l.info { Label(info, systemImage: "info.circle").font(IterFont.headline).foregroundStyle(IterText.secondary) }
-                Spacer(minLength: 8)
-                if let sky = s.sky, sky.displayScore != nil { liveSky(sky, s) }
+            // The status is the one word that says whether to move, so it keeps its line: the sky word goes first, then the status may wrap.
+            ViewThatFits(in: .horizontal) {
+                statusRow(l, s, showsSkyWord: true, wraps: false)
+                statusRow(l, s, showsSkyWord: false, wraps: false)
+                statusRow(l, s, showsSkyWord: false, wraps: true)
             }
             if !l.overline.isEmpty { Text(l.overline).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary) }
             if l.display.isEmpty {
@@ -75,6 +75,18 @@ public struct GoTrayView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(GoTrayText.spoken(l, locale: locale))
+    }
+
+    private func statusRow(_ l: GoTrayLines, _ s: GoSnapshot, showsSkyWord: Bool, wraps: Bool) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Group {
+                if let status = l.status { StatusLabel(status, size: .headline, locale: locale) }
+                if let info = l.info { Label(info, systemImage: "info.circle").font(IterFont.headline).foregroundStyle(IterText.secondary) }
+            }
+            .fixedSize(horizontal: !wraps, vertical: true)
+            Spacer(minLength: 8)
+            if let sky = s.sky, sky.displayScore != nil { liveSky(sky, s, showsWord: showsSkyWord) }
+        }
     }
 
     @ViewBuilder private func display(_ l: GoTrayLines) -> some View {
@@ -107,11 +119,11 @@ public struct GoTrayView: View {
     }
 
     /// "Live sky" ("Sample sky" in a sample run) and the compact chip with its score: "Forecast" instead while the number is a forecast.
-    private func liveSky(_ sky: GoSkyInfo, _ s: GoSnapshot) -> some View {
+    private func liveSky(_ sky: GoSkyInfo, _ s: GoSnapshot, showsWord: Bool) -> some View {
         let word = sky.liveScore == nil ? String(localized: "Forecast", locale: locale)
             : (models.isSample || s.isSampleData == true ? String(localized: "Sample sky", locale: locale) : String(localized: "Live sky", locale: locale))
         return HStack(spacing: 8) {
-            Text(word).font(IterFont.footnote).foregroundStyle(IterText.secondary)
+            if showsWord { Text(word).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
             skyChip(sky, s, size: .compact)
         }
         .accessibilityElement(children: .combine)
