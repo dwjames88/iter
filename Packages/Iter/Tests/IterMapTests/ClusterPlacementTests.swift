@@ -6,9 +6,10 @@ import MapKit
 import Testing
 @testable import IterMap
 
-/// P7 without MapKit's layout: where every annotation the map holds is drawn, from its coordinate, the camera and its bitmap's
-/// anchor and size, and whether two of them overlap. A Mac test process never shows a window, so MapKit never places the views
-/// there (`MapViewLayoutTests` check the real frames, on the Simulator); this is the same check on what the clusterer decided.
+/// P7 without MapKit's layout: where every annotation the map holds is drawn, from its coordinate through the map's own
+/// projection and its bitmap's anchor and size, and whether two of them overlap. In a test process MapKit does not move a view for
+/// a later camera (see `MapViewLayoutTests`), so the views' frames cannot be read; this is the check on what the clusterer decided.
+/// With MapKit's layout live it is the probe's dump (`-IterMapProbeDump YES`, docs/redesign/MAP-PERF.md).
 @MainActor
 @Suite struct ClusterPlacementTests {
     let size = CGSize(width: 390, height: 844)
@@ -19,17 +20,15 @@ import Testing
          (Coordinate(latitude: Fixtures.moab.latitude - 0.12, longitude: Fixtures.moab.longitude + 0.1), 0.06)]
     }
 
-    /// The frames, in the view's points, of the annotations whose pictures touch the view.
+    /// The frames, in the view's points, of the annotations whose pictures touch the view: where the map's own projection puts each
+    /// coordinate, less its bitmap's anchor.
     func frames(_ c: MapController) -> [(id: String, frame: CGRect)] {
-        let rect = c.mapView.visibleMapRect
-        let pointsPerMapPoint = Double(size.width) / rect.size.width
         let view = CGRect(origin: .zero, size: size)
         return c.mapView.annotations.compactMap { $0 as? IterAnnotation }.compactMap { a in
             let pin = c.renderedPin(for: a.spec.content)
-            let p = MKMapPoint(a.coordinate)
-            let frame = CGRect(x: (p.x - rect.minX) * pointsPerMapPoint - Double(pin.anchor.x), y: (p.y - rect.minY) * pointsPerMapPoint - Double(pin.anchor.y),
-                               width: pin.image.size.width, height: pin.image.size.height)
-            return frame.intersects(view) ? (a.spec.clusterMembers.map { "cluster:\($0.count)" } ?? a.annotationID, frame) : nil
+            let p = c.mapView.convert(a.coordinate, toPointTo: c.mapView)
+            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            return frame.intersects(view) ? (a.spec.clusterMembers.map { "cluster:\($0.count):\(a.spec.content.clusterFamilyName)" } ?? a.annotationID, frame) : nil
         }
     }
 

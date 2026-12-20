@@ -312,12 +312,26 @@ public final class MapController: NSObject {
         handOver()
     }
 
-    /// The camera as the clusterer needs it: the visible map rect and its scale. Nil before the map has a size.
+    /// The camera as the clusterer needs it: the map rect on screen and the scale the pictures are drawn at, both read through the
+    /// map's own projection of the view's corners. `visibleMapRect` is not that: on the iPhone it is wider than what is drawn
+    /// (measured: 186,413 map points for a view drawn 18 % smaller than `bounds.width / rect.width` says), and a heading or a pitch
+    /// changes it again. The scale is the smallest of the four edges' (points per map point), so a tilted or rotated map has its
+    /// pictures kept apart where they are closest. Nil before the map has a size.
     func clusterCamera() -> ClusterEngine.Camera? {
         let size = mapView.bounds.size
-        let rect = mapView.visibleMapRect
-        guard size.width > 0, size.height > 0, !rect.isNull, rect.size.width > 0, rect.size.width.isFinite else { return nil }
-        return ClusterEngine.Camera(visible: rect, pointsPerMapPoint: Double(size.width) / rect.size.width)
+        guard size.width > 0, size.height > 0 else { return nil }
+        func point(_ x: CGFloat, _ y: CGFloat) -> MKMapPoint { MKMapPoint(mapView.convert(CGPoint(x: x, y: y), toCoordinateFrom: mapView)) }
+        let corners = [point(0, 0), point(size.width, 0), point(size.width, size.height), point(0, size.height)]
+        guard corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        // Corners across the antimeridian come back a world apart: put them on the first one's side.
+        let world = MKMapSize.world.width
+        let xs = corners.map { c in c.x < corners[0].x - world / 2 ? c.x + world : (c.x > corners[0].x + world / 2 ? c.x - world : c.x) }
+        let ys = corners.map(\.y)
+        let edges = [(hypot(xs[1] - xs[0], ys[1] - ys[0]), size.width), (hypot(xs[2] - xs[1], ys[2] - ys[1]), size.height),
+                     (hypot(xs[3] - xs[2], ys[3] - ys[2]), size.width), (hypot(xs[0] - xs[3], ys[0] - ys[3]), size.height)]
+        let scale = edges.map { Double($0.1) / $0.0 }.min() ?? 0
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(), maxX > minX, scale > 0, scale.isFinite else { return nil }
+        return ClusterEngine.Camera(visible: MKMapRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY), pointsPerMapPoint: scale)
     }
 
     private func applyChanges(_ changes: AnnotationChanges) {

@@ -120,6 +120,19 @@ import Testing
         #expect(abs((annotation?.coordinate.latitude ?? 0) - 38.6) < 1e-9)
     }
 
+    @Test func theClusterersCameraIsWhatIsOnScreenAndTheScaleItIsDrawnAt() throws {
+        let (_, c) = make(size: CGSize(width: 390, height: 844))
+        c.look()
+        let camera = try #require(c.clusterCamera())
+        let rect = c.mapView.visibleMapRect
+        // With the map square to its view the corners' projection and the visible rect agree.
+        #expect(abs(camera.pointsPerMapPoint - 390 / rect.size.width) / camera.pointsPerMapPoint < 0.01)
+        #expect(abs(camera.visible.size.width - rect.size.width) / rect.size.width < 0.01 && abs(camera.visible.size.height - rect.size.height) / rect.size.height < 0.01)
+        // No size, no camera.
+        c.mapView.frame = .zero
+        #expect(c.clusterCamera() == nil)
+    }
+
     @Test func removedPlacesLeaveTheMap() {
         let (session, c) = make()
         c.look()

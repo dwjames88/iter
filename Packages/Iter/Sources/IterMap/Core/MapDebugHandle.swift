@@ -141,13 +141,13 @@ public final class MapDebugHandle {
     }
 
     /// The frames of the annotation views that are on screen, in the map view's own coordinates, by annotation id. Clusters are
-    /// named `cluster:<n members>`.
+    /// named `cluster:<n members>:<family>`.
     public func visibleFrames() -> [(id: String, frame: CGRect)] {
         var out: [(String, CGRect)] = []
         let map = controller.mapView
         for case let annotation as IterAnnotation in map.annotations(in: map.visibleMapRect) {
             guard let view = map.view(for: annotation), view.superview != nil, !view.isHidden else { continue }
-            let id = annotation.spec.clusterMembers.map { "cluster:\($0.count)" } ?? annotation.annotationID
+            let id = annotation.spec.clusterMembers.map { "cluster:\($0.count):\(annotation.spec.content.clusterFamilyName)" } ?? annotation.annotationID
             out.append((id, view.frame))
         }
         return out
@@ -171,6 +171,39 @@ public final class MapDebugHandle {
             drawnCount += annotation.spec.clusterMembers?.count ?? 1
         }
         return (inView.count, inView.filter { handedMembers.contains($0.id) }.count, drawn, drawnCount)
+    }
+
+    /// The camera as the clusterer sees it: the bucket and the scale (points per map point) it works from, beside what
+    /// `bounds.width / visibleMapRect.width` would say (on the iPhone the two differ by a fifth, see `clusterCamera()`), the points
+    /// the map view is wide, the pitch and the heading.
+    public func clusterCameraDescription() -> String {
+        let map = controller.mapView
+        let camera = controller.clusterCamera()
+        let rect = map.visibleMapRect
+        func f(_ x: Double) -> String { String(format: "%.6f", x) }
+        return "bucket=\(camera.map { String(PinClusterer.bucket(pointsPerMapPoint: $0.pointsPerMapPoint)) } ?? "none") "
+            + "points-per-map-point clusterer=\(camera.map { f($0.pointsPerMapPoint) } ?? "none") bounds-over-visible-rect=\(f(rect.size.width > 0 ? map.bounds.width / rect.size.width : 0)) "
+            + "bounds=\(Int(map.bounds.width))x\(Int(map.bounds.height)) pitch=\(map.camera.pitch) heading=\(map.camera.heading)"
+    }
+
+    /// How many of the views on screen are not where their coordinate and their bitmap's anchor put them (more than 1.5 pt off):
+    /// the views MapKit has not moved for the camera it has now, as a count, of those checked, and the first one.
+    public func misplacedViews() -> (misplaced: Int, checked: Int, example: String) {
+        let map = controller.mapView
+        var misplaced = 0, checked = 0
+        var example = ""
+        for case let annotation as IterAnnotation in map.annotations(in: map.visibleMapRect) {
+            guard let view = map.view(for: annotation), view.superview != nil, !view.isHidden else { continue }
+            let pin = controller.renderedPin(for: annotation.spec.content)
+            let p = map.convert(annotation.coordinate, toPointTo: map)
+            let expected = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            checked += 1
+            if abs(view.frame.minX - expected.minX) > 1.5 || abs(view.frame.minY - expected.minY) > 1.5 || abs(view.frame.width - expected.width) > 1.5 {
+                misplaced += 1
+                if example.isEmpty { example = "\(annotation.annotationID.prefix(20)) frame \(view.frame) expected \(expected)" }
+            }
+        }
+        return (misplaced, checked, example)
     }
 
     /// Pairs of visible annotation frames that overlap by more than `tolerance` points in both directions (P7: 2 pt). The views'

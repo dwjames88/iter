@@ -354,6 +354,8 @@ struct MapProbeView: View {
             MapProbe.log("visible views=\(frames.count) clusters=\(clusters.count) singles=\(frames.count - clusters.count) overlaps-over-2pt=\(overlaps.count)"
                          + " worst=\(overlaps.map { max($0.width, $0.height) }.max().map { String(format: "%.1f", $0) } ?? "0")"
                          + " places-in-view=\(sum.inView) covered=\(sum.covered) drawn-annotations=\(sum.drawn) their-count=\(sum.drawnCount) selected=\(handle.mapView.selectedAnnotations.count)")
+            let placed = handle.misplacedViews()
+            MapProbe.log("camera \(handle.clusterCameraDescription()); views not where their coordinate puts them: \(placed.misplaced) of \(placed.checked) \(placed.example)")
             for o in overlaps.prefix(5) { MapProbe.log("overlap \(o.first) \(o.second) \(String(format: "%.1f x %.1f", o.width, o.height))") }
             // Annotations MapKit holds in the visible rect without a view on screen: hidden by MapKit (a collision with a higher
             // priority) or not laid out.
