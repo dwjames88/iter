@@ -106,10 +106,10 @@ def next_trip_card(s, x, y, w):
     cw = (w - 32)
     s.text(x + 16, y + 86, "Dates", size=12, fill=SEC)
     s.text(x + 16, y + 106, "Dec 8 – 11", size=15, weight=600)
-    s.text(x + 16 + cw * 0.30, y + 86, "Stops", size=12, fill=SEC)
-    s.text(x + 16 + cw * 0.30, y + 106, "9", size=15, weight=600)
-    s.text(x + 16 + cw * 0.46, y + 86, "First stop · 3:44 PM tomorrow", size=12, fill=SEC)
-    s.text(x + 16 + cw * 0.46, y + 106, "Horseshoe Bend", size=15, weight=600)
+    s.text(x + 16 + cw * 0.28, y + 86, "Stops", size=12, fill=SEC)
+    s.text(x + 16 + cw * 0.28, y + 106, "9", size=15, weight=600)
+    s.text(x + 16 + cw * 0.42, y + 86, "First stop · 3:44 PM tomorrow", size=12, fill=SEC)
+    s.text(x + 16 + cw * 0.42, y + 106, "Horseshoe Bend", size=15, weight=600)
     return h
 
 
@@ -239,7 +239,7 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
         ("step", "6:46 AM", "Park · 9 min margin", None),
         ("step", "6:55 AM", "Walk in · 10 min", None),
         ("step", "7:05 AM", "Set up · 20 min", None),
-        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82, "Ridge hides the first 8 min"), None),
+        ("stop", "7:25 AM", ("6", "Mesa Arch", "Sunrise · until 8:07 AM", "sunrise", 82, "Ridge hides the first 9 min"), None),
         ("spare", "8:07 AM", "Spare 5 h 50 min", None),
         ("leave", "1:57 PM", "Leave Mesa Arch", ("check", "Fits")),
         ("drive", None, "57 min · 41 mi", "Estimated"),
@@ -427,22 +427,23 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
     if y > bottom:
         return y
 
-    # The week. The legend sits in the title row; in a narrow panel it goes under the grid.
-    legend = "Dashed outline: low confidence"
+    # The week. The legend sits under the grid on a phone and in a narrow panel, and in the title row on the Mac card.
+    legend = "Dashed: low confidence or quick forecast"
+    under = narrow or not mac
     grid_top = y + pad + fo + (12 if mac else 14)
     s_mark = len(s.out)
     end = week_grid(s, x + pad, grid_top, w - 2 * pad, mac=mac, narrow=narrow)
-    h = end - y + pad + ((fo + 8) if narrow else 0)
+    h = end - y + pad + ((fo + 8) if under else 0)
     s.out.insert(s_mark, None)                       # the module's fill goes under the grid drawn above
     grid = s.out[s_mark + 1:]
     del s.out[s_mark:]
     s.rect(x, y, w, h, fill=FILL, r=r)
     s.out.extend(grid)
     s.text(x + pad, y + pad + fo, "Light This Week", size=fo, weight=600, fill=SEC)
-    if narrow:
+    if under:
         s.text(x + pad, y + h - pad, legend, size=fo, fill=SEC)
     else:
-        s.text(x + w - pad, y + pad + fo, legend, size=fo - (0 if mac else 1), fill=SEC, anchor="end")
+        s.text(x + w - pad, y + pad + fo, legend, size=fo, fill=SEC, anchor="end")
     y += h + gap
     if y > bottom:
         return y
@@ -465,7 +466,7 @@ def place_modules(s, x, y, w, mac=False, bottom=10000, narrow=False):
         yy += 18 if mac else 24
     fx = x + w / 2 + 12
     yy = y + (74 if mac else 96)
-    for name, val in (("Visibility", "11 mi"), ("Wind", "11 mph WSW"), ("Rain", "17%"), ("Temperature", "32°F")):
+    for name, val in (("Visibility", "12 mi"), ("Wind", "11 mph WSW"), ("Rain", "17%"), ("Temperature", "32°F")):
         s.text(fx, yy, name, size=fo, fill=SEC)
         s.text(x + w - pad, yy, val, size=fo, weight=600, anchor="end")
         yy += 18 if mac else 24
@@ -650,7 +651,7 @@ def direction_mark(s, x1, y1, x2, y2):
     s.add(f'<path d="M{tip[0]:g},{tip[1]:g} L{b1[0]:g},{b1[1]:g} L{notch[0]:g},{notch[1]:g} L{b2[0]:g},{b2[1]:g} Z" fill="{INK}"/>')
 
 
-GO_TRAY_H = 204
+GO_TRAY_H = 204       # what this frame's tray content measures at its own spacing; the built tray is measured the same way (DESIGN 1.2)
 
 
 def go_head(s, top):
@@ -1119,17 +1120,18 @@ def components():
     y = 126
     s.text(24, y, "States", size=11, fill=SEC)
     for i, (k, t_, sc, low, stale, lab) in enumerate((("sunset", "4:14 PM", 31, False, False, "score 31"), ("sunrise", "7:24 AM", 58, False, False, "score 58"),
-                                                     ("sunrise", "7:26 AM", 85, False, False, "score 85"), ("sunrise", "7:26 AM", 75, True, False, "low confidence"),
+                                                     ("sunrise", "7:26 AM", 85, False, False, "score 85"), ("sunrise", "7:26 AM", 75, True, False, "low confidence or quick forecast"),
                                                      ("sunset", "4:17 PM", 71, False, True, "stale: as of 6:29 AM"), ("sunrise", "7:24 AM", None, False, False, "no forecast"))):
         cx = 24 + i * 142
         s.chip(cx, y + 8, k, t_, sc, low=low, stale=stale)
-        s.text(cx + 59, y + 64, lab, size=10, fill=SEC, anchor="middle")
-    s.line(24, 204, 876, 204, stroke=HAIR)
+        for j, part in enumerate(lab.replace(" or ", "\nor ").split("\n")):     # "low confidence / or quick forecast"
+            s.text(cx + 59, y + 64 + 13 * j, part, size=10, fill=SEC, anchor="middle")
+    s.line(24, 212, 876, 212, stroke=HAIR)
 
     s.text(24, 230, "Map pins (touch target 44 × 44 on iOS; the point is the tail tip or the circle centre)", size=13, weight=600)
     s.rect(24, 242, 852, 196, fill=MAP, r=12)
     plates = [("result 64 × 28", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 55)),
-              ("low confidence", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 29, low=True)),
+              ("low confidence or quick forecast", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 29, low=True)),
               ("result, saved", lambda cx, cy: s.score_pin(cx, cy, "sunset", 41, saved=True)),
               ("selected 128 × 32", lambda cx, cy: s.score_pin(cx, cy, "sunrise", 58, selected=True, time="7:24 AM")),
               ("cluster 58 × 28", lambda cx, cy: s.cluster(cx, cy - 20, 12, 80))]

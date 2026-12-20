@@ -44,8 +44,11 @@ public final class MapDebugHandle {
     /// Everything the controller has counted.
     public var statistics: MapStatistics { controller.refreshStatistics() }
 
-    /// The pins on the map: Iter's own annotations, not the clusters MapKit makes of them (a windowed map lists those too).
-    public var annotationCount: Int { controller.mapView.annotations.reduce(0) { $0 + ($1 is IterAnnotation ? 1 : 0) } }
+    /// The places the map draws, each as itself or inside a cluster: what the layers hold, whatever the camera.
+    public var annotationCount: Int { controller.clustering.places.count }
+
+    /// The annotations MapKit holds now: what the clusterer handed over near the viewport (at most 250), clusters included.
+    public var handedCount: Int { controller.mapView.annotations.reduce(0) { $0 + ($1 is IterAnnotation ? 1 : 0) } }
 
     // MARK: Seeding
 
@@ -138,19 +141,69 @@ public final class MapDebugHandle {
     }
 
     /// The frames of the annotation views that are on screen, in the map view's own coordinates, by annotation id. Clusters are
-    /// named `cluster:<n members>`.
+    /// named `cluster:<n members>:<family>`.
     public func visibleFrames() -> [(id: String, frame: CGRect)] {
         var out: [(String, CGRect)] = []
         let map = controller.mapView
         for case let annotation as IterAnnotation in map.annotations(in: map.visibleMapRect) {
-            if let view = map.view(for: annotation), view.superview != nil, !view.isHidden { out.append((annotation.annotationID, view.frame)) }
-        }
-        for cluster in controller.clusters.allObjects {
-            if let view = map.view(for: cluster), view.superview != nil, !view.isHidden {
-                out.append(("cluster:\(cluster.memberAnnotations.count)", view.frame))
-            }
+            guard let view = map.view(for: annotation), view.superview != nil, !view.isHidden else { continue }
+            let id = annotation.spec.clusterMembers.map { "cluster:\($0.count):\(annotation.spec.content.clusterFamilyName)" } ?? annotation.annotationID
+            out.append((id, view.frame))
         }
         return out
+    }
+
+    /// The count check of 3.3: the places whose coordinate is in the visible rect; how many of them are in an annotation MapKit
+    /// holds (as themselves or as a member of a cluster); and the annotations in the visible rect with the places they stand for (a
+    /// cluster counts its members). Every place in view is covered when `covered == inView`. (A cluster drawn just inside the edge
+    /// may count members just outside it, and the reverse, so `drawnCount` is close to `inView`, not equal.)
+    public func placesInView() -> (inView: Int, covered: Int, drawn: Int, drawnCount: Int) {
+        let map = controller.mapView
+        let rect = map.visibleMapRect
+        var handedMembers = Set<String>()
+        for case let annotation as IterAnnotation in map.annotations {
+            if let members = annotation.spec.clusterMembers { handedMembers.formUnion(members) } else { handedMembers.insert(annotation.annotationID) }
+        }
+        let inView = controller.clustering.places.filter { rect.contains(MKMapPoint(MapKitBridge.coordinate($0.coordinate))) }
+        var drawnCount = 0, drawn = 0
+        for case let annotation as IterAnnotation in map.annotations(in: rect) {
+            drawn += 1
+            drawnCount += annotation.spec.clusterMembers?.count ?? 1
+        }
+        return (inView.count, inView.filter { handedMembers.contains($0.id) }.count, drawn, drawnCount)
+    }
+
+    /// The camera as the clusterer sees it: the bucket and the scale (points per map point) it works from, beside what
+    /// `bounds.width / visibleMapRect.width` would say (on the iPhone the two differ by a fifth, see `clusterCamera()`), the points
+    /// the map view is wide, the pitch and the heading.
+    public func clusterCameraDescription() -> String {
+        let map = controller.mapView
+        let camera = controller.clusterCamera()
+        let rect = map.visibleMapRect
+        func f(_ x: Double) -> String { String(format: "%.6f", x) }
+        return "bucket=\(camera.map { String(PinClusterer.bucket(pointsPerMapPoint: $0.pointsPerMapPoint)) } ?? "none") "
+            + "points-per-map-point clusterer=\(camera.map { f($0.pointsPerMapPoint) } ?? "none") bounds-over-visible-rect=\(f(rect.size.width > 0 ? map.bounds.width / rect.size.width : 0)) "
+            + "bounds=\(Int(map.bounds.width))x\(Int(map.bounds.height)) pitch=\(map.camera.pitch) heading=\(map.camera.heading)"
+    }
+
+    /// How many of the views on screen are not where their coordinate and their bitmap's anchor put them (more than 1.5 pt off):
+    /// the views MapKit has not moved for the camera it has now, as a count, of those checked, and the first one.
+    public func misplacedViews() -> (misplaced: Int, checked: Int, example: String) {
+        let map = controller.mapView
+        var misplaced = 0, checked = 0
+        var example = ""
+        for case let annotation as IterAnnotation in map.annotations(in: map.visibleMapRect) {
+            guard let view = map.view(for: annotation), view.superview != nil, !view.isHidden else { continue }
+            let pin = controller.renderedPin(for: annotation.spec.content)
+            let p = map.convert(annotation.coordinate, toPointTo: map)
+            let expected = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            checked += 1
+            if abs(view.frame.minX - expected.minX) > 1.5 || abs(view.frame.minY - expected.minY) > 1.5 || abs(view.frame.width - expected.width) > 1.5 {
+                misplaced += 1
+                if example.isEmpty { example = "\(annotation.annotationID.prefix(20)) frame \(view.frame) expected \(expected)" }
+            }
+        }
+        return (misplaced, checked, example)
     }
 
     /// Pairs of visible annotation frames that overlap by more than `tolerance` points in both directions (P7: 2 pt). The views'
@@ -186,6 +239,8 @@ public final class MapDebugHandle {
         public var hitches: Int
         public var hitchMillisecondsPerSecond: Double
         public var mainBusyMillisecondsPerSecond: Double
+        /// Every frame interval in milliseconds, in order, for a histogram (the rig prints it beside the line).
+        public var intervalsMilliseconds: [Double] = []
 
         public var line: String {
             func f(_ x: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", x) }
@@ -278,7 +333,7 @@ private final class PanDriver: NSObject {
             pins: pins, seconds: total, frames: intervals.count, fps: Double(intervals.count) / total, nominalMilliseconds: nominal * 1000,
             medianMilliseconds: pct(0.5), p95Milliseconds: pct(0.95), p99Milliseconds: pct(0.99), maxMilliseconds: (sorted.last ?? 0) * 1000,
             hitches: intervals.filter { $0 > nominal * 1.5 }.count, hitchMillisecondsPerSecond: excess / total,
-            mainBusyMillisecondsPerSecond: busy * 1000 / total)
+            mainBusyMillisecondsPerSecond: busy * 1000 / total, intervalsMilliseconds: intervals.map { $0 * 1000 })
         keepAlive = nil
         finish(result)
     }

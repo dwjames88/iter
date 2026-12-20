@@ -78,6 +78,12 @@ struct PinContent: Hashable, Sendable {
     static let nameBlock = CGSize(width: PinMetrics.nameMaxWidth, height: 28 + PinMetrics.nameGap)
     var hasName: Bool { isSelected && name?.isEmpty == false }
 
+    /// For a cluster, the family it stands for ("result", "saved", "stop", "stopOtherDay"); empty for anything else.
+    var clusterFamilyName: String {
+        if case .cluster(let family, _, _) = kind { return String(describing: family) }
+        return ""
+    }
+
     /// The whole bitmap, in points at the standard size bucket; nil for the labels, whose width the text decides.
     var canvas: CGSize? {
         if case .legLabel = kind { return nil }

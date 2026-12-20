@@ -32,6 +32,12 @@ enum PinLoad {
     static func seedIfRequested(_ container: AppContainer) {
         let arguments = container.options.arguments
         guard let n = count(in: arguments) else { return }
+        // The map probe seeds its own pins through `MapDebugHandle` and never reads the store, so saving N places there would only
+        // cost time (23 s at 2,000).
+        if MapProbe.isRequested {
+            print("iter-rig: -IterSeedPins: the map probe seeds the map itself; the store is not seeded")
+            return
+        }
         guard container.options.inMemoryStore else {
             print("iter-rig: -IterSeedPins ignored (it needs -IterInMemoryStore YES)")
             return

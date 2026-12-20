@@ -49,7 +49,7 @@ struct AnnotationFlattener {
                 content: PinContent(kind: .stop(number: stop.number, role: stop.role, otherDay: otherDay), isSelected: selected,
                                     name: selected ? stop.name : nil, nameAbove: selected && light),
                 title: stop.accessibilityTitle, selection: stop.selection,
-                clusteringIdentifier: selected ? nil : (otherDay ? "stop-dim" : "stop"),
+                clusterFamily: selected ? nil : (otherDay ? "stop-dim" : "stop"),
                 priority: selected || !otherDay ? .required : .high, raisesToFront: selected, isDraggable: false))
         }
 
@@ -61,7 +61,7 @@ struct AnnotationFlattener {
                 id: "result:\(result.placeID.uuidString)", coordinate: result.coordinate,
                 content: PinContent(kind: .result(r), isSelected: selected, name: selected ? result.name : nil, nameAbove: selected && light),
                 title: result.accessibilityTitle, selection: .place(result.placeID),
-                clusteringIdentifier: selected ? nil : "result",
+                clusterFamily: selected ? nil : "result",
                 priority: selected ? .required : (result.rank <= Self.highPriorityRankLimit ? .high : .low),
                 raisesToFront: selected, isDraggable: false))
         }
@@ -73,7 +73,7 @@ struct AnnotationFlattener {
                 content: PinContent(kind: .saved(symbol: saved.symbolName, ownSpot: saved.isOwnSpot), isSelected: selected,
                                     name: selected ? saved.name : nil, nameAbove: selected && light),
                 title: saved.accessibilityTitle, selection: .place(saved.placeID),
-                clusteringIdentifier: selected ? nil : "saved",
+                clusterFamily: selected ? nil : "saved",
                 priority: selected || !tripIsOpen ? .required : .high, raisesToFront: selected,
                 isDraggable: saved.isOwnSpot && ownSpotsAreDraggable))
         }
@@ -82,7 +82,7 @@ struct AnnotationFlattener {
             out.append(AnnotationSpec(
                 id: "dropped", coordinate: dropped.coordinate,
                 content: PinContent(kind: .dropped, isSelected: true, name: dropped.title, nameAbove: light),
-                title: dropped.title, selection: .dropped, clusteringIdentifier: nil, priority: .required, raisesToFront: true,
+                title: dropped.title, selection: .dropped, clusterFamily: nil, priority: .required, raisesToFront: true,
                 isDraggable: false))
         }
 
@@ -134,14 +134,14 @@ struct AnnotationFlattener {
                     id: "leg-label:\(leg.id)", coordinate: mid.coordinate,
                     content: PinContent(kind: .legLabel(text: leg.durationText, flag: leg.flag, flagText: leg.flagText)),
                     title: [leg.durationText, leg.flagText].compactMap { $0 }.joined(separator: ", "), selection: nil,
-                    clusteringIdentifier: nil, priority: .required, raisesToFront: false, isDraggable: false))
+                    clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false, slidesAlong: leg.path))
             }
             if inActiveDay {
                 let bucket = Int((mid.bearing / 5).rounded()) * 5 % 360
                 out.append(AnnotationSpec(
                     id: "leg-direction:\(leg.id)", coordinate: mid.coordinate,
                     content: PinContent(kind: .legDirection(bearing: bucket)), title: "", selection: nil,
-                    clusteringIdentifier: nil, priority: .high, raisesToFront: false, isDraggable: false))
+                    clusterFamily: nil, priority: .high, raisesToFront: false, isDraggable: false))
             }
         }
         return out
@@ -161,7 +161,7 @@ struct AnnotationFlattener {
                 id: "light-label:\(line.kind.rawValue)",
                 coordinate: PathGeometry.destination(from: light.origin, bearing: line.bearing, meters: length),
                 content: PinContent(kind: .lightLabel(text: line.labelText, window: line.window)), title: line.labelText, selection: nil,
-                clusteringIdentifier: nil, priority: .high, raisesToFront: false, isDraggable: false)
+                clusterFamily: nil, priority: .high, raisesToFront: false, isDraggable: false)
         }
     }
 }

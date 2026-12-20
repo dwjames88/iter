@@ -9,8 +9,9 @@ any file in Core**. Everything below is the contract they build on.
 | File | What it is |
 |---|---|
 | `MapController.swift` (+ `+Camera`, `+Delegate`, `+Environment`) | The one `MKMapView` per `MapSession`, its delegate, and `sync()`: diffs the session onto the map. `MapController.shared(for:)` makes it once and returns it ever after |
-| `AnnotationFlattener.swift`, `AnnotationSpec.swift` | Layers + selection → `AnnotationSpec`s (which pin is drawn, how it clusters, what it ranks), and the diff by id |
-| `Annotations.swift`, `AnnotationViews.swift` | `IterAnnotation` and `IterAnnotationView`, whose `image` is a cached bitmap; MapKit's own clustering |
+| `AnnotationFlattener.swift`, `AnnotationSpec.swift` | Layers + selection → `AnnotationSpec`s (which pin is drawn, which family it clusters with, what it ranks), and the diff by id |
+| `PinClusterer.swift`, `ClusterEngine.swift` | The model-side clusterer (3.3 point 6): `PinClusterer` groups the places of a family whose pictures would collide, at one zoom bucket (pure, off the main thread if need be); `ClusterEngine` hands MapKit the groups near the camera, at most 250, as ordinary specs. MapKit clusters nothing: no view ever has a `clusteringIdentifier` |
+| `Annotations.swift`, `AnnotationViews.swift` | `IterAnnotation` and `IterAnnotationView`, whose `image` is a cached bitmap. A cluster is an annotation like any other (its spec carries the ids of its members) |
 | `PinContent.swift`, `PinArtwork.swift`, `PinPalette.swift`, `PinBitmapCache.swift`, `PinEnvironment.swift`, `PinMetrics.swift` | The pins of 3.2: SwiftUI artwork rendered once with `ImageRenderer`, cached by (kind, score, window, time text, state, scheme, contrast, size bucket), at most 600 |
 | `MapOverlays.swift` | The overlay and extra-annotation extension points, and the registry that diffs overlays by id |
 | `MapConfigurations.swift` | Mode → `MKMapConfiguration` (3.1) |
