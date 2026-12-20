@@ -71,10 +71,10 @@
 <line x1="32" y1="276" x2="370" y2="276" stroke="#c9c9c9" stroke-width="1" stroke-linecap="butt"/>
 <text x="32" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Dates</text>
 <text x="32" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Dec 8 – 11</text>
-<text x="133.4" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Stops</text>
-<text x="133.4" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">9</text>
-<text x="187.48" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">First stop · 3:44 PM tomorrow</text>
-<text x="187.48" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Horseshoe Bend</text>
+<text x="126.64" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Stops</text>
+<text x="126.64" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">9</text>
+<text x="173.96" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">First stop · 3:44 PM tomorrow</text>
+<text x="173.96" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Horseshoe Bend</text>
 <text x="16" y="364" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Saved Places</text>
 <text x="386" y="364" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">See All</text>
 <circle cx="34" cy="414" r="18" fill="#ededed"/>

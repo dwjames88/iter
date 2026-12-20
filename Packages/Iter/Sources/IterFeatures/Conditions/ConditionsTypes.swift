@@ -122,6 +122,10 @@ public struct OutlookRow: Equatable, Identifiable, Sendable {
     public var confidenceValue: Double?
     /// 0.35...1: low confidence fades the row; no score is 0.35.
     public var opacity: Double
+    /// The tier of the report the row was read from; nil while none is held.
+    public var tier: ForecastTier? = nil
+    /// The score is from a report that is not `.complete` yet, so it may still change.
+    public var isProvisional: Bool { load == .ready && tier != .complete }
 }
 
 /// The best window over the coming days.
@@ -131,7 +135,7 @@ public struct WhenToGo: Equatable, Sendable {
     public var score: Int
     public var band: LightBand
     public var confidence: Confidence
-    /// True while some days of the outlook have not answered yet.
+    /// True while the answer may still change: some days of the outlook have not answered yet or are provisional (`OutlookRow`).
     public var isProvisional: Bool
 }
 
@@ -313,11 +317,16 @@ public struct PlaceMoment: Equatable, Hashable, Sendable {
 /// One window on one day of the week grid. Either it has a score, or `load` says exactly why not; a missing score is never a 0.
 public struct WeekCell: Equatable, Identifiable, Sendable {
     public enum Load: Equatable, Sendable {
-        /// The day's report has not arrived. The window time is still known (it is astronomy).
+        /// No answer yet: the day's report has not arrived, or it is not complete and has no score for this window yet. The window
+        /// time is still known (it is astronomy).
         case loading
-        /// Scored.
+        /// Scored, and final: the report is `.complete`, so no better tier is coming to change the score (a refresh still may).
         case ready
-        /// The report is in and this window has no score, with the engine's reason (it is over, beyond the forecast, no forecast).
+        /// Scored from a report that is not complete yet (see `tier`), so the score may still change. `score`, `band` and
+        /// `confidence` are filled as for `.ready`: draw the number as an estimate (DESIGN 2.4 "Quick forecast": the low-confidence
+        /// dash until the full forecast replaces it). It turns `.ready` in one step, never through `.loading`.
+        case provisional
+        /// No score, with the engine's reason (over, beyond the forecast, no forecast): final, from a complete report or a past window.
         case unavailable(SkyUnavailable)
         /// The sun makes no such window at this place on this day (polar day or night).
         case noWindow
@@ -329,6 +338,9 @@ public struct WeekCell: Equatable, Identifiable, Sendable {
     public var kind: LightWindowKind
     public var id: String { "\(day.iso)|\(kind.rawValue)" }
     public var load: Load
+    /// The tier of the day's report, whatever `load` is; nil while none is held. `.complete` on every cell means nothing in the
+    /// grid can still change for a better tier.
+    public var tier: ForecastTier? = nil
     public var score: Int?
     public var band: LightBand?
     public var confidence: Confidence?
@@ -351,6 +363,8 @@ public struct WeekCell: Equatable, Identifiable, Sendable {
     public var isNext: Bool
 
     public var hasScore: Bool { score != nil }
+    /// The score is an estimate (`load == .provisional`): draw it as one, with its number.
+    public var isProvisional: Bool { load == .provisional }
 }
 
 /// One window kind across the days of the grid.

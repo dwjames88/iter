@@ -68,6 +68,7 @@
 <text x="481.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:26 AM</text>
 <text x="558" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">75</text>
 <text x="509" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence</text>
+<text x="509" y="203" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">or quick forecast</text>
 <rect x="592" y="134" width="119" height="40" rx="12" fill="#8f8f8f" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M617.06,149.72500000000002 L630.06,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M620.31,149.72500000000002 A3.25,3.25 0 0 1 626.81,149.72500000000002" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -85,7 +86,7 @@
 <text x="765.56" y="167.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
 <text x="842" y="161" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">–</text>
 <text x="793" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">no forecast</text>
-<line x1="24" y1="204" x2="876" y2="204" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<line x1="24" y1="212" x2="876" y2="212" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <text x="24" y="230" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Map pins (touch target 44 × 44 on iOS; the point is the tail tip or the circle centre)</text>
 <rect x="24" y="242" width="852" height="196" rx="12" fill="#e3e3e3"/>
 <rect x="76.2" y="265" width="66" height="30" rx="10" fill="#ffffff"/>
@@ -103,7 +104,7 @@
 <path d="M262.6,277.72499999999997 L262.6,274.15 M260.975,275.775 L262.6,274.15 L264.225,275.775" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="302.6" y="285.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">29</text>
 <path d="M274.6,293.5 L279.6,300 L284.6,293.5 Z" fill="#cecece" stroke="#5c5c5c" stroke-width="0.75"/>
-<text x="279.6" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence</text>
+<text x="279.6" y="322" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="middle" style="font-variant-numeric: tabular-nums;">low confidence or quick forecast</text>
 <rect x="417" y="265" width="66" height="30" rx="10" fill="#ffffff"/>
 <rect x="418" y="266" width="64" height="28" rx="9" fill="#bcbcbc" stroke="#5c5c5c" stroke-width="0.75"/>
 <path d="M426.5,282.925 L439.5,282.925" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
