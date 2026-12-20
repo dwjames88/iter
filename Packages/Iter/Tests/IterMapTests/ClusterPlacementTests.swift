@@ -31,17 +31,8 @@ import Testing
         return (session, c)
     }
 
-    /// The frames, in the view's points, of the `.required` annotations whose pictures touch the view: where the map's own
-    /// projection puts each coordinate, less its bitmap's anchor.
-    func frames(_ c: MapController) -> [(id: String, frame: CGRect)] {
-        let view = c.mapView.bounds
-        return c.mapView.annotations.compactMap { $0 as? IterAnnotation }.filter { $0.spec.priority == .required }.compactMap { a in
-            let pin = c.renderedPin(for: a.spec.content)
-            let p = c.mapView.convert(a.coordinate, toPointTo: c.mapView)
-            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
-            return frame.intersects(view) ? (a.spec.clusterMembers.map { "cluster:\($0.count):\(a.spec.content.clusterFamilyName)" } ?? a.annotationID, frame) : nil
-        }
-    }
+    /// The frames, in the view's points, of the `.required` annotations whose pictures touch the view.
+    func frames(_ c: MapController) -> [(id: String, frame: CGRect)] { c.drawnFrames() }
 
     /// The pairs of drawn annotations that overlap by more than `tolerance` points both ways.
     func overlaps(_ c: MapController, tolerance: Double = 2) -> [String] {

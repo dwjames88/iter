@@ -154,3 +154,35 @@ extension Fixtures {
         return TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
     }
 }
+
+extension MapController {
+    /// The frames, in the view's points, of the annotations whose pictures touch the view: where the map's own projection puts each
+    /// coordinate, less its bitmap's anchor. `required` keeps to the ones MapKit never hides (the others yield where they collide).
+    func drawnFrames(requiredOnly required: Bool = true) -> [(id: String, frame: CGRect)] {
+        let view = mapView.bounds
+        return mapView.annotations.compactMap { $0 as? IterAnnotation }.filter { !required || $0.spec.priority == .required }.compactMap { a in
+            let pin = renderedPin(for: a.spec.content)
+            let p = mapView.convert(a.coordinate, toPointTo: mapView)
+            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            let id = a.spec.clusterMembers.map { "cluster:\($0.count):\(a.spec.content.clusterFamilyName)" } ?? a.annotationID
+            return frame.intersects(view) ? (id, frame) : nil
+        }
+    }
+
+    /// The views' frames of trip stops and clusters of trip stops: what a leg may end under.
+    func stopFrames() -> [CGRect] {
+        drawnFrames().filter { $0.id.hasPrefix("stop:") || $0.id.hasSuffix(":stop") || $0.id.hasSuffix(":stopOtherDay") }.map(\.frame)
+    }
+
+    /// The first and last point of every route line the map holds, in the view's points.
+    func routeEnds() -> [(line: Int, point: CGPoint)] {
+        var ends: [(Int, CGPoint)] = []
+        for (i, line) in mapView.overlays.compactMap({ $0 as? LineOverlay }).filter({ $0.owner == RouteOverlayProvider.owner }).enumerated() {
+            for end in [line.points.first, line.points.last].compactMap({ $0 }) { ends.append((i, mapView.convert(end.coordinate, toPointTo: mapView))) }
+        }
+        return ends
+    }
+
+    /// The route lines the map holds (a leg is a casing and a line, or one line).
+    var routeLineCount: Int { mapView.overlays.compactMap { $0 as? LineOverlay }.filter { $0.owner == RouteOverlayProvider.owner }.count }
+}

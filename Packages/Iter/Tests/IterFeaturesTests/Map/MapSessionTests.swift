@@ -22,6 +22,14 @@ import Testing
         return s
     }
 
+    /// A session whose map can run commands (it has a size and its insets) but has not settled anywhere.
+    func ready() -> MapSession {
+        let s = MapSession()
+        s.viewportChanged(Self.viewport)
+        s.setInsets(MapInsets(mark: .zero, framing: Self.framing))
+        return s
+    }
+
     func pin(_ id: UUID = UUID(), at c: Coordinate, rank: Int = 1) -> ResultPin {
         ResultPin(placeID: id, coordinate: c, name: "P", rank: rank, score: 50, window: .goldenEvening)
     }
@@ -42,14 +50,14 @@ import Testing
     // MARK: Rule 1
 
     @Test func firstLaunchPrefersTheStoredCamera() {
-        let s = MapSession()
+        let s = ready()
         s.firstLaunch(storedRegion: Self.region, userLocation: Self.moab)
         #expect(s.command?.reason == .firstLaunch)
         #expect(s.command?.action == .setRegion(Self.region))
     }
 
     @Test func firstLaunchFallsBackToYourLocationAtSixtyKilometres() throws {
-        let s = MapSession()
+        let s = ready()
         s.firstLaunch(storedRegion: nil, userLocation: Self.moab)
         guard case .setRegion(let r)? = s.command?.action else { Issue.record("expected setRegion"); return }
         #expect(r.center == Self.moab)
@@ -57,7 +65,7 @@ import Testing
     }
 
     @Test func firstLaunchWithNothingLeavesTheSystemDefault() {
-        let s = MapSession()
+        let s = ready()
         s.firstLaunch(storedRegion: nil, userLocation: nil)
         #expect(s.command == nil)
     }
@@ -161,7 +169,7 @@ import Testing
         let p2 = MapProjection(region: moved, viewport: Self.viewport)
         let rect = p2.framingRect(s.insets.framing)
         let y = p2.point(for: target).y + s.selectedFootprint.bottom
-        #expect(abs(y - rect.maxY) < 1)   // the smallest pan: the name just touches the framing edge
+        #expect(abs(y - (rect.maxY - MapPicture.spare)) < 1)   // the smallest pan: the name ends 8 pt inside the framing edge
     }
 
     // MARK: Rule 5

@@ -52,16 +52,21 @@ public enum CameraAction: Equatable, Sendable {
 }
 
 /// One instruction to the camera. `serial` rises with every command, so the host runs each exactly once and a command it already
-/// ran is never run again when the map is updated for another reason.
+/// ran is never run again when the map is updated for another reason. A command sent before the map has a size and its insets is
+/// held by the session until it has both (`MapSession.isMapReady`), and the latest of each reason is then released.
 public struct CameraCommand: Equatable, Sendable {
     public var serial: Int
     public var reason: CameraReason
     public var action: CameraAction
+    /// For a `fit`: the room the pictures at its edges need beyond the framing insets, with the room to spare (`MapPicture`), so the
+    /// pictures end inside the framing area and not only their coordinates. The host adds it to the edge padding.
+    public var pictureMargin: MapEdgeInsets
 
-    public init(serial: Int, reason: CameraReason, action: CameraAction) {
+    public init(serial: Int, reason: CameraReason, action: CameraAction, pictureMargin: MapEdgeInsets = .zero) {
         self.serial = serial
         self.reason = reason
         self.action = action
+        self.pictureMargin = pictureMargin
     }
 }
 

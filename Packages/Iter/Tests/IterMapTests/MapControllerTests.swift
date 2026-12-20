@@ -196,13 +196,16 @@ import Testing
 
     // MARK: Camera
 
-    @Test func aCommandRunsOnceAndOnlyAfterTheMapHasASize() {
+    @Test func aCommandRunsOnceAndOnlyAfterTheMapHasASizeAndItsInsets() {
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
         session.firstLaunch(storedRegion: GeoRegion(center: Fixtures.moab, latitudeDelta: 0.2, longitudeDelta: 0.1), userLocation: nil)
         c.sync()
-        #expect(c.statistics.commandsRun == 0)               // no size yet: it waits
+        #expect(c.statistics.commandsRun == 0)               // no size yet: the session holds it
         c.mapView.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        c.sync()
+        #expect(c.statistics.commandsRun == 0)               // a size is not enough: the insets are not declared
+        session.setInsets(.zero)
         c.sync()
         #expect(c.statistics.commandsRun == 1)
         c.sync(); c.sync()
@@ -212,6 +215,7 @@ import Testing
 
     @Test func anOldCommandIsNotRunAgainWhenAnotherThingChanges() {
         let (session, c) = make()
+        session.setInsets(.zero)
         session.zoomIn()
         c.sync()
         #expect(c.statistics.commandsRun == 1)

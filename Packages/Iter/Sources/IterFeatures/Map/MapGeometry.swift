@@ -126,10 +126,16 @@ public struct MapProjection: Equatable, Sendable {
         return rect.width > 1 && rect.height > 1 ? rect : CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height)
     }
 
-    /// True when every coordinate's point is inside the rect.
+    /// True when every coordinate's point, with `footprint` around it, is inside the rect.
     public func contains(_ coordinates: [Coordinate], in rect: CGRect, footprint: MapEdgeInsets = .zero) -> Bool {
-        coordinates.allSatisfy { c in
-            let p = point(for: c)
+        contains(coordinates.map { ($0, footprint) }, in: rect)
+    }
+
+    /// True when every pin's picture, its `footprint` around its coordinate, is inside the rect. Callers add the room to spare to the
+    /// footprints (`MapPicture.withSpare`): a coordinate on screen is not a pin on screen.
+    public func contains(_ pins: [(coordinate: Coordinate, footprint: MapEdgeInsets)], in rect: CGRect) -> Bool {
+        pins.allSatisfy { pin in
+            let p = point(for: pin.coordinate), footprint = pin.footprint
             // Half a point of slack: a pan that lands the footprint exactly on the edge counts as inside.
             return p.x - footprint.leading >= rect.minX - 0.5 && p.x + footprint.trailing <= rect.maxX + 0.5
                 && p.y - footprint.top >= rect.minY - 0.5 && p.y + footprint.bottom <= rect.maxY + 0.5

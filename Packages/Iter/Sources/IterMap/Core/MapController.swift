@@ -228,7 +228,7 @@ public final class MapController: NSObject {
         applyAnnotations(layers: layers, selection: selection, region: region)
         applyOverlays(layers: layers, selection: selection, mode: session.mode,
                       region: overlayProviders.contains { $0.dependsOnSettledCamera } ? session.visibleRegion : nil)
-        if let command = session.command { run(command, in: session) }
+        for command in session.releasedCommands { run(command, in: session) }
     }
 
     // MARK: Configuration and insets

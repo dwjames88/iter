@@ -48,12 +48,16 @@ struct PinEnvironment: Hashable, Sendable {
 
 /// The accessibility switches the host reads when it runs a command.
 enum PlatformAccessibility {
+    /// A test sets it so the commands it sends run unanimated, and the camera has moved when the call returns.
+    @MainActor static var reduceMotionOverride: Bool?
+
     @MainActor
     static var reduceMotion: Bool {
+        if let reduceMotionOverride { return reduceMotionOverride }
         #if canImport(UIKit)
-        UIAccessibility.isReduceMotionEnabled
+        return UIAccessibility.isReduceMotionEnabled
         #else
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #endif
     }
 }
