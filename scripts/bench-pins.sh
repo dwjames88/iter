@@ -15,6 +15,8 @@
 #   scripts/bench-pins.sh --debug --no-build    Debug builds, existing build
 #   ITER_BENCH_EXTRA="-IterMapProbeRoute NO" scripts/bench-pins.sh --probe 2000
 #                                               extra launch switches for every run (word-split), e.g. the probe's ablations
+#   ITER_BENCH_APP=/path/Iter.app scripts/bench-pins.sh --no-build ...
+#                                               a saved copy of the render copy instead of build/render-release (A/B runs; --no-build)
 # Load: the 1-minute load average (`sysctl -n vm.loadavg`) is read before every run and printed beside it ("load1="), shown as the
 # `load` column (the highest of a row's runs), and a verdict taken with any run of the rows it compares above 8 (ITER_BENCH_MAX_LOAD)
 # is printed as DISTURBED: a figure taken while other builders and simulators run says nothing about the map, in either direction,
@@ -70,7 +72,7 @@ variant_switches() {
 }
 
 if [ "$PLATFORM" = mac ]; then
-  if [ "$RELEASE" = 1 ]; then APP="$ROOT/build/render-release/Iter.app"; CONFIG=Release; export ITER_DD="${ITER_DD:-build/DD-render-release}"; RARGS=(--release)
+  if [ "$RELEASE" = 1 ]; then APP="${ITER_BENCH_APP:-$ROOT/build/render-release/Iter.app}"; CONFIG=Release; export ITER_DD="${ITER_DD:-build/DD-render-release}"; RARGS=(--release)
   else APP="$ROOT/build/render/Iter.app"; CONFIG=Debug; RARGS=(); fi
   export ITER_OUT="$APP"
   BIN="$APP/Contents/MacOS/Iter"
