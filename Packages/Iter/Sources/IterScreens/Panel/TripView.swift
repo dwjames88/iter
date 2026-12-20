@@ -32,7 +32,6 @@ public struct TripView: View {
         if detent != .small {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if models.isSample { SampleRow().padding(.horizontal, -PanelMetrics.margin) }
                     if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
                     if let header = model.header { content(header) } else { placeholder }
                 }

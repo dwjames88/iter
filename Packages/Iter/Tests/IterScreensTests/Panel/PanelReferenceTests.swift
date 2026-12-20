@@ -11,7 +11,7 @@ import IterModel
 /// `Design/snapshots/redesign/screens/`. On a phone (the iOS run) each is drawn at 402 and 375 pt; on the Mac, in the sidebar column, the
 /// inspector and the floating card. Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
 /// A glass sheet and a map do not draw offscreen: the canvas holds the panel's content, the way the shell's surface would carry it.
-@MainActor @Suite(.serialized) struct PanelSnapshotTests {
+@MainActor @Suite(.serialized) struct PanelReferenceTests {
     private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation) -> some View {
         PanelRoot(models: f.models, presentation: presentation)
     }
@@ -127,6 +127,15 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k3-results-failed", size: size(.medium, PanelSize.widths[0]))
     }
 
+    /// Mesa Arch's first row scored from a quick forecast (`FindScore.isQuick`): its chip carries the dash until the full forecast arrives.
+    @Test func k3ResultsQuickForecast() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.find.rows[0].score?.isQuick = true
+        f.navigator.apply(.results)
+        try await PanelSnapshot.assertMatches(root(f), name: "k3-results-quick", size: size(.medium, PanelSize.widths[0]))
+    }
+
     // MARK: K4 Place card (wireframes 05, 09, 14)
 
     /// The card is about 2,300 pt long, so each render is tall enough to show all of it.
@@ -170,6 +179,19 @@ import IterModel
         f.models.conditions[place.id] = ConditionsModel(place: card.place, feed: StalledFeed(), now: { PanelFixture.clock })
         f.navigator.apply(.place, detent: .large, placeID: place.id)
         try await PanelSnapshot.assertMatches(root(f), name: "k4-place-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
+    }
+
+    /// Every outlook report at the near-term tier: the week's cells, the header chip and Next light's note say the score is not final.
+    @Test func k4PlaceCardProvisional() async throws {
+        let f = try PanelFixture()
+        guard let place = f.mesaArch else { Issue.record("no Mesa Arch"); return }
+        f.models.openPlace(place.id)
+        guard let card = f.find.card else { Issue.record("no card"); return }
+        #expect(await PanelFixture.wait { f.find.cardScore?.value != nil })
+        let conditions = f.installProvisionalConditions(for: card.place)
+        #expect(await PanelFixture.wait { conditions.headline != nil && conditions.week.flatMap(\.cells).allSatisfy { $0.score != nil } })
+        f.navigator.apply(.place, detent: .large, placeID: place.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-provisional", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
 
     // MARK: K5 Trip (wireframes 06, 10, 11)

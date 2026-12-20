@@ -79,4 +79,20 @@ enum PanelMetrics {
         false
         #endif
     }
+
+    /// Sun and Moon's least height 138 [104]; Sky at the window's 198 [154] (DESIGN 2.4).
+    static var sunMoonHeight: CGFloat {
+        #if os(macOS)
+        104
+        #else
+        138
+        #endif
+    }
+    static var skyHeight: CGFloat {
+        #if os(macOS)
+        154
+        #else
+        198
+        #endif
+    }
 }

@@ -115,7 +115,7 @@ struct NextLightModule: View {
                 VStack(alignment: .leading, spacing: 2) { confidence(score, level); lightEnds }
             }
             .font(IterFont.footnote)
-            if headline.isStale || conditions.status.isImproving { qualityNote(headline) }
+            if headline.isStale || headline.tier != .complete { qualityNote(headline) }
         } else if !isLoading {
             StatusLabel(.noForecast, locale: locale)
             if case .unavailable(let reasons) = conditions.status, !reasons.isEmpty {
@@ -127,7 +127,7 @@ struct NextLightModule: View {
     private func confidence(_ score: String, _ level: ConfidenceLevel?) -> some View {
         HStack(spacing: 6) {
             if let level { ConfidenceIndicator(level, showsLabel: false, locale: locale) }
-            Text(level.map { "\(score) · \($0.phrase(locale: locale))" } ?? score).foregroundStyle(IterText.primary)
+            Text(level.map { "\(score) · \(String(localized: "\($0.name(locale: locale)) confidence", locale: locale))" } ?? score).foregroundStyle(IterText.primary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -224,8 +224,8 @@ struct WhyModule: View {
 /// The week grid in its module. A cell chooses a day and a window together: the model selects the day, scrubs to the window, and
 /// modules 3, 5 and 6 follow. A cell with no score is an en dash, a cell still loading is the loading chip; the model says which.
 ///
-/// A provisional cell (a score still from an earlier forecast tier) would be drawn here, in `cell(_:)`, as a dashed outline with the
-/// clock badge: `WeekGrid.Cell` has `isLowConfidence` and `isLoading` only, so it needs a kit flag first.
+/// A provisional cell (a score from an earlier forecast tier) keeps its number and is drawn dashed, as a low-confidence one is
+/// (`PanelMapping.weekCell`); `WeekGrid.Cell` has no flag of its own for it.
 struct WeekModule: View {
     var conditions: ConditionsModel
     var isNarrow: Bool
@@ -236,7 +236,7 @@ struct WeekModule: View {
         let week = conditions.week
         if let first = week.first {
             WeekGridModule(title: String(localized: "Light This Week", locale: locale), legend: String(localized: "Dashed outline: low confidence", locale: locale),
-                           columns: first.cells.map(column), rows: week.map { WeekGrid.Row(kind: $0.kind, cells: $0.cells.map(cell)) }, isNarrow: isNarrow,
+                           columns: first.cells.map(column), rows: week.map { WeekGrid.Row(kind: $0.kind, cells: $0.cells.map(PanelMapping.weekCell)) }, isNarrow: isNarrow,
                            selection: Binding(get: { selection(week) }, set: { choose($0, in: week) }))
         }
     }
@@ -244,10 +244,6 @@ struct WeekModule: View {
     private func column(_ c: WeekCell) -> WeekGrid.Column {
         WeekGrid.Column(id: c.dayOffset, weekday: TimeText.weekday(c.day, locale: locale), date: TimeText.dayNumber(c.day, locale: locale),
                         longWeekday: c.day.noon(in: .gmt).formatted(Date.FormatStyle(locale: locale, timeZone: .gmt).weekday(.wide)))
-    }
-
-    private func cell(_ c: WeekCell) -> WeekGrid.Cell {
-        WeekGrid.Cell(score: c.score, isLowConfidence: c.isLowConfidence, isLoading: c.load == .loading, confidence: PanelMapping.level(c.confidence))
     }
 
     private func selection(_ week: [WeekRow]) -> WeekGrid.Selection? {
@@ -281,7 +277,7 @@ struct SkyAtWindowModule: View {
     var body: some View {
         if let detail, let hour {
             let when = TimeText.timeWithDay(hour.time, in: zone, now: now, locale: locale)
-            IterUI.ModuleCard(title: String(localized: "Sky at \(LightText.name(detail.kind)) · \(when)", locale: locale)) {
+            IterUI.ModuleCard(title: String(localized: "Sky at \(LightText.name(detail.kind)) · \(when)", locale: locale), minHeight: PanelMetrics.skyHeight) {
                 VStack(alignment: .leading, spacing: 8) {
                     if let summary = PlaceText.skySummary(detail, locale: locale) { Text(summary).font(IterFont.subheadline).foregroundStyle(IterText.primary) }
                     ViewThatFits(in: .horizontal) {
@@ -378,7 +374,7 @@ struct SunMoonModule: View {
     private var day: CompassDay { conditions.compassDay }
 
     var body: some View {
-        IterUI.ModuleCard(title: String(localized: "Sun and Moon", locale: locale), minHeight: 138, accessory: {
+        IterUI.ModuleCard(title: String(localized: "Sun and Moon", locale: locale), minHeight: PanelMetrics.sunMoonHeight, accessory: {
             Toggle(String(localized: "On Map", locale: locale), isOn: $onMap).font(IterFont.footnote).toggleStyle(.switch).fixedSize()
         }) {
             VStack(alignment: .leading, spacing: 8) {
@@ -526,6 +522,8 @@ struct SourcesModule: View {
 
     @Environment(\.locale) private var locale
 
+    private func label(_ f: FreshnessFact) -> some View { Text(f.label).font(IterFont.footnote).foregroundStyle(IterText.primary) }
+
     var body: some View {
         let groups = conditions.freshnessGroups
         if !groups.isEmpty {
@@ -535,11 +533,10 @@ struct SourcesModule: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(g.tier.map { DataText.name($0) } ?? String(localized: "Other", locale: locale)).font(IterFont.footnoteSemibold).foregroundStyle(IterText.primary)
                             ForEach(g.facts) { f in
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(f.label).font(IterFont.footnote).foregroundStyle(IterText.secondary)
-                                    Spacer(minLength: 8)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) { label(f); Spacer(minLength: 8); SourceFoot(fact: f, now: now, zone: conditions.place.timeZone).fixedSize() }
+                                    VStack(alignment: .leading, spacing: 0) { label(f); SourceFoot(fact: f, now: now, zone: conditions.place.timeZone) }
                                 }
-                                SourceFoot(fact: f, now: now, zone: conditions.place.timeZone)
                             }
                         }
                     }

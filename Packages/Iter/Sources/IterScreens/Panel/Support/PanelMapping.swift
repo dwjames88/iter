@@ -52,6 +52,14 @@ enum PanelMapping {
                           confidence: level(s.confidence), caption: caption(s, device: device, now: now, locale: locale))
     }
 
+    // MARK: The week grid
+
+    /// A cell of the week grid from the model's. A provisional cell (a score from an earlier forecast tier) keeps its number and is drawn with
+    /// the low-confidence dash until the full forecast replaces it (DESIGN 2.4 "Quick forecast"); only a cell with no answer yet is loading.
+    static func weekCell(_ c: WeekCell) -> WeekGrid.Cell {
+        WeekGrid.Cell(score: c.score, isLowConfidence: c.isLowConfidence || c.isProvisional, isLoading: c.load == .loading, confidence: level(c.confidence))
+    }
+
     // MARK: Light bars
 
     /// The place card's bar: the day's sun events, read off the windows the engine gave (blue morning starts at civil dawn, golden morning

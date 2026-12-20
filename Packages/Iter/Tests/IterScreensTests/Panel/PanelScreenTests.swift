@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import IterFeatures
+import IterConditions
 import IterGoActivity
 import IterModel
 import IterUI
@@ -166,6 +167,29 @@ import IterUI
         #expect(conditions.week.first { $0.kind == .goldenMorning }?.cells.first?.isSelected == true)
         let hour = try #require(conditions.hours.last { $0.time <= w.span.start })
         #expect(Int(((hour.cloudHigh ?? 0) * 100).rounded()) == 44 && Int(((hour.cloudLow ?? 0) * 100).rounded()) == 49)
+    }
+
+    // MARK: A score from an incomplete forecast is never drawn as final
+
+    /// The three surfaces: a Results row (`FindScore.isQuick`), a week cell (`WeekCell.isProvisional`) and the place card's header chip
+    /// (`HeadlineScore.tier`). Each carries the low-confidence dash until the full forecast replaces the score.
+    @Test func aScoreFromAnIncompleteForecastCarriesTheDash() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        var score = try #require(f.find.rows.first?.score)
+        #expect(score.isQuick == false && !PanelMapping.chipState(score).contains(.lowConfidence), "a complete forecast has no dash")
+        score.isQuick = true
+        #expect(PanelMapping.chipState(score).contains(.lowConfidence), "a quick forecast does")
+
+        let place = try #require(f.mesaArch)
+        f.models.openPlace(place.id)
+        let card = try #require(f.find.card)
+        let conditions = f.installProvisionalConditions(for: card.place)
+        #expect(await PanelFixture.wait { conditions.headline != nil && conditions.week.flatMap(\.cells).allSatisfy { $0.score != nil } })
+        let cells = conditions.week.flatMap(\.cells)
+        #expect(!cells.isEmpty && cells.allSatisfy { $0.isProvisional && $0.score != nil }, "provisional cells keep their score")
+        #expect(cells.allSatisfy { PanelMapping.weekCell($0).isLowConfidence && PanelMapping.weekCell($0).score == $0.score }, "and are drawn dashed, never blanked")
+        #expect(conditions.headline.map { $0.tier != .complete } == true)
     }
 
     // MARK: Trip, Thursday Dec 10 (SAMPLE-DATA 4; wireframe 06)

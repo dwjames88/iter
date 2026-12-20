@@ -66,7 +66,7 @@ public struct PlaceCardView: View {
             LazyVStack(alignment: .leading, spacing: PanelMetrics.margin) {
                 if models.isSample { SampleRow().padding(.horizontal, -PanelMetrics.margin) }
                 if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
-                header(card)
+                header(card, conditions)
                 actions(card)
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
@@ -91,9 +91,10 @@ public struct PlaceCardView: View {
     /// The name beside the large chip (a third line, or `accessibility1`, puts the chip under it), the locality with the day word under the
     /// chip, and the facts line: "Desert · about 38 min drive · Saved" from the library, "Arch · about 38 min drive · Single source" from
     /// results (the kind and the verification are the result's).
-    private func header(_ card: PlaceCard) -> some View {
-        let score = find.cardScore
-        let chip = score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) }
+    private func header(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
+        var chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) }
+        // A score from an earlier forecast tier is not final: the chip carries the dash until the full forecast replaces it (DESIGN 2.4 "States").
+        if chip?.score != nil, let tier = conditions.headline?.tier, tier != .complete { chip?.state.insert(.lowConfidence) }
         let name = Text(card.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
         return VStack(alignment: .leading, spacing: 4) {

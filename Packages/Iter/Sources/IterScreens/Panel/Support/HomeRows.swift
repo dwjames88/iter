@@ -77,27 +77,30 @@ struct SidebarPlaceLine: View {
     }
 }
 
-/// A recent search: a clock symbol, the query or place name in `body`, and "2 places · today" in `footnote`. 48 high.
+/// A recent search: a clock symbol, the query or place name in `body`, and "2 places · today" in `footnote`. 48 high in the sheet, with the
+/// symbol in a 36 pt circle; in the Mac and iPad sidebar a single line 28 high with the bare symbol (DESIGN 2.1).
 struct RecentRow: View {
     var title: String
     var detail: String?
     var action: () -> Void
 
+    @Environment(\.panelPresentation) private var presentation
     @ScaledMetric(relativeTo: .body) private var symbol: CGFloat = 36
 
     var body: some View {
+        let sheet = presentation == .sheet
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "clock").font(IterFont.subheadline).foregroundStyle(IterText.secondary)
-                    .frame(width: symbol, height: symbol).background(.fill.tertiary, in: .circle).accessibilityHidden(true)
+            HStack(spacing: sheet ? 12 : 8) {
+                Image(systemName: "clock").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
+                    .frame(width: sheet ? symbol : 16, height: sheet ? symbol : 16).background(sheet ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .circle)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(IterFont.body).foregroundStyle(IterText.primary).lineLimit(1).truncationMode(.tail)
-                    if let detail { Text(detail).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
+                    if sheet, let detail { Text(detail).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.vertical, sheet ? 6 : 0)
+            .frame(maxWidth: .infinity, minHeight: sheet ? 48 : IterGrid.sidebarRowSingle, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

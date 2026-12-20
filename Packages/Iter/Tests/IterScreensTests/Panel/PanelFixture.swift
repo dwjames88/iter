@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import IterFeatures
+import IterConditions
 import IterGoActivity
 import IterModel
 @testable import IterScreens
@@ -33,6 +34,17 @@ struct PanelFixture {
 
     var canyonCountry: TripRow? { models.library.trips.first { $0.name == "Canyon Country" } }
     var mesaArch: PlaceRow? { models.library.homePlaces.first { $0.name == "Mesa Arch" } }
+
+    /// The card's conditions with every report the sample feed holds read at the near-term tier: the state between the first answers and the
+    /// full forecast, in which every score is provisional (`WeekCell.isProvisional`, `HeadlineScore.tier == .nearTerm`) and the numbers are
+    /// still the sample's. Installed for `place`, and started.
+    func installProvisionalConditions(for place: Place) -> ConditionsModel {
+        let feed = NearTermFeed(base: StoreConditionsFeed(store: container.conditions, service: container.conditionsService))
+        let model = ConditionsModel(place: place, feed: feed, now: { Self.clock })
+        models.conditions[place.id] = model
+        model.start()
+        return model
+    }
 
     // MARK: Waiting for what a screen shows
 
@@ -109,4 +121,23 @@ struct PanelFixture {
         guard let trip = canyonCountry else { return }
         models.buildModel(for: trip.id).selectDay(2)
     }
+}
+
+/// The sample feed with every ready report marked as the near-term tier, as it is until the full forecast arrives.
+@MainActor
+final class NearTermFeed: ConditionsFeed {
+    let base: any ConditionsFeed
+    init(base: any ConditionsFeed) { self.base = base }
+
+    func state(for placeID: UUID, day: LocalDay) -> ConditionsLoadState {
+        switch base.state(for: placeID, day: day) {
+        case .ready(var report): report.tier = .nearTerm; return .ready(report)
+        case .loading(var previous): previous?.tier = .nearTerm; return .loading(previous: previous)
+        case .idle: return .idle
+        }
+    }
+    func request(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.request(place, day: day, priority: priority) }
+    func refresh(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.refresh(place, day: day, priority: priority) }
+    func cancel(_ placeID: UUID, day: LocalDay) { base.cancel(placeID, day: day) }
+    func live(for place: Place) async -> LiveConditions { await base.live(for: place) }
 }
