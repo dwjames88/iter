@@ -50,21 +50,19 @@ import Testing
 
     // MARK: iPhone
 
-    @Test func theMarksInkSitsTenPointsAboveTheSheetsLowestRestingPositionSoTheMarginIsLess() {
-        // Home: the sheet's top is 94 up, the ink 10 above it at 104, and MapKit puts the ink `markPaddingInsideMargin` above the margin:
-        // a margin of 96. Go: 196 (3.7, measured).
+    @Test func theMarkSitsTenPointsAboveTheSheetsLowestRestingPosition() {
+        // Home: 104. Go: 204 (3.7).
         let home = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94))
-        #expect(home.mark == MapEdgeInsets(top: 0, leading: 0, bottom: 104 - P.markPaddingInsideMargin, trailing: 0))
+        #expect(home.mark == MapEdgeInsets(top: 0, leading: 0, bottom: 104, trailing: 0))
         let go = P.phone(.init(lowestRestingDetent: 184, sheetInset: 10, currentTop: 194))
-        #expect(go.mark.bottom == 204 - P.markPaddingInsideMargin)
-        #expect(P.markGapAboveSheet == 10)
+        #expect(go.mark.bottom == 204)
     }
 
     @Test func theHomeIndicatorsSafeAreaIsAlreadyInTheMapsMargins() {
-        // Measured: 104 set on a map with a 34 pt bottom safe area was a margin of 138, so only the difference is added.
+        // Measured: 104 set on a map with a 34 pt bottom safe area was a margin of 138, so only 70 is added.
         let home = P.phone(.init(lowestRestingDetent: 84, sheetInset: 10, currentTop: 94), systemSafeArea: MapEdgeInsets(top: 59, bottom: 34))
-        #expect(home.mark.bottom == 96 - 34)
-        #expect(home.mark.bottom + 34 == 104 - P.markPaddingInsideMargin, "the margin UIKit ends up with is the distance 3.7 asks for, less MapKit's own padding")
+        #expect(home.mark.bottom == 70)
+        #expect(home.mark.bottom + 34 == 104, "the margin UIKit ends up with is the distance 3.7 asks for")
         let tiny = P.phone(.init(lowestRestingDetent: 0, sheetInset: 0, currentTop: 0), systemSafeArea: MapEdgeInsets(bottom: 34))
         #expect(tiny.mark.bottom == 0, "never a negative margin")
     }
