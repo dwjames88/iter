@@ -30,6 +30,7 @@ import SwiftUI
 /// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost); `lines`, `stops` or `area` draws only that part |
 /// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
 /// | `-IterMapProbeSample YES\|NO` | the sample pins (default: yes unless pins are seeded or the pan is measured) |
+/// | `-IterMapProbeBare mapkit\|iter\|swiftui` | not our map: a bare `MKMapView` in an `NSViewRepresentable`/`UIViewRepresentable` with nothing of ours on it (`mapkit`: MapKit's defaults; `iter`: the explore mode's configuration, `MapConfigurations`), or SwiftUI's `Map` (`swiftui`, what the current app draws). Panned by `PanBench`, the driver the current app is panned by. The reference for what a hosted `MKMapView` can do on this display |
 ///
 /// Sample pins and the seeded ones never mix: seeding replaces the sample pins. The route and the area stay at every pin count, so
 /// the pan figures compare the same map with only the pins changing.
@@ -69,6 +70,7 @@ enum MapProbe {
             }
         }()
         var controls = MapProbe.value("-IterMapProbeControls")?.lowercased() != "no"
+        var bare = MapProbe.value("-IterMapProbeBare")?.lowercased()
         var mix: MapDebugHandle.Mix = {
             switch MapProbe.value("-IterMapProbeMix")?.lowercased() {
             case "saved": .saved
@@ -86,6 +88,14 @@ enum MapProbe {
     }
 
     static let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+
+    /// The explore mode's `MKMapConfiguration`, as `IterMap` makes it (`MapConfigurations` is internal to the package: rebuilt here
+    /// from the same public MapKit calls, so the bare map can be given exactly what ours has).
+    static func exploreConfiguration() -> MKMapConfiguration {
+        let c = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
+        c.pointOfInterestFilter = MKPointOfInterestFilter(including: [.nationalPark, .park, .beach, .campground, .hiking, .nationalMonument, .landmark, .castle, .fortress])
+        return c
+    }
 
     static func camera() -> (Coordinate, Double) {
         if let parts = value("-IterMapCamera")?.split(separator: ",").compactMap({ Double($0) }), parts.count == 3 {
@@ -206,6 +216,39 @@ struct MapProbeView: View {
     @State private var started = false
 
     var body: some View {
+        if let bare = config.bare {
+            bareMap(bare)
+                .ignoresSafeArea()
+                #if os(macOS)
+                .frame(minWidth: 761, minHeight: 600)
+                #endif
+                .task { await runBare() }
+        } else {
+            mapWithControls
+        }
+    }
+
+    /// A map with none of ours on it, and the camera the probe would give ours (see `-IterMapProbeBare`).
+    @ViewBuilder private func bareMap(_ kind: String) -> some View {
+        let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: config.camera.center.latitude, longitude: config.camera.center.longitude),
+                                        span: MKCoordinateSpan(latitudeDelta: config.camera.span, longitudeDelta: config.camera.span))
+        if kind == "swiftui" {
+            Map(initialPosition: .region(region))
+        } else {
+            BareMapView(region: region, configuration: kind == "iter" ? MapProbe.exploreConfiguration() : nil)
+        }
+    }
+
+    private func runBare() async {
+        guard !started else { return }
+        started = true
+        try? await Task.sleep(for: .milliseconds(300))
+        ready("bare=\(config.bare ?? "")")
+        // The driver the current app is panned by, after the wait it gives MapKit to draw its first tiles.
+        await PanBench.runIfRequested(arguments: MapProbe.arguments, pinCount: 0)
+    }
+
+    private var mapWithControls: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 IterMapView(session: session, extensions: IterMapStandard.extensions())
@@ -394,4 +437,35 @@ struct MapProbeView: View {
         }
     }
 }
+
+#if os(macOS)
+/// An `MKMapView` in an `NSViewRepresentable` and nothing else: the reference for what a hosted map costs on its own.
+struct BareMapView: NSViewRepresentable {
+    let region: MKCoordinateRegion
+    let configuration: MKMapConfiguration?
+
+    func makeNSView(context: Context) -> MKMapView {
+        let map = MKMapView(frame: .zero)
+        if let configuration { map.preferredConfiguration = configuration }
+        map.region = region
+        return map
+    }
+
+    func updateNSView(_ map: MKMapView, context: Context) {}
+}
+#else
+struct BareMapView: UIViewRepresentable {
+    let region: MKCoordinateRegion
+    let configuration: MKMapConfiguration?
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView(frame: .zero)
+        if let configuration { map.preferredConfiguration = configuration }
+        map.region = region
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {}
+}
+#endif
 #endif
