@@ -29,8 +29,9 @@ struct PanelStack<Root: View>: View {
     }
 }
 
-/// A pushed level: its page, and the bar's trailing buttons the panel's own bar carries (Share and Close on a card, Share and More on a
-/// trip). At the small detent a card's name is the title, as the panel's bar shows it.
+/// A pushed level: its page, with the system's Back at the leading edge (and its edge swipe) and the trailing buttons the panel's own bar
+/// carries (Share on a card, Share and More on a trip). There is no Close: it did what Back does (D8). At the small detent a card's name
+/// is the title, as the panel's bar shows it.
 struct PanelPage: View {
     let shell: Shell2
     let route: PanelRoute
@@ -48,7 +49,6 @@ struct PanelPage: View {
     @ViewBuilder private var trailing: some View {
         if isCard {
             Button("Share", systemImage: "square.and.arrow.up") {}
-            Button(role: .close) { models.find.deselect(); models.navigator.back() }   // one level (D8)
         } else if case .trip = route {
             Button("Share", systemImage: "square.and.arrow.up") {}
             Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
