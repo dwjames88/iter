@@ -7,11 +7,16 @@ import IterUI
 /// no surface of its own (the shell's sheet, sidebar or inspector supplies it), takes the width and height it is given, and moves only by
 /// asking the navigator. It holds no `NavigationStack`: the shell wraps it in one bound to `AppNavigator.path` when it wants the system's
 /// push, and hides this view's search row and bars (`showsSearchRow`, `showsBars`) when the system draws its own.
+///
+/// `init(models:level:...)` draws one level of the stack and no other, whatever the navigator's top is: the shell's stack draws each of
+/// its pages that way, so a page under a push keeps showing what it showed.
 public struct PanelRoot: View {
     let models: PanelModels
     var presentation: PanelPresentation
     var showsSearchRow: Bool
     var showsBars: Bool
+    /// The level this view is for: nil follows the navigator's top; `.some(route)` is that level and `.some(nil)` the root page.
+    var pinned: PanelRoute??
 
     @Environment(\.locale) private var locale
 
@@ -21,6 +26,16 @@ public struct PanelRoot: View {
         self.showsSearchRow = showsSearchRow
         self.showsBars = showsBars
     }
+
+    /// One level addressed by its route; nil is the root page (Home, or the Go tray when Go is the root).
+    public init(models: PanelModels, level: PanelRoute?, presentation: PanelPresentation = .platform, showsSearchRow: Bool = true,
+                showsBars: Bool = true) {
+        self.init(models: models, presentation: presentation, showsSearchRow: showsSearchRow, showsBars: showsBars)
+        pinned = .some(level)
+    }
+
+    /// The screen this view draws.
+    var screen: PanelScreen { PanelScreen(root: navigator.root, top: pinned ?? navigator.top) }
 
     private var navigator: AppNavigator { models.navigator }
     private var find: FindModel { models.find }
@@ -40,7 +55,7 @@ public struct PanelRoot: View {
     // MARK: Levels
 
     @ViewBuilder private var level: some View {
-        switch PanelScreen(root: navigator.root, top: navigator.top) {
+        switch screen {
         case .home: home
         case .goTray: GoTrayView(models: models, detent: detent)
         case .homeOverGo, .seeAll: bar { home }
