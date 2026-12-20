@@ -171,12 +171,21 @@ import Testing
                     .foregroundStyle(IterTone.ink)
                 }
             }
-            .frame(width: 400, alignment: .leading)
+            .frame(width: RowSnapshotTests.symbolsWidth, alignment: .leading)
         }
     }
 
+    /// The widest row (the ten symbols at `title`, 22 pt apart) measures about 540 pt on iOS, where the Mac's smaller symbols fit 400.
+    private static var symbolsWidth: CGFloat {
+        #if os(iOS)
+        560
+        #else
+        400
+        #endif
+    }
+
     @Test func customSymbols() async throws {
-        try await ComponentSnapshot.assertMatches(Symbols(), name: "category-symbols", size: CGSize(width: 432, height: 190))
+        try await ComponentSnapshot.assertMatches(Symbols(), name: "category-symbols", size: CGSize(width: symbolsWidth + 32, height: 190))
     }
 
     // MARK: Measured
@@ -239,16 +248,16 @@ import Testing
     @Test func theFigureFollowsTheDrivesState() {
         let us = Self.us
         let routed = Self.routed(38, 28)
-        #expect(routed.full(locale: us) == "38 min drive · 28 mi" && routed.drive(locale: us) == "38 min drive")
+        #expect(routed.full(locale: us).map(plainSpaces) == "38 min drive · 28 mi" && plainSpaces(routed.drive(locale: us)) == "38 min drive")
         // A router answered but called its own route an estimate (every drive in sample mode).
         let sample = PlaceRowView.Figure(seconds: 38 * 60, meters: 45_000, isRouted: true, isEstimate: true)
-        #expect(sample.full(locale: us) == nil && sample.drive(locale: us) == "about 38 min drive")
+        #expect(sample.full(locale: us) == nil && plainSpaces(sample.drive(locale: us)) == "about 38 min drive")
         // Straight line, before the router answers or after it failed: no distance, even when a metre figure is at hand.
         let guess = PlaceRowView.Figure(seconds: 38 * 60, meters: 45_000, isRouted: false)
-        #expect(guess.full(locale: us) == nil && guess.drive(locale: us) == "about 38 min drive")
+        #expect(guess.full(locale: us) == nil && plainSpaces(guess.drive(locale: us)) == "about 38 min drive")
         // Never "0 min".
-        #expect(PlaceRowView.Figure(seconds: 12, meters: 200, isRouted: true).drive(locale: us) == "1 min drive")
-        #expect(PlaceRowView.Figure(seconds: 0, meters: nil, isRouted: false).drive(locale: us) == "about 1 min drive")
+        #expect(plainSpaces(PlaceRowView.Figure(seconds: 12, meters: 200, isRouted: true).drive(locale: us)) == "1 min drive")
+        #expect(plainSpaces(PlaceRowView.Figure(seconds: 0, meters: nil, isRouted: false).drive(locale: us)) == "about 1 min drive")
         // The distance follows the region: kilometres in Germany.
         #expect(routed.full(locale: Locale(identifier: "de_DE"))?.replacingOccurrences(of: "\u{00A0}", with: " ").contains("45 km") == true)
         #expect(routed.isRoadRoute && !sample.isRoadRoute && !guess.isRoadRoute)
@@ -275,8 +284,8 @@ import Testing
     }
 
     @Test func theTerrainLineWords() {
-        #expect(RowText.terrainNote(lostSeconds: 8 * 60, isMorning: true, locale: Self.us) == "Ridge hides the first 8 min")
-        #expect(RowText.terrainNote(lostSeconds: 10 * 60 + 12, isMorning: false, locale: Self.us) == "Ridge hides the last 10 min")
+        #expect(plainSpaces(RowText.terrainNote(lostSeconds: 8 * 60, isMorning: true, locale: Self.us)) == "Ridge hides the first 8 min")
+        #expect(plainSpaces(RowText.terrainNote(lostSeconds: 10 * 60 + 12, isMorning: false, locale: Self.us)) == "Ridge hides the last 10 min")
     }
 
     @Test func aChipStatesItsFactsAsText() {
@@ -290,8 +299,8 @@ import Testing
         #expect(RowText.tripStart(LocalDay(year: 2026, month: 12, day: 8), today: today, locale: Self.us) == "tomorrow")
         #expect(RowText.tripStart(LocalDay(year: 2026, month: 12, day: 19), today: today, locale: Self.us) == "Dec 19")
         #expect(RowText.tripStart(LocalDay(year: 2027, month: 1, day: 22), today: today, locale: Self.us) == "Jan 22, 2027")
-        #expect(RowText.driveFigure(seconds: 38 * 60 + 22, locale: Self.us) == "38 min drive")
-        #expect(RowText.driveFigure(seconds: 25 * 60, isEstimate: true, locale: Self.us) == "about 25 min drive")
+        #expect(plainSpaces(RowText.driveFigure(seconds: 38 * 60 + 22, locale: Self.us)) == "38 min drive")
+        #expect(plainSpaces(RowText.driveFigure(seconds: 25 * 60, isEstimate: true, locale: Self.us)) == "about 25 min drive")
         #expect(RowText.resultDetail(kind: "Arch", sourceCount: 1, locale: Self.us) == "Arch · 1 source")
         #expect(RowText.resultDetail(kind: "Viewpoint", sourceCount: 2, locale: Self.us) == "Viewpoint · 2 sources")
     }

@@ -104,8 +104,13 @@ public extension TimeText {
     /// are zero-padded ("13 h 04 min").
     enum DurationStyle: Sendable { case standalone, padded }
 
-    /// "38 min", "1 h 52 min", "13 h 04 min" (padded), "3 days" above 48 hours.
+    /// "38 min", "1 h 52 min", "13 h 04 min" (padded), "3 days" above 48 hours. A number and its unit are joined by a no-break space, so a
+    /// line never ends on "9" with "min" on the next (DESIGN 4.4).
     static func shortDuration(_ seconds: TimeInterval, style: DurationStyle = .standalone, locale: Locale = .current) -> String {
+        shortDurationText(seconds, style: style, locale: locale).replacing(/(\d) (?=\p{L})/) { "\($0.1)\u{00A0}" }
+    }
+
+    private static func shortDurationText(_ seconds: TimeInterval, style: DurationStyle, locale: Locale) -> String {
         let total = max(0, Int((seconds / 60).rounded()))
         if total >= 48 * 60 {
             let days = Int((Double(total) / 1440).rounded())

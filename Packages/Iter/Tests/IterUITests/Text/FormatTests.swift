@@ -70,23 +70,27 @@ struct FormatTests {
     }
 
     @Test func durations() {
-        func d(_ minutes: Double, _ style: TimeText.DurationStyle = .standalone) -> String { TimeText.shortDuration(minutes * 60, style: style, locale: us) }
+        func d(_ minutes: Double, _ style: TimeText.DurationStyle = .standalone) -> String { plain(TimeText.shortDuration(minutes * 60, style: style, locale: us)) }
         #expect(d(38) == "38 min" && d(112) == "1 h 52 min" && d(120) == "2 h")
         #expect(d(784, .padded) == "13 h 04 min" && d(350, .padded) == "5 h 50 min" && d(125, .padded) == "2 h 05 min")
         #expect(d(72 * 60) == "3 days" && d(47 * 60) == "47 h")
         // Rounded to the nearest minute when it stands alone.
-        #expect(TimeText.shortDuration(38 * 60 + 22, locale: us) == "38 min" && TimeText.shortDuration(38 * 60 + 40, locale: us) == "39 min")
+        #expect(d(38 + 22.0 / 60) == "38 min" && d(38 + 40.0 / 60) == "39 min")
+        // A number and its unit never part (DESIGN 4.4): a no-break space between "9" and "min", "1" and "h", and "35" and "min", but a plain
+        // one between the hours and the minutes, where a line may break.
+        #expect(TimeText.shortDuration(9 * 60, locale: us) == "9\u{00A0}min")
+        #expect(TimeText.shortDuration(95 * 60, locale: us) == "1\u{00A0}h 35\u{00A0}min")
     }
 
     @Test func countdowns() {
-        #expect(TimeText.countdown(13 * 3600 + 4 * 60, locale: us) == "in 13 h 04 min")
+        #expect(plain(TimeText.countdown(13 * 3600 + 4 * 60, locale: us)) == "in 13 h 04 min")
         #expect(TimeText.countdown(30, locale: us) == "now" && TimeText.countdown(-30, locale: us) == "now")
-        #expect(TimeText.countdown(-6 * 60, locale: us) == "6 min ago")
-        #expect(TimeText.countdownNumber(13 * 3600 + 4 * 60, locale: us) == "13 h 04 min")
+        #expect(plain(TimeText.countdown(-6 * 60, locale: us)) == "6 min ago")
+        #expect(plain(TimeText.countdownNumber(13 * 3600 + 4 * 60, locale: us)) == "13 h 04 min")
     }
 
     @Test func estimateIsAboutNeverATilde() {
-        #expect(TimeText.estimate(25 * 60, locale: us) == "about 25 min")
+        #expect(plain(TimeText.estimate(25 * 60, locale: us)) == "about 25 min")
         #expect(plain(TimeText.estimatedClock(at(10, 17, 19), in: denver, locale: us)) == "about 5:19 PM")
     }
 
