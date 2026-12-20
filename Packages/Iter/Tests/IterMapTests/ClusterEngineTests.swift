@@ -98,6 +98,9 @@ import Testing
         #expect(handed.contains { $0.id == selected.id })
         #expect(!handed.contains { $0.clusterMembers?.contains(selected.id) == true })
         #expect(handed.filter { $0.id == selected.id }.count == 1)
+        // Selection survives panning: it is handed over wherever the camera is, and never as a member of anything.
+        let far = e.handOver(Camera.camera(dx: 12_000, dy: 9_000))
+        #expect(far.contains { $0.id == selected.id } && !far.contains { $0.clusterMembers?.contains(selected.id) == true })
         // No cluster or single is drawn over its plate.
         let anchor = MKMapPoint(MapKitBridge.coordinate(selected.coordinate))
         let mpp = Camera.mapPointsPerPoint
