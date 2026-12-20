@@ -56,7 +56,7 @@ struct ConditionsWeekTests {
             reports[day(n)] = ConditionsFixtures.report(ConditionsFixtures.report(day: day(n)), scores: scores.mapValues { $0[n] }, confidence: confidences[n])
         }
         let rows = ConditionsDerivation.week(place: m.place, now: ConditionsFixtures.now, selectedDay: day(0), focus: nil, outlookDays: m.outlookDays,
-                                             windows: reports.mapValues(\.daylight.windows), geometry: { m.geometry(for: $0) })
+                                             windows: reports.mapValues(\.daylight.windows), tiers: reports.mapValues(\.tier), geometry: { m.geometry(for: $0) })
         for row in rows {
             for (i, cell) in row.cells.enumerated() {
                 #expect(cell.score == scores[row.kind]![i] && cell.load == .ready, "\(row.kind) \(cell.day)")
@@ -122,6 +122,63 @@ struct ConditionsWeekTests {
         let sunrise = try #require(m.week.first { $0.kind == .goldenMorning })
         #expect(sunrise.cells.map(\.isLowConfidence) == [false, false, true, true, true, true, true])
         #expect(sunrise.cells.map(\.confidenceValue) == [1, 0.5, 0.2, 0.2, 0.2, 0.2, 0.2])
+    }
+
+    // MARK: Final or provisional
+
+    @Test func aScoreFromAReportThatIsNotCompleteIsProvisionalAndOtherwiseActsAsAReadyOne() async throws {
+        var near = ConditionsFixtures.Options()
+        near.tier = .nearTerm
+        let (m, _) = await loaded(selectedDay: day(1), report: { ConditionsFixtures.report(day: $0, options: near) })
+        defer { m.stop() }
+        let cells = m.week.flatMap(\.cells)
+        #expect(cells.allSatisfy { $0.load == .provisional && $0.isProvisional && $0.tier == .nearTerm })
+        #expect(cells.allSatisfy { $0.score != nil && $0.band != nil && $0.confidence != nil }, "drawn with its number, never blanked")
+        // It can be next, it can be chosen, and the headline follows it, as a ready cell would.
+        #expect(cells.filter(\.isNext).count == 1)
+        let cell = try #require(m.week.first { $0.kind == .goldenEvening }?.cells.first { $0.dayOffset == 2 })
+        m.select(cell)
+        #expect(await waitUntil { m.headline?.kind == .goldenEvening && m.selectedDay == day(2) })
+        #expect(m.headline?.value == cell.score && m.headline?.tier == .nearTerm)
+        #expect(m.week.flatMap(\.cells).filter(\.isSelected).map(\.id) == [cell.id])
+    }
+
+    @Test func aProvisionalCellTurnsReadyInOneStepAndAReadyOneStaysReadyWhileItReloads() {
+        let m = ConditionsModel(place: ConditionsFixtures.place, feed: FakeConditionsFeed(), now: { ConditionsFixtures.now })
+        var near = ConditionsFixtures.Options()
+        near.tier = .nearTerm
+        let early = ConditionsFixtures.report(day: day(1), options: near), final = ConditionsFixtures.report(day: day(1))
+        var states: [LocalDay: ConditionsLoadState] = [:]
+        for n in 0..<10 { states[day(n)] = .ready(ConditionsFixtures.report(day: day(n))) }
+        var loads: [WeekCell.Load] = [], scores: [Int?] = [], best: [Bool?] = []
+        // As the store goes: the near-term report, a restarted load keeping it, the complete report, a refresh keeping that.
+        for state in [ConditionsLoadState.ready(early), .loading(previous: early), .ready(final), .loading(previous: final)] {
+            states[day(1)] = state
+            m.apply(states)
+            loads.append(m.week[0].cells[1].load)
+            scores.append(m.week[0].cells[1].score)
+            best.append(m.whenToGo?.isProvisional)
+        }
+        #expect(loads == [.provisional, .provisional, .ready, .ready])
+        #expect(scores.allSatisfy { $0 != nil && $0 == scores[0] }, "only the claim changes, not the score")
+        #expect(best == [true, true, false, false], "the best day is provisional while any day is")
+    }
+
+    @Test func aWindowWithNoScoreFromAReportThatIsNotCompleteIsLoadingUnlessItIsOver() {
+        let m = ConditionsModel(place: ConditionsFixtures.place, feed: FakeConditionsFeed(), now: { ConditionsFixtures.now })
+        func report(_ tier: ForecastTier, _ why: SkyUnavailable) -> SkyReport {
+            var o = ConditionsFixtures.Options()
+            o.tier = tier
+            var r = ConditionsFixtures.report(day: day(1), options: o)
+            r.daylight.windows = r.daylight.windows.map { var w = $0; if w.kind == .goldenMorning { w.assessment = .unavailable(why) }; return w }
+            return r
+        }
+        var loads: [WeekCell.Load] = []
+        for (tier, why) in [(ForecastTier.quick, SkyUnavailable.beyondHorizon), (.complete, .beyondHorizon), (.quick, .inThePast)] {
+            m.apply([day(1): .ready(report(tier, why))])
+            loads.append(m.week[0].cells[1].load)
+        }
+        #expect(loads == [.loading, .unavailable(.beyondHorizon), .unavailable(.inThePast)], "a better tier may still score it")
     }
 
     // MARK: Which seven days, and which cell is next
