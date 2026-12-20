@@ -206,7 +206,7 @@ Lock Screen strip, to scale from now to the end of blue hour (4:17 to 6:56 PM, 1
 |---|---|---|---|---|---|
 | `armedEarly` | `mesaEvening` | Sat 9:11 PM | Fisher Towers, sunrise 7:36 to 8:13 AM Sun | Sun 6:23 AM (30 min drive; park 6:53 AM) | On time · Leave 6:23 AM tomorrow |
 | `leaveSoon` | `mesaEvening` | Sat 4:17 PM | Mesa Arch, blue hour 6:29 to 6:56 PM | 4:28 PM | above; unchanged |
-| `leaveNow` | `mesaEvening` | Sat 4:18 PM | the same | 4:17 PM (1 h 30 min live drive, margin 14 min; park 5:48 PM) | Leave now · margin left 13 min |
+| `leaveNow` | `mesaEvening` | Sat 4:18 PM | the same | 4:17 PM (1 h 30 min live drive, margin 14 min; park 5:48 PM, leaving now: Arrive is max(leave-by, now) + the drive, DESIGN 7.1) | Leave now · margin left 13 min |
 | `betweenStops` | `mesaEvening` | Sat 4:17 PM | the same | 4:39 PM (1 h 10 min drive) | On time · leave in 22 min |
 | `drivingOnTime` | `deadHorseEvening` | Sat 5:01 PM | Dead Horse Point, golden hour 5:51 to 6:28 PM | 4:52 PM; arrive 5:22 PM (park by 5:21 PM) | On time · arrive in 21 min. The engine's status is `leaveNow`; while driving that reads On time |
 | `drivingLate` | `bothEvenings` | Sat 5:01 PM | the same | 4:26 PM; arrive 5:46 PM | Late · 15 min. Next best: Mesa Arch blue hour 6:29 PM, arrive 6:01 PM |

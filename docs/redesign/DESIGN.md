@@ -118,7 +118,7 @@ One full-screen map. One system sheet, always presented, never dismissed (`inter
 | Detent | API | Height | Shows |
 |---|---|---|---|
 | Small | `.height(smallDetent)` | 104 (EST: grabber zone 20, top row 48, gap 8, home-indicator clearance 28). Scales with Dynamic Type: `@ScaledMetric(relativeTo: .body)`, capped at 148 | The top row only: the search field on Home and Results; the title and one fact line on a card |
-| Small, Go running | `.height(goDetent)` | 204 (EST), capped at 280 | The Go tray (section 7.1) |
+| Small, Go running | `.height(goDetent)` | Measured from the tray's content (about 217 as built at the default text size; the first estimate, 204, was low), capped at 280 | The Go tray (section 7.1) |
 | Medium | `.medium` | system, about half | Top row plus the first screenful |
 | Large | `.large` | system | Everything; the sheet goes edge to edge and near-opaque by itself |
 
@@ -279,7 +279,7 @@ Wireframes: `01-iphone-home-small`, `02-iphone-home-medium`, `03-iphone-home-lar
 |---|---|---|---|
 | Grabber zone | 20 high | System grabber | `presentationDragIndicator(.visible)` |
 | Top row | 48 high; field fills, then 8, then a 44 circle | Search field, prompt "Places, spots or a request". More button (ellipsis): Settings, Sources & Credits, Score Legend, Import… | `.searchable(text:isPresented:placement: .toolbarPrincipal, prompt:)`; the More `Menu` is a trailing `ToolbarItem` (fallback: `SheetSearchField`, overrule 5) |
-| Sample row | 26 high, only in sample mode | Flask symbol, "Sample data · scores are made up" (`footnote`, secondary). The same words everywhere sample data shows | `Label` |
+| Sample row | 26 high, only in sample mode | Flask symbol, "Sample data · scores are made up" (`footnote`, secondary). The same words everywhere sample data shows, except the Go tray, which has no sample row and says "Sample sky" in its status row (7.1) | `Label` |
 | Go banner | 56 high, only when a trip is armed or paused | "Canyon Country · leave in 28 min" and Resume | `Button`, `.borderedProminent` |
 | Category chips | 12 below the top row; chips 36 high in a 44 high scroll row, 8 apart | One chip per `FeatureKind` the search understands, in this order: Viewpoints, Arches, Lakes, Waterfalls, Peaks, Beaches, Canyons, Lighthouses. Symbol plus word, `subheadline` medium. Tapping one fills the field with its word and searches the visible map (`FindModel.searchHere()` with that kind) | Horizontal `ScrollView`; `Button`, `.bordered`, `.buttonBorderShape(.capsule)` |
 | Next Trip card | 16 below; at least 104 high (it grows with its text), corner 16, padding 16, fill `background/module` on glass | Reads `LibraryModel.nextTripStart`. Overline "Next Trip" and, trailing, what the countdown counts to (`footnote` semibold, secondary). Name (`title2`, serif). Countdown to `target` (`title2` bold, tabular, trailing). A hairline, then labelled pairs (4.6) with stated shares of the width, 30% / 16% / 54%, because the third holds a place name: Dates "Dec 8 – 11"; Stops "9"; "First stop · 3:44 PM tomorrow" (from `arriveBy`) over "Horseshoe Bend". **The trailing overline, by case:** no start place (`counts == .firstStop`): "First stop in". A start place and a routed drive (`.leave`): "Leave in". A start place and a straight-line drive (`.leave` with `driveIsEstimate`): "**Leave in about**": the countdown rests on a guessed drive, and the word says so; nothing else on the card changes, and opening the trip shows the routed leave-by. A start place and no drive time yet (`leaveBy == nil`): "First stop in" | `Button` with a plain style; `TimelineView(.everyMinute)` |
@@ -725,7 +725,7 @@ The map view always fills the window. Its insets are set from the surfaces over 
 
 | Platform | Inset for the mark and Legal | Framing area for the camera |
 |---|---|---|
-| iPhone | `directionalLayoutMargins.bottom` = the **lowest resting detent of the panel's current root** + sheet inset + 10: 104 on Home, 204 (up to 280) while Go is the root. It changes only when the root changes or the text size changes, and it does not follow the sheet upward, so the mark sits 10 pt above the sheet's lowest resting position and is covered only while the sheet is raised, as the HIG allows. Wireframes 01 and 07 | The map above the sheet's current top when the detent is small or medium, less 16 on every side, less the control stack's column on the trailing side. At large the last medium area is kept |
+| iPhone | `directionalLayoutMargins.bottom` = the **lowest resting detent of the panel's current root** + sheet inset + 10: 104 on Home, the Go tray's measured height (about 217, up to 280) while Go is the root. It changes only when the root changes or the text size changes, and it does not follow the sheet upward, so the mark sits 10 pt above the sheet's lowest resting position and is covered only while the sheet is raised, as the HIG allows. Wireframes 01 and 07 | The map above the sheet's current top when the detent is small or medium, less 16 on every side, less the control stack's column on the trailing side. At large the last medium area is kept |
 | iPad, regular | leading = sidebar width when the sidebar is shown; trailing = inspector width when shown | The map between them, less 16, less the control column |
 | Mac | `additionalSafeAreaInsets` on the `MKMapView`: top = toolbar height; left = sidebar width, plus card width + 12 while the floating card shows; right = inspector width | The same rectangle, less 16, less the control column |
 
@@ -1050,7 +1050,7 @@ Stale limits are the engine's: a forecast over 3 h old, an observation over 90 m
 | Score on a trip stop | the compact chip; the stop's window in words | the stop's card, which carries the source line and Why |
 | Drive time | its basis word | the leg's arithmetic: router, departure time used, when it was fetched |
 | Leave-by, arrive, set up, spare | the status | the arithmetic (4.4), which also gives Go's leave-by and margin |
-| Live sky in Go | "Live" or "Forecast" beside it, the station and its age | Sources |
+| Live sky in Go | "Live" or "Forecast" beside it ("Sample sky" in a sample run), the station and its age | Sources |
 | Results count | "3 sources in under 1 s" | Sources popover |
 
 ### 6.3 Status vocabulary
@@ -1184,11 +1184,11 @@ While a trip runs, Go is the root of the panel. The tray is the same at every de
 
 | Line | Type | Content |
 |---|---|---|
-| **1. Status** | StatusLabel in `headline`, semibold, role colour. Trailing: "Live sky" (`footnote`) and a compact chip with the live score | The one word that says whether to move. It is the first line of the tray, above the countdown. Which word, and from which engine value, is in the table below |
+| **1. Status** | StatusLabel in `headline`, semibold, role colour. Trailing: "Live sky" (`footnote`; "Sample sky" in a sample run) and a compact chip with the live score | The one word that says whether to move. It is the first line of the tray, above the countdown. Which word, and from which engine value, is in the table below |
 | 2. Overline | `footnote` semibold, secondary | what the number counts to |
 | 3. Display, with the primary button trailing (124 × 44, `.borderedProminent`) | `display` | the countdown |
-| 4. Leave-by line | `headline` | the clock time with its day word, and the stop: "by 4:28 PM today · Mesa Arch" |
-| 5. Facts | FactPairs (4.6), three equal columns | **Drive · live** "1 h 20 min" (the label says the basis: live, typical, estimated); **Arrive** "5:48 PM" (when you park, leaving at leave-by); the window by name, **Blue hour** "6:29 PM" |
+| 4. Leave-by line | `headline` | the clock time with its day word, and the stop: "by 4:28 PM today · Mesa Arch". **One line:** it breaks only at " · " (no-break spaces inside each part) and drops its window part ("· golden hour 5:51 PM") when it does not fit, since the facts' third column already states the window |
+| 5. Facts | FactPairs (4.6), three equal columns | **Drive · live** "1 h 20 min" (the label says the basis: live, typical, estimated); **Arrive** "5:48 PM" (when you park, leaving at leave-by, or now once that has passed: max(leave-by, now) + the drive, so `leaveNow` at 4:18 PM reads 4:18 PM + 1 h 30 min = 5:48 PM); the window by name, **Blue hour** "6:29 PM" |
 
 **The status line, by state.** A fit word needs a spare figure, and the engine gives Go one only while you are at a stop (`StayCost`). Where it gives none, the tray does not invent one.
 
@@ -1196,7 +1196,7 @@ While a trip runs, Go is the root of the panel. The tray is the same at every de
 |---|---|---|
 | Not at a stop: armed, between stops | the clock word: On time, Nearly time, Leave now, Late · 6 min, Missed | `LiveSchedule.next.status` (`LiveStatus`) |
 | Driving | **On time** for `early`, `leaveSoon` and `leaveNow` alike (you have left, and you will be at the stop by set-up; "Leave now" is never shown to someone already driving); Late · 15 min; Missed | the same status |
-| At a stop, a next leg with a deadline | the next leg's fit word: Fits, Tight · 4 min spare, or Does not fit · short 9 min; from "Nearly time" on, the clock word replaces it | `StayCost.latestDeparture − plannedDeparture`, `StayCost.cutsShortBy`; then `LiveStatus` |
+| At a stop, a next leg with a deadline | the next leg's fit word: Fits, Tight · 4 min spare, or Does not fit · short 9 min; from "Nearly time" on, the clock word replaces Fits and Tight; Does not fit stays, because it says what the clock word hides (leaving on time cuts the shoot short) | `StayCost.latestDeparture − plannedDeparture`, `StayCost.cutsShortBy`; then `LiveStatus` |
 | At a stop, no next leg with a deadline (the next stop is a lodging with no fixed time, or this is the trip's last stop) | At stop | `LiveStatus.atStop` |
 
 | Phase (`GoPhase`, `LiveStatus`) | Status | Overline | Display | Leave-by line | Button |
@@ -1232,7 +1232,7 @@ The cases in brackets are `GoSample` cases at their own clocks. `GoSample` is fo
 | Medium | A row of three equal `.bordered` buttons: Leave Now (I'm Here while driving), Skip Stop, End Trip (confirms with a dialog). A "Sky at Mesa Arch" module: "Live 64 Good, steady" (`headline`), the regular chip with the window's time, and FactPairs on three equal columns: **Forecast** "60"; **Station KCNY** "6 min ago" (with the shield when the station is military); **Confidence** "Medium". "Today" with "2 stops left today", and a LightBar with the now tick and no labels |
 | Large | Weather now, here and at the stop (temperature, cloud, visibility, wind speed, rain, each with station and age). Today's full timeline with done rows dimmed and ticked. Alerts. Freshness: one source line each for location, ETA (with the distance: "Apple Maps, live · 51 mi · 2 min ago"), conditions and the offline pack. Permission rows when something is off. A Search button in the bar pushes Home over Go |
 
-**Small detent while Go runs** is the tray: 204 pt (EST), growing with the text size to 280 at most; beyond that the facts row moves to the medium detent. The map's bottom inset follows it (3.7), so the Apple Maps mark sits above the tray.
+**Small detent while Go runs** is the tray, its height measured from its content: about 217 pt as built at the default size, growing with the text size to 280 at most; beyond that the facts row moves to the medium detent. The map's bottom inset follows it (3.7), so the Apple Maps mark sits above the tray.
 
 **iPad.** The tray is the first section of the sidebar column, the same five lines at the sidebar's width (320 to 400), with the medium content under it in the same scroll; the map is beside it, not under it, so nothing is covered. There is no separate frame for it: it is the column of wireframe 08 from the tray's top down.
 
@@ -1247,10 +1247,10 @@ The cases in brackets are `GoSample` cases at their own clocks. `GoSample` is fo
 | Notifications not granted | A permission row at large; Go still works |
 | Offline | above |
 | Low Power or battery under 20% | "Updating less often to save battery" in the freshness lines |
-| Sample run | the sample row above the status |
+| Sample run | no sample row: the status row reads "Sample sky" in place of "Live sky" |
 
 **Acceptance.**
-1. At the small detent the tray shows the status, the overline, the display number, the leave-by line, the three facts and the button, with nothing clipped at the default text size and a 12-hour clock.
+1. At the small detent the tray shows the status, the overline, the display number, the leave-by line, the three facts and the button, with nothing clipped at the default text size and a 12-hour clock. The detent is the tray's measured height, not a fixed figure, and the leave-by line is one line.
 2. The status is the tray's first line. At a stop, a next leg that reads Tight on the trip timeline reads Tight in the tray, with the same spare when the drive time is the same. Away from a stop the tray shows the clock word and never a spare figure.
 3. A leave-by that falls tomorrow reads "tomorrow" beside its time.
 4. With the ETA older than 15 minutes the display shows a clock time, not a countdown.
