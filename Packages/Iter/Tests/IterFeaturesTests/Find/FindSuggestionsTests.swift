@@ -123,7 +123,7 @@ import IterConditions
         let day = LocalDay(year: 2026, month: 12, day: 8)
         let base = ConditionsFixtures.report(day: day, place: match.place)
         fake.set(.ready(ConditionsFixtures.report(base, scores: [.goldenMorning: 58, .goldenEvening: 36], confidence: .high)), place: match.place.id, day: day)
-        #expect(await waitUntil(.seconds(10)) { r.model.localMatches.first?.score?.value == 58 })
+        #expect(await waitUntil(.seconds(120)) { r.model.localMatches.first?.score?.value == 58 })
         let score = try #require(r.model.localMatches.first?.score)
         #expect(score.kind == .goldenMorning && score.day == day && score.band == LightBand(score: 58))
     }
@@ -137,7 +137,7 @@ import IterConditions
         #expect(r.model.completions.isEmpty && r.model.completionNotice == nil, "has not answered yet: nothing spins, nothing is claimed")
         #expect(r.model.localMatches.count == 2 && r.model.suggestions.askText == "arch")
         completer.publish([completion("Mobius Arch, Alabama Hills", "Lone Pine, CA"), completion("arches", kind: .query)])
-        #expect(await waitUntil(.seconds(10)) { r.model.completions.count == 2 })
+        #expect(await waitUntil(.seconds(120)) { r.model.completions.count == 2 })
         #expect(r.model.completions.map(\.title) == ["Mobius Arch, Alabama Hills", "arches"], "the completer's order")
     }
 
@@ -153,7 +153,7 @@ import IterConditions
             completion("Mesa Arch Trailhead", "Canyonlands National Park, UT"),        // not the saved place
             completion("mesa arch", kind: .query),                                      // a query is never a duplicate
         ])
-        #expect(await waitUntil(.seconds(10)) { !r.model.completions.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { !r.model.completions.isEmpty })
         #expect(r.model.completions.map(\.subtitle) == ["Moab, UT", "Canyonlands National Park, UT", ""])
         #expect(r.model.completions.map(\.title) == ["Mesa Arch", "Mesa Arch Trailhead", "mesa arch"])
         #expect(r.model.completions.map(\.kind) == [.place, .place, .query])
@@ -164,11 +164,13 @@ import IterConditions
         let r = try rig(completer: completer)
         r.model.text = "arch"
         completer.publish([completion("Mobius Arch")])
-        #expect(await waitUntil(.seconds(10)) { r.model.completions.count == 1 })
+        #expect(await waitUntil(.seconds(120)) { r.model.completions.count == 1 })
         r.model.text = ""
         #expect(r.model.completions.isEmpty && r.model.localMatches.isEmpty)
+        let received = r.model.completionListsReceived
         completer.publish([completion("Keyhole Arch")])
-        try await Task.sleep(for: .milliseconds(80))
+        // The signal that the model has dealt with the late list (and dropped it), not a sleep.
+        #expect(await waitUntil(.seconds(120)) { r.model.completionListsReceived == received + 1 })
         #expect(r.model.completions.isEmpty, "that list was for text that is gone")
     }
 
@@ -183,10 +185,10 @@ import IterConditions
 
     @Test func aCompleterThatSaysNothingAboutAvailabilityIsAvailableAndPublishesNothing() async throws {
         let stream = SilentCompleter().availability
-        let count = await withTimeout(.seconds(5)) { () -> Int in var n = 0; for await _ in stream { n += 1 }; return n }
+        let count = await withTimeout(.seconds(120)) { () -> Int in var n = 0; for await _ in stream { n += 1 }; return n }
         #expect(count == 0, "the default stream has finished with no element; a bounded wait proves it does not hang")
         #expect(SampleCompleter().availability.makeAsyncIterator() is AsyncStream<CompletionAvailability>.Iterator)
-        let sample = await withTimeout(.seconds(5)) { () -> Int in var n = 0; for await _ in await SampleCompleter().availability { n += 1 }; return n }
+        let sample = await withTimeout(.seconds(120)) { () -> Int in var n = 0; for await _ in await SampleCompleter().availability { n += 1 }; return n }
         #expect(sample == 0, "the sample completer needs no change: it conforms through the default")
         #expect(CompletionAvailability.available.isAvailable && !CompletionAvailability.unavailable(.failed).isAvailable)
     }
@@ -196,7 +198,7 @@ import IterConditions
         completer.failsWith = .failed
         let r = try rig(completer: completer)
         r.model.text = "arch"
-        #expect(await waitUntil(.seconds(10)) { r.model.completionNotice != nil })
+        #expect(await waitUntil(.seconds(120)) { r.model.completionNotice != nil })
         #expect(r.model.completionNotice == .unavailable)
         #expect(r.model.completionNotice?.text == "Apple Maps suggestions are unavailable right now.")
         // Rows 1, 2 and 4 stay: Ask, Saved, Coordinates.
@@ -212,9 +214,9 @@ import IterConditions
         let r = try rig(completer: completer)
         r.model.text = "arch"
         completer.report(.unavailable(.throttled))
-        #expect(await waitUntil(.seconds(10)) { r.model.completionNotice == .unavailable })
+        #expect(await waitUntil(.seconds(120)) { r.model.completionNotice == .unavailable })
         completer.report(.unavailable(.offline))
-        #expect(await waitUntil(.seconds(10)) { r.model.completionNotice == .offline })
+        #expect(await waitUntil(.seconds(120)) { r.model.completionNotice == .offline })
         #expect(r.model.completionNotice?.text == "Offline. Suggestions come from your library.")
         #expect(r.model.localMatches.count == 2, "with the network off the saved matches still appear (acceptance 3)")
     }
@@ -224,14 +226,14 @@ import IterConditions
         let r = try rig(completer: completer)
         r.model.text = "arch"
         completer.publish([completion("Mobius Arch")])
-        #expect(await waitUntil(.seconds(10)) { r.model.completions.count == 1 })
+        #expect(await waitUntil(.seconds(120)) { r.model.completions.count == 1 })
         completer.report(.unavailable(.failed))
-        #expect(await waitUntil(.seconds(10)) { r.model.completionNotice != nil })
+        #expect(await waitUntil(.seconds(120)) { r.model.completionNotice != nil })
         #expect(r.model.completions.isEmpty, "a list for an older fragment is not shown beside \"unavailable\"")
         completer.report(.available)
-        #expect(await waitUntil(.seconds(10)) { r.model.completionNotice == nil })
+        #expect(await waitUntil(.seconds(120)) { r.model.completionNotice == nil })
         completer.publish([completion("Keyhole Arch")])
-        #expect(await waitUntil(.seconds(10)) { r.model.completions.map(\.title) == ["Keyhole Arch"] })
+        #expect(await waitUntil(.seconds(120)) { r.model.completions.map(\.title) == ["Keyhole Arch"] })
     }
 
     // MARK: Choosing a completion
@@ -265,7 +267,7 @@ import IterConditions
         r.model.mapRegion = GeoRegion(center: FindFixtures.canyonlands, latitudeDelta: 0.6, longitudeDelta: 0.6)
         await r.model.open(completion("arches", kind: .query))
         #expect(r.model.text == "arches")
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(completer.resolveCalls.isEmpty, "a query needs no resolving: it runs as a search over the map")
         #expect(r.model.progress.total > 0)
     }

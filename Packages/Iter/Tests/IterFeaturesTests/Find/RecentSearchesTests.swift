@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import IterModel
 import IterStore
+import IterDiscovery
 @testable import IterFeatures
 
 /// DESIGN.md E5 and MAPS-PARITY 3 item 21: ten recent searches and opened places in `UserDefaults`, most recent first; swipe to delete
@@ -143,22 +144,31 @@ import IterStore
         let r = try rig(list)
         r.model.text = "Mesa Arch"
         r.model.submit()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(list.entries.first?.text == "Mesa Arch" && list.entries.first?.resultCount == r.model.matches.count)
     }
 
-    @Test func aCancelledOrReplacedSearchIsNotRecorded() async throws {
+    @Test func aCancelledOrClearedSearchIsNotRecordedEvenIfItsSourcesAnswerLate() async throws {
         let list = recents(suite())
-        let r = try Rig(runner: ControlledRunner(), recents: list)
+        let runner = ControlledRunner()
+        let r = try Rig(runner: runner, recents: list)
         r.model.text = "waterfalls in Yosemite"
-        r.model.submit()
-        r.model.cancel()
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(list.entries.isEmpty)
+        r.model.askIter()
+        r.model.cancel()                       // run 0: cancelled
         r.model.text = "arches in Moab"
-        r.model.submit()
-        r.model.clear()
-        #expect(list.entries.isEmpty)
+        r.model.askIter()
+        r.model.clear()                        // run 1: cleared
+        r.model.text = FindFixtures.query
+        r.model.askIter()                      // run 2: the one that finishes
+        #expect(runner.requests.count == 3 && list.entries.isEmpty)
+        let result = try await FindFixtures.engine().run(DiscoveryRequest(text: FindFixtures.query)).finishedResult()
+        // The two stopped searches answer late; the model ignores them. Then the third finishes, which is the signal that all three were dealt with.
+        runner.send(.finished(result), to: 0)
+        runner.send(.finished(result), to: 1)
+        runner.send(.finished(result), to: 2)
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
+        #expect(list.entries.map(\.text) == [FindFixtures.query], "only the search that finished is in Recents")
+        #expect(list.entries.first?.resultCount == r.model.rows.count)
     }
 
     @Test func searchHereAndTheQuickChoicesAreNotRecordedAsThingsTheUserTyped() async throws {
@@ -166,7 +176,7 @@ import IterStore
         let r = try rig(list)
         r.model.mapRegion = GeoRegion(center: FindFixtures.canyonlands, latitudeDelta: 0.6, longitudeDelta: 0.6)
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished })
         #expect(list.entries.isEmpty)
     }
 }

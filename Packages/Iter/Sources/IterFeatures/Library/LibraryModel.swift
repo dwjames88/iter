@@ -59,7 +59,8 @@ public final class LibraryModel {
     @ObservationIgnored private var scoreTargets: [UUID: ScoreTarget] = [:]
     @ObservationIgnored private var scores: [UUID: FindScore] = [:]
     @ObservationIgnored private var routes: [UUID: Route] = [:]
-    @ObservationIgnored private var failedRoutes: Set<UUID> = []
+    /// Rows whose router answered nothing usable (they keep the labelled straight-line estimate); a test waits on it.
+    @ObservationIgnored var failedRoutes: Set<UUID> = []
     @ObservationIgnored private var scoreGeneration = 0
 
     /// Which window and day the rows' chips ask for. The default is each place's own window on its next day (DESIGN.md E6).

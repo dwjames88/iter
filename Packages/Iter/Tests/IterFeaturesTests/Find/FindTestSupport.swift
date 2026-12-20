@@ -8,9 +8,11 @@ import IterDiscovery
 import IterSourcesLive
 @testable import IterFeatures
 
-/// Waits (polling the main actor) until `condition` holds or `limit` passes.
+/// Waits (polling the main actor) until `condition` holds or `limit` passes. The limit is a bound, not a pace: it is long (2 minutes) because
+/// another test can hold the main actor for many seconds, and a short limit would then fail a test whose signal simply has not been
+/// delivered yet. A condition that holds returns at once.
 @MainActor
-func waitUntil(_ limit: Duration = .seconds(20), _ condition: @MainActor () -> Bool) async -> Bool {
+func waitUntil(_ limit: Duration = .seconds(120), _ condition: @MainActor () -> Bool) async -> Bool {
     let end = ContinuousClock.now + limit
     while ContinuousClock.now < end {
         if condition() { return true }
@@ -79,6 +81,9 @@ struct Rig {
         model = FindModel(discovery: used, placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: streetLevel,
                           magnetic: WorldMagneticModelProvider(), gridReference: MGRSProvider(), library: library, preferences: preferences,
                           location: provider, now: now, configuration: configuration, scores: scores, completer: completer, recents: recents)
+        // The bounded wait of the sort never passes by itself in a test: the order is set when what it needs has arrived, or when a test
+        // lets the wait pass through `sortSettleDelay`. Nothing here depends on how long a test takes.
+        model.sortSettleWait = .seconds(3600)
         // The old screens' rules: the engine's order and each place's own window (the Maps-style Results are the default).
         if classic {
             model.sort = nil

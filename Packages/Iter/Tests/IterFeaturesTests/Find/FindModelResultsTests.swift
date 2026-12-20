@@ -48,13 +48,16 @@ struct FindModelResultsTests {
     }
 
     @Test func driveTimesAreStraightLineUntilTheRouterAnswers() async throws {
-        let routing = FindFixtures.Routing(delay: .milliseconds(120))
+        // The router answers only when the test lets it, so the state before any answer is looked at, not raced.
+        let latch = Latch()
+        let routing = FindFixtures.Routing(awaiting: { await latch.wait() })
         let rig = try Rig(routing: routing)
         await rig.search()
         #expect(rig.model.rows.allSatisfy { $0.drive?.basis == .straightLine })
         #expect(rig.model.rows.first?.drive?.text.contains("straight-line") == true)
         #expect(rig.model.rows.contains { $0.isFetchingDrive })
-        #expect(await waitUntil(.seconds(20)) { rig.model.rows.allSatisfy { $0.drive?.basis.isRouted == true } })
+        latch.open()
+        #expect(await waitUntil(.seconds(120)) { rig.model.rows.allSatisfy { $0.drive?.basis.isRouted == true } })
         #expect(rig.model.rows.allSatisfy { !$0.isFetchingDrive })
         #expect(rig.model.rows.first?.drive?.text.hasSuffix("drive") == true)
         #expect(routing.calls == 6)
