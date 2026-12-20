@@ -18,7 +18,7 @@ import MapKit
 /// - **Nothing is dropped.** Every place is in exactly one group of every level.
 ///
 /// Pure and `Sendable`, so a level can be worked out off the main thread.
-struct PinClusterer: Sendable {
+struct PinClusterer: Sendable, Equatable {
     /// One place that clusters: where it is in map points (Web Mercator, `MKMapPoint`), its family, and its index in the spec list.
     struct Item: Sendable, Equatable {
         var index: Int
@@ -81,6 +81,8 @@ struct PinClusterer: Sendable {
     let familyOrder: [String]
     let denseFamilies: Set<String>
     let obstacles: [Obstacle]
+    /// The union of the footprints: how far from its seed a member of a group can be, in points at the scale of a bucket.
+    let largest: Box
 
     /// `items` must be in seeding order already: the controller sorts by priority, then by the flattener's order. Families are
     /// placed in `familyOrder` (stops, saved places, then results), each keeping clear of the selected pin and of the groups of the
@@ -93,6 +95,7 @@ struct PinClusterer: Sendable {
         self.familyOrder = familyOrder
         self.denseFamilies = denseFamilies
         self.obstacles = obstacles
+        largest = footprints.values.reduce(Box(minX: -22, maxX: 22, minY: -22, maxY: 22)) { $0.union($1) }
     }
 
     // MARK: Zoom buckets
@@ -166,7 +169,6 @@ struct PinClusterer: Sendable {
             byFamily[item.family, default: []].append(item)
         }
         let order = familyOrder.filter { byFamily[$0] != nil } + seen.filter { !familyOrder.contains($0) }
-        let largest = footprints.values.reduce(Box(minX: -22, maxX: 22, minY: -22, maxY: 22)) { $0.union($1) }
         // What the dense families keep clear of (every obstacle and every group placed before them), and what the others keep
         // clear of (the selected pin and the groups placed before them).
         var placed = ObstacleGrid(cw: largest.width / scale, ch: largest.height / scale)

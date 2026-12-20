@@ -138,7 +138,6 @@ public final class MapController: NSObject {
         super.init()
         configureMapView(showsUserLocation: showsUserLocation)
         environment = PinEnvironment.current(of: mapView)
-        clustering.onLevelReady = { [weak self] in self?.handOver() }
         startObserving()
         sync()
     }

@@ -13,10 +13,9 @@ import QuartzCore
 /// - **Panning** hands over again only when the viewport has come within a quarter of its size of the window's edge, and then
 ///   only the groups that entered or left the window change; membership never does.
 /// - **Zooming** across a bucket boundary swaps the level in one pass (the clusters out and their members in, or the reverse, in one
-///   `removeAnnotations` and one `addAnnotations` on the main thread). The levels next to the shown one are worked out ahead, off the
-///   main thread, so a zoom normally finds its level ready. A level that is not ready is worked out off the main thread while the
-///   old one stays (unless the places are few enough to do it at once); one that arrives after the places changed is thrown away,
-///   and one for a bucket the camera has left is kept for later but not shown.
+///   `removeAnnotations` and one `addAnnotations` on the main thread). The level of the camera's bucket is always the one shown: a
+///   level that is missing is worked out at once. The two buckets next to it are worked out ahead, off the main thread, so a zoom
+///   normally finds its level ready; one that arrives after the places changed is thrown away.
 /// - Things that never cluster (the selected pin, labels, direction marks, the dropped pin) are always handed over.
 @MainActor
 final class ClusterEngine {
@@ -38,11 +37,8 @@ final class ClusterEngine {
     }
 
     static let maximumHanded = 250
-    /// Up to this many clustering places a missing level is worked out on the main thread at once: measured at well under a
-    /// millisecond for 2,000 in Release (MAP-PERF.md). Above it, off the main thread.
-    var synchronousLimit = 4_000
-    /// Called when a level worked out off the main thread is the one the camera needs.
-    var onLevelReady: (() -> Void)?
+    /// How many buckets (a quarter of a zoom level each) the clustering may coarsen to fit `maximumHanded` in the visible rect.
+    static let maximumCoarsening = 16
 
     private(set) var places: [AnnotationSpec] = []
     private var placeIndex: [String: Int] = [:]
@@ -51,7 +47,6 @@ final class ClusterEngine {
     private var generation = 0
     private var levels: [Int: PinClusterer.Level] = [:]
     private var pending: Set<Int> = []
-    private(set) var shownBucket: Int?
     private var wantedBucket: Int?
     private var inner: MKMapRect?
     private var lastCamera: Camera?
@@ -62,8 +57,10 @@ final class ClusterEngine {
 
     // MARK: Inputs
 
-    /// New places (or a new pin size): a new generation, every cached level and every level in flight forgotten. `box` says what an
-    /// annotation that never clusters covers (the controller measures its bitmap), so clusters keep off it.
+    /// New places (or a new pin size). If what decides the groups changed (which places cluster, where, the pin size, what is in the
+    /// way), a new generation: every cached level and every level in flight is forgotten. A score arriving, or a name, changes only
+    /// the pictures, and keeps the levels. `box` says what an annotation that never clusters covers (the controller measures its
+    /// bitmap), so clusters keep off it.
     func setPlaces(_ specs: [AnnotationSpec], sizeFactor: Double, box: (AnnotationSpec) -> PinClusterer.Box? = { _ in nil }) {
         places = specs
         placeIndex = Dictionary(specs.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
@@ -79,75 +76,65 @@ final class ClusterEngine {
             let p = MKMapPoint(MapKitBridge.coordinate(spec.coordinate))
             return PinClusterer.Obstacle(x: p.x, y: p.y, box: b, keepsEveryFamilyClear: spec.raisesToFront)
         }
-        clusterer = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles)
+        statistics.places = specs.count
+        let next = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles)
+        guard next != clusterer else { return }
+        clusterer = next
         generation += 1
         levels = [:]
         pending = []
-        shownBucket = nil
         wantedBucket = nil
         inner = nil
-        statistics.places = specs.count
     }
 
     /// Whether the camera has moved far enough, or across a bucket, for the map to need a new hand-over.
     func needsHandOver(_ camera: Camera?) -> Bool {
         guard let camera else { return lastCamera != nil }
         guard !clusterer.items.isEmpty else { return lastCamera == nil }
-        let bucket = PinClusterer.bucket(pointsPerMapPoint: camera.pointsPerMapPoint)
-        if bucket != shownBucket {
-            // Waiting for that level off the main thread: nothing to do until it arrives, unless the viewport has also moved away.
-            if bucket == wantedBucket, pending.contains(bucket), let inner, inner.contains(camera.visible) { return false }
-            return true
-        }
-        guard let inner else { return true }
+        guard PinClusterer.bucket(pointsPerMapPoint: camera.pointsPerMapPoint) == wantedBucket, let inner else { return true }
         return !inner.contains(camera.visible)
     }
 
     // MARK: Hand-over
 
-    /// The specs MapKit should hold for this camera. With no camera (the map has no size yet) nothing clusters and every place is
-    /// handed over; MapKit makes views only for what is visible, so nothing is drawn until the size arrives.
+    /// The specs MapKit should hold for this camera. With no camera (the map has no size yet) only what never clusters is handed
+    /// over: nothing can be drawn until the size arrives, and the size arriving hands over again.
     func handOver(_ camera: Camera?) -> [AnnotationSpec] {
         statistics.handOvers += 1
         lastCamera = camera
         guard let camera, !clusterer.items.isEmpty else {
-            shownBucket = nil
+            wantedBucket = nil
             inner = nil
-            statistics.handed = places.count
-            return places
+            statistics.handed = always.count
+            return always
         }
         let wanted = PinClusterer.bucket(pointsPerMapPoint: camera.pointsPerMapPoint)
         wantedBucket = wanted
-        var level: PinClusterer.Level
-        if let ready = levels[wanted] {
-            level = ready
-        } else if clusterer.items.count <= synchronousLimit || shownBucket == nil {
-            level = computeOnMain(wanted)
-        } else if let shown = shownBucket, let old = levels[shown] {
-            request(wanted)
-            level = old
-        } else {
-            level = computeOnMain(wanted)
-        }
+        var level = levels[wanted] ?? computeOnMain(wanted)
 
         let size = camera.visible.size
         var chosen: [PinClusterer.Group] = []
         var margin = 0.5
+        var coarsened = 0
+        var padding = MKMapSize()
         while true {
-            let window = camera.visible.insetBy(dx: -size.width * margin, dy: -size.height * margin)
+            // The window is the visible rect grown by the margin, and at least by how far a member can be from the seed its group is
+            // drawn at, so a place in view is never in a group drawn off the window.
+            let scale = PinClusterer.scale(ofBucket: level.bucket)
+            padding = MKMapSize(width: max(size.width * margin, clusterer.largest.width / scale),
+                                height: max(size.height * margin, clusterer.largest.height / scale))
+            let window = camera.visible.insetBy(dx: -padding.width, dy: -padding.height)
             chosen = PinClusterer.groups(of: level, in: window)
-            if chosen.count + always.count <= Self.maximumHanded { break }
+            if chosen.count + always.count <= Self.maximumHanded || coarsened == Self.maximumCoarsening { break }
             if margin > 0 { margin = margin > 0.25 ? 0.25 : 0; continue }
             // Even the visible rect holds too many groups: cluster more coarsely (larger footprints in map space), never drop.
-            let coarser = level.bucket - 1
+            coarsened += 1
             statistics.coarsened += 1
-            level = levels[coarser] ?? computeOnMain(coarser)
-            if level.groups.count <= 1 { chosen = PinClusterer.groups(of: level, in: window); break }
+            level = levels[level.bucket - 1] ?? computeOnMain(level.bucket - 1)
         }
-        shownBucket = level.bucket
         // Hand over again when the viewport comes within half the margin of the window's edge.
-        inner = camera.visible.insetBy(dx: -size.width * margin / 2, dy: -size.height * margin / 2)
-        prefetch(around: level.bucket)
+        inner = camera.visible.insetBy(dx: -padding.width / 2, dy: -padding.height / 2)
+        for b in [level.bucket - 1, level.bucket + 1] where levels[b] == nil { request(b) }
 
         var out = always
         out.reserveCapacity(always.count + chosen.count)
@@ -202,10 +189,10 @@ final class ClusterEngine {
         return level
     }
 
-    /// Works a level out off the main thread. It is kept only if the places have not changed meanwhile; it is shown only if the
-    /// camera still wants it.
+    /// Works a level out off the main thread, to be there when the camera crosses into its bucket. It is kept only if the places
+    /// have not changed meanwhile.
     private func request(_ bucket: Int) {
-        guard levels[bucket] == nil, !pending.contains(bucket) else { return }
+        guard !pending.contains(bucket) else { return }
         pending.insert(bucket)
         let clusterer = self.clusterer
         let generation = self.generation
@@ -226,17 +213,12 @@ final class ClusterEngine {
         statistics.levelsComputed += 1
         statistics.lastLevelMilliseconds = milliseconds
         store(level)
-        if level.bucket == wantedBucket, level.bucket != shownBucket { onLevelReady?() }
     }
 
-    private func prefetch(around bucket: Int) {
-        for b in [bucket - 1, bucket + 1] where levels[b] == nil { request(b) }
-    }
-
-    /// Keeps the levels near the shown one; a zoom far away works them out again.
+    /// Keeps the levels near the camera's; a zoom far away works them out again.
     private func store(_ level: PinClusterer.Level) {
         levels[level.bucket] = level
-        if levels.count > 9, let centre = shownBucket ?? wantedBucket {
+        if levels.count > 9, let centre = wantedBucket {
             for b in levels.keys where abs(b - centre) > 4 { levels[b] = nil }
         }
     }
