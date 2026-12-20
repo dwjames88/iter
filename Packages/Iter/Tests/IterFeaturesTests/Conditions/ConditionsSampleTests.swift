@@ -89,7 +89,7 @@ struct ConditionsSampleTests {
         let m = c.makeConditionsModel(place: place, selectedDay: today.adding(days: selected))
         m.start()
         // Every day of the grid at its final tier, as the numbers below are. The selected day is complete well before the outlook,
-        // which loads at background priority: a near-term day still waiting for the terrain scores its golden windows 6 to 9 high.
+        // which loads at background priority: a near-term day still waiting for the terrain scores its golden windows 6 to 10 high.
         #expect(await waitUntil(.seconds(120)) { m.status == .complete && m.week.allSatisfy { $0.cells.allSatisfy { $0.tier == .complete } } })
         await m.loadLive()
         return m
