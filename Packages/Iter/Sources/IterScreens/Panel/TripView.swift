@@ -1,0 +1,275 @@
+import SwiftUI
+import IterFeatures
+import IterModel
+import IterPlan
+import IterSky
+import IterUI
+
+/// A trip (DESIGN 2.5; wireframes 06, 10, 11): the header with its four facts, the readiness line, the day strip, the day's title and
+/// light bar, and the day as a timeline. The same view fills the iPhone sheet, the iPad sidebar and the Mac and iPad inspector; it takes
+/// the width it is given. Read-only over `BuildModel`: every time is the scheduler's, cut to the minute the way the screen shows it, so each
+/// row's time is the one above plus the duration shown between them. A tap on a stop asks `AppNavigator` for its place card.
+///
+/// The bar (Back, Share, More) is `PanelRoot`'s.
+public struct TripView: View {
+    let models: PanelModels
+    let tripID: UUID
+    var detent: PanelDetent = .large
+
+    @Environment(\.locale) private var locale
+    @State private var openLeave: String?
+
+    public init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large) {
+        self.models = models
+        self.tripID = tripID
+        self.detent = detent
+    }
+
+    private var model: BuildModel { models.buildModel(for: tripID) }
+    private var today: LocalDay { models.library.today }
+
+    public var body: some View {
+        if detent != .small {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if models.isSample { SampleRow().padding(.horizontal, -PanelMetrics.margin) }
+                    if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
+                    if let header = model.header { content(header) } else { placeholder }
+                }
+                .padding(.horizontal, PanelMetrics.margin)
+                .padding(.bottom, 24)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear { model.open() }
+            .onDisappear { model.close() }
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private func content(_ header: BuildHeader) -> some View {
+        headerView(header)
+        readiness(header)
+        if model.stops.isEmpty {
+            ContentUnavailableView {
+                Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+            } description: {
+                Text("Add a saved place, or search and choose Add to Trip.")
+            } actions: {
+                Button("Add Stop") {}.buttonStyle(.bordered)
+            }
+        } else {
+            dayStrip
+            if let day = dayHeader { dayTitle(day) }
+            timeline
+            Button { } label: {
+                Label(String(localized: "Add Stop", locale: locale), systemImage: "plus.circle.dashed").frame(minHeight: PanelMetrics.target)
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }
+    }
+
+    /// The first three lines of the loading state: the header's shape, never numbers.
+    private var placeholder: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Trip name").font(IterFont.name)
+            FactPairs([.init("Dates", "––––––"), .init("Stops", "––"), .init("Driving", "––––––"), .init("Distance", "––––")], columns: 4)
+        }
+        .redacted(reason: .placeholder)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Header
+
+    private func headerView(_ h: BuildHeader) -> some View {
+        let distance = TimeText.roadDistance(meters: h.drivingMeters, locale: locale)
+        let facts: [FactPairs.Fact] = [
+            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
+            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
+            .init(String(localized: "Driving", locale: locale), TimeText.shortDuration(h.drivingSeconds, locale: locale)),
+            .init(String(localized: "Distance", locale: locale), h.drivingIncludesEstimate ? String(localized: "about \(distance)", locale: locale) : distance),
+        ]
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                startTrip(h)
+            }
+            FactPairs(facts, columns: 4)
+        }
+    }
+
+    /// Start Trip: on a phone or iPad, when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
+    @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
+        #if os(iOS)
+        if (0...1).contains(today.days(until: h.startDay)) {
+            Button {} label: { Text("Start Trip").font(IterFont.headline).frame(minWidth: 112 - 24, minHeight: PanelMetrics.target) }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+        }
+        #endif
+    }
+
+    /// "Sample data · forecasts for all 9 stops · drives estimated": one status line, led by the flask in sample mode and a check otherwise.
+    private func readiness(_ h: BuildHeader) -> some View {
+        let p = model.conditionsProgress
+        var parts: [String] = []
+        if models.isSample { parts.append(String(localized: "Sample data", locale: locale)) }
+        if p.totalStops > 0 {
+            if p.isComplete {
+                parts.append(String(localized: "forecasts for all \(p.totalStops) stops", locale: locale))
+            } else if p.waitingStops > 0 {
+                parts.append(String(localized: "\(InflectedCount.stops(p.waitingStops, locale: locale)) waiting for a forecast", locale: locale))
+            } else {
+                parts.append(String(localized: "\(InflectedCount.stops(p.improvingStops, locale: locale)) on a quick forecast", locale: locale))
+            }
+        }
+        switch model.packState {
+        case .ready(let at): parts.append(String(localized: "offline pack built \(TimeText.time(at, in: model.startPlace?.timeZone ?? .current, locale: locale))", locale: locale))
+        case .failed: parts.append(String(localized: "offline pack could not be built", locale: locale))
+        case .none, .building, .sampleData, .unavailable: break
+        }
+        if h.drivingIncludesEstimate { parts.append(String(localized: "drives estimated", locale: locale)) }
+        let failed = model.packState == .failed
+        let symbol = models.isSample ? PanelSymbol.flask : (failed ? "exclamationmark.triangle" : "checkmark.circle")
+        return Label(parts.joined(separator: " · "), systemImage: symbol)
+            .font(IterFont.footnote).foregroundStyle(failed ? AnyShapeStyle(IterTone.warning) : AnyShapeStyle(IterText.secondary))
+            .frame(minHeight: 20)
+    }
+
+    // MARK: Day strip and title
+
+    private var dayStrip: some View {
+        let days = model.dayItems.map { item in
+            DayStrip.Day(id: item.index, title: "\(TimeText.weekday(item.date, locale: locale)) \(TimeText.dayNumber(item.date, locale: locale))",
+                         subtitle: InflectedCount.stops(item.stopCount, locale: locale), bestScore: item.bestScore, hasConflict: item.hasConflict,
+                         isToday: item.date == today)
+        }
+        return DayStrip(days, selection: Binding(get: { model.selectedDay }, set: { model.selectDay($0) }))
+    }
+
+    private var dayHeader: BuildDayHeader? {
+        model.rows.lazy.compactMap { row -> BuildDayHeader? in
+            if row.day == model.selectedDay, case .dayHeader(let h) = row.kind { h } else { nil }
+        }.first
+    }
+
+    private func dayTitle(_ d: BuildDayHeader) -> some View {
+        var facts: [FactPairs.Fact] = [
+            .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
+            .init(String(localized: "Driving", locale: locale), TimeText.shortDuration(d.drivingSeconds, locale: locale)),
+        ]
+        if let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
+                .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
+            FactPairs(facts, columns: 4)
+            lightBar(d)
+        }
+    }
+
+    /// The day's light, with its labels from the stops whose windows the bar outlines (the first light stop's sunrise, the last's sunset).
+    private func lightBar(_ d: BuildDayHeader) -> some View {
+        let zone = d.timeZone, m = d.light.morning, e = d.light.evening
+        let windows = model.stops.filter { $0.windowStart != nil && stopDay($0) == d.index }.compactMap { s in
+            s.windowStart.flatMap { start in s.windowEnd.map { TimeSpan(start: start, end: $0) } }
+        }
+        let day = LightBar.Day(start: d.date.start(in: zone), end: d.date.adding(days: 1).start(in: zone), zone: zone, civilDawn: m?.civilDawn, sunrise: m?.sunrise,
+                               goldenMorningEnd: m?.sixDegreesUp, goldenEveningStart: e?.sixDegreesDown, sunset: e?.sunset, civilDusk: e?.civilDusk)
+        return LightBar(day: day, windows: windows, now: d.date == LocalDay(models.now, in: zone) ? models.now : nil,
+                        labels: .sun(sunrise: m?.sunrise, sunset: e?.sunset), summary: lightSummary(d, m, e))
+    }
+
+    private func stopDay(_ s: BuildStop) -> Int? {
+        model.rows.first { if case .stop(let x) = $0.kind { x.id == s.id } else { false } }?.day
+    }
+
+    /// "Light on Thursday, December 10. Sunrise 7:25 AM at Mesa Arch. Sunset 4:56 PM at Delicate Arch."
+    private func lightSummary(_ d: BuildDayHeader, _ m: DayLightSpans.Morning?, _ e: DayLightSpans.Evening?) -> String {
+        func name(_ id: UUID?) -> String { model.stops.first { $0.id == id }?.name ?? "" }
+        var parts = [String(localized: "Light on \(TimeText.longDay(d.date, locale: locale)).", locale: locale)]
+        if let rise = m?.sunrise { parts.append(String(localized: "Sunrise \(TimeText.time(rise, in: d.timeZone, locale: locale)) at \(name(m?.stopID)).", locale: locale)) }
+        if let set = e?.sunset { parts.append(String(localized: "Sunset \(TimeText.time(set, in: d.timeZone, locale: locale)) at \(name(e?.stopID)).", locale: locale)) }
+        return parts.joined(separator: " ")
+    }
+
+    // MARK: Timeline
+
+    private var timeline: some View {
+        let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(items.indices, id: \.self) { i in row(items, i) }
+        }
+        .timelineColumn()
+        .padding(.top, 4)
+    }
+
+    private func spine(_ i: Int, of count: Int) -> TimelineSpine {
+        count == 1 ? .alone : i == 0 ? .start : i == count - 1 ? .end : .through
+    }
+
+    @ViewBuilder private func row(_ items: [TimelineItem], _ i: Int) -> some View {
+        let item = items[i], s = spine(i, of: items.count)
+        switch item.kind {
+        case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
+        case .leave(let leaveBy, let zone, let title, let detail, let arithmetic, let spoken):
+            // A leave and its drive are one element for VoiceOver (DESIGN 4.4).
+            VStack(spacing: 0) {
+                LeaveRow(leaveBy: leaveBy, zone: zone, title: title, detail: detail, spine: s, action: arithmetic == nil ? nil : { openLeave = item.id })
+                    .popover(isPresented: Binding(get: { openLeave == item.id }, set: { if !$0 { openLeave = nil } })) {
+                        if let arithmetic { LeaveArithmetic(arithmetic).padding(16).frame(minWidth: 280).presentationCompactAdaptation(.popover) }
+                    }
+                if i + 1 < items.count, case .drive(let leave, let park, let meters, let basis) = items[i + 1].kind {
+                    DriveRow(leave: leave, park: park, meters: meters, basis: basis, spine: spine(i + 1, of: items.count))
+                }
+            }
+            .timelineLeg(spoken: spoken)
+        case .drive: EmptyView()
+        case .park(let park, let next, let zone, let hasWalkIn): ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s)
+        case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
+        case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
+        case .stop(let stop): stopRow(stop, spine: s)
+        }
+    }
+
+    @ViewBuilder private func stopRow(_ s: BuildStop, spine: TimelineSpine) -> some View {
+        if s.kind == .light, let start = s.windowStart, let end = s.lightEndsAt {
+            StopRow(window: s.session, start: start, end: end, zone: s.timeZone, number: s.number, name: s.name, chip: chip(s, start: start),
+                    terrainNote: s.terrainNote.map { RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: locale) },
+                    spine: spine, action: { models.navigator.showStop(trip: tripID, stop: s.id) })
+        } else {
+            PlaceStopRow(time: placeTime(s), symbol: symbol(s), title: s.name, subtitle: placeLine(s), spine: spine)
+        }
+    }
+
+    /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, a dash for a quick one.
+    private func chip(_ s: BuildStop, start: Date) -> PlaceRowView.Chip {
+        var state: ScoreChip.State = []
+        if s.score == nil { state.insert(.loading) } else if s.scoreIsImproving { state.insert(.lowConfidence) }
+        return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
+                                 band: s.score.flatMap { ScoreBand(rawValue: LightBand(score: $0).rawValue) })
+    }
+
+    private func symbol(_ s: BuildStop) -> String {
+        switch s.kind {
+        case .lodging: "bed.double.fill"
+        case .waypoint: "mappin"
+        case .light: "sun.max"
+        }
+    }
+
+    /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; a light stop without a window has none.
+    private func placeTime(_ s: BuildStop) -> TimelineTime {
+        if let about = s.arriveAbout { return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale)) }
+        if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale) }
+        return TimelineTime("–:––")
+    }
+
+    private func placeLine(_ s: BuildStop) -> String? {
+        if s.kind == .light { return s.issues.first?.message(locale: locale) }
+        var parts: [String] = []
+        if s.fixedArrival != nil, let t = s.time { parts.append(String(localized: "by \(TimeText.time(t, in: s.timeZone, locale: locale))", locale: locale)) }
+        else { parts.append(String(localized: "no fixed time", locale: locale)) }
+        if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
+        return parts.joined(separator: " · ")
+    }
+}
