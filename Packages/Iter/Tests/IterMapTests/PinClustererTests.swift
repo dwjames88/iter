@@ -122,6 +122,104 @@ import Testing
         #expect(level.groups.flatMap(\.members).count == 1500)
     }
 
+    // MARK: Labels
+
+    /// A leg `length` points long at the tests' zoom, east from `dx`, `dy`, with a label `width` x 30 points that prefers its middle.
+    func label(_ index: Int, from dx: Double, _ dy: Double, length: Double, width: Double = 80) -> PinClusterer.Label {
+        let a = Camera.point(dx, dy), b = Camera.point(dx + length, dy), m = Camera.point(dx + length / 2, dy)
+        return PinClusterer.Label(index: index, preferred: .init(x: m.x, y: m.y), path: [.init(x: a.x, y: a.y), .init(x: b.x, y: b.y)],
+                                  box: PinClusterer.Box(minX: -width / 2, maxX: width / 2, minY: -15, maxY: 15))
+    }
+
+    /// Where a placed label is, in points from the tests' origin, and what it covers.
+    func rect(_ p: PinClusterer.Placement, width: Double = 80) -> CGRect {
+        CGRect(x: (p.x - Camera.centre.x) / Camera.mapPointsPerPoint - width / 2, y: (p.y - Camera.centre.y) / Camera.mapPointsPerPoint - 15, width: width, height: 30)
+    }
+
+    func placed(_ labels: [PinClusterer.Label], items: [PinClusterer.Item] = [], obstacles: [PinClusterer.Obstacle] = []) -> PinClusterer.Level {
+        PinClusterer(items: items, footprints: footprints, obstacles: obstacles, labels: labels).level(bucket: Camera.bucket)
+    }
+
+    @Test func aLabelStaysAtTheMiddleOfItsLegWhenNothingIsInTheWay() {
+        let leg = label(100, from: -200, 0, length: 400)
+        let level = placed([leg], items: [item(0, -200, 0, family: "stop"), item(1, 200, 0, family: "stop")])
+        #expect(level.labels == [.init(index: 100, x: leg.preferred.x, y: leg.preferred.y)])
+    }
+
+    @Test func aLabelSlidesAlongItsLegToTheNearestClearGround() {
+        // A stop sits where the label would be: it moves along the leg, to the nearer side, clear of the stop.
+        let leg = label(100, from: -200, 0, length: 400)
+        let level = placed([leg], items: [item(0, 10, 0, family: "stop")])
+        let at = try! #require(level.labels.first)
+        let stop = CGRect(x: 10 - 20, y: -20, width: 40, height: 40)
+        #expect(!rect(at).intersects(stop), "the label at \(rect(at)) covers the stop at \(stop)")
+        #expect(abs(at.y - leg.preferred.y) < 1, "it stays on the leg")
+        #expect(abs(at.x - leg.preferred.x) / Camera.mapPointsPerPoint < 80, "and does not go farther than it must")
+    }
+
+    @Test func aLabelOnALegTooShortForItGoesBesideIt() {
+        // Two stops 60 points apart and a label 80 wide: no point on the leg is clear, so it sits beside it, clear of both.
+        let leg = label(100, from: -30, 0, length: 60)
+        let stops = [item(0, -30, 0, family: "stop"), item(1, 30, 0, family: "stop")]
+        let level = placed([leg], items: stops)
+        let at = try! #require(level.labels.first)
+        let covered = [(-30.0, 0.0), (30.0, 0.0)].map { CGRect(x: $0.0 - 20, y: $0.1 - 20, width: 40, height: 40) }
+        #expect(covered.allSatisfy { !rect(at).intersects($0) }, "the label at \(rect(at)) covers a stop")
+        #expect(abs(at.y - leg.preferred.y) / Camera.mapPointsPerPoint > 20, "it is beside the leg, not on it")
+        #expect(abs(at.y - leg.preferred.y) / Camera.mapPointsPerPoint < 120, "and near it")
+    }
+
+    @Test func labelsKeepClearOfEachOtherOfTheSelectedPinAndOfSavedPlaces() {
+        let saved = item(0, 0, 0, family: "saved")
+        let selected = obstacle(0, 40, width: 128, height: 52, selected: true)
+        let legs = [label(100, from: -100, 0, length: 200), label(101, from: -100, 5, length: 200)]
+        let level = placed(legs, items: [saved], obstacles: [selected])
+        let at = level.labels.map { rect($0) }
+        #expect(at.count == 2 && !at[0].intersects(at[1]))
+        #expect(at.allSatisfy { !$0.intersects(CGRect(x: -64, y: 14, width: 128, height: 52)) })
+        #expect(at.allSatisfy { !$0.intersects(CGRect(x: -20, y: -20, width: 40, height: 40)) })
+    }
+
+    @Test func aLabelMayCoverADirectionMarkAndResultsKeepClearOfTheLabel() {
+        let leg = label(100, from: -200, 0, length: 400)
+        var mark = obstacle(0, 0, width: 28, height: 28)   // a direction mark yields: the label stays where it prefers
+        mark.yieldsToLabels = true
+        let results = scatter(600, width: 500, height: 300)
+        let level = PinClusterer(items: results, footprints: footprints, obstacles: [mark], labels: [leg]).level(bucket: Camera.bucket)
+        #expect(level.labels.first.map { $0.x == leg.preferred.x && $0.y == leg.preferred.y } == true)
+        let at = rect(level.labels[0])
+        for g in level.groups { #expect(!rect(g).intersects(at), "a result group at \(rect(g)) covers the label") }
+        #expect(level.groups.flatMap(\.members).count == 600)
+    }
+
+    // MARK: Turned or tilted
+
+    @Test func aTurnedMapGroupsEveryPlaceAndKeepsPicturesApartWhicheverWayTheyLie() {
+        let items = scatter(2000, width: 1400, height: 900)
+        let flat = clusterer(items).level(bucket: Camera.bucket)
+        let turned = clusterer(items).level(bucket: Camera.bucket, turned: true)
+        #expect(turned.groups.flatMap(\.members).sorted() == Array(0..<2000))
+        #expect(turned.groups.count < flat.groups.count, "pictures that may lie any way need more room: \(turned.groups.count) groups against \(flat.groups.count)")
+        // Any two groups are farther apart than the diagonal of a picture, in at least one direction.
+        let f = footprints["result"]!
+        let diagonal = hypot(f.width, f.height) / PinClusterer.scale(ofBucket: Camera.bucket)
+        var tooClose = 0
+        for i in turned.groups.indices {
+            for j in turned.groups.indices where j > i {
+                if abs(turned.groups[i].x - turned.groups[j].x) < diagonal, abs(turned.groups[i].y - turned.groups[j].y) < diagonal { tooClose += 1 }
+            }
+        }
+        #expect(tooClose == 0)
+    }
+
+    @Test func aTurnedMapsLevelsAreTheSameForEveryHeading() {
+        // Which level is a function of the scale and `turned` only, never of the heading: clusters do not regroup as the map turns.
+        let items = scatter(500, width: 800, height: 500)
+        let c = clusterer(items)
+        #expect(c.level(bucket: Camera.bucket, turned: true).groups == c.level(bucket: Camera.bucket, turned: true).groups)
+        #expect(c.level(bucket: Camera.bucket, turned: true).groups != c.level(bucket: Camera.bucket).groups)
+    }
+
     // MARK: Stable and deterministic
 
     @Test func theSamePlacesAtTheSameBucketMakeTheSameGroupsAndZoomingBackReturnsThem() {

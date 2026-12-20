@@ -113,3 +113,44 @@ extension MapController {
         cameraMoved()
     }
 }
+
+extension Fixtures {
+    /// The probe's sample trip near Moab (`Rig/Shared/MapProbe.swift`, `MapProbeSample`): an out-and-back day with a Tight leg, the
+    /// first leg selected, and a second day with an estimated leg. The same values, so what the tests see is what the probe draws.
+    static func sampleTrip() -> TripLayer {
+        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+        func road(_ a: Coordinate, _ b: Coordinate, points: Int = 40, bend: Double = 0.012) -> [Coordinate] {
+            (0...points).map { i in
+                let t = Double(i) / Double(points)
+                let wobble = sin(t * .pi * 3) * bend * sin(t * .pi)
+                return Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t + wobble * 0.4,
+                                  longitude: a.longitude + (b.longitude - a.longitude) * t + wobble)
+            }
+        }
+        let lodging = Coordinate(latitude: 38.5733, longitude: -109.5498)
+        let windows = Coordinate(latitude: 38.6877, longitude: -109.5360)
+        let delicate = Coordinate(latitude: 38.7436, longitude: -109.5195)
+        let deadHorse = Coordinate(latitude: 38.4837, longitude: -109.7410)
+        let island = Coordinate(latitude: 38.4640, longitude: -109.8210)
+        let needles = Coordinate(latitude: 38.2200, longitude: -109.7600)
+        let tripID = id(9000)
+        let a = road(lodging, windows), b = road(windows, delicate, bend: 0.006)
+        let stops = [
+            StopPin(tripID: tripID, stopID: id(9001), coordinate: lodging, name: "Moab Lodging", number: 0, role: .lodging, day: 0),
+            StopPin(tripID: tripID, stopID: id(9002), coordinate: windows, name: "The Windows", number: 1, day: 0),
+            StopPin(tripID: tripID, stopID: id(9003), coordinate: delicate, name: "Delicate Arch", number: 2, day: 0),
+            StopPin(tripID: tripID, stopID: id(9004), coordinate: deadHorse, name: "Dead Horse Point", number: 1, day: 1),
+            StopPin(tripID: tripID, stopID: id(9005), coordinate: island, name: "Island in the Sky", number: 2, day: 1),
+            StopPin(tripID: tripID, stopID: id(9006), coordinate: needles, name: "Needles Overlook", number: 3, day: 1),
+        ]
+        let legs = [
+            LegValue(id: "d0-l0", day: 0, path: a, durationText: "24 min"),
+            LegValue(id: "d0-l1", day: 0, path: b, durationText: "18 min"),
+            LegValue(id: "d0-l2", day: 0, path: Array(b.reversed()) + Array(a.reversed()), durationText: "41 min", flag: .tight, flagText: "Tight"),
+            LegValue(id: "d1-l0", day: 1, path: road(lodging, deadHorse, bend: 0.02), durationText: "32 min"),
+            LegValue(id: "d1-l1", day: 1, path: road(deadHorse, island, points: 20, bend: 0.01), durationText: "26 min"),
+            LegValue(id: "d1-l2", day: 1, path: [island, needles], isEstimated: true, durationText: "1 h 20 min"),
+        ]
+        return TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
+    }
+}
