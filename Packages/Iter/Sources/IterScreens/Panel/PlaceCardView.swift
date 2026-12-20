@@ -35,7 +35,8 @@ public struct PlaceCardView: View {
             Group {
                 if detent == .small { smallLine(card, conditions) } else { full(card, conditions) }
             }
-            .onAppear { conditions.beginViewing() }
+            .onAppear { conditions.beginViewing(); models.follow(conditions) }
+            .onChange(of: find.cardScore?.day) { models.follow(conditions) }
             .onDisappear { conditions.endViewing() }
         } else {
             ContentUnavailableView(String(localized: "No place selected", locale: locale), systemImage: "mappin.slash")
@@ -113,19 +114,7 @@ public struct PlaceCardView: View {
     }
 
     private func facts(_ card: PlaceCard) -> String {
-        let fromResults = find.rows.first { $0.id == card.id }
-        let kind = fromResults?.kindsText ?? LightText.name(card.place.category)
-        let word: String? = if card.isOwn { card.verificationLabel } else if card.isSaved && fromResults == nil { StatusWord.saved.text(locale: locale) }
-            else { card.verification.map(verificationWord) }
-        return [kind, PlaceText.driveInFacts(card.drive, locale: locale), word].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func verificationWord(_ v: Verification) -> String {
-        switch v {
-        case .confirmed: StatusWord.confirmed(sources: max(2, find.card?.sourceNames.count ?? 2)).text(locale: locale)
-        case .singleSource: StatusWord.singleSource.text(locale: locale)
-        case .userPlaced: String(localized: "Placed by you", locale: locale)
-        }
+        PlaceText.factsLine(card, result: find.rows.first { $0.id == card.id }, locale: locale)
     }
 
     /// The name, its locality, then the chip's sentence (DESIGN 9): "Mesa Arch, Canyonlands National Park, UT. Sunrise 7:24 AM tomorrow · 58 Good".

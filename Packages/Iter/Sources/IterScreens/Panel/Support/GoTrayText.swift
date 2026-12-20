@@ -122,8 +122,10 @@ enum GoTrayText {
         }
     }
 
-    /// At a stop: the next leg's fit word where it has a deadline (Fits, Tight, Does not fit), the clock word from "Nearly time" on, else At stop.
+    /// At a stop: a next leg that does not fit says so first (danger outranks the clock); else the clock word from "Nearly time" on, else the
+    /// next leg's fit word where it has a deadline (Fits, Tight), else At stop.
     private static func atStopStatus(_ s: GoSnapshot) -> StatusWord {
+        if let short = s.stay?.cutsShortBySeconds, short > 0 { return .doesNotFit(short: short) }
         switch s.leave?.status {
         case .leaveSoon?: return .nearlyTime
         case .leaveNow?: return .leaveNow
@@ -131,9 +133,7 @@ enum GoTrayText {
         case .missed?: return .missed
         case .early?, .atStop?, .unscheduled?, nil: break
         }
-        guard let stay = s.stay else { return .atStop }
-        if let short = stay.cutsShortBySeconds, short > 0 { return .doesNotFit(short: short) }
-        guard let latest = stay.latestDeparture, let planned = stay.plannedDeparture else { return .atStop }
+        guard let latest = s.stay?.latestDeparture, let planned = s.stay?.plannedDeparture else { return .atStop }
         let spare = latest.timeIntervalSince(planned)
         return spare >= BuildDrive.tightBelow ? .fits : .tight(spare: spare)
     }

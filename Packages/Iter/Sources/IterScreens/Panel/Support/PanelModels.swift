@@ -25,8 +25,8 @@ public final class PanelModels {
     /// The device's own zone: a place whose clock reads differently at that instant says so beside its time (DESIGN 4.1).
     public let deviceZone: TimeZone
 
-    @ObservationIgnored private var builds: [UUID: BuildModel] = [:]
-    @ObservationIgnored private var conditions: [UUID: ConditionsModel] = [:]
+    @ObservationIgnored var builds: [UUID: BuildModel] = [:]
+    @ObservationIgnored var conditions: [UUID: ConditionsModel] = [:]
 
     public init(container: AppContainer, navigator: AppNavigator, find: FindModel? = nil, library: LibraryModel? = nil,
                 recents: RecentSearches? = nil, deviceZone: TimeZone = .autoupdatingCurrent, goSnapshot: GoSnapshot? = nil) {
@@ -68,6 +68,14 @@ public final class PanelModels {
         let m = container.makeConditionsModel(place: place)
         conditions[place.id] = m
         return m
+    }
+
+    /// The card's modules show the window its chip names: that day and that kind of window, until the user chooses another cell of the week
+    /// (a card opened from Results is scored on the results' shared window, which need not be the place's own).
+    func follow(_ conditions: ConditionsModel) {
+        guard let score = find.cardScore, conditions.selectedWindow == nil else { return }
+        if let cell = conditions.week.lazy.flatMap(\.cells).first(where: { $0.day == score.day && $0.kind == score.kind }) { conditions.select(cell) }
+        else { conditions.select(day: score.day) }
     }
 
     /// The place a `.place(id)` level shows: the Find card's place when it is that one, else the saved place of that id, selected

@@ -40,28 +40,25 @@ public struct PanelRoot: View {
     // MARK: Levels
 
     @ViewBuilder private var level: some View {
-        switch navigator.top {
-        case nil:
-            switch navigator.root {
-            case .home: home
-            case .go: GoTrayView(models: models, detent: detent)
-            }
-        case .home?, .allTrips?, .savedPlaces?: bar { home }
-        case .suggestions?:
+        switch PanelScreen(root: navigator.root, top: navigator.top) {
+        case .home: home
+        case .goTray: GoTrayView(models: models, detent: detent)
+        case .homeOverGo, .seeAll: bar { home }
+        case .suggestions:
             searchRow(.cancel)
             SuggestionsView(models: models, detent: detent)
-        case .results?:
+        case .results:
             searchRow(.more)
             ResultsView(models: models, detent: detent)
-        case .place(let id)?:
+        case .place(let id):
             bar(title: detent == .small ? find.card?.name : nil, trailing: { share; close }) {
                 PlaceCardView(models: models, detent: detent).onAppear { models.openPlace(id) }
             }
-        case .stop?:
+        case .stop:
             bar(title: detent == .small ? find.card?.name : nil, trailing: { share; close }) {
                 PlaceCardView(models: models, detent: detent, isStop: true)
             }
-        case .trip(let id)?:
+        case .trip(let id):
             bar(trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
         }
     }
@@ -117,6 +114,28 @@ public struct PanelRoot: View {
             Button(String(localized: "Duplicate", locale: locale), systemImage: "plus.square.on.square") {}
             Button(String(localized: "Move to Folder", locale: locale), systemImage: "folder") {}
             Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+        }
+    }
+}
+
+/// Which screen the panel shows: the root's own when nothing is pushed, else the top level's. A value so the choice can be read without
+/// drawing (`PanelRoot` switches over it; the navigation tests assert it).
+public enum PanelScreen: Equatable, Sendable {
+    case home, goTray, homeOverGo, suggestions, results, seeAll
+    case place(UUID)
+    case stop(trip: UUID, stop: UUID)
+    case trip(UUID)
+
+    public init(root: IterFeatures.PanelRoot, top: PanelRoute?) {
+        switch top {
+        case nil: self = root == .go ? .goTray : .home
+        case .home?: self = .homeOverGo
+        case .suggestions?: self = .suggestions
+        case .results?: self = .results
+        case .place(let id)?: self = .place(id)
+        case .stop(let trip, let stop)?: self = .stop(trip: trip, stop: stop)
+        case .trip(let id)?: self = .trip(id)
+        case .allTrips?, .savedPlaces?: self = .seeAll
         }
     }
 }

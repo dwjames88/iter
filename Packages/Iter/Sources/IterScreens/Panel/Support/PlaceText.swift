@@ -215,6 +215,27 @@ enum PlaceText {
         return String(localized: "\(TimeText.estimate(max(seconds, 60), locale: locale)) · straight-line estimate", locale: locale)
     }
 
+    /// The header's facts line (DESIGN 2.4 module 1): "Desert · about 38 min drive · Saved" from the library, "Arch · about 38 min drive · Single source"
+    /// from a result (the kind and the verification are the result's). A place you made says so; a saved place says Saved only when no search
+    /// verified it.
+    static func factsLine(_ card: PlaceCard, result: FindRow?, locale: Locale) -> String {
+        let kind = result?.kindsText ?? LightText.name(card.place.category)
+        let word: String?
+        if card.isOwn {
+            word = card.verificationLabel
+        } else if card.isSaved && result == nil {
+            word = StatusWord.saved.text(locale: locale)
+        } else {
+            switch card.verification {
+            case .confirmed?: word = StatusWord.confirmed(sources: max(2, card.sourceNames.count)).text(locale: locale)
+            case .singleSource?: word = StatusWord.singleSource.text(locale: locale)
+            case .userPlaced?: word = String(localized: "Placed by you", locale: locale)
+            case nil: word = nil
+            }
+        }
+        return [kind, driveInFacts(card.drive, locale: locale), word].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The drive part of the header's facts line: "38 min drive · 28 mi" when routed, "about 38 min drive" otherwise (6.1).
     static func driveInFacts(_ d: DriveTime?, locale: Locale) -> String? {
         guard let d else { return nil }
