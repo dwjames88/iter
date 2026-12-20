@@ -1768,3 +1768,70 @@ Two things changed that REVIEW-2 did not ask for, because the lead asked that ph
 After the kit: 02, 03 (three-line rows, built chip), 04 (compact chip), 05 (large chip, stacked week grid, new module order), 06, 10, 11 (plate gap, compact chip on the name's line, one stop-line form), 07, 08, 12 (chip sizes), 09, 14 (Mac chips, result rows, module order, pin plates), 13 (chip and pin sizes).
 
 After the value workers: 02, 03 ("about … drive"), 04 (the Ask row's second line), 05, 09, 14 (facts line, terrain line, "Golden hour" in the week grid, estimated drives in results), 06, 10, 11 (readiness line, terrain lines, "until 4:46 PM"). Frames 01, 07, 08, 12 and 13 are unchanged.
+
+---
+
+## Changes after REVIEW-3
+
+20 December 2026. [REVIEW-3.md](REVIEW-3.md) reviewed the six panel screens (K1 to K6) as built against this spec, the wireframes and SAMPLE-DATA. It found places where the spec contradicted itself, where the sample data was wrong, and where the build departed from the spec. The lead decided each; the decisions are below, and every section named is corrected in place. This section is the one list of what the fixer of the six screens owes.
+
+### Decisions
+
+| # | Review | Question | Decision | Where |
+|---|---|---|---|---|
+| D1 | M4 | **Terrain minutes.** The trip took the difference of the displayed times (7:25 to 7:34 = 9); the card rounded the engine's 493 s (8) | **The difference of the times as displayed**, wherever a duration stands beside two displayed clock times. Mesa Arch on Thursday reads "Ridge hides the first 9 min" in the trip and "Sun clears the ridge at 7:34 AM, 9 min after sunrise" on the card. The engine's 493 s is not rounded on its own | 6.1, 2.4 modules 3 and 3a, 4.4, the kit list of "After the value workers", SAMPLE-DATA 4; frames 06, 10, 11 |
+| D2 | ruling c | **Visibility at Mesa Arch, 7:00 AM Tue 8 Dec.** SAMPLE-DATA's 11 mi came from converting the dump's one-decimal "18.5" | **12 mi** (18.53 km = 11.515 mi) in "Sky at Sunrise · 7:00 AM". Why 58's rows are averages over the window (visibility 18.48 km = 11 mi, low cloud 50%); module 6 shows that hour (12 mi, 49%). Both stay, and the Why list says what it measures in one caption line, "Averages over the window, 7:24 AM to 8:05 AM": the scored window's own start and end as displayed | 2.4 module 3a and acceptance 8, SAMPLE-DATA 3; frame 09 |
+| D3 | M5 | **Friday's fuel stop.** 4.4 and 6.4 gave a flexible stop "about", no margin and no fit word; E21 and E8 (a) time a flexible stop that opens a day backward, with the margin | **A flexible stop timed backward with the margin is drawn as a planned stop**: its lane shows its arrive-by with no "about", its drive's Park row carries the margin, and its drive carries no "No fixed arrival". The leave into it is the day's first and reads "Latest time to leave", with no fit word and no spare; the fuel stop's own leave stays as built. "about" and "No fixed arrival" remain only for a flexible stop timed forward, which has no margin. Friday: leave 12:44 PM, 2 h 6 min, park 2:50 PM · 18 min margin, Fuel in Hanksville 3:08 PM, 20 min, leave 3:28 PM | 4.4, 6.3, 6.4, E7, 2.5 acceptance 3 and new 9, SAMPLE-DATA 4 (a Friday table) |
+| D4 | M8 | **Go's Arrive once leave-by has passed** | **max(leave-by, now) + the drive**: once leave-by has passed, the arrival is what leaving now gives. `leaveNow` at 4:18 PM reads 4:18 PM + 1 h 30 min = 5:48 PM | 7.1 line 5, SAMPLE-DATA 5 |
+| D5 | M10 | **The Next Trip card at 375 pt** | The three pairs share **28 / 14 / 58** (was 30 / 16 / 54), which keeps one row at 375 and 402 pt. The name and the countdown are separated by one flexible gap of at least 8 pt | 2.1; frames 02, 03 |
+| D6 | ruling a | **"433 mi" or "about 433 mi"** | **"433 mi"**: the readiness line's "drives estimated" carries the estimate for Distance and Driving alike | 2.5 header |
+| D7 | ruling b | **The first leave of a day** | **"Leave Lodging in Moab · Latest time to leave"**, with the time in the lane. 2.5 acceptance 4 is reworded to its intent: the transfer is dated on the shoot day, never the evening before. E8 (c)'s sentence, "Leave by 6:08 AM · Thu, Dec 10", stays for the one-line forms: VoiceOver and notifications | 2.5 acceptance 4, 4.4 (Leave and Transfer rows), 6.4, E8 |
+| D8 | ruling d | **Close on a place card** | **Steps back exactly one level** and returns to the list it was opened from, at the scroll position it had. **Open, to be decided by the lead on the running shell:** whether Back is dropped on a card where Close does the same | 2.4 chrome |
+| D9 | ruling e | **"Does not fit" or "Nearly time" at a stop** | **Does not fit stays ahead of Nearly time.** From Nearly time on, the clock word replaces Fits and Tight | 7.1 |
+| D10 | ruling f | **Drives loading** | The Leave and Park rows show "–:––" (2.5 States, the rule unchanged); Walk in and Set up keep their times. Kit follow-up 1 | 2.5 States |
+| D11 | ruling g | **The arithmetic on a phone; Add Stop** | **Build to the spec.** The leave-by arithmetic is a disclosure under the row on iPhone and a popover on Mac and iPad (4.4, unchanged). Add Stop is a row on the timeline's spine at the day's end (2.5 and wireframe 10, unchanged). Kit follow-up 2 | |
+| D12 | ruling h, M2, S5 | **What a dash means** | **Low confidence, or a quick forecast**: a score from a forecast that is not yet complete (in code `WeekCell.isProvisional`, `FindScore.isQuick`, a headline whose tier is not complete). The week grid's legend reads "Dashed: low confidence or quick forecast", under the grid on phones and in the title row on the Mac card. While a score is provisional, the status line beside the chip says "Quick forecast" in place of the confidence word (never "High confidence" beside a dashed chip), module 3's foot reads "Quick forecast from MET Norway. NOAA loading…", and a Results row with a quick score says "Quick forecast" in its third line | 2.3, 2.4 modules 3 and 4 and States, 3.2, 4.1, 4.3, 4.6, 6.2, 6.3, section 9, checklist 28; frames 05, 09, 13 |
+| D13 | ruling i | **`status/warning` is violet** | **No change**: violet, as the tokens specify. Checked: 6.56:1 on white, 10.66:1 on black | |
+| D14 | ruling j, M6, N14 | **The small Go detent** | **Measured from the tray's content, capped at 280 pt**: 204 was an estimate and the built tray measures about 217. Line 4, the leave-by line, stays on one line: it breaks only at " · " and drops its window part when it does not fit, since the facts' third column already states it. A sample run has no separate sample row: the status row reads "Sample sky" in place of "Live sky" | 1.2, 2.1, 3.7, 6.2, 7.1 (lines 1 and 4, the small detent, States, acceptance 1) |
+| D15 | ruling k | **The place card's default day** | A `ConditionsModel` given no day opens on the first day whose intent window has not ended (E15's rule for the week, E6's "next" for the chip). It lands in phase 2 with the deletion of the old screens, whose references it would otherwise move; until then the Panel's own `follow` selects the chip's day and window | BUILD-PLAN phase 2 (C) |
+| D16 | N9 | **Find Hotels** | The link at the end of a day with no lodging stop (4.4, unchanged) is built in phase 3 with the Maps functions | BUILD-PLAN phase 3 (Q, which takes `IterScreens/Panel/Trip*` for the link only) |
+| D17 | N11 | **Kind symbols on Home** | Home's place rows show the symbol of the place's kind (arch) where the library has it. The library's rows carry no kind yet, so this lands in phase 2 with live data | BUILD-PLAN phase 2 (F) |
+
+**For the kit worker:**
+
+1. `LeaveRow` and `ParkRow` take a `TimelineTime`, as the stop row does, so a leg whose drive is loading draws "–:––" in the lane (D10).
+2. The timeline gets the Add Stop row: on the spine at the day's end, a dashed plus on the spine centre and the label on the content edge, 44 [32] pt high (D11, 2.5, wireframe 10).
+3. The kit's share of M13 (`LightBar`, `TimeText`), S11 (`LightBar`) and S15 (`ConfidenceIndicator`) in the list below.
+
+### Not to ship as rendered
+
+The rest of REVIEW-3's must-fix and should-fix items. Each is **fix to the spec as written**; the evidence and the files are in [REVIEW-3.md](REVIEW-3.md).
+
+1. M1, K4: the selected week cell has no outline (2.4 module 4, 4.1). Fix to the spec as written.
+2. M3, K4: the terrain line starts 13 pt right of the status line and wraps (2.4 module 3, wireframe 05). Fix to the spec as written.
+3. M6, K6: the small tray is clipped (1.2, 7.1 acceptance 1, with D14). Fix to the spec as written.
+4. M7, K6: a finished trip offers Leave Now, Skip Stop and End Trip, and an empty Today (7.1). Fix to the spec as written.
+5. M9, K1: the loading references show nothing loading (2.1 States). Fix to the spec as written.
+6. M11, K2: the Ask Iter text starts 12 pt right of every row's text (2.2, wireframe 04). Fix to the spec as written.
+7. M12, K1 Mac sidebar: Recents is drawn in the sheet's header style (2.1, wireframe 10). Fix to the spec as written.
+8. M13, K5 at AX3: the Share symbol spills over its circle, the sunset label is lost, numbers split from their units (4.5, section 9). Fix to the spec as written.
+9. S1, K4: Sky at the window is one stacked column, not two (2.4 module 6, wireframe 09). Fix to the spec as written.
+10. S2, K4: Sun and Moon spends a row on On Map and does not align its times (2.4 module 5, wireframe 09). Fix to the spec as written.
+11. S3, K4: Worth Knowing breaks phrases and has the wrong origin words (2.4 module 9, 6.5). Fix to the spec as written.
+12. S4, K4: Now lacks the live score beside the forecast score, and its wind has no direction (2.4 module 8). Fix to the spec as written.
+13. S5, K3 and K4: "Quick forecast" is never said (D12). Fix to the spec as written.
+14. S6, K3: "0 Places" shows over a failed and an empty search (2.3). Fix to the spec as written.
+15. S7, K3: the day chip's menu lacks "Pick a Date…" (2.3). Fix to the spec as written.
+16. S8, K2 Mac: rows wrap a time away from its window name (4.3). Fix to the spec as written.
+17. S9, K1 Mac sidebar: the "Desert Favourites 3" folder row is missing (wireframe 10). Fix to the spec as written.
+18. S10, K5: Add Stop is a capsule at the margin, not a row on the spine (D11). Fix to the spec as written.
+19. S11, dark: the light bar's night is invisible on black (4.5, 5.5). Fix to the spec as written.
+20. S12, K6: the leave-by line breaks inside phrases (D14). Fix to the spec as written.
+21. S13, K6 paused: an empty status line and an empty display row (7.1). Fix to the spec as written.
+22. S14, K4 narrow cards: the day word strays from its chip at 280 pt; the docked Mac card keeps word labels and five light-bar labels (2.4 narrow panel, wireframe 14). Fix to the spec as written.
+23. S15, K4: the confidence glyph is a ring with a dot, not bars (2.4 module 3, wireframes 05 and 09). Fix to the spec as written.
+24. S16, K1 at AX3: a name hyphenated over three lines and a wrapped figure line (4.3, 4.6). Fix to the spec as written.
+
+### Frames redrawn
+
+After REVIEW-3: 02, 03 (the Next Trip card's shares, D5); 05 (the week legend under the grid, D12; the sky module's 12 mi is below the frame's edge, so only the SVG carries it); 06, 10, 11 ("Ridge hides the first 9 min", D1); 09 (12 mi, D2; the legend's words, D12); 13 (the dashed chip and pin labelled "low confidence or quick forecast", D12; the hairline under the chip states moves down 8 pt to clear the label's second line). Frame 14's SVG carries the new legend below the frame's edge; its PNG is unchanged. Frames 01, 04, 07, 08 and 12 are unchanged: 07 draws its tray in 204 pt, which is what that content measures at the frame's own spacing (D14 measures the built tray the same way), its leave-by line is already one line, and neither 07 nor 08 is a sample run. On macOS 27.3 the generator reproduces untouched frames byte for byte, so each redrawn PNG differs from the last only where its SVG does.

@@ -1,6 +1,6 @@
 # Sample data behind the wireframes
 
-Written 6 December 2026, revised the same day after REVIEW-2. Every number in the wireframes comes from this sheet. Every number in this sheet came out of the repository's own code, and where the spec changes the engine (items E8, E21 and E23 in DESIGN.md 1.6) the sheet shows the engine's figure today beside the figure the frames draw, with the arithmetic between them. Nothing was made up for the drawings.
+Written 6 December 2026, revised the same day after REVIEW-2 and on 20 December after REVIEW-3 (visibility, terrain minutes, Friday, Go's Arrive; DESIGN.md "Changes after REVIEW-3"). Every number in the wireframes comes from this sheet. Every number in this sheet came out of the repository's own code, and where the spec changes the engine (items E8, E21 and E23 in DESIGN.md 1.6) the sheet shows the engine's figure today beside the figure the frames draw, with the arithmetic between them. Nothing was made up for the drawings.
 
 ## Where the numbers come from
 

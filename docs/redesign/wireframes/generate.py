@@ -651,7 +651,7 @@ def direction_mark(s, x1, y1, x2, y2):
     s.add(f'<path d="M{tip[0]:g},{tip[1]:g} L{b1[0]:g},{b1[1]:g} L{notch[0]:g},{notch[1]:g} L{b2[0]:g},{b2[1]:g} Z" fill="{INK}"/>')
 
 
-GO_TRAY_H = 204
+GO_TRAY_H = 204       # what this frame's tray content measures at its own spacing; the built tray is measured the same way (DESIGN 1.2)
 
 
 def go_head(s, top):
