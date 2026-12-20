@@ -252,7 +252,9 @@ import IterModel
     private func go(_ sample: GoSample, detent: PanelDetent, width: CGFloat, name: String, variants: [PanelVariant] = [.light]) async throws {
         let f = try PanelFixture(goSample: sample)
         f.navigator.apply(.go, detent: detent)
-        let height = detent == .small ? try await PanelSnapshot.goTrayHeight(root(f), width: width) : PanelSize.height(detent, width: width)
+        // A tray reports its height; no trip running reports none, and draws in the plain small height.
+        let measured = detent == .small ? try await PanelSnapshot.goTrayHeight(root(f), width: width) : 0
+        let height = measured > 0 ? measured : PanelSize.height(detent, width: width)
         try await PanelSnapshot.assertMatches(root(f), name: "k6-go-\(name)-\(Int(width))-\(detent.rawValue)", size: CGSize(width: width, height: height), variants: variants)
     }
 

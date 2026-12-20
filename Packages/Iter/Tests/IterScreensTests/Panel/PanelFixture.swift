@@ -93,7 +93,7 @@ struct PanelFixture {
         find.text = "viewpoints near Canyonlands"
         find.submit()
         return await Self.wait(.seconds(60)) {
-            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive != nil } && find.sortPhase == .sorted
+            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive != nil && $0.score?.isQuick == false } && find.sortPhase == .sorted
                 && scoresAreComplete(find.rows.map { row in (find.scoreTargets[row.id]?.place.id ?? UUID(), row.score?.day) })
         }
     }
