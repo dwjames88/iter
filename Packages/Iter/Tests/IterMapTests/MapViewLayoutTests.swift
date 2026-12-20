@@ -16,6 +16,12 @@ import AppKit
 /// never shows a window (the rules forbid it), and there MapKit asks for views and makes them but never places them (measured:
 /// `visibleFrames()` is empty), so the layout checks run on the headless iOS simulator only (`scripts/test-ios-package.sh
 /// IterMapTests`). A check that finds no view on screen there fails rather than passing vacuously.
+///
+/// Where the views are is not checked here: in a test process MapKit lays a view out when it is added and does not move it for a
+/// later camera (measured on the Simulator: every view stood where the first camera had put it), so frames read after a camera
+/// move say nothing about the clusterer. P7 (no two pictures overlap by more than 2 pt, at five cameras) is `ClusterPlacementTests`,
+/// from the coordinates and the bitmaps, on both platforms; with MapKit's own layout it is the probe's dump
+/// (`-IterMapProbeDump YES`, docs/redesign/MAP-PERF.md) on the Mac render copy and the Simulator app.
 @MainActor
 @Suite struct MapViewLayoutTests {
     @MainActor final class Host {
@@ -51,24 +57,6 @@ import AppKit
             RunLoop.main.run(until: Date().addingTimeInterval(seconds))
         }
 
-        /// Runs the run loop until the views on screen stop changing: the same count and the same frames at three samples in a row,
-        /// 0.25 s apart, or `timeout` passes. MapKit clusters and lays out over several run-loop turns after a camera change;
-        /// measuring before it is done would measure the transition.
-        @discardableResult
-        func waitForStableViews(timeout: TimeInterval = 8) -> Bool {
-            let deadline = Date().addingTimeInterval(timeout)
-            var previous: [CGRect] = []
-            var same = 0
-            while Date() < deadline {
-                settle(0.25)
-                let now = handle.visibleFrames().map(\.frame).sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) }
-                if !now.isEmpty, now == previous { same += 1 } else { same = 0 }
-                previous = now
-                if same >= 3 { return true }
-            }
-            return false
-        }
-
         /// Runs the run loop until some annotation view is laid out on screen, or `timeout` passes. False if none ever was.
         @discardableResult
         func waitForViews(timeout: TimeInterval = 8) -> Bool {
@@ -82,12 +70,6 @@ import AppKit
     }
 
     static let span = 0.5
-
-    func fiveCameras() -> [(Coordinate, Double)] {
-        [(Fixtures.moab, 0.5), (Fixtures.moab, 0.25), (Fixtures.moab, 0.1),
-         (Coordinate(latitude: Fixtures.moab.latitude + 0.1, longitude: Fixtures.moab.longitude - 0.12), 0.3),
-         (Coordinate(latitude: Fixtures.moab.latitude - 0.12, longitude: Fixtures.moab.longitude + 0.1), 0.06)]
-    }
 
     @Test func mapKitAsksForViewsForTheAnnotationsItHolds() {
         let h = Host()
@@ -128,27 +110,6 @@ import AppKit
         print("map-measure: view reuse (600 pins, pan between two places): \(afterTwoRounds) views created in the first two rounds; \(extra) more created over four more rounds that requested \(requested) views")
         #expect(requested > 0)
         #expect(extra <= max(10, afterTwoRounds / 4))
-    }
-
-    /// DESIGN.md 3.7 acceptance 4 and P7 at five scripted camera positions. Labelled: this is a macOS or simulator layout of MapKit's
-    /// own collision handling, not a device; the gate is run again through the shells.
-    @Test func noTwoVisiblePinsOverlapByMoreThanTwoPointsAtFiveCameraPositions() {
-        let h = Host()
-        h.handle.seedPins(count: 2000, center: Fixtures.moab, span: Self.span, mix: .mixed)
-        var worst = 0.0
-        var seen = 0
-        for (centre, span) in fiveCameras() {
-            h.handle.setCamera(center: centre, span: span)
-            let stable = h.waitForStableViews()
-            if !stable { print("map-measure: P7 camera span \(span) deg: views were still changing after 8 s; measured as they stood") }
-            let frames = h.handle.visibleFrames()
-            seen += frames.count
-            let overlaps = h.handle.overlaps(tolerance: 2)
-            worst = max(worst, overlaps.map { max($0.width, $0.height) }.max() ?? 0)
-            print("map-measure: P7 camera span \(span) deg: \(frames.count) visible views, \(overlaps.count) overlapping pairs over 2 pt")
-            #expect(overlaps.isEmpty)
-        }
-        if seen == 0 { Issue.record("no annotation view is laid out on screen at any of the five positions; P7 not measured") }
     }
 
     @Test func theSelectedPinIsInNoClusterAndItsViewIsOnScreen() {

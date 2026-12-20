@@ -25,42 +25,51 @@ import Testing
         return (CACurrentMediaTime() - t) * 1000
     }
 
-    /// P8: "handing 2,000 pins to the map: at most 150 ms of main-thread time, once" (Release, a device). Here: flatten, diff and
-    /// `addAnnotations` for 2,000 result pins, in this build.
+    /// P8: "handing 2,000 pins to the map: at most 150 ms of main-thread time, once" (Release, a device). Here: flatten, cluster, diff
+    /// and `addAnnotations` for 2,000 result pins, in this build. MapKit is handed what is near the camera, at most 250.
     @Test func measureHandingTwoThousandPinsToTheMap() {
         let (session, c) = make()
+        c.look()
         let pins = Fixtures.results(2000)
         let total = ms {
             session.layers.results = pins
             c.sync()
         }
         let apply = c.statistics.lastApplyMilliseconds
-        print("map-measure: P8 hand 2,000 result pins to the map (flatten + diff + apply; \(BuildKind.name) test build, MKMapView not in a window): total \(String(format: "%.1f", total)) ms, of which annotation apply \(String(format: "%.1f", apply)) ms; budget 150 ms is Release on a device")
-        #expect(c.mapView.annotations.count == 2000)
-        #expect(c.statistics.annotationsAdded == 2000)
+        print("map-measure: P8 hand 2,000 result pins to the map (flatten + cluster + diff + apply; \(BuildKind.name) test build, MKMapView not in a window): total \(String(format: "%.1f", total)) ms, of which annotation apply \(String(format: "%.1f", apply)) ms, \(c.mapView.annotations.count) annotations handed; budget 150 ms is Release on a device")
+        #expect(c.clustering.places.count == 2000)
+        #expect(c.mapView.annotations.count > 0 && c.mapView.annotations.count <= ClusterEngine.maximumHanded)
+        #expect(c.statistics.annotationsAdded == c.mapView.annotations.count)
         #expect(total < 3000)       // a guard against something pathological, not the budget
     }
 
-    /// "An update touches only what changed": at 2,000 pins, one score arriving, a no-op pass, and a re-ranked set.
-    @Test func measureAnUpdateAtTwoThousandPins() {
+    /// "An update touches only what changed": at 2,000 pins, one score arriving on a pin that is drawn, a no-op pass, and twenty (as many as are drawn).
+    @Test func measureAnUpdateAtTwoThousandPins() throws {
         let (session, c) = make()
+        c.look(zoom: 12)
         session.layers.results = Fixtures.results(2000)
         c.sync()
+        let drawn = c.mapView.annotations.compactMap { $0 as? IterAnnotation }.filter { !$0.spec.isCluster }
+        try #require(drawn.count >= 2)
+        let k = min(20, drawn.count - 1)
+        func index(_ a: IterAnnotation) -> Int { session.layers.results.firstIndex { "result:\($0.placeID.uuidString)" == a.annotationID }! }
+        let added = c.statistics.annotationsAdded
 
         let one = ms {
-            session.layers.results[1500].score = 3
+            session.layers.results[index(drawn[0])].score = 3
             c.sync()
         }
         let oneStats = c.statistics
         let none = ms { c.sync() }
         let twenty = ms {
-            for i in 0..<20 { session.layers.results[i * 90].score = 99 }
+            for a in drawn[1...k] { session.layers.results[index(a)].score = 99 }
             c.sync()
         }
         print("map-measure: update at 2,000 pins (\(BuildKind.name) test build): one score \(String(format: "%.2f", one)) ms; nothing changed \(String(format: "%.2f", none)) ms; twenty scores \(String(format: "%.2f", twenty)) ms")
         #expect(oneStats.annotationsUpdated == 1)
-        #expect(c.statistics.annotationsUpdated == 21)
-        #expect(c.statistics.annotationsAdded == 2000 && c.statistics.annotationsRemoved == 0)
+        #expect(c.statistics.annotationsUpdated == 1 + k)
+        #expect(c.statistics.annotationsAdded == added && c.statistics.annotationsRemoved == 0)
+        #expect(c.statistics.clusterLevels == oneStats.clusterLevels, "a score arriving does not work the clusters out again")
     }
 
     /// The flatten and diff alone (no map), the part that is pure Swift.

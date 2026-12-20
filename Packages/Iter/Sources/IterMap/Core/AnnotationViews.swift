@@ -32,13 +32,22 @@ final class IterAnnotationView: MKAnnotationView {
         var annotation: ObjectIdentifier
         var revision: Int
         var environment: Int
-        var cluster: PinContent?
     }
 
     override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         Self.created += 1
         canShowCallout = false
+        #if os(macOS)
+        // MapKit moves every annotation view on every frame with `setFrameOrigin`. Inside SwiftUI's representable host, a view that
+        // translates its autoresizing mask turns each move into an Auto Layout constraint change, and the host answers each one with
+        // a SwiftUI layout pass: measured at 2,000 pins, 255 of the main thread's 779 ms a second went to the constraints and 185 to
+        // SwiftUI (docs/redesign/MAP-PERF.md). MapKit places these views by frame alone; no constraint ever names them.
+        translatesAutoresizingMaskIntoConstraints = false
+        // Nothing observes an annotation view's frame, and AppKit posts a notification for every move (24 ms a second at 2,000 pins).
+        postsFrameChangedNotifications = false
+        postsBoundsChangedNotifications = false
+        #endif
     }
 
     required init?(coder: NSCoder) { fatalError("IterAnnotationView is made in code") }
@@ -54,39 +63,24 @@ final class IterAnnotationView: MKAnnotationView {
         shown = nil
     }
 
-    /// Reads the annotation and sets everything MapKit looks at: the image and its anchor, the clustering identifier, the
-    /// priority, the layer order and the accessibility label.
+    /// Reads the annotation and sets everything MapKit looks at: the image and its anchor, the priority, the layer order and the
+    /// accessibility label. Clusters are annotations like any other (`PinClusterer` makes them), so there is one path. MapKit's
+    /// `clusteringIdentifier` is never set: MapKit clusters nothing.
     func configure() {
-        guard let source else { return }
-        if let pin = annotation as? IterAnnotation {
-            let token = Shown(annotation: ObjectIdentifier(pin), revision: pin.revision, environment: source.environmentVersion, cluster: nil)
-            guard token != shown else { return }
-            shown = token
-            let spec = pin.spec
-            apply(source.renderedPin(for: spec.content), content: spec.content)
-            // Every property below is a call into MapKit: set only what differs.
-            if clusteringIdentifier != spec.clusteringIdentifier { clusteringIdentifier = spec.clusteringIdentifier }
-            let priority = MKFeatureDisplayPriority(rawValue: Float(spec.priority.rawValue))
-            if displayPriority != priority { displayPriority = priority }
-            let z: MKAnnotationViewZPriority = spec.raisesToFront ? .max : .defaultUnselected
-            if zPriority != z { zPriority = z }
-            if isDraggable != spec.isDraggable { isDraggable = spec.isDraggable }
-            if isEnabled != spec.isSelectable { isEnabled = spec.isSelectable }
-            setAccessibility(label: spec.title, isElement: spec.isSelectable || !spec.title.isEmpty)
-        } else if let cluster = annotation as? MKClusterAnnotation {
-            guard let content = ClusterSummary.content(for: cluster.memberAnnotations) else { return }
-            let token = Shown(annotation: ObjectIdentifier(cluster), revision: 0, environment: source.environmentVersion, cluster: content)
-            guard token != shown else { return }
-            shown = token
-            apply(source.renderedPin(for: content), content: content)
-            // A cluster is never itself clustered, and sits below the pins it replaces only by priority.
-            if clusteringIdentifier != nil { clusteringIdentifier = nil }
-            if displayPriority != .required { displayPriority = .required }
-            if zPriority != .defaultUnselected { zPriority = .defaultUnselected }
-            if isDraggable { isDraggable = false }
-            if !isEnabled { isEnabled = true }
-            setAccessibility(label: ClusterSummary.accessibilityTitle(for: content), isElement: true)
-        }
+        guard let source, let pin = annotation as? IterAnnotation else { return }
+        let token = Shown(annotation: ObjectIdentifier(pin), revision: pin.revision, environment: source.environmentVersion)
+        guard token != shown else { return }
+        shown = token
+        let spec = pin.spec
+        apply(source.renderedPin(for: spec.content), content: spec.content)
+        // Every property below is a call into MapKit: set only what differs.
+        let priority = MKFeatureDisplayPriority(rawValue: Float(spec.priority.rawValue))
+        if displayPriority != priority { displayPriority = priority }
+        let z: MKAnnotationViewZPriority = spec.raisesToFront ? .max : .defaultUnselected
+        if zPriority != z { zPriority = z }
+        if isDraggable != spec.isDraggable { isDraggable = spec.isDraggable }
+        if isEnabled != spec.isSelectable { isEnabled = spec.isSelectable }
+        setAccessibility(label: spec.title, isElement: spec.isSelectable || !spec.title.isEmpty)
     }
 
     private func apply(_ rendered: RenderedPin, content: PinContent) {

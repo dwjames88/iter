@@ -23,11 +23,14 @@ import SwiftUI
 /// | `-IterMapProbeHeading degrees` | rotates the map, so the compass shows |
 /// | `-IterMapProbeMode explore\|driving\|satellite` | the map mode |
 /// | `-IterMapProbeLight YES` | selects the first sample result and draws its light-direction lines and labels |
-/// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100) |
+/// | `-IterMapProbeSelect N` | selects sample result N (1 to 16; 16 has a score of 100), or seeded result N when pins are seeded |
+/// | `-IterMapProbeZoom span` | after seeding, puts the camera on that span (degrees) around `-IterMapProbeZoomCentre lat,lon` or the camera's centre |
+/// | `-IterMapProbeDump YES` | 2 s after ready, logs the visible views, clusters, overlaps over 2 pt (P7) and the places-in-view count sum |
 /// | `-IterClock 12\|24` | the clock the selected plate shows its time in ("7:24 AM" or "07:24") |
-/// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost) |
+/// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost); `lines`, `stops` or `area` draws only that part |
 /// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
 /// | `-IterMapProbeSample YES\|NO` | the sample pins (default: yes unless pins are seeded or the pan is measured) |
+/// | `-IterMapProbeBare mapkit\|iter\|swiftui` | not our map: a bare `MKMapView` in an `NSViewRepresentable`/`UIViewRepresentable` with nothing of ours on it (`mapkit`: MapKit's defaults; `iter`: the explore mode's configuration, `MapConfigurations`), or SwiftUI's `Map` (`swiftui`, what the current app draws). Panned by `PanBench`, the driver the current app is panned by. The reference for what a hosted `MKMapView` can do on this display |
 ///
 /// Sample pins and the seeded ones never mix: seeding replaces the sample pins. The route and the area stay at every pin count, so
 /// the pan figures compare the same map with only the pins changing.
@@ -56,7 +59,18 @@ enum MapProbe {
         var select = MapProbe.value("-IterMapProbeSelect").flatMap(Int.init)
         var clock24 = MapProbe.value("-IterClock") == "24"
         var route = MapProbe.value("-IterMapProbeRoute")?.lowercased() != "no"
+        /// Which parts of the sample trip: `-IterMapProbeRoute lines|stops|area` draws only that part (lines include the leg marks).
+        var routeParts: Set<String> = {
+            switch MapProbe.value("-IterMapProbeRoute")?.lowercased() {
+            case "lines": ["lines"]
+            case "stops": ["stops"]
+            case "area": ["area"]
+            case "no": []
+            default: ["lines", "stops", "area"]
+            }
+        }()
         var controls = MapProbe.value("-IterMapProbeControls")?.lowercased() != "no"
+        var bare = MapProbe.value("-IterMapProbeBare")?.lowercased()
         var mix: MapDebugHandle.Mix = {
             switch MapProbe.value("-IterMapProbeMix")?.lowercased() {
             case "saved": .saved
@@ -74,6 +88,14 @@ enum MapProbe {
     }
 
     static let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+
+    /// The explore mode's `MKMapConfiguration`, as `IterMap` makes it (`MapConfigurations` is internal to the package: rebuilt here
+    /// from the same public MapKit calls, so the bare map can be given exactly what ours has).
+    static func exploreConfiguration() -> MKMapConfiguration {
+        let c = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
+        c.pointOfInterestFilter = MKPointOfInterestFilter(including: [.nationalPark, .park, .beach, .campground, .hiking, .nationalMonument, .landmark, .castle, .fortress])
+        return c
+    }
 
     static func camera() -> (Coordinate, Double) {
         if let parts = value("-IterMapCamera")?.split(separator: ",").compactMap({ Double($0) }), parts.count == 3 {
@@ -109,7 +131,8 @@ enum MapProbeSample {
         }
     }
 
-    static func layers(trip: Bool, pins: Bool, light: Bool, clock24: Bool = false) -> MapLayers {
+    static func layers(trip: Bool, pins: Bool, light: Bool, clock24: Bool = false,
+                       parts: Set<String> = ["lines", "stops", "area"]) -> MapLayers {
         var layers = MapLayers()
         if trip {
             let lodging = Coordinate(latitude: 38.5733, longitude: -109.5498)
@@ -137,14 +160,16 @@ enum MapProbeSample {
                 LegValue(id: "d1-l1", day: 1, path: road(deadHorse, island, points: 20, bend: 0.01), durationText: "26 min"),
                 LegValue(id: "d1-l2", day: 1, path: [island, needles], isEstimated: true, durationText: "1 h 20 min"),
             ]
-            layers.trip = TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
+            layers.trip = TripLayer(tripID: tripID, activeDay: 0, stops: parts.contains("stops") ? stops : [],
+                                    legs: parts.contains("lines") ? legs : [], selectedLegID: parts.contains("lines") ? "d0-l1" : nil)
+            if !parts.contains("lines") && !parts.contains("stops") { layers.trip = nil }
             // A ring around the searched area, east of the trip.
             let c = Coordinate(latitude: 38.64, longitude: -109.36)
-            layers.areaOutline = [[
+            if parts.contains("area") { layers.areaOutline = [[
                 Coordinate(latitude: c.latitude + 0.07, longitude: c.longitude - 0.09), Coordinate(latitude: c.latitude + 0.09, longitude: c.longitude + 0.05),
                 Coordinate(latitude: c.latitude + 0.02, longitude: c.longitude + 0.12), Coordinate(latitude: c.latitude - 0.08, longitude: c.longitude + 0.08),
                 Coordinate(latitude: c.latitude - 0.09, longitude: c.longitude - 0.04), Coordinate(latitude: c.latitude - 0.02, longitude: c.longitude - 0.10),
-            ]]
+            ]] }
         }
         if pins {
             let windows: [LightWindowKind] = [.goldenMorning, .goldenEvening, .blueMorning, .blueEvening]
@@ -191,6 +216,39 @@ struct MapProbeView: View {
     @State private var started = false
 
     var body: some View {
+        if let bare = config.bare {
+            bareMap(bare)
+                .ignoresSafeArea()
+                #if os(macOS)
+                .frame(minWidth: 761, minHeight: 600)
+                #endif
+                .task { await runBare() }
+        } else {
+            mapWithControls
+        }
+    }
+
+    /// A map with none of ours on it, and the camera the probe would give ours (see `-IterMapProbeBare`).
+    @ViewBuilder private func bareMap(_ kind: String) -> some View {
+        let region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: config.camera.center.latitude, longitude: config.camera.center.longitude),
+                                        span: MKCoordinateSpan(latitudeDelta: config.camera.span, longitudeDelta: config.camera.span))
+        if kind == "swiftui" {
+            Map(initialPosition: .region(region))
+        } else {
+            BareMapView(region: region, configuration: kind == "iter" ? MapProbe.exploreConfiguration() : nil)
+        }
+    }
+
+    private func runBare() async {
+        guard !started else { return }
+        started = true
+        try? await Task.sleep(for: .milliseconds(300))
+        ready("bare=\(config.bare ?? "")")
+        // The driver the current app is panned by, after the wait it gives MapKit to draw its first tiles.
+        await PanBench.runIfRequested(arguments: MapProbe.arguments, pinCount: 0)
+    }
+
+    private var mapWithControls: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 IterMapView(session: session, extensions: IterMapStandard.extensions())
@@ -291,12 +349,23 @@ struct MapProbeView: View {
         handle.setCamera(center: config.camera.center, span: config.camera.span)
 
         var detail = "probe=1"
-        session.layers = MapProbeSample.layers(trip: config.route, pins: config.sample, light: config.light, clock24: config.clock24)
+        session.layers = MapProbeSample.layers(trip: !config.routeParts.isEmpty, pins: config.sample, light: config.light, clock24: config.clock24,
+                                               parts: config.routeParts)
         if config.light, let first = session.layers.results.first { session.select(.place(first.placeID), from: .map) }
         if let n = config.select, session.layers.results.indices.contains(n - 1) { session.select(.place(session.layers.results[n - 1].placeID), from: .map) }
         if config.seedCount > 0 {
             let report = handle.seedPins(count: config.seedCount, center: config.camera.center, span: config.camera.span, mix: config.mix)
             MapProbe.log("seeded \(report.count) pins apply-ms=\(String(format: "%.1f", report.applyMilliseconds)) total-ms=\(String(format: "%.1f", report.totalMilliseconds))")
+            // With seeded pins, -IterMapProbeSelect N selects seeded result N.
+            if let n = config.select, session.layers.results.indices.contains(n - 1) {
+                session.select(.place(session.layers.results[n - 1].placeID), from: .map)
+            }
+        }
+        if let zoom = MapProbe.value("-IterMapProbeZoom").flatMap(Double.init), zoom > 0 {
+            // The camera after the pins are seeded, so a zoomed-in look shows the same field of pins.
+            let centre = MapProbe.value("-IterMapProbeZoomCentre")?.split(separator: ",").compactMap { Double($0) }
+            let c = centre?.count == 2 ? Coordinate(latitude: centre![0], longitude: centre![1]) : config.camera.center
+            handle.setCamera(center: c, span: zoom)
         }
         if let heading = config.heading { session.rotate(to: heading) }
         detail += " pins=\(handle.annotationCount) route=\(config.route) controls=\(config.controls) mode=\(config.mode.rawValue)"
@@ -322,6 +391,37 @@ struct MapProbeView: View {
             }
             let all = handle.mapView.annotations.compactMap { $0 as? NSObject }.map { String(describing: type(of: $0)) }
             MapProbe.log("annotations in map=\(all.count) kinds=\(Dictionary(grouping: all, by: { $0 }).mapValues(\.count))")
+            let overlaps = handle.overlaps()
+            let sum = handle.placesInView()
+            let clusters = frames.filter { $0.id.hasPrefix("cluster:") }
+            MapProbe.log("visible views=\(frames.count) clusters=\(clusters.count) singles=\(frames.count - clusters.count) overlaps-over-2pt=\(overlaps.count)"
+                         + " worst=\(overlaps.map { max($0.width, $0.height) }.max().map { String(format: "%.1f", $0) } ?? "0")"
+                         + " places-in-view=\(sum.inView) covered=\(sum.covered) drawn-annotations=\(sum.drawn) their-count=\(sum.drawnCount) selected=\(handle.mapView.selectedAnnotations.count)")
+            let placed = handle.misplacedViews()
+            MapProbe.log("camera \(handle.clusterCameraDescription()); views not where their coordinate puts them: \(placed.misplaced) of \(placed.checked) \(placed.example)")
+            for o in overlaps.prefix(5) { MapProbe.log("overlap \(o.first) \(o.second) \(String(format: "%.1f x %.1f", o.width, o.height))") }
+            // Annotations MapKit holds in the visible rect without a view on screen: hidden by MapKit (a collision with a higher
+            // priority) or not laid out.
+            var unseen: [String] = []
+            for annotation in handle.mapView.annotations(in: handle.mapView.visibleMapRect) {
+                guard let a = annotation as? MKAnnotation, !(a is MKUserLocation) else { continue }
+                let view = handle.mapView.view(for: a)
+                if view == nil || view?.superview == nil || view?.isHidden == true {
+                    let p = handle.mapView.convert(a.coordinate, toPointTo: handle.mapView)
+                    unseen.append("\((a.title ?? nil) ?? "?")@\(Int(p.x)),\(Int(p.y))\(view == nil ? " no-view" : (view?.isHidden == true ? " hidden" : " detached")) prio=\(view?.displayPriority.rawValue ?? -1)")
+                }
+            }
+            MapProbe.log("in view without a shown view: \(unseen.count) \(unseen.prefix(12).joined(separator: "; "))")
+            // For each hidden view: its frame, and every other annotation view (shown or not) whose frame touches it.
+            let allViews: [(String, CGRect, Bool, Float)] = handle.mapView.annotations.compactMap { a in
+                guard let v = handle.mapView.view(for: a), v.superview != nil else { return nil }
+                return (((a.title ?? nil) ?? String(describing: type(of: a))), v.frame, v.isHidden, v.displayPriority.rawValue)
+            }
+            for (name, frame, hidden, prio) in allViews where hidden {
+                let touching = allViews.filter { $0.0 != name && $0.1.intersects(frame.insetBy(dx: -1, dy: -1)) }
+                    .map { "\($0.0) \(Int($0.1.minX)),\(Int($0.1.minY)) \(Int($0.1.width))x\(Int($0.1.height))\($0.2 ? " hidden" : "") p\(Int($0.3))" }
+                MapProbe.log("hidden \(name) p\(Int(prio)) frame=\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)) touches: \(touching.joined(separator: " | "))")
+            }
         }
 
         if let seconds = config.panSeconds {
@@ -329,9 +429,43 @@ struct MapProbeView: View {
             let result = await handle.runPanBench(seconds: seconds)
             print(result.line)
             fflush(stdout)
+            // The frame intervals by whole milliseconds ("8:412" = 412 frames of 8 ms), to see what the p95 is made of.
+            let buckets = Dictionary(grouping: result.intervalsMilliseconds, by: { Int($0.rounded()) }).mapValues(\.count)
+            MapProbe.log("intervals " + buckets.keys.sorted().map { "\($0):\(buckets[$0]!)" }.joined(separator: " "))
             let s = handle.statistics
-            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds))")
+            MapProbe.log("stats annotation-applies=\(s.annotationApplies) last-apply-ms=\(String(format: "%.1f", s.lastApplyMilliseconds)) views-created=\(s.viewsCreated) view-requests=\(s.viewRequests) overlay-applies=\(s.overlayApplies) pin-renders=\(s.pinRenders) pin-cache-hits=\(s.pinCacheHits) pin-evictions=\(s.pinEvictions) pins-cached=\(s.pinsCached) avg-pin-render-ms=\(String(format: "%.2f", s.averagePinRenderMilliseconds)) longest-apply-ms=\(String(format: "%.1f", s.longestApplyMilliseconds)) places=\(s.places) handed=\(s.handedAnnotations) hand-overs=\(s.handOvers) cluster-levels=\(s.clusterLevels) levels-on-main=\(s.clusterLevelsOnMain) last-level-ms=\(String(format: "%.2f", s.lastClusterLevelMilliseconds)) longest-main-level-ms=\(String(format: "%.2f", s.longestMainClusterLevelMilliseconds)) levels-discarded=\(s.clusterLevelsDiscarded)")
         }
     }
 }
+
+#if os(macOS)
+/// An `MKMapView` in an `NSViewRepresentable` and nothing else: the reference for what a hosted map costs on its own.
+struct BareMapView: NSViewRepresentable {
+    let region: MKCoordinateRegion
+    let configuration: MKMapConfiguration?
+
+    func makeNSView(context: Context) -> MKMapView {
+        let map = MKMapView(frame: .zero)
+        if let configuration { map.preferredConfiguration = configuration }
+        map.region = region
+        return map
+    }
+
+    func updateNSView(_ map: MKMapView, context: Context) {}
+}
+#else
+struct BareMapView: UIViewRepresentable {
+    let region: MKCoordinateRegion
+    let configuration: MKMapConfiguration?
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView(frame: .zero)
+        if let configuration { map.preferredConfiguration = configuration }
+        map.region = region
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {}
+}
+#endif
 #endif

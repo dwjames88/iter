@@ -1,6 +1,7 @@
 import Foundation
 import IterFeatures
 import IterModel
+import MapKit
 @testable import IterMap
 
 /// Which configuration the tests were built in, for the `map-measure:` lines.
@@ -45,5 +46,111 @@ enum Fixtures {
             return ResultPin(placeID: MapDebugHandle.id(i), coordinate: c, name: "P\(i)", rank: i + 1, score: Int(Double.unit(&rng) * 100),
                              window: .goldenEvening, timeText: "7:24 AM")
         }
+    }
+}
+
+/// A camera for the clusterer's tests: one point is `mapPointsPerPoint` map points (bucket `bucket`, a zoom of about 10), centred on Moab.
+enum Camera {
+    static let bucket = -40
+    static let mapPointsPerPoint = 1024.0
+    static let centre = MKMapPoint(MapKitBridge.coordinate(Fixtures.moab))
+
+    /// The map point `dx` points right and `dy` points down of the centre.
+    static func point(_ dx: Double, _ dy: Double) -> MKMapPoint {
+        MKMapPoint(x: centre.x + dx * mapPointsPerPoint, y: centre.y + dy * mapPointsPerPoint)
+    }
+
+    static func coordinate(_ dx: Double, _ dy: Double) -> Coordinate {
+        let c = point(dx, dy).coordinate
+        return Coordinate(latitude: c.latitude, longitude: c.longitude)
+    }
+
+    /// What the clusterer is told for a view `width` x `height` points whose centre is `dx`, `dy` points from the centre, `zoom`
+    /// buckets finer than the tests' bucket (and half a bucket from its edges, so rounding cannot move it to the next).
+    static func camera(width: Double = 1280, height: Double = 820, dx: Double = 0, dy: Double = 0, zoom: Int = 0) -> ClusterEngine.Camera {
+        let pointsPerMapPoint = pow(2, (Double(bucket + zoom) + 0.5) / PinClusterer.bucketsPerZoomLevel)
+        let c = point(dx, dy)
+        let w = width / pointsPerMapPoint, h = height / pointsPerMapPoint
+        return ClusterEngine.Camera(visible: MKMapRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h), pointsPerMapPoint: pointsPerMapPoint)
+    }
+
+    /// `n` places scattered over `width` x `height` points around the centre, by the rig's own sequence.
+    static func scatter(_ n: Int, width: Double = 1280, height: Double = 820, seed: UInt64 = 0x17E2_2026) -> [Coordinate] {
+        var rng = SplitMix64(seed: seed)
+        return (0..<n).map { _ in coordinate((Double.unit(&rng) - 0.5) * width, (Double.unit(&rng) - 0.5) * height) }
+    }
+
+    /// Result pins on those coordinates, ranked in order, with a score each.
+    static func results(_ coordinates: [Coordinate]) -> [ResultPin] {
+        coordinates.enumerated().map { i, c in
+            ResultPin(placeID: MapDebugHandle.id(i), coordinate: c, name: "P\(i)", rank: i + 1, score: (i * 37) % 101, window: .goldenEvening, timeText: "7:24 AM")
+        }
+    }
+
+    /// The specs the flattener makes of them (and of anything else in `layers`).
+    static func specs(_ layers: MapLayers, selection: MapSelection? = nil) -> [AnnotationSpec] {
+        AnnotationFlattener(layers: layers, selection: selection, visibleRegion: nil).specs()
+    }
+}
+
+extension Fixtures {
+    /// `n` results on a grid `gap` points apart at `Camera`'s zoom, `columns` wide, around the camera's centre: no two of them collide.
+    static func grid(_ n: Int, gap: Double = 100, columns: Int = 6) -> [ResultPin] {
+        let rows = (n + columns - 1) / columns
+        return Camera.results((0..<n).map { i in
+            Camera.coordinate((Double(i % columns) - Double(columns - 1) / 2) * gap, (Double(i / columns) - Double(rows - 1) / 2) * gap)
+        })
+    }
+}
+
+extension MapController {
+    /// Puts the camera on `Camera`'s zoom (`zoom` buckets finer) around Moab and has the clusterer hand over for it, as the delegate
+    /// does when it moves.
+    func look(zoom: Int = 0) {
+        let size = mapView.bounds.size
+        let camera = Camera.camera(width: Double(size.width), height: Double(size.height), zoom: zoom)
+        mapView.setVisibleMapRect(camera.visible, animated: false)
+        cameraMoved()
+    }
+}
+
+extension Fixtures {
+    /// The probe's sample trip near Moab (`Rig/Shared/MapProbe.swift`, `MapProbeSample`): an out-and-back day with a Tight leg, the
+    /// first leg selected, and a second day with an estimated leg. The same values, so what the tests see is what the probe draws.
+    static func sampleTrip() -> TripLayer {
+        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+        func road(_ a: Coordinate, _ b: Coordinate, points: Int = 40, bend: Double = 0.012) -> [Coordinate] {
+            (0...points).map { i in
+                let t = Double(i) / Double(points)
+                let wobble = sin(t * .pi * 3) * bend * sin(t * .pi)
+                return Coordinate(latitude: a.latitude + (b.latitude - a.latitude) * t + wobble * 0.4,
+                                  longitude: a.longitude + (b.longitude - a.longitude) * t + wobble)
+            }
+        }
+        let lodging = Coordinate(latitude: 38.5733, longitude: -109.5498)
+        let windows = Coordinate(latitude: 38.6877, longitude: -109.5360)
+        let delicate = Coordinate(latitude: 38.7436, longitude: -109.5195)
+        let deadHorse = Coordinate(latitude: 38.4837, longitude: -109.7410)
+        let island = Coordinate(latitude: 38.4640, longitude: -109.8210)
+        let needles = Coordinate(latitude: 38.2200, longitude: -109.7600)
+        let tripID = id(9000)
+        let a = road(lodging, windows), b = road(windows, delicate, bend: 0.006)
+        let stops = [
+            StopPin(tripID: tripID, stopID: id(9001), coordinate: lodging, name: "Moab Lodging", number: 0, role: .lodging, day: 0),
+            StopPin(tripID: tripID, stopID: id(9002), coordinate: windows, name: "The Windows", number: 1, day: 0),
+            StopPin(tripID: tripID, stopID: id(9003), coordinate: delicate, name: "Delicate Arch", number: 2, day: 0),
+            StopPin(tripID: tripID, stopID: id(9004), coordinate: deadHorse, name: "Dead Horse Point", number: 1, day: 1),
+            StopPin(tripID: tripID, stopID: id(9005), coordinate: island, name: "Island in the Sky", number: 2, day: 1),
+            StopPin(tripID: tripID, stopID: id(9006), coordinate: needles, name: "Needles Overlook", number: 3, day: 1),
+        ]
+        let legs = [
+            LegValue(id: "d0-l0", day: 0, path: a, durationText: "24 min"),
+            LegValue(id: "d0-l1", day: 0, path: b, durationText: "18 min"),
+            LegValue(id: "d0-l2", day: 0, path: Array(b.reversed()) + Array(a.reversed()), durationText: "41 min", flag: .tight, flagText: "Tight"),
+            LegValue(id: "d1-l0", day: 1, path: road(lodging, deadHorse, bend: 0.02), durationText: "32 min"),
+            LegValue(id: "d1-l1", day: 1, path: road(deadHorse, island, points: 20, bend: 0.01), durationText: "26 min"),
+            LegValue(id: "d1-l2", day: 1, path: [island, needles], isEstimated: true, durationText: "1 h 20 min"),
+        ]
+        return TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
     }
 }
