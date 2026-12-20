@@ -73,6 +73,7 @@ struct SheetSearchField: ViewModifier {
                         HStack(spacing: 8) {
                             HostedSearchBar(text: $find.text, prompt: Self.prompt, isSearching: navigator.isSearching,
                                             onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
+                                .frame(maxWidth: .infinity)
                             if !navigator.isSearching {
                                 Menu { PanelMoreMenuItems() } label: { Image(systemName: "ellipsis") }
                                     .font(.body.weight(.semibold)).foregroundStyle(.primary).frame(width: 44, height: 44)

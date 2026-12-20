@@ -11,7 +11,8 @@ struct PhoneShell2: View {
     let shell: Shell2
 
     /// 104 pt at the default text size (grabber 20, row 48, gap 8, home-indicator clearance 28), growing with the text to at most 148; the
-    /// Go tray is 204, to at most 280 (1.2). The system adds the home indicator's area below the detent, so the sheet is taller than this.
+    /// Go tray is 204, to at most 280 (1.2). These are the sheet's whole height. The system adds the home indicator's area below the
+    /// detent, so the detent is this less the clearance.
     @ScaledMetric(relativeTo: .body) private var smallHeight = 104
     @ScaledMetric(relativeTo: .body) private var goHeight = 204
     @State private var sheetFrame = CGRect.zero
@@ -25,28 +26,28 @@ struct PhoneShell2: View {
             let screen = Screen(height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom, safe: proxy.safeAreaInsets)
             ZStack { Shell2Map(shell: shell) }
                 .overlay { MapControlCluster(session: shell.session) }
-                .sheet(isPresented: .constant(true)) { sheet }
+                .sheet(isPresented: .constant(true)) { sheet(screen) }
                 .task(id: InsetsInput(screen: screen, sheet: sheetFrame, lowest: lowest, detent: navigator.detent)) { await publishInsets(screen) }
         }
     }
 
     // MARK: The sheet
 
-    private var sheet: some View {
+    private func sheet(_ screen: Screen) -> some View {
         SheetPanel(shell: shell)
             .environment(\.isOnGlass, true)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheetFrame = $0 }
-            .presentationDetents([small, .medium, .large], selection: selection)
+            .presentationDetents([small(screen), .medium, .large], selection: selection(screen))
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationDragIndicator(.visible)
             .interactiveDismissDisabled()
     }
 
-    private var small: PresentationDetent { .height(lowest) }
+    private func small(_ screen: Screen) -> PresentationDetent { .height(lowest - min(28, screen.safe.bottom)) }
 
     /// The navigator's detent as the sheet's, and back: a drag writes the navigator, and the navigator moves the sheet.
-    private var selection: Binding<PresentationDetent> {
-        Binding(get: { switch navigator.detent { case .small: small; case .medium: .medium; case .large: .large } },
+    private func selection(_ screen: Screen) -> Binding<PresentationDetent> {
+        Binding(get: { switch navigator.detent { case .small: small(screen); case .medium: .medium; case .large: .large } },
                 set: { navigator.detent = $0 == .large ? .large : $0 == .medium ? .medium : .small })
     }
 
