@@ -185,7 +185,7 @@ import Testing
     }
 
     @Test func customSymbols() async throws {
-        try await ComponentSnapshot.assertMatches(Symbols(), name: "category-symbols", size: CGSize(width: symbolsWidth + 32, height: 190))
+        try await ComponentSnapshot.assertMatches(Symbols(), name: "category-symbols", size: CGSize(width: Self.symbolsWidth + 32, height: 190))
     }
 
     // MARK: Measured

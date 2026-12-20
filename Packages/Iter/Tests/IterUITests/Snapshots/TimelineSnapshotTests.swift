@@ -228,26 +228,28 @@ import Testing
 
     // MARK: Measured
 
-    /// DESIGN 4.4 at the default text size, 12-hour clock: the lane, the spine 22 after it so the plate clears the times by 8, one content
-    /// edge for every row, the stop module on that edge with the compact chip on the name's line, the row heights.
+    /// DESIGN 4.4 at the default text size, 12-hour clock: the lane, the spine 20 [18] after it (the lane is the times' advance width, 78, and
+    /// a time's ink ends about 1.5 pt inside it, so the plate clears the ink by about 8.5 and the centre is 114 from the panel's edge), one
+    /// content edge for every row, the stop module on that edge with the compact chip on the name's line, the row heights.
     @Test func timelineMeasured() async throws {
         let probe = try await Measure.frames(Thursday(), width: 370, height: 900)
         let lane = TimelineMetrics.laneWidth(timeStyle: .twelveHour)
         let ring = probe.rect("r2.node"), plate = probe.rect("r5.node"), dot = probe.rect("r0.node"), car = probe.rect("r1.node")
         #if os(iOS)
         #expect(abs(lane - 76) <= 2, "lane \(lane), designer 76")
-        let gap: CGFloat = 22, edge: CGFloat = 21, plateSize: CGFloat = 26
+        let gap: CGFloat = 20, edge: CGFloat = 21, plateSize: CGFloat = 26
         #else
         let gap: CGFloat = 18, edge: CGFloat = 17, plateSize: CGFloat = 20
         #endif
-        // One spine: every node centred on it, 22 [18] after the lane.
+        // One spine: every node centred on it, 20 [18] after the lane.
         for name in ["r0.node", "r1.node", "r2.node", "r5.node", "r6.node", "r12.node"] {
             #expect(abs(probe.rect(name).midX - (lane + gap)) < 0.5, "\(name) centre \(probe.rect(name).midX), spine \(lane + gap)")
         }
         #expect(abs(plate.width - plateSize) < 0.5)
-        // The plate clears the lane (and so the widest time in it) by 8 pt: the lane's width includes a 1 pt allowance.
+        // The plate clears the lane (and so the widest time in it) by `gap` less its radius: 7 on iOS, 8 on the Mac; the time's ink ends
+        // about 1.5 pt inside its box, so the eye sees 8.5 and 9.5.
         #expect(abs((plate.minX - lane) - (gap - plateSize / 2)) < 0.5, "plate to lane \(plate.minX - lane)")
-        #expect(plate.minX - probe.rect("r5.time").maxX >= 8 - 0.5, "plate to its time \(plate.minX - probe.rect("r5.time").maxX)")
+        #expect(plate.minX - probe.rect("r5.time").maxX >= gap - plateSize / 2 - 0.5, "plate to its time \(plate.minX - probe.rect("r5.time").maxX)")
         // One content edge: the plate's radius plus 8 [7] after the spine's centre, for every row and for the stop module.
         let edges = (0...12).map { probe.rect("r\($0).content").minX }
         #expect(edges.allSatisfy { abs($0 - edges[0]) < 0.1 }, "content edges \(edges)")
