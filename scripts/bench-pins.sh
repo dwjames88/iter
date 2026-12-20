@@ -24,7 +24,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode.app (27.3 as measured in MAP-PERF.md), not the beta xcode-select points at; override from the environment
 RENDER_ID="com.dwjames.iter.render"
 PLATFORM=mac; RELEASE=1; BUILD=1; RUNS=3; SIZES=(); MODE=current; NOOVERLAYS=0
 while [ $# -gt 0 ]; do
