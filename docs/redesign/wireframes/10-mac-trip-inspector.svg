@@ -207,7 +207,7 @@
 <text x="957" y="461.6" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mesa Arch</text>
 <text x="957" y="476.6" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sunrise · until 8:07 AM</text>
 <path d="M958.5,489.8500000000001 L961.5,484.3500000000001 L963.25,487.3500000000001 L964.75,485.6000000000001 L967.5,489.8500000000001" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="973" y="490.6" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Ridge hides the first 8 min</text>
+<text x="973" y="490.6" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Ridge hides the first 9 min</text>
 <rect x="1204" y="445.28" width="56" height="24" rx="8" fill="#7f7f7f" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M1212.0,459.9800000000001 L1224.0,459.9800000000001" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1215.0,459.9800000000001 A3.0,3.0 0 0 1 1221.0,459.9800000000001" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>

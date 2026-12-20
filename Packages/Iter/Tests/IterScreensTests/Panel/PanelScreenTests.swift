@@ -1,0 +1,315 @@
+import Foundation
+import Testing
+@testable import IterFeatures
+import IterConditions
+import IterGoActivity
+import IterModel
+import IterUI
+@testable import IterScreens
+
+/// What the screens say, against docs/redesign/wireframes/SAMPLE-DATA.md, and that `PanelRoot` follows `AppNavigator`. The words are built by
+/// the same functions the views call (`PanelMapping`, `PlaceText`, `TripTimeline`, `GoTrayText`), so a line asserted here is the line drawn.
+@MainActor @Suite(.serialized) struct PanelScreenTests {
+    static let us = Locale(identifier: "en_US")
+
+    /// The kit writes "7:24 AM" with a narrow no-break space and "Dec 8 – 11" with thin spaces around the dash, as the system's formats do; a
+    /// test reads them as plain spaces.
+    private func p(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{2009}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+    }
+
+    // MARK: Navigation
+
+    @Test func theScreenFollowsTheNavigator() throws {
+        let f = try PanelFixture()
+        let nav = f.navigator
+        func screen() -> PanelScreen { PanelScreen(root: nav.root, top: nav.top) }
+        let place = UUID(), trip = UUID(), stop = UUID()
+
+        #expect(screen() == .home)
+        nav.beginSearch()
+        #expect(screen() == .suggestions && nav.detent == .large)
+        nav.showResults()
+        #expect(screen() == .results && nav.detent == .medium, "Return replaces Suggestions with Results")
+        nav.showPlace(place)
+        #expect(screen() == .place(place))
+        nav.back()
+        #expect(screen() == .results, "Back steps one level")
+        nav.clearSearch()
+        #expect(screen() == .home)
+        nav.showTrip(trip)
+        #expect(screen() == .trip(trip))
+        nav.showStop(trip: trip, stop: stop)
+        #expect(screen() == .stop(trip: trip, stop: stop))
+        nav.back(); nav.back()
+        #expect(screen() == .home)
+        nav.showAllTrips()
+        #expect(screen() == .seeAll)
+        nav.startGo()
+        #expect(screen() == .goTray && nav.detent == .small)
+        nav.showHomeOverGo()
+        #expect(screen() == .homeOverGo)
+        nav.endGo()
+        #expect(screen() == .home)
+    }
+
+    @Test func theLaunchStatesLandOnTheirScreens() throws {
+        let f = try PanelFixture()
+        let nav = f.navigator
+        let id = UUID()
+        nav.apply(.suggest);  #expect(PanelScreen(root: nav.root, top: nav.top) == .suggestions)
+        nav.apply(.results);  #expect(PanelScreen(root: nav.root, top: nav.top) == .results)
+        nav.apply(.place, placeID: id); #expect(PanelScreen(root: nav.root, top: nav.top) == .place(id))
+        nav.apply(.trip, tripID: id); #expect(PanelScreen(root: nav.root, top: nav.top) == .trip(id))
+        nav.apply(.go);       #expect(PanelScreen(root: nav.root, top: nav.top) == .goTray && nav.detent == .small)
+        nav.apply(.home);     #expect(PanelScreen(root: nav.root, top: nav.top) == .home)
+    }
+
+    // MARK: Home (SAMPLE-DATA 1; wireframes 02 and 03)
+
+    @Test func homeRowsReadAsTheSheetDoes() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        let m = f.models, rows = m.library.homePlaces
+        // name, the compact line (window, start, day), drive figure, chip score
+        let sheet: [(String, String, String, Int)] = [
+            ("Mesa Arch", "Sunrise 7:24 AM tomorrow", "about 38 min drive", 58),
+            ("Delicate Arch", "Golden hour 4:14 PM tomorrow", "about 22 min drive", 31),
+            ("Goblin Valley", "Golden hour 4:20 PM tomorrow", "about 1 h 52 min drive", 46),
+            ("Horseshoe Bend", "Sunrise 7:26 AM tomorrow", "about 4 h 45 min drive", 85),
+            ("Tunnel View", "Golden hour 3:59 PM tomorrow", "about 16 h 32 min drive", 58),
+        ]
+        #expect(rows.map(\.name) == sheet.map(\.0))
+        for (row, expected) in zip(rows, sheet) {
+            let score = try #require(row.score), figure = try #require(PanelMapping.figure(row.drive))
+            #expect(p(PanelMapping.windowLine(score, now: m.now, locale: Self.us)).hasPrefix(expected.1), "\(row.name): \(PanelMapping.windowLine(score, now: m.now, locale: Self.us))")
+            #expect(p(RowText.driveFigure(seconds: figure.seconds, isEstimate: !figure.isRoadRoute, locale: Self.us)) == expected.2)
+            #expect(score.value == expected.3)
+            #expect(PanelMapping.chip(score, device: PanelFixture.denver, now: m.now, locale: Self.us).caption?.dayWord == "tomorrow")
+        }
+        #expect(m.library.savedPlaces.count == 8, "Show All 8")
+    }
+
+    @Test func theNextTripCardCountsToTheFirstStop() async throws {
+        let f = try PanelFixture()
+        let library = f.models.library
+        let trip = try #require(library.nextTrip), start = try #require(library.nextTripStart)
+        #expect(trip.name == "Canyon Country" && trip.stopCount == 9)
+        #expect(p(TimeText.dateRange(from: trip.startDay, to: trip.endDay, today: library.today, locale: Self.us)) == "Dec 8 – 11")
+        #expect(start.counts == .firstStop && start.stopName == "Horseshoe Bend")
+        #expect(p(TimeText.countdownNumber(TimeInterval(try #require(start.minutesRemaining(at: f.models.now))) * 60, locale: Self.us)) == "21 h 24 min")
+        let arrive = try #require(start.arriveBy)
+        #expect(p(TimeText.timeWithDay(arrive, in: try #require(TimeZone(identifier: start.zoneIdentifier)), now: f.models.now, locale: Self.us)) == "3:44 PM tomorrow")
+    }
+
+    @Test func tripsReadTheirStartWord() throws {
+        let f = try PanelFixture()
+        let library = f.models.library
+        let words = Dictionary(uniqueKeysWithValues: library.trips.map { ($0.name, RowText.tripStart($0.startDay, today: library.today, locale: Self.us)) })
+        #expect(words["Canyon Country"] == "tomorrow" && words["Moab Recon"] == "Dec 28" && words["Eastern Sierra Autumn"] == "Jan 22, 2027")
+    }
+
+    // MARK: Suggestions and Results (wireframes 04 and 09)
+
+    @Test func theSavedRowsOfSuggestionsKeepTheirOwnWindow() async throws {
+        let f = try PanelFixture()
+        f.find.text = "arch"
+        #expect(await PanelFixture.wait { f.scoresAreComplete(f.find.localMatches.map { ($0.place.id, $0.score?.day) }) })
+        let lines = try f.find.localMatches.map { p(PanelMapping.windowLine(try #require($0.score), now: f.models.now, locale: Self.us)) }
+        #expect(lines == ["Sunrise 7:24 AM tomorrow", "Golden hour 4:14 PM tomorrow"])
+        #expect(f.find.suggestions.askText == "arch")
+    }
+
+    @Test func resultsReadAsWireframe09() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        let m = f.models, rows = f.find.rows
+        #expect(rows.map(\.name) == ["Mesa Arch", "Dead Horse Point"])
+        let sheet: [(String, String, Bool, Int, String)] = [("about 38 min drive", "Arch · 1 source", true, 58, "7:24 AM"), ("about 22 min drive", "Viewpoint · 1 source", false, 55, "7:23 AM")]
+        for (row, expected) in zip(rows, sheet) {
+            let figure = try #require(PanelMapping.figure(row.drive)), score = try #require(row.score)
+            #expect(p(RowText.driveFigure(seconds: figure.seconds, isEstimate: !figure.isRoadRoute, locale: Self.us)) == expected.0)
+            #expect(p(RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: Self.us)) == expected.1)
+            #expect(row.isSaved == expected.2 && score.value == expected.3)
+            #expect(p(TimeText.time(score.start, in: score.timeZone, locale: Self.us)) == expected.4)
+            #expect(PanelMapping.chip(score, device: PanelFixture.denver, now: m.now, locale: Self.us).caption?.text == "tomorrow")
+        }
+        let target = try #require(f.find.resolvedScoreTarget)
+        #expect(LightText.name(try #require(target.window)) == "Sunrise" && target.dayOffset == 1)
+    }
+
+    // MARK: Place card (SAMPLE-DATA 3; wireframes 05 and 09)
+
+    @Test func theFactsLineNamesWhereTheCardWasOpenedFrom() async throws {
+        let library = try PanelFixture()
+        #expect(await library.settlePlaceCard(fromResults: false))
+        let card = try #require(library.find.card)
+        #expect(p(PlaceText.factsLine(card, result: nil, locale: Self.us)) == "Desert · about 38 min drive · Saved")
+
+        let results = try PanelFixture()
+        #expect(await results.settlePlaceCard(fromResults: true))
+        let fromResults = try #require(results.find.card)
+        #expect(p(PlaceText.factsLine(fromResults, result: results.find.rows.first { $0.id == fromResults.id }, locale: Self.us)) == "Arch · about 38 min drive · Single source")
+    }
+
+    @Test func nextLightIsSunriseTomorrow() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let place = try #require(f.find.card?.place), conditions = f.models.conditionsModel(for: place)
+        let h = try #require(conditions.headline), w = try #require(conditions.windows.first { $0.kind == h.kind })
+        #expect(h.kind == .goldenMorning && h.value == 58 && h.band == .good && h.confidence == .high)
+        #expect(p(TimeText.time(w.span.start, in: place.timeZone, locale: Self.us)) == "7:24 AM")
+        #expect(p(TimeText.countdownNumber(w.span.start.timeIntervalSince(f.models.now), locale: Self.us)) == "13 h 04 min")
+        #expect(p(PlaceText.lightEnds(w, zone: place.timeZone, locale: Self.us)) == "golden until 8:05 AM")
+        #expect(PlaceText.terrainLine(w, zone: place.timeZone, locale: Self.us).map(p) == "Sun clears the ridge at 7:32 AM, 8 min after sunrise")
+        let sunrise = conditions.week.first { $0.kind == .goldenMorning }
+        #expect(sunrise?.cells.compactMap(\.score) == [58, 81, 82, 75, 27, 82, 83], "Light this week, sunrise row")
+        #expect(conditions.week.first { $0.kind == .goldenMorning }?.cells.first?.isSelected == true)
+        let hour = try #require(conditions.hours.last { $0.time <= w.span.start })
+        #expect(Int(((hour.cloudHigh ?? 0) * 100).rounded()) == 44 && Int(((hour.cloudLow ?? 0) * 100).rounded()) == 49)
+        #expect(abs((hour.visibilityKm ?? 0) - 18.5) < 0.1 && abs((hour.windMs ?? 0) - 5.0) < 0.1 && abs((hour.tempC ?? 9) - -0.2) < 0.1 && Int(((hour.precipChance ?? 0) * 100).rounded()) == 17,
+                "the Sky module's right column: 11 mi, 11 mph, 32°F, 17%")
+        #expect(p(NumberText.temperature(celsius: hour.tempC ?? 0, locale: Self.us)) == "32°F" && p(NumberText.wind(metersPerSecond: hour.windMs ?? 0, fromDegrees: hour.windDirDeg, locale: Self.us)) == "11 mph WSW")
+        #expect(p(TimeText.distance(kilometers: 18.5, locale: Self.us)) == "11 mi", "18.5 km is 11.5 mi")
+    }
+
+    // MARK: A score from an incomplete forecast is never drawn as final
+
+    /// The three surfaces: a Results row (`FindScore.isQuick`), a week cell (`WeekCell.isProvisional`) and the place card's header chip
+    /// (`HeadlineScore.tier`). Each carries the low-confidence dash until the full forecast replaces the score.
+    @Test func aScoreFromAnIncompleteForecastCarriesTheDash() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        var score = try #require(f.find.rows.first?.score)
+        #expect(score.isQuick == false && !PanelMapping.chipState(score).contains(.lowConfidence), "a complete forecast has no dash")
+        score.isQuick = true
+        #expect(PanelMapping.chipState(score).contains(.lowConfidence), "a quick forecast does")
+
+        let place = try #require(f.mesaArch)
+        f.models.openPlace(place.id)
+        let card = try #require(f.find.card)
+        let conditions = f.installProvisionalConditions(for: card.place)
+        #expect(await PanelFixture.wait { conditions.headline != nil && conditions.week.flatMap(\.cells).allSatisfy { $0.score != nil } })
+        let cells = conditions.week.flatMap(\.cells)
+        #expect(!cells.isEmpty && cells.allSatisfy { $0.isProvisional && $0.score != nil }, "provisional cells keep their score")
+        #expect(cells.allSatisfy { PanelMapping.weekCell($0).isLowConfidence && PanelMapping.weekCell($0).score == $0.score }, "and are drawn dashed, never blanked")
+        #expect(conditions.headline.map { $0.tier != .complete } == true)
+    }
+
+    // MARK: Trip, Thursday Dec 10 (SAMPLE-DATA 4; wireframe 06)
+
+    private func describe(_ item: TimelineItem, zone: TimeZone) -> String {
+        let l = Self.us
+        func t(_ d: Date) -> String { TimeText.time(d, in: zone, locale: l) }
+        switch item.kind {
+        case .spare(let free, let leaveBy, _): return "\(t(free)) Spare \(TimeText.shortDuration(TripText.shownSeconds(from: free, to: leaveBy), style: .padded, locale: l))"
+        case .leave(let leaveBy, _, let title, let detail, _, _): return "\(t(leaveBy)) \(title)" + (detail.map { " · " + words($0) } ?? "")
+        case .drive(let leave, let park, let meters, let basis):
+            return "\(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: l)) · \(basis ?? "")"
+        case .park(let park, let next, _, _): return "\(t(park)) Park" + (next.map { " · \(TimeText.shortDuration(TripText.shownSeconds(from: park, to: $0), locale: l)) margin" } ?? " · arrive about")
+        case .walkIn(let arriveBy, let setUpBy, _): return "\(t(arriveBy)) Walk in · \(TimeText.shortDuration(TripText.shownSeconds(from: arriveBy, to: setUpBy), locale: l))"
+        case .setUp(let setUpBy, let start, _): return "\(t(setUpBy)) Set up · \(TimeText.shortDuration(TripText.shownSeconds(from: setUpBy, to: start), locale: l))"
+        case .stop(let s):
+            let line = s.windowStart.flatMap { start in s.lightEndsAt.map { StopWindowLine.parts(s.session, end: $0, zone: zone, locale: l) }.map { "\(t(start)) \(s.number) \($0.name) · \($0.detail)" } } ?? s.name
+            return line + " \(s.name) \(s.score.map(String.init) ?? "–")" + (s.terrainNote.map { " · " + RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: l) } ?? "")
+        }
+    }
+
+    /// What a Leave row says under its title.
+    private func words(_ detail: LeaveDetail) -> String {
+        switch detail {
+        case .status(let word): word.text(locale: Self.us)
+        case .latestTimeToLeave: "Latest time to leave"
+        case .noFixedArrival: "No fixed arrival"
+        case .eveningBefore: "Evening before"
+        case .text(let t): t
+        }
+    }
+
+    @Test func thursdayReadsAsWireframe06() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        let zone = PanelFixture.denver
+        let items = TripTimeline.items(day: 2, rows: model.rows, locale: Self.us)
+        let lines = items.map { p(describe($0, zone: zone)) }
+        #expect(lines == [
+            "6:08 AM Leave Lodging in Moab · Latest time to leave",
+            "38 min · 28 mi · Estimated",
+            "6:46 AM Park · 9 min margin",
+            "6:55 AM Walk in · 10 min",
+            "7:05 AM Set up · 20 min",
+            "7:25 AM 6 Sunrise · until 8:07 AM Mesa Arch 82 · Ridge hides the first 9 min",
+            "8:07 AM Spare 5 h 50 min",
+            "1:57 PM Leave Mesa Arch · Fits",
+            "57 min · 41 mi · Estimated",
+            "2:54 PM Park · 10 min margin",
+            "3:04 PM Walk in · 50 min",
+            "3:54 PM Set up · 20 min",
+            "4:14 PM 7 Golden hour · until 4:46 PM Delicate Arch 77 · Ridge hides the last 10 min",
+        ], "\(lines)")
+    }
+
+    /// Acceptance 1 of 2.5: each row's time is the time above it plus the duration shown between them, to the minute.
+    @Test func everyRowAddsUpToTheMinute() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        for day in 0..<4 {
+            var drives = 0
+            for item in TripTimeline.items(day: day, rows: model.rows, locale: Self.us) {
+                switch item.kind {
+                case .drive(let leave, let park, _, _): drives += Int(TripText.shownSeconds(from: leave, to: park) / 60)
+                case .spare(let free, let leaveBy, _): #expect(TripText.shownSeconds(from: free, to: leaveBy) >= 600, "a spare under 10 min is Tight on the leave row, not a spare row")
+                default: break
+                }
+            }
+            let header = try #require(model.rows.compactMap { row -> BuildDayHeader? in if row.day == day, case .dayHeader(let h) = row.kind { h } else { nil } }.first)
+            #expect(drives == header.drivingShownMinutes, "day \(day + 1): the drives shown add up to the day's Driving")
+        }
+        let total = try #require(model.header)
+        #expect(total.drivingShownMinutes == 595 && p(TimeText.shortDuration(total.drivingSeconds, locale: Self.us)) == "9 h 55 min")
+    }
+
+    @Test func theTripHeaderAndTheDayRead() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        let h = try #require(model.header)
+        #expect(h.stopCount == 9 && TimeText.roadDistance(meters: h.drivingMeters, locale: Self.us) == "433 mi" && h.drivingIncludesEstimate)
+        #expect(model.dayItems.map(\.bestScore) == [68, 79, 82, 81] && model.dayItems.map(\.stopCount) == [2, 3, 2, 2])
+        let thursday = try #require(model.rows.compactMap { row -> BuildDayHeader? in if row.day == 2, case .dayHeader(let d) = row.kind { d } else { nil } }.first)
+        #expect(p(TimeText.shortDuration(thursday.drivingSeconds, locale: Self.us)) == "1 h 35 min" && NumberText.percent(thursday.moonIllumination ?? -1, locale: Self.us) == "4%")
+        #expect(p(TimeText.time(try #require(thursday.light.morning?.sunrise), in: PanelFixture.denver, locale: Self.us)) == "7:25 AM")
+        #expect(p(TimeText.time(try #require(thursday.light.evening?.sunset), in: PanelFixture.denver, locale: Self.us)) == "4:56 PM")
+    }
+
+    // MARK: Go (SAMPLE-DATA 5; wireframes 07 and 08, and the table of DESIGN 7.1)
+
+    private func tray(_ sample: GoSample) -> GoTrayLines {
+        GoTrayText.lines(sample.snapshot(now: sample.renderNow), now: sample.renderNow, locale: Self.us)
+    }
+
+    @Test func leaveSoonReadsAsWireframe07() {
+        let l = tray(.leaveSoon)
+        #expect(l.status?.text(locale: Self.us) == "Nearly time" && l.overline == "Leave in" && p(l.display) == "11 min")
+        #expect(p(l.line) == "by 4:28 PM today · Mesa Arch")
+        #expect(l.facts.map { p("\($0.label) \($0.value)") } == ["Drive · live 1 h 20 min", "Arrive 5:48 PM", "Blue hour 6:29 PM"])
+        #expect(l.action == .navigate)
+    }
+
+    @Test func theOtherGoCasesReadByTheTableOf71() {
+        func read(_ s: GoSample) -> [String] { let l = tray(s); return [l.status?.text(locale: Self.us) ?? "", l.overline, l.display, l.line].map(p) }
+        #expect(read(.armedEarly) == ["On time", "Leave", "6:23 AM", "tomorrow, Sun, Oct 25 · Fisher Towers"])
+        #expect(read(.betweenStops) == ["On time", "Leave in", "22 min", "by 4:39 PM today · Mesa Arch"])
+        #expect(read(.leaveNow) == ["Leave now", "Margin left", "13 min", "set up by 6:09 PM · Mesa Arch"])
+        #expect(read(.drivingOnTime) == ["On time", "Arrive in", "21 min", "at 5:22 PM · Dead Horse Point · golden hour 5:51 PM"])
+        #expect(read(.drivingLate) == ["Late · 15 min", "Arrive", "5:46 PM", "15 min after set-up should begin · golden hour 5:51 PM"])
+        #expect(tray(.drivingLate).alternative.map(p) == "Or Mesa Arch for blue hour 6:29 PM · arrive 6:01 PM")
+        #expect(read(.drivingMissed)[0...2] == ["Missed", "Arrive", "7:01 PM"])
+        #expect(read(.atStopShooting)[0...2] == ["Fits", "Light ends in", "35 min"])
+        #expect(read(.atStopStayCost)[0...2] == ["Does not fit · short 24 min", "Light ends in", "30 min"])
+        #expect(read(.betweenOvernight) == ["On time", "Leave", "4:55 AM", "tomorrow, Sun, Oct 25 · Fisher Towers"])
+        #expect(tray(.paused).action == .resume && tray(.finished).action == .close)
+    }
+}
