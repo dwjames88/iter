@@ -5,7 +5,8 @@ import IterModel
 import IterUI
 
 /// The height the Go tray needs at the width it is drawn, capped at `PanelMetrics.goTrayCap`: the small detent is measured from the tray's
-/// content, not fixed (DESIGN 7.1). A shell reads it with `onPreferenceChange` and sets the sheet's small detent to it, plus its own chrome.
+/// content, not fixed (DESIGN 7.1). The value is the tray's content height plus the panel's bottom margin, in points, and 0 until the tray has
+/// been measured; a shell reads it with `.onPreferenceChange(GoTrayHeightKey.self)` on the panel and adds its own chrome (the grabber).
 public struct GoTrayHeightKey: PreferenceKey {
     public static let defaultValue: CGFloat = 0
     public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
@@ -43,7 +44,8 @@ public struct GoTrayView: View {
                 .padding(.bottom, PanelMetrics.margin)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .preference(key: GoTrayHeightKey.self, value: min(trayHeight + PanelMetrics.margin, PanelMetrics.goTrayCap))
+            // Nothing is published until the tray has a height, so a shell never reads the first, unmeasured layout as a real one.
+            .preference(key: GoTrayHeightKey.self, value: trayHeight > 0 ? min(trayHeight + PanelMetrics.margin, PanelMetrics.goTrayCap) : 0)
         } else {
             ContentUnavailableView(String(localized: "No trip running", locale: locale), systemImage: "car")
         }
