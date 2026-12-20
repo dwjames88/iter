@@ -1,0 +1,266 @@
+import SwiftUI
+import IterFeatures
+import IterModel
+import IterUI
+
+// The pieces every panel screen shares: the top row (search field and More), the bar of a pushed level, the sample row, the offline row
+// and a section header. All are CONTENT: plain fills on the system sheet, sidebar or inspector, never glass (DESIGN 2, G5).
+
+/// The symbol for sample data: the flask of DESIGN 2.1, with the older test tube where this system has no flask.
+enum PanelSymbol {
+    static let flask: String = {
+        #if canImport(UIKit)
+        UIImage(systemName: "flask") != nil ? "flask" : "testtube.2"
+        #else
+        NSImage(systemSymbolName: "flask", accessibilityDescription: nil) != nil ? "flask" : "testtube.2"
+        #endif
+    }()
+}
+
+// MARK: - Top row
+
+/// The search field and, trailing, More or Cancel (DESIGN 2.1, 2.2). The field fills the row, then 8, then a circle. On the iPhone the
+/// shell may put the system search field in the sheet instead (`.searchable`, or the hosted bar of overrule 5) and hide this one with
+/// `PanelRoot(showsSearchRow: false)`; the rest of the panel does not change.
+struct PanelSearchRow: View {
+    enum Trailing { case more, cancel }
+
+    @Bindable var find: FindModel
+    var trailing: Trailing
+    /// The field took focus: Suggestions come up and the sheet goes large.
+    var onFocus: () -> Void
+    /// Return in the field.
+    var onSubmit: () -> Void
+    /// The clear (x) button.
+    var onClear: () -> Void
+    /// Cancel.
+    var onCancel: () -> Void
+
+    @FocusState private var focused: Bool
+    @Environment(\.rendersFieldsAsText) private var rendersAsText
+    @Environment(\.locale) private var locale
+
+    private var prompt: String { String(localized: "Places, spots or a request", locale: locale, comment: "The search field's prompt") }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            field
+            switch trailing {
+            case .more: moreMenu
+            case .cancel: cancelButton
+            }
+        }
+        .frame(minHeight: PanelMetrics.topRowHeight)
+        .padding(.horizontal, PanelMetrics.margin)
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(IterFont.body).foregroundStyle(IterText.secondary).accessibilityHidden(true)
+            if rendersAsText {
+                // Snapshot renders draw a field as plain text (the harness flag), so the pixels do not depend on a text engine's timing.
+                Text(find.text.isEmpty ? prompt : find.text).font(IterFont.body)
+                    .foregroundStyle(find.text.isEmpty ? IterText.secondary : IterText.primary).lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                TextField(prompt, text: $find.text)
+                    .font(IterFont.body)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .onSubmit(onSubmit)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+            }
+            if !find.text.isEmpty {
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill").font(IterFont.body).foregroundStyle(IterText.secondary)
+                        .frame(minWidth: PanelMetrics.target, minHeight: PanelMetrics.target)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, -12)
+                .accessibilityLabel(String(localized: "Clear search", locale: locale, comment: "VoiceOver: the clear button in the search field"))
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: PanelMetrics.fieldHeight)
+        .background(.fill.tertiary, in: .capsule)
+        .contentShape(.capsule)
+        .onChange(of: focused) { _, isFocused in if isFocused { onFocus() } }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button(String(localized: "Settings", locale: locale), systemImage: "gearshape") {}
+            Button(String(localized: "Sources & Credits", locale: locale), systemImage: "list.bullet.rectangle") {}
+            Button(String(localized: "Score Legend", locale: locale), systemImage: "chart.bar") {}
+            Button(String(localized: "Import…", locale: locale), systemImage: "square.and.arrow.down") {}
+        } label: {
+            Image(systemName: "ellipsis").font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
+                .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
+                .background(.fill.tertiary, in: .circle)
+                .contentShape(.circle)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field"))
+    }
+
+    private var cancelButton: some View {
+        Button(action: onCancel) {
+            Text("Cancel").font(IterFont.body).foregroundStyle(IterText.primary)
+                .frame(minHeight: PanelMetrics.target)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Bar of a pushed level
+
+/// The bar of a pushed level: Back at the leading edge, the level's own buttons at the trailing edge, as 44 pt circles (28 on the Mac)
+/// filled with `.fill.tertiary`. The same bar in the iPhone sheet, the iPad sidebar, the Mac card and the inspector, so the screens
+/// draw the same everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
+struct PanelBar<Trailing: View>: View {
+    var showsBack: Bool = true
+    var onBack: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if showsBack {
+                PanelCircleButton(systemImage: "chevron.left", label: String(localized: "Back", locale: locale, comment: "VoiceOver: back one level"), action: onBack)
+            }
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(.horizontal, PanelMetrics.margin)
+        .frame(minHeight: PanelMetrics.circle + 4)
+    }
+}
+
+/// A round plain button of the panel: a symbol on `.fill.tertiary`.
+struct PanelCircleButton: View {
+    var systemImage: String
+    var label: String
+    var action: () -> Void = {}
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage).font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
+                .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
+                .background(.fill.tertiary, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Lines
+
+/// "Sample data · scores are made up": one flask row per panel root, 26 high (DESIGN 2.1, 2.11). The same words everywhere sample data shows.
+struct SampleRow: View {
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        Label {
+            Text("Sample data · scores are made up")
+        } icon: {
+            Image(systemName: PanelSymbol.flask)
+        }
+        .font(IterFont.footnote)
+        .foregroundStyle(IterText.secondary)
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+        .padding(.horizontal, PanelMetrics.margin)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Offline. Showing saved data.": one inline row under the top row (DESIGN 2.11).
+struct OfflineRow: View {
+    var body: some View {
+        Label {
+            Text("Offline. Showing saved data.")
+        } icon: {
+            Image(systemName: "wifi.slash")
+        }
+        .font(IterFont.footnote)
+        .foregroundStyle(IterText.secondary)
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+        .padding(.horizontal, PanelMetrics.margin)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A section's header: its title in `headline`, and trailing a text button ("See All", "Clear") in `subheadline`. The button's touch area
+/// is the full 44 pt; the header's own height is that of its text.
+struct PanelSectionHeader: View {
+    var title: String
+    var trailing: String?
+    var trailingLabel: String?
+    var action: () -> Void = {}
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let trailing {
+                Button(action: action) {
+                    Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
+                        .frame(minHeight: PanelMetrics.target)
+                        .padding(.horizontal, 4)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -(PanelMetrics.target - 20) / 2)
+                .padding(.trailing, -4)
+                .accessibilityLabel(trailingLabel ?? trailing)
+            }
+        }
+        .padding(.horizontal, PanelMetrics.margin)
+    }
+}
+
+/// One footnote line of a state ("Offline. Suggestions come from your library."), word for word from the model.
+struct PanelNoticeLine: View {
+    var text: String
+    var systemImage: String?
+
+    var body: some View {
+        Group {
+            if let systemImage { Label(text, systemImage: systemImage) } else { Text(text) }
+        }
+        .font(IterFont.footnote)
+        .foregroundStyle(IterText.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PanelMetrics.margin)
+        .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Dividers
+
+/// The hairline between two rows on the iPhone, from the text column's leading edge (36 pt circle, 12, then the text) to the margin.
+struct RowDivider: View {
+    var inset: CGFloat = 48
+    @ScaledMetric(relativeTo: .headline) private var circle: CGFloat = 36
+
+    var body: some View {
+        Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline)
+            .padding(.leading, PanelMetrics.margin + (inset == 48 ? circle + 12 : inset))
+            .padding(.trailing, PanelMetrics.margin)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row full-bleed to the margins: the rows of the kit draw their own content edge to edge, so the screen supplies the margins.
+extension View {
+    func panelRowMargins() -> some View { padding(.horizontal, PanelMetrics.margin) }
+}
