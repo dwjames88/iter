@@ -154,7 +154,8 @@ struct ConditionsStateTests {
 @MainActor
 @Suite("ConditionsModel: loading, best window, no flicker")
 struct ConditionsFlowTests {
-    private func settle(_ m: ConditionsModel, _ check: @MainActor () -> Bool) async -> Bool { await waitUntil(.seconds(20), check) }
+    /// The bound is long because inside the bundle other tests can keep the main actor from this one for over 20 s.
+    private func settle(_ m: ConditionsModel, _ check: @MainActor () -> Bool) async -> Bool { await waitUntil(.seconds(120), check) }
 
     @Test func selectedDayLoadsOnScreenThenTheOutlookAtBackgroundPriority() async throws {
         let feed = FakeConditionsFeed()
@@ -162,7 +163,7 @@ struct ConditionsFlowTests {
         m.start()
         #expect(feed.requests == [.init(day: today, priority: .onScreen, isRefresh: false)])
         feed.set(.loading(previous: nil), day: today)
-        try await Task.sleep(for: .milliseconds(30))
+        #expect(await settle(m) { m.isUpdating }, "the model has seen the selected day loading")
         #expect(feed.requests.count == 1, "the outlook waits for the selected day")
         feed.set(.ready(ConditionsFixtures.report(day: today, options: quickOptions)), day: today)
         #expect(await settle(m) { feed.requests.count == 10 })
@@ -170,7 +171,7 @@ struct ConditionsFlowTests {
         #expect(background.allSatisfy { $0.priority == .background && !$0.isRefresh })
         #expect(Set(background.map(\.day)) == Set((1..<10).map(day)))
         feed.set(.ready(ConditionsFixtures.report(day: today)), day: today)
-        try await Task.sleep(for: .milliseconds(30))
+        #expect(await settle(m) { m.status == .complete })
         #expect(feed.requests.count == 10, "asked once")
         m.stop()
     }
@@ -236,9 +237,11 @@ struct ConditionsFlowTests {
         let quickHeadline = try #require(m.headline)
         #expect(quickHeadline.tier == .quick && m.status == .quick)
         let revision = m.scoreRevision
-        // The store restarts the load: the quick report stays as `previous`.
+        // The store restarts the load: the quick report stays as `previous`. Nothing on screen may change for it, so tomorrow's
+        // report, set in the same turn, is the sign that the model has applied both.
         feed.set(.loading(previous: quick), day: today)
-        try await Task.sleep(for: .milliseconds(30))
+        feed.set(.ready(ConditionsFixtures.report(day: day(1))), day: day(1))
+        #expect(await settle(m) { m.outlook[1].score != nil })
         seen.append(m.headline)
         #expect(m.headline == quickHeadline, "still showing the quick score, not an empty or loading state")
         #expect(m.status == .quick && m.scoreRevision == revision)
