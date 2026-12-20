@@ -320,9 +320,15 @@ public final class MapController: NSObject {
     func clusterCamera() -> ClusterEngine.Camera? {
         let size = mapView.bounds.size
         guard size.width > 0, size.height > 0 else { return nil }
-        func point(_ x: CGFloat, _ y: CGFloat) -> MKMapPoint { MKMapPoint(mapView.convert(CGPoint(x: x, y: y), toCoordinateFrom: mapView)) }
-        let corners = [point(0, 0), point(size.width, 0), point(size.width, size.height), point(0, size.height)]
-        guard corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        let coordinates = [CGPoint(x: 0, y: 0), CGPoint(x: size.width, y: 0), CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)]
+            .map { mapView.convert($0, toCoordinateFrom: mapView) }
+        guard coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else {
+            // A corner above the horizon of a tilted map has no coordinate: the visible rect is the best there is.
+            let rect = mapView.visibleMapRect
+            guard !rect.isNull, rect.size.width > 0, rect.size.width.isFinite else { return nil }
+            return ClusterEngine.Camera(visible: rect, pointsPerMapPoint: Double(size.width) / rect.size.width)
+        }
+        let corners = coordinates.map { MKMapPoint($0) }
         // Corners across the antimeridian come back a world apart: put them on the first one's side.
         let world = MKMapSize.world.width
         let xs = corners.map { c in c.x < corners[0].x - world / 2 ? c.x + world : (c.x > corners[0].x + world / 2 ? c.x - world : c.x) }
