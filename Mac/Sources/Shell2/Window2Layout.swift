@@ -12,7 +12,8 @@ enum Window2Layout {
     /// The floating card: 360 wide, 12 pt from the sidebar's trailing edge, from the toolbar's bottom edge and from the window's bottom.
     static let cardWidth: CGFloat = 360
     static let cardInset: CGFloat = 12
-    static let cardCorner: CGFloat = 20
+    /// The wireframe's 18 pt, which is also the sidebar panel's.
+    static let cardCorner: CGFloat = 18
 
     /// The free map a floating card needs: below this the card docks into the sidebar.
     static let freeMapMin: CGFloat = 620
