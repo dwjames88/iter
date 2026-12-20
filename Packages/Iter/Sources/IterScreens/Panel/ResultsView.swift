@@ -16,6 +16,7 @@ public struct ResultsView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.panelPresentation) private var presentation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsSources = false
 
     public init(models: PanelModels, detent: PanelDetent = .large) {
@@ -35,16 +36,20 @@ public struct ResultsView: View {
 
     public var body: some View {
         if detent != .small {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if models.isSample { SampleRow() }
-                    if models.isOffline { OfflineRow() }
-                    header
-                    chips
-                    content
-                    if !find.rows.isEmpty { foot.padding(.top, 12) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if models.isSample { SampleRow() }
+                        if models.isOffline { OfflineRow() }
+                        header
+                        chips
+                        content
+                        if !find.rows.isEmpty { foot.padding(.top, 12) }
+                    }
+                    .padding(.bottom, 24)
                 }
-                .padding(.bottom, 24)
+                // A pin tapped on the map selects its row, and the list brings it into view (DESIGN 2.3).
+                .onChange(of: find.selectedID) { _, id in if let id { withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } } }
             }
             .scrollBounceBehavior(.basedOnSize)
             .onAppear { reportVisible() }
@@ -256,6 +261,7 @@ public struct ResultsView: View {
                 isSelected: find.selectedID == row.id,
                 action: { open(row) })
                 .panelRowMargins()
+                .id(row.id)
             if rowStyle == .phone { RowDivider() }
         }
     }
