@@ -93,21 +93,12 @@ struct PanelSearchRow: View {
     }
 
     private var moreMenu: some View {
-        Menu {
+        PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
             Button(String(localized: "Settings", locale: locale), systemImage: "gearshape") {}
             Button(String(localized: "Sources & Credits", locale: locale), systemImage: "list.bullet.rectangle") {}
             Button(String(localized: "Score Legend", locale: locale), systemImage: "chart.bar") {}
             Button(String(localized: "Import…", locale: locale), systemImage: "square.and.arrow.down") {}
-        } label: {
-            Image(systemName: "ellipsis").font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
-                .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
-                .background(.fill.tertiary, in: .circle)
-                .contentShape(.circle)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .accessibilityLabel(String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field"))
     }
 
     private var cancelButton: some View {
@@ -123,10 +114,12 @@ struct PanelSearchRow: View {
 // MARK: - Bar of a pushed level
 
 /// The bar of a pushed level: Back at the leading edge, the level's own buttons at the trailing edge, as 44 pt circles (28 on the Mac)
-/// filled with `.fill.tertiary`. The same bar in the iPhone sheet, the iPad sidebar, the Mac card and the inspector, so the screens
-/// draw the same everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
+/// filled with `.fill.tertiary`. A title shows between them when the detent leaves no room for the card's own name (the place card at
+/// small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the inspector, so the screens draw the same
+/// everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
 struct PanelBar<Trailing: View>: View {
     var showsBack: Bool = true
+    var title: String?
     var onBack: () -> Void
     @ViewBuilder var trailing: Trailing
 
@@ -136,6 +129,9 @@ struct PanelBar<Trailing: View>: View {
         HStack(spacing: 8) {
             if showsBack {
                 PanelCircleButton(systemImage: "chevron.left", label: String(localized: "Back", locale: locale, comment: "VoiceOver: back one level"), action: onBack)
+            }
+            if let title {
+                Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
             trailing
@@ -152,14 +148,33 @@ struct PanelCircleButton: View {
     var action: () -> Void = {}
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage).font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
-                .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
-                .background(.fill.tertiary, in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        Button(action: action) { PanelCircleLabel(systemImage: systemImage) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+    }
+}
+
+/// A round menu button of the panel, drawn like `PanelCircleButton`.
+struct PanelCircleMenu<Content: View>: View {
+    var systemImage: String
+    var label: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Menu { content } label: { PanelCircleLabel(systemImage: systemImage) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .accessibilityLabel(label)
+    }
+}
+
+private struct PanelCircleLabel: View {
+    var systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage).font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
+            .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
+            .background(.fill.tertiary, in: .circle)
+            .contentShape(.circle)
     }
 }
 
