@@ -21,6 +21,10 @@ enum PinMetrics {
     static let clusterCapsule = CGSize(width: 58, height: 28)
     static let clusterCircle: CGFloat = 32
     static let clusterDot: CGFloat = 16
+    /// A cluster of trip stops: 32 high, as wide as its numbers, and at most `stopClusterMaxWidth` wide for the clusterer's footprint.
+    static let stopClusterHeight: CGFloat = 32
+    static let stopClusterPadding: CGFloat = 10
+    static let stopClusterMaxWidth: CGFloat = 92
     static let legDirection: CGFloat = 20
     static let labelHeight: CGFloat = 22
 

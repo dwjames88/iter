@@ -121,9 +121,13 @@ public struct LegValue: Equatable, Sendable, Identifiable {
     public var flag: Flag?
     /// The word beside the status symbol on a flagged leg's label ("Tight", "Does not fit").
     public var flagText: String?
+    /// The stops at the two ends, when the model says which (a routed path ends near its stop, not on it). Without them the stops
+    /// nearest the ends of the path are taken (`TripLayer.endStops(of:)`).
+    public var fromStopID: UUID?
+    public var toStopID: UUID?
 
     public init(id: String, day: Int, path: [Coordinate], isEstimated: Bool = false, durationText: String, flag: Flag? = nil,
-                flagText: String? = nil) {
+                flagText: String? = nil, fromStopID: UUID? = nil, toStopID: UUID? = nil) {
         self.id = id
         self.day = day
         self.path = path
@@ -131,6 +135,8 @@ public struct LegValue: Equatable, Sendable, Identifiable {
         self.durationText = durationText
         self.flag = flag
         self.flagText = flagText
+        self.fromStopID = fromStopID
+        self.toStopID = toStopID
     }
 }
 
@@ -151,6 +157,23 @@ public struct TripLayer: Equatable, Sendable {
     }
 
     public var activeStops: [StopPin] { stops.filter { activeDay == nil || $0.day == activeDay } }
+
+    /// How near the end of a leg's path must be to a stop for the stop to be that end, in metres.
+    public static let legEndMatchMeters = 300.0
+
+    /// The stops at the two ends of `leg`: the ones it names, else the stops nearest the first and the last point of its path within
+    /// `legEndMatchMeters`. Nil when an end has no stop, or both ends are one stop.
+    public func endStops(of leg: LegValue) -> (from: StopPin, to: StopPin)? {
+        func stop(named id: UUID?, near end: Coordinate?) -> StopPin? {
+            if let id, let named = stops.first(where: { $0.stopID == id }) { return named }
+            guard let end else { return nil }
+            let nearest = stops.min { $0.coordinate.distance(to: end) < $1.coordinate.distance(to: end) }
+            return nearest.flatMap { $0.coordinate.distance(to: end) <= Self.legEndMatchMeters ? $0 : nil }
+        }
+        guard let from = stop(named: leg.fromStopID, near: leg.path.first), let to = stop(named: leg.toStopID, near: leg.path.last),
+              from.stopID != to.stopID else { return nil }
+        return (from, to)
+    }
 }
 
 /// Go, while a trip runs: the leg being driven, split at where you are.

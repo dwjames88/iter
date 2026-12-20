@@ -149,7 +149,9 @@ import Testing
             PinContent(kind: .stop(number: 4, role: .stop, otherDay: true)), PinContent(kind: .stop(number: 1, role: .lodging, otherDay: false)),
             PinContent(kind: .stop(number: 1, role: .start, otherDay: false)),
             PinContent(kind: .cluster(.result, count: 12, bestScore: 80)), PinContent(kind: .cluster(.saved, count: 3, bestScore: nil)),
-            PinContent(kind: .cluster(.stop, count: 2, bestScore: nil)), PinContent(kind: .cluster(.stopOtherDay, count: 2, bestScore: nil)),
+            PinContent(kind: .stopCluster(StopClusterLabel(numbers: [3, 4, 5], hasLodging: false, hasStart: false), otherDay: false)),
+            PinContent(kind: .stopCluster(StopClusterLabel(numbers: [2, 5, 7, 9], hasLodging: true, hasStart: false), otherDay: true)),
+            PinContent(kind: .stopCluster(StopClusterLabel(numbers: [], hasLodging: true, hasStart: true), otherDay: false)),
             PinContent(kind: .legLabel(text: "1 h 28 min", flag: .tight, flagText: "Tight")), PinContent(kind: .legLabel(text: "28 min", flag: nil, flagText: nil)),
             PinContent(kind: .legDirection(bearing: 45)), PinContent(kind: .lightLabel(text: "7:24 AM · 119° ESE", window: .goldenMorning)),
         ]

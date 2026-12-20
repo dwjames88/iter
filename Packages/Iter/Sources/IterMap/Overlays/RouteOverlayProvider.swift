@@ -48,6 +48,8 @@ final class RouteOverlayProvider: MapOverlayProviding {
         if let trip = context.layers.trip {
             let offsets = coincidentOffsets(trip.legs)
             for leg in trip.legs where leg.path.count >= 2 {
+                let path = Self.path(of: leg, in: trip, clusters: context.stopClusters)
+                guard path.count >= 2 else { continue }
                 let inActiveDay = trip.activeDay.map { $0 == leg.day } ?? true
                 let isSelected = trip.selectedLegID == leg.id
                 let offset = offsets[leg.id] ?? 0
@@ -56,13 +58,13 @@ final class RouteOverlayProvider: MapOverlayProviding {
                     let casingWidth = isSelected ? Width.selectedCasing : Width.activeCasing
                     let lineWidth = isSelected ? Width.selected : Width.active
                     specs.append(line("route-casing:\(leg.id)", order: isSelected ? Order.selectedCasing : Order.activeCasing,
-                                      coordinates: leg.path, key: key,
+                                      coordinates: path, key: key,
                                       style: LineStyle(width: casingWidth, color: palette.casing, dash: [], roundCaps: true, offset: offset)))
-                    specs.append(line("route:\(leg.id)", order: isSelected ? Order.selected : Order.active, coordinates: leg.path, key: key,
+                    specs.append(line("route:\(leg.id)", order: isSelected ? Order.selected : Order.active, coordinates: path, key: key,
                                       style: LineStyle(width: lineWidth, color: palette.routeActive, dash: dash, roundCaps: dash.isEmpty,
                                                        offset: offset)))
                 } else {
-                    specs.append(line("route:\(leg.id)", order: Order.otherDays, coordinates: leg.path, key: key,
+                    specs.append(line("route:\(leg.id)", order: Order.otherDays, coordinates: path, key: key,
                                       style: LineStyle(width: Width.inactive, color: palette.routeInactive, dash: dash,
                                                        roundCaps: dash.isEmpty, offset: offset)))
                 }
@@ -84,6 +86,17 @@ final class RouteOverlayProvider: MapOverlayProviding {
             }
         }
         return specs
+    }
+
+    /// The path as drawn. A stop that is in a cluster is not drawn where it is, so the leg that ends at it ends at the cluster instead:
+    /// the cluster's coordinate is added to that end of the path (the picture is above the line and hides the join), and no end of a
+    /// drawn leg is left in empty map. A leg whose two ends are in one cluster has no path at all: it is not drawn. A routed path
+    /// keeps every point it has; only its ends are added to.
+    static func path(of leg: LegValue, in trip: TripLayer, clusters: [UUID: ClusterEngine.StopCluster]) -> [Coordinate] {
+        guard !clusters.isEmpty, let ends = trip.endStops(of: leg) else { return leg.path }
+        let from = clusters[ends.from.stopID], to = clusters[ends.to.stopID]
+        if let from, let to, from.id == to.id { return [] }
+        return (from.map { [$0.coordinate] } ?? []) + leg.path + (to.map { [$0.coordinate] } ?? [])
     }
 
     func renderer(for overlay: any MKOverlay) -> MKOverlayRenderer? {

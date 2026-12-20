@@ -48,6 +48,7 @@ enum ClusterSummary {
 
     /// "12 places, best score 80. Double-tap to zoom."
     static func accessibilityTitle(for content: PinContent) -> String {
+        if case .stopCluster(let label, _) = content.kind { return label.spoken }
         guard case .cluster(_, let count, let best) = content.kind else { return "" }
         if let best { return String.localizedStringWithFormat(withScore, count, best) }
         return String.localizedStringWithFormat(withoutScore, count)

@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import IterFeatures
+import IterModel
 import MapKit
 import QuartzCore
 
@@ -50,6 +52,7 @@ final class ClusterEngine {
     private var always: [AnnotationSpec] = []
     /// Where each of `always` is in `places`, so a label the level moved can be found.
     private var alwaysIndex: [Int: Int] = [:]
+    private var hasStops = false
     private var clusterer = PinClusterer(items: [], footprints: [:])
     private var generation = 0
     private var levels: [PinClusterer.LevelKey: PinClusterer.Level] = [:]
@@ -58,6 +61,16 @@ final class ClusterEngine {
     private var inner: MKMapRect?
     private var lastCamera: Camera?
     private(set) var statistics = Statistics()
+
+    /// A cluster of trip stops as the route sees it: where it is drawn, so the legs of the stops in it end there.
+    struct StopCluster: Equatable, Sendable {
+        var id: String
+        var coordinate: Coordinate
+    }
+
+    /// The clusters of two or more trip stops at the camera's level, by the stop in them. A leg's end that is one of these lies
+    /// under the cluster's picture, not at its own coordinate; a leg whose two ends are in one cluster is not drawn.
+    private(set) var stopClusters: [UUID: StopCluster] = [:]
 
     /// The place spec with this id, for a cluster tap.
     func place(id: String) -> AnnotationSpec? { placeIndex[id].map { places[$0] } }
@@ -72,6 +85,7 @@ final class ClusterEngine {
         places = specs
         placeIndex = Dictionary(specs.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         let alwaysIndices = specs.indices.filter { specs[$0].clusterFamily == nil }
+        hasStops = specs.contains { $0.clusterFamily == "stop" || $0.clusterFamily == "stop-dim" }
         always = alwaysIndices.map { specs[$0] }
         alwaysIndex = Dictionary(uniqueKeysWithValues: alwaysIndices.enumerated().map { ($0.element, $0.offset) })
         // Seeding order: `.required` first, then `.high`, then the rest, each in the flattener's order (results by rank).
@@ -125,6 +139,7 @@ final class ClusterEngine {
         guard let camera, !clusterer.isEmpty else {
             wanted = nil
             inner = nil
+            stopClusters = [:]
             statistics.handed = always.count
             return always
         }
@@ -160,10 +175,16 @@ final class ClusterEngine {
             if levels[next] == nil { request(next) }
         }
 
+        stopClusters = stopClusters(of: level)
         var out = always
         out.reserveCapacity(always.count + chosen.count)
         for label in level.labels {
             if let slot = alwaysIndex[label.index] { out[slot].coordinate = MapKitBridge.coordinate(MKMapPoint(x: label.x, y: label.y).coordinate) }
+        }
+        // A leg between two stops of one cluster is not drawn, so neither are its label and its direction mark.
+        out.removeAll { spec in
+            guard let ends = spec.legStops, ends.count == 2, let a = stopClusters[ends[0]], let b = stopClusters[ends[1]] else { return false }
+            return a.id == b.id
         }
         for group in chosen {
             if group.count == 1 {
@@ -181,6 +202,19 @@ final class ClusterEngine {
         return out
     }
 
+    private func stopClusters(of level: PinClusterer.Level) -> [UUID: StopCluster] {
+        guard hasStops else { return [:] }
+        var found: [UUID: StopCluster] = [:]
+        for group in level.groups where group.count > 1 && (group.family == "stop" || group.family == "stop-dim") {
+            let seed = places[group.seed]
+            let cluster = StopCluster(id: "cluster:\(seed.id)", coordinate: seed.coordinate)
+            for member in group.members {
+                if let id = UUID(uuidString: String(places[member].id.dropFirst("stop:".count))) { found[id] = cluster }
+            }
+        }
+        return found
+    }
+
     /// A cluster as a spec: drawn where its first (highest-ranked) member is, with the count and the best score, and the ids of
     /// its members for a tap. Its id is its first member's, so a cluster that only gains or loses members is updated in place.
     private func clusterSpec(_ group: PinClusterer.Group) -> AnnotationSpec {
@@ -189,13 +223,18 @@ final class ClusterEngine {
         for m in group.members {
             if case .result(let r) = places[m].content.kind, let s = r.score { best = max(best ?? s, s) }
         }
-        let family: PinContent.ClusterFamily = switch group.family {
-        case "saved": .saved
-        case "stop": .stop
-        case "stop-dim": .stopOtherDay
-        default: .result
+        let content: PinContent
+        switch group.family {
+        case "stop", "stop-dim":
+            // The numbers of its stops, not how many (3.3): a count would read as a stop's own number.
+            let members = group.members.compactMap { m -> (number: Int, role: StopPin.Role)? in
+                if case .stop(let number, let role, _) = places[m].content.kind { return (number, role) }
+                return nil
+            }
+            content = PinContent(kind: .stopCluster(StopClusterLabel(members: members), otherDay: group.family == "stop-dim"))
+        case "saved": content = PinContent(kind: .cluster(.saved, count: group.count, bestScore: best))
+        default: content = PinContent(kind: .cluster(.result, count: group.count, bestScore: best))
         }
-        let content = PinContent(kind: .cluster(family, count: group.count, bestScore: best))
         return AnnotationSpec(id: "cluster:\(seed.id)", coordinate: seed.coordinate, content: content,
                               title: ClusterSummary.accessibilityTitle(for: content), selection: nil, clusterFamily: nil,
                               priority: .required, raisesToFront: false, isDraggable: false,

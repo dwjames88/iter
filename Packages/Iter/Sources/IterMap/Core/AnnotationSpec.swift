@@ -31,6 +31,9 @@ struct AnnotationSpec: Hashable, Sendable {
     /// For a leg label: the leg's path. The label sits at `coordinate`, the middle of the leg, and the clusterer moves it along the
     /// path, or beside it, where something else is drawn at the middle (`PinClusterer.placeLabel`).
     var slidesAlong: [Coordinate]? = nil
+    /// For a leg's label and direction mark: the annotation ids of the stops at its ends. When both are in one cluster the leg is not
+    /// drawn, and neither are they (`ClusterEngine`).
+    var legStops: [UUID]? = nil
 
     var isSelectable: Bool { selection != nil || clusterMembers != nil }
     var isCluster: Bool { clusterMembers != nil }

@@ -442,14 +442,22 @@ enum ClusterFootprints {
         looks.compactMap { box(of: $0, factor: factor) }.reduce(PinClusterer.Box(minX: 0, maxX: 0, minY: 0, maxY: 0)) { $0.union($1) }
     }
 
+    /// A trip stop and its cluster, a capsule 32 high that is as wide as its numbers: at most `stopClusterMaxWidth` (92 with the halo,
+    /// 8 pt more than the numbers "10, 11, 12" need), so the footprint is that.
+    private static func stopFootprint(otherDay: Bool, factor: Double) -> PinClusterer.Footprint {
+        let single = footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: otherDay))], factor: factor)
+        let half = Double(PinMetrics.stopClusterMaxWidth) / 2 * factor, high = (Double(PinMetrics.stopClusterHeight) / 2 + 4) * factor
+        return single.union(PinClusterer.Box(minX: -half, maxX: half, minY: -high, maxY: high))
+    }
+
     /// Every family the flattener names, and what its members and its cluster look like (unselected: a selected place never clusters).
     static func all(factor: Double) -> [String: PinClusterer.Footprint] {
         let result = PinContent.Result(score: 100, window: nil, timeText: nil, lowConfidence: false, saved: true)
         return [
             "result": footprint(of: [PinContent(kind: .result(result)), PinContent(kind: .cluster(.result, count: 2, bestScore: 100))], factor: factor),
             "saved": footprint(of: [PinContent(kind: .saved(symbol: "mappin", ownSpot: false)), PinContent(kind: .cluster(.saved, count: 2, bestScore: nil))], factor: factor),
-            "stop": footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: false)), PinContent(kind: .cluster(.stop, count: 2, bestScore: nil))], factor: factor),
-            "stop-dim": footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: true)), PinContent(kind: .cluster(.stopOtherDay, count: 2, bestScore: nil))], factor: factor),
+            "stop": stopFootprint(otherDay: false, factor: factor),
+            "stop-dim": stopFootprint(otherDay: true, factor: factor),
         ]
     }
 }
