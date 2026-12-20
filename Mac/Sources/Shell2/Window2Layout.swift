@@ -20,9 +20,6 @@ enum Window2Layout {
     /// Opening the inspector in a window narrower than this puts the sidebar away; closing it brings the sidebar back.
     static let inspectorCollapsesSidebarBelow: CGFloat = 1040
 
-    /// The map between the sidebar and the inspector, where the card, the controls and the camera's framing area are.
-    static func freeMapWidth(width: CGFloat, safe: EdgeInsets) -> CGFloat { max(0, width - safe.leading - safe.trailing) }
-
     static func docksCard(freeMapWidth: CGFloat) -> Bool { freeMapWidth < freeMapMin }
 
     /// The place the floating card shows: the sidebar's last level when it is a card, and the card is not docked.

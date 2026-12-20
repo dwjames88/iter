@@ -60,6 +60,9 @@ final class Shell2 {
         let clock = ContinuousClock()
         let deadline = clock.now + SmokeRun.loadTimeout
         while !isReady, clock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        #if DEBUG || ITER_RIG
+        openRequestedStop()
+        #endif
         let trips = models.library.trips
         let panel = models.container.options.panel?.rawValue ?? "home"
         #if DEBUG || ITER_RIG
@@ -73,4 +76,16 @@ final class Shell2 {
         try? await Task.sleep(for: .seconds(quitAfter))
         NSApp.terminate(nil)
     }
+
+    #if DEBUG || ITER_RIG
+    /// `-IterOpenStop N` (the render copy's, for the one picture no other switch reaches): the open trip's Nth stop, 1-based, with its card
+    /// pushed in the inspector. A stop row asks the navigator only, so the stop's place is selected here.
+    private func openRequestedStop() {
+        let arguments = models.container.options.arguments
+        guard let i = arguments.firstIndex(of: "-IterOpenStop"), i + 1 < arguments.count, let n = Int(arguments[i + 1]),
+              let trip = openTrip, trip.stops.indices.contains(n - 1), let place = models.library.place(id: trip.stops[n - 1].placeID) else { return }
+        models.find.selectPlace(place)
+        navigator.showStop(trip: trip.tripID, stop: trip.stops[n - 1].id)
+    }
+    #endif
 }
