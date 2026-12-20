@@ -85,7 +85,7 @@ struct PanelSearchRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: PanelMetrics.fieldHeight)
+        .frame(minHeight: PanelMetrics.fieldHeight)
         .background(ModuleFill(), in: .capsule)
         .contentShape(.capsule)
         .onChange(of: focused) { _, isFocused in if isFocused { onFocus() } }
@@ -192,7 +192,7 @@ struct PanelCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(isProminent ? AnyShapeStyle(IterTone.onAccent) : AnyShapeStyle(IterText.primary))
-            .padding(.horizontal, 16)
+            .padding(.horizontal, fills ? 8 : 16)
             .frame(minWidth: width, maxWidth: fills ? .infinity : nil, minHeight: PanelMetrics.target)
             .background(isProminent ? AnyShapeStyle(IterTone.accentEmphasis) : AnyShapeStyle(ModuleFill()), in: .capsule)
             .contentShape(.capsule)

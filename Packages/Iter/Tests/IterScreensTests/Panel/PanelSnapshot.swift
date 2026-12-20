@@ -98,8 +98,8 @@ enum PanelSize {
     }
     static let presentation = PanelPresentation.sidebar
     #endif
-    /// The Go tray at the small detent: 204 pt (DESIGN 7.1).
-    static let goSmall: CGFloat = 204
+    /// The Go tray at the small detent: 204 pt (DESIGN 7.1) and the 26 pt sample line a sample run carries above the status.
+    static let goSmall: CGFloat = 230
     /// The trip inspector: 400 on an iPad, 440 on the Mac.
     static var inspector: CGFloat {
         #if os(iOS)

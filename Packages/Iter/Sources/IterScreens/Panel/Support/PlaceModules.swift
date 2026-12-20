@@ -281,7 +281,7 @@ struct SkyAtWindowModule: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let summary = PlaceText.skySummary(detail, locale: locale) { Text(summary).font(IterFont.subheadline).foregroundStyle(IterText.primary) }
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 16) { clouds(hour).frame(minWidth: 170, maxWidth: .infinity); values(hour).fixedSize() }
+                        HStack(alignment: .top, spacing: 16) { clouds(hour).frame(minWidth: 200, maxWidth: .infinity); values(hour).fixedSize() }
                         VStack(alignment: .leading, spacing: 12) { clouds(hour); values(hour) }
                     }
                     SourceFoot(fact: conditions.freshness(for: .cloudLayers) ?? conditions.freshness(for: .forecast), now: now, zone: zone)
@@ -326,6 +326,7 @@ struct HoursModule: View {
     var conditions: ConditionsModel
 
     @Environment(\.locale) private var locale
+    @State private var position: Date?
 
     private var zone: TimeZone { conditions.place.timeZone }
 
@@ -335,26 +336,25 @@ struct HoursModule: View {
             // The strip opens at the hour before the window, so the hours that matter are the first on screen.
             let first = window.flatMap { w in conditions.hours.last { $0.time <= w.start.addingTimeInterval(-3600) } }?.time
             IterUI.ModuleCard(title: String(localized: "Hour by Hour", locale: locale), minHeight: 96) {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(conditions.hours) { h in
-                                let inside = window.map { $0.start < h.time.addingTimeInterval(3600) && h.time < $0.end } ?? false
-                                VStack(spacing: 4) {
-                                    Text(TimeText.time(h.time, in: zone, locale: locale)).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                                    Image(systemName: cloudSymbol(h)).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
-                                    Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
-                                    Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
-                                }
-                                .padding(.vertical, 6).padding(.horizontal, 6)
-                                .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
-                                .accessibilityElement(children: .combine)
-                                .id(h.time)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(conditions.hours) { h in
+                            let inside = window.map { $0.start < h.time.addingTimeInterval(3600) && h.time < $0.end } ?? false
+                            VStack(spacing: 4) {
+                                Text(TimeText.time(h.time, in: zone, locale: locale)).font(IterFont.caption).foregroundStyle(IterText.secondary)
+                                Image(systemName: cloudSymbol(h)).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
+                                Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
+                                Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
                             }
+                            .padding(.vertical, 6).padding(.horizontal, 6)
+                            .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+                            .accessibilityElement(children: .combine)
                         }
                     }
-                    .onAppear { if let first { proxy.scrollTo(first, anchor: .leading) } }
+                    .scrollTargetLayout()
                 }
+                .scrollPosition(id: $position, anchor: .leading)
+                .onAppear { position = first }
             }
         }
     }

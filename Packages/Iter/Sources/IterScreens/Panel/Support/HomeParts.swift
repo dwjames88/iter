@@ -132,28 +132,50 @@ struct NextTripCard: View {
 }
 
 /// A row of children whose widths are stated shares of the width less the gaps (30% / 16% / 54%), each child proposed exactly its share.
+/// When the last does not fit whole in its share (a 375 pt phone: "First stop · 3:44 PM tomorrow" is wider than 54% of the card), it moves to a
+/// row of its own under the others, which keep their shares of the first row: nothing is cut and each row's columns stay aligned.
 struct SharedWidthRow: Layout {
     var shares: [CGFloat]
     var spacing: CGFloat
 
+    private func wraps(_ subviews: Subviews, total: CGFloat) -> Bool {
+        let widths = columnWidths(total: total, count: subviews.count)
+        return zip(subviews, widths).contains { $0.sizeThatFits(.unspecified).width > $1 + 0.5 }
+    }
+
+    /// The frames of every child in a row of `total` width: one row, or the head in the first and the last in a second.
+    private func frames(_ subviews: Subviews, total: CGFloat) -> [CGRect] {
+        guard subviews.count > 1, wraps(subviews, total: total) else {
+            let widths = columnWidths(total: total, count: subviews.count)
+            let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+            var x: CGFloat = 0
+            return widths.map { w in defer { x += w + spacing }; return CGRect(x: x, y: 0, width: w, height: height) }
+        }
+        let head = subviews.count - 1
+        let widths = columnWidths(total: total, count: head, normalised: true)
+        let headHeight = zip(subviews.prefix(head), widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        var x: CGFloat = 0
+        var out = widths.map { w in defer { x += w + spacing }; return CGRect(x: x, y: 0, width: w, height: headHeight) }
+        let last = subviews[head].sizeThatFits(ProposedViewSize(width: total, height: nil)).height
+        out.append(CGRect(x: 0, y: headHeight + spacing, width: total, height: last))
+        return out
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? 0
-        let widths = columnWidths(total: w, count: subviews.count)
-        let heights = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }
-        return CGSize(width: w, height: heights.max() ?? 0)
+        return CGSize(width: w, height: frames(subviews, total: w).map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let widths = columnWidths(total: bounds.width, count: subviews.count)
-        var x = bounds.minX
-        for (s, w) in zip(subviews, widths) {
-            s.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: w, height: bounds.height))
-            x += w + spacing
+        for (s, f) in zip(subviews, frames(subviews, total: bounds.width)) {
+            s.place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), anchor: .topLeading, proposal: ProposedViewSize(width: f.width, height: f.height))
         }
     }
 
-    private func columnWidths(total: CGFloat, count: Int) -> [CGFloat] {
+    private func columnWidths(total: CGFloat, count: Int, normalised: Bool = false) -> [CGFloat] {
         let usable = max(0, total - spacing * CGFloat(max(count - 1, 0)))
-        return (0..<count).map { usable * (shares.indices.contains($0) ? shares[$0] : 1 / CGFloat(max(count, 1))) }
+        let share = { (i: Int) in shares.indices.contains(i) ? shares[i] : 1 / CGFloat(max(count, 1)) }
+        let sum = normalised ? (0..<count).reduce(0) { $0 + share($1) } : 1
+        return (0..<count).map { usable * share($0) / sum }
     }
 }

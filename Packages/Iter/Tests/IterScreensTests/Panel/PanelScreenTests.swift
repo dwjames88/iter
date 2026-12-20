@@ -167,6 +167,10 @@ import IterUI
         #expect(conditions.week.first { $0.kind == .goldenMorning }?.cells.first?.isSelected == true)
         let hour = try #require(conditions.hours.last { $0.time <= w.span.start })
         #expect(Int(((hour.cloudHigh ?? 0) * 100).rounded()) == 44 && Int(((hour.cloudLow ?? 0) * 100).rounded()) == 49)
+        #expect(abs((hour.visibilityKm ?? 0) - 18.5) < 0.1 && abs((hour.windMs ?? 0) - 5.0) < 0.1 && abs((hour.tempC ?? 9) - -0.2) < 0.1 && Int(((hour.precipChance ?? 0) * 100).rounded()) == 17,
+                "the Sky module's right column: 11 mi, 11 mph, 32°F, 17%")
+        #expect(p(NumberText.temperature(celsius: hour.tempC ?? 0, locale: Self.us)) == "32°F" && p(NumberText.wind(metersPerSecond: hour.windMs ?? 0, fromDegrees: hour.windDirDeg, locale: Self.us)) == "11 mph WSW")
+        #expect(p(TimeText.distance(kilometers: 18.5, locale: Self.us)) == "11 mi", "18.5 km is 11.5 mi")
     }
 
     // MARK: A score from an incomplete forecast is never drawn as final
