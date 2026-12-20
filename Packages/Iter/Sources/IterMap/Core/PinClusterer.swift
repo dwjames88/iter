@@ -398,8 +398,8 @@ struct PinClusterer: Sendable, Equatable {
 
     /// How far apart the places a label tries are, how far off its leg it may go, and how many steps it slides along while it does.
     private static let labelStep = 6.0
-    private static let labelBesideLimit = 120.0
-    private static let labelSlideSteps = 10
+    private static let labelBesideLimit = 240.0
+    private static let labelSlideSteps = 20
     private static let labelSearchLimit = 400
 
     // MARK: Hand-over

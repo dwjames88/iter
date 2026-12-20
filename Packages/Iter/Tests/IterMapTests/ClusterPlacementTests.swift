@@ -88,7 +88,7 @@ import Testing
                 c.cameraMoved()
                 let drawn = frames(c)
                 let pairs = overlaps(c)
-                print("map-measure: P7 sample trip, \(Int(size.width))x\(Int(size.height)), span \(span) deg: \(drawn.count) drawn (\(drawn.filter { $0.id.hasPrefix("leg-label") }.count) leg labels, \(drawn.filter { $0.id.hasPrefix("stop") }.count) stops), \(pairs.count) overlapping pairs over 2 pt")
+                print("map-measure: P7 sample trip, \(Int(size.width))x\(Int(size.height)), span \(span) deg: \(drawn.count) drawn (\(drawn.filter { $0.id.hasPrefix("leg-label") }.count) leg labels, \(drawn.filter { $0.id.hasPrefix("stop") }.count) stops), \(pairs.count) overlapping pairs over 2 pt; longest level \(String(format: "%.1f", c.clustering.statistics.longestMainLevelMilliseconds)) ms (Debug)")
                 #expect(pairs.isEmpty, "\(Int(size.width)) pt wide, span \(span): \(pairs.prefix(6))")
             }
         }
