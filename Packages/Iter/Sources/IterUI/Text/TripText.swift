@@ -56,4 +56,72 @@ public enum TripText {
         let m = TimeText.distance(meters: meters, locale: locale)
         return String(localized: "\(d) · \(m)", bundle: .module, locale: locale, comment: "Trip mode drive summary: duration and distance")
     }
+
+    // MARK: Timeline arithmetic (DESIGN 6.1: durations on a timeline)
+
+    /// An instant as a timeline displays it: cut to the minute.
+    public static func shown(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
+
+    /// The duration between two clock times **as displayed**, so every row of the timeline adds up: the engine's 38 min 22 s
+    /// between 6:08 and 6:46 reads 38 min.
+    public static func shownSeconds(from start: Date, to end: Date) -> TimeInterval {
+        shown(end).timeIntervalSince(shown(start))
+    }
+
+    /// A day's or a trip's total: the sum of the durations shown.
+    public static func total(of shownDurations: [TimeInterval]) -> TimeInterval { shownDurations.reduce(0, +) }
+
+    // MARK: The transfer sentence (E8 c)
+
+    /// What the scheduler decided for a transfer drive. It is the **effective** rule (`StopSchedule.transferTiming` after
+    /// E8 (b)): a previous overnight lodging makes it the morning rule whatever the trip asks for.
+    public struct Transfer: Sendable, Hashable {
+        public var rule: TransferTiming
+        /// Morning of: when to leave. Evening before: when you set off the evening before.
+        public var leaveBy: Date
+        /// Evening before: when you arrive (about).
+        public var arrive: Date?
+        public var zone: TimeZone
+
+        public init(rule: TransferTiming, leaveBy: Date, arrive: Date? = nil, zone: TimeZone) {
+            self.rule = rule
+            self.leaveBy = leaveBy
+            self.arrive = arrive
+            self.zone = zone
+        }
+    }
+
+    /// The parts of the transfer sentence, each built from the effective rule and not concatenated from fragments:
+    /// "Leave by 6:08 AM · Thu, Dec 10" (the morning of), or "Evening before · arrive about 6:40 PM" (the evening before).
+    public struct TransferParts: Sendable, Hashable {
+        /// "Leave by 6:08 AM" or "Evening before".
+        public var lead: String
+        /// "Thu, Dec 10" or "arrive about 6:40 PM"; nil when the rule has nothing to add.
+        public var detail: String?
+    }
+
+    public static func transferParts(_ t: Transfer, today: LocalDay, locale: Locale = .current) -> TransferParts {
+        switch t.rule {
+        case .morning:
+            let time = TimeText.time(t.leaveBy, in: t.zone, locale: locale)
+            let lead = String(localized: "Leave by \(time)", bundle: .module, locale: locale,
+                              comment: "Transfer drive, the morning of: latest departure, e.g. Leave by 6:08 AM")
+            return TransferParts(lead: lead, detail: TimeText.dateLine(LocalDay(t.leaveBy, in: t.zone), today: today, locale: locale))
+        case .eveningBefore:
+            let lead = String(localized: "Evening before", bundle: .module, locale: locale, comment: "Transfer drive rule: drive the evening before")
+            guard let arrive = t.arrive else { return TransferParts(lead: lead, detail: nil) }
+            let time = TimeText.time(arrive, in: t.zone, locale: locale)
+            return TransferParts(lead: lead, detail: String(localized: "arrive about \(time)", bundle: .module, locale: locale,
+                                                            comment: "Transfer drive the evening before: when you arrive, e.g. arrive about 6:40 PM"))
+        }
+    }
+
+    /// "Leave by 6:08 AM · Thu, Dec 10" or "Evening before · arrive about 6:40 PM".
+    public static func transfer(_ t: Transfer, today: LocalDay, locale: Locale = .current) -> String {
+        let p = transferParts(t, today: today, locale: locale)
+        guard let detail = p.detail else { return p.lead }
+        return String(localized: "\(p.lead) · \(detail)", bundle: .module, locale: locale, comment: "Transfer sentence: lead, then detail, joined by a middle dot")
+    }
 }

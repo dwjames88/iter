@@ -113,9 +113,11 @@ struct FindModelSearchTests {
         #expect(rig.model.phase == .cancelled)
     }
 
-    @Test func aHangingSourceNeverBlocksTheOthersAndShowsAsSlowThenDown() async throws {
+    /// While a source hangs the others' rows show and its chip reads slow. The source's own timeout is real time, so this test lets it be an hour
+    /// away: a state that holds for as long as the source hangs can then be waited for however long another test holds the main actor.
+    @Test func aHangingSourceNeverBlocksTheOthersAndShowsAsSlow() async throws {
         var config = FindFixtures.fastConfiguration
-        config.sourceTimeoutOverride = .seconds(8)
+        config.sourceTimeoutOverride = .seconds(3600)
         let engine = FindFixtures.engine(gazetteer: .init(hangs: true), configuration: config)
         let rig = try Rig(runner: engine)
         rig.model.text = FindFixtures.query
@@ -126,8 +128,19 @@ struct FindModelSearchTests {
         #expect(await waitUntil { rig.model.chips.first { $0.sourceID == FindFixtures.osm }?.state == .slow })
         #expect(rig.model.chips.first { $0.sourceID == FindFixtures.osm }?.text.contains("slow") == true)
         #expect(rig.model.progress.isRunning)
-        // Then it times out: marked down, the run finishes, the places that did arrive stay.
-        #expect(await waitUntil(.seconds(30)) { rig.model.phase == .finished })
+        rig.model.cancel()
+    }
+
+    /// Then it times out: marked down, the run finishes, the places that did arrive stay. Only states that hold once reached are asserted, so
+    /// nothing depends on seeing one in passing.
+    @Test func aHangingSourceTimesOutAsDownAndTheRunFinishesWithTheOthersRows() async throws {
+        var config = FindFixtures.fastConfiguration
+        config.sourceTimeoutOverride = .seconds(1)
+        let engine = FindFixtures.engine(gazetteer: .init(hangs: true), configuration: config)
+        let rig = try Rig(runner: engine)
+        rig.model.text = FindFixtures.query
+        rig.model.askIter()
+        #expect(await waitUntil { rig.model.phase == .finished })
         let osm = try #require(rig.model.chips.first { $0.sourceID == FindFixtures.osm })
         #expect(osm.state == .down)
         #expect(rig.model.rows.contains { $0.name == "Mesa Arch" })

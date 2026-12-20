@@ -102,7 +102,7 @@ import IterStore
         f.model.setVisiblePlaces(three)
         #expect(Set(f.scores.requests.map(\.placeID)) == three && f.scores.requests.allSatisfy { $0.priority == .onScreen })
         #expect(f.scores.visibleSets.last == three)
-        #expect(await waitUntil(.seconds(10)) { f.model.homePlaces.prefix(3).allSatisfy { $0.drive?.isRoadRoute == true } })
+        #expect(await waitUntil(.seconds(120)) { f.model.homePlaces.prefix(3).allSatisfy { $0.drive?.isRoadRoute == true } })
         f.model.setVisiblePlaces(three)
         #expect(f.scores.requests.count == 3, "the same set again asks for nothing")
         let rest = f.model.homePlaces.dropFirst(3)
@@ -131,7 +131,7 @@ import IterStore
         for row in f.model.homePlaces.prefix(2) {
             #expect(row.drive?.basis == .straightLine && row.drive?.meters == nil && row.drive?.seconds == nil)
         }
-        #expect(await waitUntil(.seconds(10)) { f.model.homePlaces.prefix(2).allSatisfy { $0.drive?.basis.isRouted == true } })
+        #expect(await waitUntil(.seconds(120)) { f.model.homePlaces.prefix(2).allSatisfy { $0.drive?.basis.isRouted == true } })
         for row in f.model.homePlaces.prefix(2) {
             let drive = try #require(row.drive)
             #expect(drive.seconds == 600 + abs(row.coordinate.latitude) * 10 && drive.meters == 1_000 + abs(row.coordinate.longitude) * 100)
@@ -143,15 +143,17 @@ import IterStore
     @Test func withNoLocationThereIsNoDriveAndNothingIsRouted() async throws {
         let f = try Fixture(location: nil)
         f.model.setVisiblePlaces(Set(f.model.homePlaces.map(\.id)))
-        try await Task.sleep(for: .milliseconds(60))
+        // Nothing can be pending: with no origin `requestVisible` returns before it makes a route task, so there is nothing to wait for.
         #expect(f.model.homePlaces.allSatisfy { $0.drive == nil } && f.routing.routeDestinations.isEmpty)
         #expect(f.scores.requests.count == 5, "scores do not need a location")
     }
 
     @Test func aRouterThatCannotAnswerLeavesTheLabelledEstimateNotAZero() async throws {
         let f = try Fixture(answer: { _, _ in nil })
-        f.model.setVisiblePlaces(Set(f.model.homePlaces.prefix(2).map(\.id)))
-        try await Task.sleep(for: .milliseconds(100))
+        let ids = Set(f.model.homePlaces.prefix(2).map(\.id))
+        f.model.setVisiblePlaces(ids)
+        // The signal: both routes were asked for and the model recorded that neither could be answered.
+        #expect(await waitUntil(.seconds(120)) { f.model.failedRoutes == ids })
         for row in f.model.homePlaces.prefix(2) { #expect(row.drive?.basis == .straightLine && (row.drive?.minutes ?? 0) >= 1 && row.drive?.meters == nil) }
     }
 
@@ -162,11 +164,11 @@ import IterStore
         let routing = StrictRouting(answer: { from, to in Route(path: [from, to], seconds: 60 + from.distance(to: to) / 20, meters: from.distance(to: to) * 1.2) })
         let model = LibraryModel(library: library, now: { Self.clock }, timeZone: Self.denver, scores: FakeFindScores(), routing: routing, location: box)
         model.setVisiblePlaces(Set(model.homePlaces.map(\.id)))
-        #expect(await waitUntil(.seconds(10)) { model.homePlaces.allSatisfy { $0.drive?.basis.isRouted == true } })
+        #expect(await waitUntil(.seconds(120)) { model.homePlaces.allSatisfy { $0.drive?.basis.isRouted == true } })
         let atMoab = model.homePlaces.map(\.name)
         box.coordinate = Coordinate(latitude: 37.7, longitude: -119.6)   // Yosemite
         model.locationDidChange()
-        #expect(await waitUntil(.seconds(10)) { model.homePlaces.allSatisfy { $0.drive?.basis.isRouted == true } })
+        #expect(await waitUntil(.seconds(120)) { model.homePlaces.allSatisfy { $0.drive?.basis.isRouted == true } })
         #expect(model.homePlaces.map(\.name) != atMoab && model.homePlaces[1].name == "Tunnel View", "pinned Mesa Arch stays first, then the nearest from Yosemite")
         #expect(routing.routeDestinations.count == 10, "five rows routed again from the new place")
     }

@@ -115,6 +115,8 @@ public final class BuildModel {
         var tier: ForecastTier
         var scores: [LightWindowKind: Int]
         var pending: [SourceID]
+        /// The skyline's effect on each window; empty while the terrain horizon is unknown (E24).
+        var terrain: [LightWindowKind: ConditionsTerrain] = [:]
     }
 
     struct Dismissal: Hashable {
@@ -361,7 +363,7 @@ public final class BuildModel {
         for stop in trip.stops {
             let day = trip.day(stop.dayIndex)
             if let sample = kept[SlotKey(placeID: stop.place.id, day: day)] {
-                scores[stop.id] = .init(scores: sample.scores, improving: sample.tier != .complete)
+                scores[stop.id] = .init(scores: sample.scores, improving: sample.tier != .complete, terrain: sample.terrain)
             }
         }
         let context = BuildRowContext(trip: trip, scores: scores, pairFor: pairFor, states: states, basis: basis)

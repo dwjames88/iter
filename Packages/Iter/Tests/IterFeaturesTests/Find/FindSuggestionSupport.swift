@@ -80,3 +80,63 @@ final class TestClock: @unchecked Sendable {
     func set(_ date: Date) { lock.lock(); current = date; lock.unlock() }
     var reader: @Sendable () -> Date { { [self] in now } }
 }
+
+/// A signal a test controls. A task that waits on it stays suspended until `open()`; `waiting` counts the tasks suspended on it now, which is
+/// what a test waits for before opening it (so it never opens a gate nobody has reached). Cancelling a waiting task lets it go.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
+    private var counter: UInt64 = 0
+
+    var waiting: Int { lock.withLock { waiters.count } }
+
+    func wait() async {
+        let id = lock.withLock { () -> UInt64 in counter += 1; return counter }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                lock.withLock { waiters[id] = continuation }
+                // Cancelled before it was stored: the handler found nothing to resume, so let go here.
+                if Task.isCancelled, let stored = lock.withLock({ waiters.removeValue(forKey: id) }) { stored.resume() }
+            }
+        } onCancel: {
+            if let stored = lock.withLock({ waiters.removeValue(forKey: id) }) { stored.resume() }
+        }
+    }
+
+    /// Lets every task waiting now go on. Tasks that arrive later wait for the next `open()`.
+    func open() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in let all = Array(waiters.values); waiters = [:]; return all }
+        for continuation in all { continuation.resume() }
+    }
+}
+
+/// A one-way signal a test controls: once opened it stays open, so a task that arrives after `open()` goes straight on. Use it where the
+/// test cannot know whether the other side has reached its wait yet (a source task the engine starts when it likes); use `Gate` where the
+/// test waits for the other side to be waiting first.
+final class Latch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
+    private var counter: UInt64 = 0
+
+    func wait() async {
+        let id = lock.withLock { () -> UInt64 in counter += 1; return counter }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let goOn = lock.withLock { () -> Bool in
+                    if isOpen || Task.isCancelled { return true }
+                    waiters[id] = continuation
+                    return false
+                }
+                if goOn { continuation.resume() }
+            }
+        } onCancel: {
+            if let stored = lock.withLock({ waiters.removeValue(forKey: id) }) { stored.resume() }
+        }
+    }
+
+    func open() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in isOpen = true; let all = Array(waiters.values); waiters = [:]; return all }
+        for continuation in all { continuation.resume() }
+    }
+}

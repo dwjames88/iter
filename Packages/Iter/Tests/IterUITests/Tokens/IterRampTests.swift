@@ -113,32 +113,43 @@ struct IterRampTests {
         #expect(luminance(IterRamp.fill(score: 0, dark: true)) < 0.02)
     }
 
-    /// Light: ink up to the switch score (100), white at 100. White already beats ink from 99, but only at 100 does it
-    /// reach 4.5:1 (4.50 vs 4.14:1), so the design switches there.
-    @Test func lightTextRule() {
-        let ink = rgb("#1E0F0A"), white = rgb("#FFFFFF")
-        #expect(IterRamp.switchScore(dark: false) == 100)
-        for s in 0...100 {
-            let fill = IterRamp.fill(score: s, dark: false)
-            #expect(IterRamp.text(score: s, dark: false) == (s >= 100 ? white : ink), "score \(s)")
-            #expect((contrast(fill, white) > contrast(fill, ink)) == (s >= 99), "score \(s)")
+    /// DESIGN 4.1: the text colour comes from the fill's relative luminance, in both appearances: ink #1E0F0A from 0.21 up,
+    /// black from 0.179 to 0.21, white below 0.179. Written out here, not read from the library.
+    @Test(arguments: [false, true]) func textColourFollowsTheFillsLuminance(_ dark: Bool) {
+        let ink = rgb("#1E0F0A"), black = rgb("#000000"), white = rgb("#FFFFFF")
+        for s in stride(from: 0.0, through: 100.0, by: 0.5) {
+            let fill = IterRamp.fill(score: s, dark: dark)
+            let l = luminance(fill)
+            let expected = l >= 0.21 ? ink : (l >= 0.179 ? black : white)
+            #expect(IterRamp.text(score: s, dark: dark) == expected, "score \(s) dark \(dark) luminance \(l)")
         }
-        let top = IterRamp.fill(score: 100, dark: false)
-        #expect(contrast(top, white) >= 4.5 && contrast(top, ink) < 4.5)
-        // Ink holds 4.5:1 through score 96 and falls under it from 97.
-        for s in 0...96 { #expect(contrast(IterRamp.fill(score: s, dark: false), ink) >= 4.5, "score \(s)") }
-        #expect(contrast(IterRamp.fill(score: 97, dark: false), ink) < 4.5)
     }
 
-    /// Dark: white on every chip, as designed (switch score 0). The brightest fills miss 4.5:1 by design.
-    @Test func darkTextIsAlwaysWhite() {
-        #expect(IterRamp.switchScore(dark: true) == 0)
-        for s in 0...100 { #expect(IterRamp.text(score: s, dark: true).hex == "#FFFFFF", "score \(s)") }
+    /// 5.5: every score holds 4.5:1 with the rule's colour, in light and dark. The worst cases are 4.62 (light, 96) and
+    /// 4.58 (dark, near 66.5).
+    @Test(arguments: [false, true]) func everyScoreHolds4_5To1(_ dark: Bool) {
+        var worst = (ratio: 100.0, score: 0.0)
+        for s in stride(from: 0.0, through: 100.0, by: 0.5) {
+            let r = contrast(IterRamp.fill(score: s, dark: dark), IterRamp.text(score: s, dark: dark))
+            if r < worst.ratio { worst = (r, s) }
+        }
+        #expect(worst.ratio >= 4.5, "worst \(worst) dark \(dark)")
+        #expect(abs(worst.ratio - (dark ? 4.58 : 4.62)) < 0.03, "worst \(worst) dark \(dark)")
+    }
+
+    @Test func contrastAtZeroFiftyAndOneHundredMatchesTheSpec() {
+        func r(_ s: Double, _ dark: Bool) -> Double { contrast(IterRamp.fill(score: s, dark: dark), IterRamp.text(score: s, dark: dark)) }
+        for (score, light, dark) in [(0.0, 18.62, 18.06), (50.0, 13.03, 6.76), (100.0, 4.66, 7.25)] {
+            #expect(abs(r(score, false) - light) < 0.02, "light \(score): \(r(score, false))")
+            #expect(abs(r(score, true) - dark) < 0.02, "dark \(score): \(r(score, true))")
+        }
+    }
+
+    /// The old rule, for the record (5.5): white on dark 100 was 2.57:1, and the best of ink or white at dark 70 was 4.32:1.
+    @Test func theOldRuleFailedWhereTheNewOneHolds() {
         let white = rgb("#FFFFFF")
-        func ratio(_ s: Int) -> Double { contrast(IterRamp.fill(score: s, dark: true), white) }
-        #expect(ratio(0) >= 18 && ratio(25) >= 12.3 && ratio(50) >= 6.7)
-        #expect(ratio(75) >= 3.9 && ratio(75) < 4.5)
-        #expect(ratio(100) >= 2.5 && ratio(100) < 3)
+        #expect(abs(contrast(IterRamp.fill(score: 100, dark: true), white) - 2.57) < 0.02)
+        #expect(contrast(IterRamp.fill(score: 100, dark: true), IterRamp.text(score: 100, dark: true)) > 4.5)
     }
 
     #if canImport(AppKit)

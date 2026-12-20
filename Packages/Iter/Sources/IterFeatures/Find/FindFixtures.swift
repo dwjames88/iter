@@ -163,11 +163,17 @@ public enum FindFixtures {
         private struct Counts { var calls = 0; var running = 0; var peak = 0; var cancelled = 0; var destinations: [Coordinate] = [] }
         private let counts = Mutex(Counts())
 
-        public init(delay: Duration = .zero, hangs: Bool = false, isTrafficAware: Bool = false, isEstimate: Bool = true) {
+        /// Awaited before each answer: a test that must look at the state before any route has come back holds the router here and lets it go
+        /// when it chooses, instead of racing a delay.
+        public let awaiting: (@Sendable () async -> Void)?
+
+        public init(delay: Duration = .zero, hangs: Bool = false, isTrafficAware: Bool = false, isEstimate: Bool = true,
+                    awaiting: (@Sendable () async -> Void)? = nil) {
             self.delay = delay
             self.hangs = hangs
             self.isTrafficAware = isTrafficAware
             self.isEstimate = isEstimate
+            self.awaiting = awaiting
         }
 
         public var calls: Int { counts.withLock { $0.calls } }
@@ -178,6 +184,7 @@ public enum FindFixtures {
         public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
             counts.withLock { $0.calls += 1; $0.running += 1; $0.peak = max($0.peak, $0.running); $0.destinations.append(to) }
             defer { counts.withLock { $0.running -= 1 } }
+            if let awaiting { await awaiting() }
             do {
                 if hangs { try await Task.sleep(for: .seconds(3600)) }
                 if delay > .zero { try await Task.sleep(for: delay) }

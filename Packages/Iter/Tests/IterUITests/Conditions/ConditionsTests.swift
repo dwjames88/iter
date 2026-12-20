@@ -114,14 +114,14 @@ struct ConditionsTests {
     @Test func nextStopWords() {
         let c = NextStopCard(number: 2, name: "Mesa Arch", locality: "Moab, UT", kind: .goldenEvening, windowStart: F.ahead(90),
                              arrival: F.ahead(60), zone: F.zone, locale: F.locale)
-        #expect(F.n(c.windowText) == "Sunset starts 4:30 PM")
+        #expect(F.n(c.windowText) == "Golden hour starts 4:30 PM")
         #expect(F.n(c.arriveText) == "Arrive 4:00 PM")
-        #expect(F.n(c.accessibilityText) == "Stop 2, Mesa Arch, Moab, UT, Sunset starts 4:30 PM, Arrive 4:00 PM")
+        #expect(F.n(c.accessibilityText) == "Stop 2, Mesa Arch, Moab, UT, Golden hour starts 4:30 PM, Arrive 4:00 PM")
     }
 
     @Test func liveSkyAccessibility() {
         let c = LiveSkyCard(score: 74, kind: .goldenEvening, windowStart: F.ahead(90), confidence: .medium, updatedAt: F.ago(12),
                             now: F.now, zone: F.zone, locale: F.locale)
-        #expect(F.n(c.accessibilityText) == "Live Sky Index, Sunset, 74 out of 100, Medium Confidence, Updated 12 min ago")
+        #expect(F.n(c.accessibilityText) == "Live Sky Index, Golden hour, 74 out of 100, Medium Confidence, Updated 12 min ago")
     }
 }

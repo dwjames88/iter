@@ -178,7 +178,7 @@ import IterDiscovery
         let r = try farRig(fake)
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         let row = try #require(r.model.rows.first)
         #expect(row.name == "Prairie Overlook")
         #expect(row.zone == PlaceZone(identifier: "Etc/GMT+7", basis: .estimate) && row.zone?.isEstimate == true)
@@ -194,15 +194,15 @@ import IterDiscovery
         let r = try farRig(fake, geocoder: FindFixtures.FixtureGeocoder(reverseZone: "America/Chicago"))
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         let id = try #require(r.model.rows.first?.id)
         let askedBefore = fake.requests.count
         let guessedStart = try #require(r.model.rows.first?.score?.start)
         r.model.select(id)
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.zone?.basis == .lookup })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.zone?.basis == .lookup })
         let row = try #require(r.model.rows.first)
         #expect(row.zone == PlaceZone(identifier: "America/Chicago", basis: .lookup) && !(row.zone?.isEstimate ?? true))
-        #expect(await waitUntil(.seconds(10)) { r.model.rows.first?.score?.zoneIdentifier == "America/Chicago" })
+        #expect(await waitUntil(.seconds(120)) { r.model.rows.first?.score?.zoneIdentifier == "America/Chicago" })
         #expect(fake.requests.count > askedBefore, "the slot asked for in the old zone is asked for again in the real one")
         #expect(r.model.rows.first?.score?.zoneIsEstimate == false)
         _ = guessedStart
@@ -212,9 +212,10 @@ import IterDiscovery
         let r = try farRig(FakeFindScores(), geocoder: FindFixtures.FixtureGeocoder(failsReverse: true))
         r.model.text = "viewpoints"
         r.model.searchHere()
-        #expect(await waitUntil(.seconds(20)) { r.model.phase == .finished && !r.model.rows.isEmpty })
+        #expect(await waitUntil(.seconds(120)) { r.model.phase == .finished && !r.model.rows.isEmpty })
         r.model.select(try #require(r.model.rows.first?.id))
-        try await Task.sleep(for: .milliseconds(150))
+        #expect(!r.model.zoneTasks.isEmpty, "the lookup is under way")
+        #expect(await waitUntil(.seconds(120)) { r.model.zoneTasks.isEmpty }, "the lookup ended, with no answer")
         #expect(r.model.rows.first?.zone?.basis == .estimate)
     }
 }
