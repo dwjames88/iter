@@ -25,14 +25,19 @@ struct IterApp: App {
         if case .ready(let shell) = launch { shell } else { nil }
     }
 
+    /// `-IterShell new` shows the redesign's window (phase 1; the switch goes in phase 2).
+    @ViewBuilder private func mainWindow(_ shell: AppShell) -> some View {
+        if shell.container.options.shell == .new { MainWindow2(app: shell) } else { MainWindow(shell: shell) }
+    }
+
     var body: some Scene {
         WindowGroup(id: "main") {
             switch launch {
             case .ready(let shell):
                 #if DEBUG || ITER_RIG
-                if MapProbe.isRequested { MapProbeWindow(shell: shell) } else { MainWindow(shell: shell) }   // -IterMapProbe (Rig/)
+                if MapProbe.isRequested { MapProbeWindow(shell: shell) } else { mainWindow(shell) }   // -IterMapProbe (Rig/)
                 #else
-                MainWindow(shell: shell)
+                mainWindow(shell)
                 #endif
             case .failed(let failure): StoreFailureView(failure: failure)
             }

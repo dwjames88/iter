@@ -1,0 +1,309 @@
+import AppKit
+import MapKit
+import SwiftUI
+import Testing
+import IterFeatures
+import IterMap
+import IterModel
+import IterScreens
+@testable import Iter
+
+/// A window that is never constrained to a display, never key and never main (the snapshot harness's, which is private to it).
+private final class HiddenWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+/// `-IterShell new` hosted in a titled window far outside every display, never key: nothing is shown and focus is never taken.
+@MainActor
+final class Window2Harness {
+    static let sample = ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498",
+                         "-IterNow", "2026-12-07T18:20:00-07:00", "-IterShell", "new"]
+
+    let shell: Shell2
+    let window: NSWindow
+    var navigator: AppNavigator { shell.navigator }
+
+    /// The app shell and the window's models for the launch switches of a render.
+    static func make(_ switches: [String]) throws -> (AppShell, Shell2) {
+        let container = try AppContainer.live(options: LaunchOptions(arguments: sample + switches), bundleID: Snapshot.renderBundleID, environment: [:])
+        let defaults = UserDefaults(suiteName: "iter.shell2.tests.\(UUID().uuidString)")!
+        let app = AppShell(container: container, smoke: SmokeSwitches(arguments: []),
+                           updates: UpdateController(updater: nil, defaults: defaults, presentsWindow: false))
+        return (app, Shell2(container: container))
+    }
+
+    init(_ size: CGSize = CGSize(width: 1280, height: 820), _ switches: [String] = []) throws {
+        let (app, shell) = try Self.make(switches)
+        self.shell = shell
+        window = HiddenWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.toolbarStyle = .unified
+        window.contentView = NSHostingView(rootView: MainWindow2(app: app, shell: shell))
+        window.setFrame(NSRect(x: -30_000, y: -30_000, width: size.width, height: size.height), display: false)
+        window.orderBack(nil)
+    }
+
+    deinit { MainActor.assumeIsolated { window.orderOut(nil); window.close() } }
+
+    var host: NSView { window.contentView! }
+
+    /// A view's frame in the window's content space: points from the top-left, as the layout is drawn.
+    func frame(of view: NSView) -> CGRect { host.convert(view.bounds, from: view) }
+
+    /// Every view under the window's content, breadth first, leaving the map's own subviews out.
+    var views: [NSView] {
+        var out: [NSView] = [], queue: [NSView] = [host]
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            out.append(view)
+            if !(view is MKMapView) { queue.append(contentsOf: view.subviews) }
+        }
+        return out
+    }
+
+    /// The window's two split views, outer first: the sidebar beside the rest, then the map beside the inspector.
+    var splits: [NSSplitView] { views.compactMap { $0 as? NSSplitView } }
+
+    /// What the system gives the column at `index` of a split view (zero while it is collapsed).
+    private func width(_ index: Int, of split: NSSplitView?) -> CGFloat {
+        guard let split, split.arrangedSubviews.indices.contains(index) else { return 0 }
+        let item = split.arrangedSubviews[index]
+        return split.isSubviewCollapsed(item) ? 0 : frame(of: item).width
+    }
+    var sidebarWidth: CGFloat { width(0, of: splits.first) }
+    var inspectorWidth: CGFloat { width(1, of: splits.dropFirst().first) }
+
+    /// The floating card: the shallowest view in the detail that is the card's width and tall.
+    var card: CGRect? {
+        views.map(frame(of:)).first { abs($0.width - Window2Layout.cardWidth) < 0.5 && $0.height > 200 && $0.minX >= sidebarWidth }
+    }
+
+    /// The Apple Maps logo and the legal link: the map's small views along its bottom edge.
+    var markFrames: [CGRect] {
+        guard let map = maps.first else { return [] }
+        return map.subviews.map { frame(of: $0) }.filter { $0.height < 60 && $0.minY > map.bounds.height - 60 }
+    }
+
+    /// Polls the main actor until `condition` holds; the limit is a bound, not a pace.
+    func wait(_ seconds: Double = 8, _ condition: @MainActor () -> Bool) async -> Bool {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < end, !condition() {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    func descendants<V: NSView>(_ type: V.Type, of root: NSView? = nil) -> [V] {
+        func collect(_ view: NSView) -> [V] { ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap(collect) }
+        guard let root = root ?? window.contentView?.superview else { return [] }
+        return collect(root)
+    }
+
+    var maps: [MKMapView] { descendants(MKMapView.self) }
+
+    /// The toolbar's items in order, spacers as "·".
+    var toolbarLabels: [String] {
+        (window.toolbar?.items ?? []).compactMap { $0.itemIdentifier == .space ? "·" : $0.itemIdentifier == .flexibleSpace || $0.label.isEmpty ? nil : $0.label }
+    }
+}
+
+@MainActor
+@Suite(.serialized) struct Shell2Tests {
+    static let query = ["-IterFindQuery", "viewpoints near Canyonlands"]
+    static let card = ["-IterPanel", "place", "-IterFindSelect", "saved"] + query
+    static let full = CGSize(width: 1280, height: 820)
+
+    // MARK: One map
+
+    @Test func oneMapStaysUnderEveryPanelState() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "home"])
+        #expect(await h.wait { h.maps.count == 1 && MapDebugHandle.current?.session === h.shell.session })
+        let map = try #require(h.maps.first)
+        func check(_ state: String) async throws {
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(h.maps.count == 1 && h.maps.first === map && MapDebugHandle.current?.mapView === map, "\(state): the window has the one map it started with, not \(h.maps.map { "\(type(of: $0)) \($0.frame)" })")
+        }
+        let library = h.shell.models.library
+        let place = try #require(library.homePlaces.first?.id)
+        let trip = try #require(library.trips.first?.id)
+        h.navigator.beginSearch();    try await check("suggestions")
+        h.navigator.showResults();    try await check("results")
+        h.navigator.showPlace(place); try await check("the floating card")
+        h.navigator.back(); h.navigator.clearSearch(); h.navigator.showTrip(trip)
+        try await check("the trip in the inspector")
+        let stop = try #require(h.shell.models.buildModel(for: trip).stopIDs.first)
+        h.navigator.showStop(trip: trip, stop: stop); try await check("a stop in the inspector")
+        h.navigator.endGo(); h.navigator.startGo();   try await check("go")
+        h.window.setContentSize(NSSize(width: 800, height: 700)); try await check("a narrow window, card docked")
+    }
+
+    // MARK: The launch states
+
+    @Test func eachLaunchPanelReachesItsScreen() throws {
+        let states: [(panel: String, screen: (PanelScreen) -> Bool)] = [
+            ("home", { $0 == .home }), ("suggest", { $0 == .suggestions }), ("results", { $0 == .results }),
+            ("place", { if case .place = $0 { true } else { false } }),
+            ("trip", { if case .trip = $0 { true } else { false } }), ("go", { $0 == .goTray }),
+        ]
+        for state in states {
+            let container = try AppContainer.live(options: LaunchOptions(arguments: Window2Harness.sample + ["-IterPanel", state.panel] + Self.query),
+                                                  bundleID: Snapshot.renderBundleID, environment: [:])
+            let shell = Shell2(container: container)
+            let screen = PanelScreen(root: shell.navigator.root, top: shell.navigator.top)
+            #expect(state.screen(screen), "\(state.panel) draws \(screen)")
+        }
+    }
+
+    // MARK: The trip
+
+    @Test func aTripAppearsOnceInTheInspectorAndTheSidebarKeepsTheLibraryWithItSelected() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "trip"])
+        let split = h.navigator.split
+        let trip = try #require(split.trip)
+        #expect(await h.wait { h.inspectorWidth == Window2Layout.inspector.ideal }, "the inspector is open at its ideal width")
+        #expect(h.navigator.path == [.trip(trip)] && split.sidebar.isEmpty, "one trip on the path, none of it the sidebar's")
+        let levels = Window2Layout.stackLevels(of: split.sidebar, docked: false)
+        #expect(levels.isEmpty && PanelScreen(root: h.navigator.root, top: Window2Layout.rootLevel(levels)) == .home,
+                "the sidebar's stack draws the Library, and the Library marks this trip as the open one by the path")
+        #expect(Window2Layout.floatingCard(in: split.sidebar, docked: false) == nil)
+        #expect(h.window.title == h.shell.models.library.trips.first { $0.id == trip }?.name, "the window is titled by the trip")
+        // A stop's card is pushed inside the inspector's own stack, and nothing of it reaches the sidebar.
+        let stop = try #require(h.shell.models.buildModel(for: trip).stopIDs.first)
+        h.navigator.showStop(trip: trip, stop: stop)
+        #expect(h.navigator.split.inspector == [.stop(trip: trip, stop: stop)] && h.navigator.split.sidebar.isEmpty)
+        #expect(h.inspectorWidth == Window2Layout.inspector.ideal && h.sidebarWidth == Window2Layout.sidebar.ideal)
+    }
+
+    @Test func theSidebarStepsAsideWhileATripIsOpenInAWindowUnder1040AndComesBack() async throws {
+        let h = try Window2Harness(CGSize(width: 960, height: 700), ["-IterPanel", "trip"])
+        #expect(await h.wait { h.inspectorWidth > 0 && h.sidebarWidth == 0 }, "the inspector opened, so the sidebar went away")
+        #expect(h.toolbarLabels.first == "Show Sidebar", "and the toolbar offers it back")
+        h.navigator.path = []
+        #expect(await h.wait { h.sidebarWidth == Window2Layout.sidebar.ideal }, "closing the trip closes the inspector and restores the sidebar")
+        #expect(h.toolbarLabels.first == "Hide Sidebar" && h.toolbarLabels.last == "Show Trip Inspector")
+    }
+
+    @Test func theInspectorStartsHiddenWithItsSwitchAndItsButtonStaysForTheOpenTrip() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "trip", "-IterInspector", "NO"])
+        #expect(await h.wait { h.toolbarLabels.contains("Show Trip Inspector") })
+        #expect(h.inspectorWidth == 0 && h.navigator.split.trip != nil, "the trip is open and its inspector is not showing")
+        #expect(h.sidebarWidth == Window2Layout.sidebar.ideal, "the sidebar still shows the Library with the trip selected")
+    }
+
+    // MARK: The card
+
+    @Test func theCardFloatsAtItsOffsetsBelowTheToolbarAndAboveTheWindowsBottom() async throws {
+        let h = try Window2Harness(Self.full, Self.card)
+        #expect(await h.wait { h.card != nil })
+        let card = try #require(h.card)
+        let toolbar = h.host.safeAreaInsets.top
+        #expect(toolbar > 0)
+        #expect(h.sidebarWidth == Window2Layout.sidebar.ideal)
+        #expect(card.minX == h.sidebarWidth + 12, "12 pt from the sidebar's trailing edge")
+        #expect(card.minY == toolbar + 12, "12 pt under the toolbar")
+        #expect(card.width == 360, "360 wide")
+        #expect(card.maxY == h.host.bounds.height - 12, "as tall as the window allows: 12 pt above its bottom")
+    }
+
+    @Test func theCardDocksUnder620PtOfFreeMapAndUndocksWhenTheWindowGrows() async throws {
+        let h = try Window2Harness(CGSize(width: 940, height: 820), Self.card)
+        #expect(await h.wait { h.card != nil }, "940 − 300 = 640 pt of free map: floating")
+        h.window.setContentSize(NSSize(width: 900, height: 820))   // 600 pt of free map
+        #expect(await h.wait { h.card == nil }, "docked: the card is not over the map")
+        #expect(Window2Layout.stackLevels(of: h.navigator.split.sidebar, docked: true).last.map { if case .place = $0 { true } else { false } } == true,
+                "it is the sidebar stack's top level instead")
+        #expect(await h.wait { h.shell.session.insets.mark.leading == 0 }, "no card over the map, so no card in the mark's inset")
+        h.window.setContentSize(NSSize(width: 940, height: 820))
+        #expect(await h.wait { h.card != nil }, "undocked again")
+        #expect(h.navigator.path.count == 2, "docking never changes the path")
+    }
+
+    @Test func theDockingRuleIsTheFreeMapAgainst620() {
+        #expect(!Window2Layout.docksCard(freeMapWidth: 620) && Window2Layout.docksCard(freeMapWidth: 619.5))
+        #expect(!Window2Layout.docksCard(freeMapWidth: 0), "a map not measured yet docks nothing, so a launch with a card does not push it")
+        #expect(Window2Layout.sidebarVisibility(hasInspector: true, windowWidth: 1039) == .detailOnly)
+        #expect(Window2Layout.sidebarVisibility(hasInspector: true, windowWidth: 1040) == .all)
+        #expect(Window2Layout.sidebarVisibility(hasInspector: false, windowWidth: 800) == .all, "closing the inspector brings the sidebar back")
+        let place = PanelRoute.place(UUID())
+        #expect(Window2Layout.floatingCard(in: [.results, place], docked: false) != nil && Window2Layout.floatingCard(in: [.results, place], docked: true) == nil)
+        #expect(Window2Layout.stackLevels(of: [.results, place], docked: false) == [.results] && Window2Layout.stackLevels(of: [.results, place], docked: true) == [.results, place])
+    }
+
+    // MARK: The map's insets and the Apple Maps mark
+
+    @Test func theMapsInsetsAreTheSidebarsTheCardsAndTheInspectorsWidthsAndTheMarkSitsInTheFreeMap() async throws {
+        // Sidebar, card and inspector together need a wide window: 300 + 12 + 360 + 12 + 440 and room for the map.
+        let h = try Window2Harness(CGSize(width: 1728, height: 1117), ["-IterPanel", "trip"])
+        let trip = try #require(h.navigator.split.trip)
+        h.navigator.path = [.results, .place(try #require(h.shell.models.library.homePlaces.first?.id)), .trip(trip)]
+        #expect(await h.wait { h.card != nil && h.inspectorWidth > 0 && h.shell.session.insets.mark.leading > 0 })
+        let card = try #require(h.card), map = try #require(h.maps.first)
+        let toolbar = h.host.safeAreaInsets.top
+        let sidebar = h.sidebarWidth, inspector = h.inspectorWidth
+        #expect(sidebar == 300 && inspector == 440 && card.width == 360)
+        let insets = h.shell.session.insets
+        #expect(insets.mark == MapEdgeInsets(top: 0, leading: card.width + 12, bottom: 0, trailing: 0),
+                "the system holds the toolbar, the sidebar and the inspector; the card is what the mark's inset adds")
+        #expect(insets.framing == MapEdgeInsets(top: toolbar + 16, leading: sidebar + card.width + 12 + 16, bottom: 16, trailing: inspector + 16 + 36 + 12),
+                "the camera frames in the free map: between the card and the inspector, less 16, and the control column")
+        #expect(map.safeAreaInsets.left == sidebar + card.width + 12 && map.safeAreaInsets.right == inspector && map.safeAreaInsets.top == toolbar)
+        let mark = try #require(h.markFrames.min { $0.minX < $1.minX })
+        #expect(mark.minX >= card.maxX && mark.minX >= sidebar, "the Apple Maps mark is right of the card, not under it or the sidebar")
+        #expect(h.markFrames.allSatisfy { $0.maxX <= h.host.bounds.width - inspector }, "and left of the inspector")
+    }
+
+    @Test func withNothingOverTheMapTheMarkStaysClearOfTheSidebar() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "home"])
+        #expect(await h.wait { h.maps.count == 1 && h.shell.session.insets != .zero })
+        #expect(h.shell.session.insets.mark == .zero && h.shell.session.insets.framing == MapEdgeInsets(top: h.host.safeAreaInsets.top + 16, leading: 300 + 16, bottom: 16, trailing: 16 + 36 + 12))
+        let mark = try #require(h.markFrames.min { $0.minX < $1.minX })
+        #expect(mark.minX >= h.sidebarWidth)
+    }
+
+    // MARK: The toolbar (2.10)
+
+    @Test func theToolbarHoldsTheThreeGroupsOfTheSpecAndTheInspectorsButtonNeedsATrip() async throws {
+        let find = try Window2Harness(Self.full, ["-IterPanel", "home"])
+        #expect(await find.wait { find.toolbarLabels.contains("Add") })
+        #expect(find.toolbarLabels.filter { $0 != "·" } == ["Hide Sidebar", "Add", "Share…", "Show Trip Inspector"], "the sidebar button, then Add, Share and the inspector's")
+        #expect(find.toolbarLabels.suffix(5) == ["Add", "·", "Share…", "·", "Show Trip Inspector"], "three groups, a fixed space between each")
+        #expect(find.window.title == "Find")
+        let trip = try Window2Harness(Self.full, ["-IterPanel", "trip"])
+        #expect(await trip.wait { trip.toolbarLabels.contains("Hide Trip Inspector") })
+        #expect(trip.toolbarLabels.suffix(5) == ["Add", "·", "Share", "·", "Hide Trip Inspector"], "in a trip Share is a menu")
+    }
+
+    // MARK: The keyboard
+
+    @Test func escapeClosesTheFloatingCardToTheListItCameFrom() async throws {
+        let h = try Window2Harness(Self.full, Self.card)
+        #expect(await h.wait { h.card != nil })
+        let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: h.window.windowNumber,
+                                                   context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        #expect(h.host.performKeyEquivalent(with: escape), "Esc is a key equivalent of the card's Close button")
+        #expect(await h.wait { h.card == nil })
+        #expect(h.navigator.path == [.results], "one level back, to Results")
+    }
+
+    @Test func theSidebarTheCardAndTheInspectorEachHoldKeyboardTargets() async throws {
+        let h = try Window2Harness(CGSize(width: 1728, height: 1117), ["-IterPanel", "trip"])
+        let trip = try #require(h.navigator.split.trip)
+        h.navigator.path = [.results, .place(try #require(h.shell.models.library.homePlaces.first?.id)), .trip(trip)]
+        #expect(await h.wait { h.card != nil && h.inspectorWidth > 0 })
+        let card = try #require(h.card)
+        let search = try #require(h.views.compactMap { $0 as? NSSearchField }.first)
+        #expect(h.frame(of: search).maxX <= h.sidebarWidth, "the sidebar's field is in the sidebar")
+        #expect(search.acceptsFirstResponder && h.window.makeFirstResponder(search), "and takes focus")
+        // The focus rings the system draws for each control that can take focus, by region.
+        let targets = h.views.filter { "\(type(of: $0))".contains("FocusRingView") }.map { h.frame(of: $0) }
+        #expect(targets.contains { $0.maxX <= h.sidebarWidth }, "the sidebar's rows")
+        #expect(targets.contains { card.contains($0) }, "the card's Share and Close")
+        #expect(targets.contains { $0.minX >= h.host.bounds.width - h.inspectorWidth }, "the inspector's days and stops")
+    }
+}
