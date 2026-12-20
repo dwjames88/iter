@@ -272,7 +272,7 @@ Every token, its values and its one job. Generated from the registry.
 | `stroke/focusRingOffset` | 2 | Gap between a control and its focus ring. |
 | `module/padding/ios` | 16 | Padding on all four sides of every module, iOS. Module heights are minimums. |
 | `module/padding/mac` | 12 | Padding on all four sides of every module, Mac. |
-| `timeline/spineGap/ios` | 22 | Timeline: from the end of the time lane to the spine's centre, iOS: the stop plate's radius (13) plus 8 clear of the lane's times, plus 1. The lane's width is measured, not a token. |
+| `timeline/spineGap/ios` | 20 | Timeline: from the end of the time lane to the spine's centre, iOS: the stop plate's radius (13) plus 7. The lane is the measured advance width of the widest time (78 pt with a 12-hour clock), and a time's ink ends about 1.5 pt inside it, so the plate clears the times' ink by 8.5 pt and the spine's centre is 114 pt from the panel's edge. The lane's width is measured, not a token. |
 | `timeline/spineGap/mac` | 18 | Timeline: from the end of the time lane to the spine's centre, Mac: the plate's radius (10) plus 8. |
 | `timeline/contentGap/ios` | 21 | Timeline: from the spine's centre to the content edge, iOS: the plate's radius (13) plus 8. One content edge for every row; it grows with the plate. |
 | `timeline/contentGap/mac` | 17 | Timeline: from the spine's centre to the content edge, Mac: the plate's radius (10) plus 7. |

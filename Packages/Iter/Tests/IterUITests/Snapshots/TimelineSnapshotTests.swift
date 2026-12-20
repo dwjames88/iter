@@ -62,7 +62,7 @@ import Testing
     }
 
     /// A stop module with and without the terrain line (DESIGN 4.4, E24): Delicate Arch on Thu 10 Dec, where the ridge ends direct light at
-    /// 4:46 PM, 10 min before sunset ("Golden hour · until 4:46 PM"), and Mesa Arch, where it hides the first 8 min of the sunrise window.
+    /// 4:46 PM, 10 min before sunset ("Golden hour · until 4:46 PM"), and Mesa Arch, where it hides the first 9 min of the sunrise window (7:25 to 7:34 as displayed).
     private struct Terrain: View {
         var body: some View {
             let z = S.denver
@@ -70,7 +70,7 @@ import Testing
                 StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
                         chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), spine: .start)
                 StopRow(window: .goldenMorning, start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6), zone: z, number: 6, name: "Mesa Arch",
-                        chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), terrainNote: "Ridge hides the first 8 min")
+                        chip: S.chip(.goldenMorning, S.at(10, 7, 25, 47), 82, band: .great, confidence: .medium), terrainNote: "Ridge hides the first 9 min")
                 StopRow(window: .goldenEvening, start: S.at(10, 16, 14, 44), end: S.at(10, 16, 46), zone: z, number: 7, name: "Delicate Arch",
                         chip: S.chip(.goldenEvening, S.at(10, 16, 14, 44), 77, band: .great, confidence: .high), terrainNote: "Ridge hides the last 10 min", spine: .end)
             }
@@ -110,6 +110,48 @@ import Testing
 
     @Test func arithmetic() async throws {
         try await ComponentSnapshot.assertMatches(Arithmetic(), name: "timeline-arithmetic", size: CGSize(width: 362, height: 300), axHeightScale: 2.6)
+    }
+
+    /// A leg whose drive is being worked out (DESIGN 2.5 States: "–:––" in the lane of Leave and Park, "Working out the drive…" with the row's
+    /// height kept, Walk in and Set up with their times), then a leg with its arithmetic opened under the Leave row (the iPhone's form,
+    /// DESIGN 4.4), then Add Stop on the spine at the day's end (a dashed plus on the spine's centre, the label on the content edge).
+    private struct LoadingAndAddStop: View {
+        var body: some View {
+            let z = S.denver
+            PrefixedColumn(width: 370) {
+                LeaveRow(time: TimelineTime("–:––"), title: "Leave Lodging in Moab", spine: .start)
+                DriveRow()
+                ParkRow(time: TimelineTime("–:––", weight: .quiet))
+                WalkInRow(arriveBy: S.at(10, 6, 55, 47), setUpBy: S.at(10, 7, 5, 47), zone: z)
+                SetUpRow(setUpBy: S.at(10, 7, 5, 47), windowStart: S.at(10, 7, 25, 47), zone: z)
+                LeaveRow(leaveBy: S.at(10, 13, 57, 28), zone: z, title: "Leave Mesa Arch", detail: .status(.fits), action: {})
+                TimelineDetailRow {
+                    LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60 + 40, marginRule: "5 min + 10% of the drive",
+                                          drive: 56 * 60 + 36, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
+                        .padding(.vertical, 8)
+                }
+                DriveRow(leave: S.at(10, 13, 57, 28), park: S.at(10, 14, 54, 4), meters: 66_000, basis: "Estimated")
+                ParkRow(park: S.at(10, 14, 54, 4), next: S.at(10, 15, 4, 44), zone: z)
+                AddStopRow(spine: .end)
+            }
+        }
+    }
+
+    @Test func loadingDisclosureAndAddStop() async throws {
+        try await ComponentSnapshot.assertMatches(LoadingAndAddStop(), name: "timeline-loading", size: CGSize(width: 402, height: 640), axHeightScale: 3.2)
+    }
+
+    /// The spine's centre is 114 pt from the column's edge on iOS (the measured 12-hour lane, 78, plus the 20 pt `timeline/spineGap`), and a
+    /// ring is 7 pt: a Park row's node.
+    @Test func theSpineAndTheRingsAreTheSpecsSize() async throws {
+        let probe = try await Measure.frames(LoadingAndAddStop(), width: 370, height: 640)
+        #if os(iOS)
+        let node = probe.rect("r2.node"), time = probe.rect("r0.time")
+        #expect(abs(node.width - 7) < 0.6, "the Park ring is \(node.width) pt, designer 7")
+        #expect(abs((probe.rect("r0.node").midX) - 98) < 1.0, "spine centre \(probe.rect("r0.node").midX) from the column's edge (114 less the 16 pt margin)")
+        _ = time
+        #endif
+        #expect(probe.rect("r9.node").width > 0, "Add Stop has a mark on the spine")
     }
 
     /// Every kind of window reads in one form: the window's name, then "until" and when it ends. DESIGN.md's "Golden hour · sunset 4:56 PM"
@@ -179,9 +221,9 @@ import Testing
         #expect(TripText.shownSeconds(from: S.at(10, 8, 7, 6), to: S.at(10, 13, 57, 28)) == (5 * 60 + 50) * 60)
         // The trip's driving: 7 + 133 + 188 + 22 + 38 + 57 + 126 + 24 minutes, 9 h 55 min; the engine's sum is 9 h 57 min.
         let shown: [TimeInterval] = [7, 133, 188, 22, 38, 57, 126, 24].map { $0 * 60 }
-        #expect(TimeText.shortDuration(TripText.total(of: shown), locale: Locale(identifier: "en_US")) == "9 h 55 min")
+        #expect(plainSpaces(TimeText.shortDuration(TripText.total(of: shown), locale: Locale(identifier: "en_US"))) == "9 h 55 min")
         // The day's: 38 + 57 = 1 h 35 min.
-        #expect(TimeText.shortDuration(TripText.total(of: [38 * 60, 57 * 60]), locale: Locale(identifier: "en_US")) == "1 h 35 min")
+        #expect(plainSpaces(TimeText.shortDuration(TripText.total(of: [38 * 60, 57 * 60]), locale: Locale(identifier: "en_US"))) == "1 h 35 min")
     }
 
     // MARK: Measured
