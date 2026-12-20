@@ -442,8 +442,8 @@ enum ClusterFootprints {
         looks.compactMap { box(of: $0, factor: factor) }.reduce(PinClusterer.Box(minX: 0, maxX: 0, minY: 0, maxY: 0)) { $0.union($1) }
     }
 
-    /// A trip stop and its cluster, a capsule 32 high that is as wide as its numbers: at most `stopClusterMaxWidth` (92 with the halo,
-    /// 8 pt more than the numbers "10, 11, 12" need), so the footprint is that.
+    /// A trip stop and its cluster, a capsule 32 high that is as wide as its numbers: at most `stopClusterMaxWidth` (120 with the halo:
+    /// "10, 12, 14" and both symbols), so the footprint is that.
     private static func stopFootprint(otherDay: Bool, factor: Double) -> PinClusterer.Footprint {
         let single = footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: otherDay))], factor: factor)
         let half = Double(PinMetrics.stopClusterMaxWidth) / 2 * factor, high = (Double(PinMetrics.stopClusterHeight) / 2 + 4) * factor

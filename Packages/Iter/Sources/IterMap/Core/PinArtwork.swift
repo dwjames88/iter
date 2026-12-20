@@ -249,8 +249,8 @@ private struct StopClusterPin: View {
         }
         .foregroundStyle(ink)
         .padding(.horizontal, PinMetrics.stopClusterPadding)
-        .frame(minWidth: PinMetrics.stopClusterHeight, maxWidth: PinMetrics.stopClusterMaxWidth - 8, minHeight: PinMetrics.stopClusterHeight,
-               maxHeight: PinMetrics.stopClusterHeight)
+        .fixedSize(horizontal: true, vertical: true)   // never "4, 6…": the numbers are the point
+        .frame(minWidth: PinMetrics.stopClusterHeight, minHeight: PinMetrics.stopClusterHeight)
         .background(Capsule().fill(otherDay ? palette.inactive : palette.accent))
         .overlay { if palette.increasedContrast { Capsule().strokeBorder(palette.ink, lineWidth: 1) } }
         .background(Capsule().fill(palette.casing).padding(-PinMetrics.selectedRing))

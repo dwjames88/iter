@@ -17,8 +17,8 @@ public enum MapPicture {
     public static let result = MapEdgeInsets(top: 38, leading: 36, bottom: 18, trailing: 36)
     /// A saved place or own spot: the circle 28 and its halo, or the cluster circle 32.
     public static let saved = MapEdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20)
-    /// A trip stop: the circle 28, or the cluster capsule 32 high that names its stops, which is at most 92 wide.
-    public static let stop = MapEdgeInsets(top: 20, leading: 46, bottom: 20, trailing: 46)
+    /// A trip stop: the circle 28, or the cluster capsule 32 high that names its stops, which is at most 120 wide with its halo.
+    public static let stop = MapEdgeInsets(top: 20, leading: 60, bottom: 20, trailing: 60)
     /// The dropped pin: the circle 36 with its ring and halo.
     public static let dropped = MapEdgeInsets(top: 28, leading: 28, bottom: 28, trailing: 28)
 

@@ -138,7 +138,8 @@ extension MapSession {
             return
         }
         let rect = projection.framingRect(insets.framing)
-        let footprint = MapPicture.withSpare(selectedFootprint)
+        let named = layers.lightDirection == nil ? selectedFootprint : MapPicture.union([selectedFootprint, Self.nameAboveSelectedFootprint])
+        let footprint = MapPicture.withSpare(named)
         if projection.contains([coordinate], in: rect, footprint: footprint) { return }
         if mayZoomIn, let region = visibleRegion, region.spanMeters > Self.farSpanMeters {
             issue(reason, .fit(.square(around: coordinate, meters: Self.rowZoomMeters)))

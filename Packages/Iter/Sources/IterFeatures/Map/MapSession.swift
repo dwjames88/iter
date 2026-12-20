@@ -49,9 +49,12 @@ public final class MapSession {
     public private(set) var isFollowingGo = false
 
     /// What a selected pin and its name occupy around its coordinate, so "inside the framing area" means the whole of it (3.7,
-    /// acceptance 2). The defaults cover the widest selected plate with a two-line name under it.
+    /// acceptance 2). The defaults cover the widest selected plate with a two-line name under it (`IterMapTests` hold them to the
+    /// drawn picture), and over it while light direction is drawn.
     public var selectedFootprint = MapSession.defaultSelectedFootprint
-    public static let defaultSelectedFootprint = MapEdgeInsets(top: 42, leading: 80, bottom: 50, trailing: 80)
+    public static let defaultSelectedFootprint = MapEdgeInsets(top: 46, leading: 88, bottom: 50, trailing: 88)
+    /// The same while the light-direction rays are drawn: the name is above the plate then, so the room is above.
+    public static let nameAboveSelectedFootprint = MapEdgeInsets(top: 78, leading: 88, bottom: 50, trailing: 88)
 
     /// Where the map host keeps its one map for this session, so that however often SwiftUI rebuilds the representable the window
     /// still has exactly one `MKMapView` (DESIGN.md 3.7 acceptance 1). Opaque here: this type imports no MapKit.

@@ -88,12 +88,12 @@ import Testing
     @Test func aSelectedPinMustBeInsideWithTheRoomToSpare() {
         let s = laidOut()
         let id = UUID()
-        // The selected footprint's trailing room is 80: 8 more makes 88, so a pin 85 from the framing's right edge is panned.
-        s.layers.results = [ResultPin(placeID: id, coordinate: at(330 - 85, 250), name: "P", rank: 1, score: 50, window: .goldenEvening)]
+        // The selected footprint's trailing room is 88: 8 more makes 96, so a pin 90 from the framing's right edge is panned.
+        s.layers.results = [ResultPin(placeID: id, coordinate: at(330 - 90, 250), name: "P", rank: 1, score: 50, window: .goldenEvening)]
         s.select(.place(id), from: .map)
         #expect(s.command?.reason == .pinTapped)
         let s2 = laidOut()
-        s2.layers.results = [ResultPin(placeID: id, coordinate: at(330 - 89, 250), name: "P", rank: 1, score: 50, window: .goldenEvening)]
+        s2.layers.results = [ResultPin(placeID: id, coordinate: at(330 - 97, 250), name: "P", rank: 1, score: 50, window: .goldenEvening)]
         s2.select(.place(id), from: .map)
         #expect(s2.command == nil)
     }
@@ -101,7 +101,7 @@ import Testing
     @Test func choosingADayRefitsWhenAStopsPictureIsCutEvenIfItsCoordinateIsVisible() {
         let s = laidOut()
         let trip = UUID()
-        // A stop 20 inside the right edge of the framing area: its picture (a cluster capsule is 46 each side) crosses the edge.
+        // A stop 20 inside the right edge of the framing area: its picture (a cluster capsule is 60 each side) crosses the edge.
         let a = StopPin(tripID: trip, stopID: UUID(), coordinate: at(330 - 20, 200), name: "A", number: 1, day: 0)
         let b = StopPin(tripID: trip, stopID: UUID(), coordinate: at(100, 300), name: "B", number: 2, day: 0)
         s.layers.trip = TripLayer(tripID: trip, activeDay: 0, stops: [a, b], legs: [LegValue(id: "0", day: 0, path: [a.coordinate, b.coordinate], durationText: "9 min")])
@@ -110,7 +110,7 @@ import Testing
         #expect(s.command?.pictureMargin == MapPicture.withSpare(MapPicture.stop))
         let inside = laidOut()
         inside.layers.trip = TripLayer(tripID: trip, activeDay: 0, stops: [
-            StopPin(tripID: trip, stopID: UUID(), coordinate: at(330 - 55, 200), name: "A", number: 1, day: 0), b])
+            StopPin(tripID: trip, stopID: UUID(), coordinate: at(330 - 70, 200), name: "A", number: 1, day: 0), b])
         inside.tripDayChosen(0)
         #expect(inside.command == nil)
     }
@@ -127,7 +127,7 @@ import Testing
         let command = try #require(s.command)
         #expect(command.reason == .tripOpened)
         // The host's edge padding is the framing insets plus this: the stops' pictures plus the room to spare, on every side.
-        #expect(command.pictureMargin == MapEdgeInsets(top: 28, leading: 54, bottom: 28, trailing: 54))
+        #expect(command.pictureMargin == MapEdgeInsets(top: 28, leading: 68, bottom: 28, trailing: 68))
     }
 
     // MARK: F6: a command waits for a map that can run it
