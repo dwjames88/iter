@@ -1,0 +1,262 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import IterFeatures
+import IterConditions
+import IterGoActivity
+import IterModel
+@testable import IterScreens
+
+/// The six key screens (K1 to K6) in the panel, drawn from the sample at the fixed clock and compared with their references in
+/// `Design/snapshots/redesign/screens/`. On a phone (the iOS run) each is drawn at 402 and 375 pt; on the Mac, in the sidebar column, the
+/// inspector and the floating card. Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
+/// A glass sheet and a map do not draw offscreen: the canvas holds the panel's content, the way the shell's surface would carry it.
+@MainActor @Suite(.serialized) struct PanelSnapshotTests {
+    private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation) -> some View {
+        PanelRoot(models: f.models, presentation: presentation)
+    }
+
+    private func size(_ detent: PanelDetent, _ width: CGFloat) -> CGSize { CGSize(width: width, height: PanelSize.height(detent, width: width)) }
+
+    private func variants(_ detent: PanelDetent, wide: Bool = false) -> [PanelVariant] {
+        guard wide else { return [.light] }
+        return detent == .medium ? [.light, .dark, .clock24] : [.light, .dark]
+    }
+
+    // MARK: K1 Home (wireframes 01 to 03)
+
+    @Test func k1Home() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        for width in PanelSize.widths {
+            for detent in PanelDetent.allCases {
+                f.navigator.apply(.home, detent: detent)
+                try await PanelSnapshot.assertMatches(root(f), name: "k1-home-\(Int(width))-\(detent.rawValue)", size: size(detent, width),
+                                                      variants: variants(detent, wide: width == PanelSize.widths[0] && detent != .small))
+            }
+        }
+        #if os(iOS)
+        f.navigator.apply(.home, detent: .large)
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-402-large", size: CGSize(width: 402, height: 1900), variants: [.ax3])
+        #endif
+    }
+
+    @Test func k1HomeEmptyLibrary() async throws {
+        let f = try PanelFixture(empty: true)
+        f.navigator.apply(.home, detent: .medium)
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-empty", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    /// Scores loading: the chips are drawn before any forecast has answered, so they hold their size with a dash.
+    @Test func k1HomeScoresLoading() async throws {
+        let f = try PanelFixture()
+        f.navigator.apply(.home, detent: .medium)
+        f.models.library.setVisiblePlaces([])
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-loading", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    @Test func k1HomeOffline() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        f.models.isOffline = true
+        f.navigator.apply(.home, detent: .medium)
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-offline", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    // MARK: K2 Suggestions (wireframe 04)
+
+    @Test func k2Suggestions() async throws {
+        let f = try PanelFixture()
+        f.find.text = "arch"
+        #expect(await PanelFixture.wait { !f.find.completions.isEmpty && f.scoresAreComplete(f.find.localMatches.map { ($0.place.id, $0.score?.day) }) })
+        f.navigator.apply(.suggest)
+        for width in PanelSize.widths {
+            try await PanelSnapshot.assertMatches(root(f), name: "k2-suggestions-\(Int(width))", size: size(.large, width),
+                                                  variants: width == PanelSize.widths[0] ? [.light, .dark] : [.light])
+        }
+    }
+
+    @Test func k2SuggestionsEmptyField() async throws {
+        let f = try PanelFixture()
+        f.navigator.apply(.suggest)
+        try await PanelSnapshot.assertMatches(root(f), name: "k2-suggestions-empty", size: size(.large, PanelSize.widths[0]))
+    }
+
+    /// The completer failed: rows 1, 2 and 4 stay and one footnote line says so, word for word from the model.
+    @Test func k2SuggestionsCompleterUnavailable() async throws {
+        let f = try PanelFixture()
+        f.find.text = "arch"
+        f.find.completionNotice = .unavailable
+        f.navigator.apply(.suggest)
+        try await PanelSnapshot.assertMatches(root(f), name: "k2-suggestions-unavailable", size: size(.large, PanelSize.widths[0]))
+    }
+
+    // MARK: K3 Results (wireframe 09, the sidebar)
+
+    @Test func k3Results() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.navigator.apply(.results)
+        for width in PanelSize.widths {
+            try await PanelSnapshot.assertMatches(root(f), name: "k3-results-\(Int(width))", size: size(.medium, width),
+                                                  variants: width == PanelSize.widths[0] ? [.light, .dark, .clock24] : [.light])
+        }
+    }
+
+    @Test func k3ResultsSearching() async throws {
+        let f = try PanelFixture()
+        f.find.text = "viewpoints near Canyonlands"
+        f.find.phase = .discovering
+        f.navigator.apply(.results)
+        try await PanelSnapshot.assertMatches(root(f), name: "k3-results-searching", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    @Test func k3ResultsEmpty() async throws {
+        let f = try PanelFixture()
+        f.find.text = "zzzz"
+        f.find.phase = .finished
+        f.navigator.apply(.results)
+        try await PanelSnapshot.assertMatches(root(f), name: "k3-results-empty", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    @Test func k3ResultsFailed() async throws {
+        let f = try PanelFixture()
+        f.find.text = "viewpoints near Canyonlands"
+        f.find.phase = .failed("No source answered.")
+        f.navigator.apply(.results)
+        try await PanelSnapshot.assertMatches(root(f), name: "k3-results-failed", size: size(.medium, PanelSize.widths[0]))
+    }
+
+    // MARK: K4 Place card (wireframes 05, 09, 14)
+
+    /// The card is about 2,300 pt long, so each render is tall enough to show all of it.
+    @Test func k4PlaceCardFromLibrary() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        f.navigator.apply(.place, detent: .large, placeID: f.find.card?.place.id)
+        for width in PanelSize.widths {
+            try await PanelSnapshot.assertMatches(root(f), name: "k4-place-library-\(Int(width))", size: CGSize(width: width, height: 2600),
+                                                  variants: width == PanelSize.widths[0] ? [.light, .dark] : [.light])
+        }
+        f.navigator.apply(.place, detent: .small, placeID: f.find.card?.place.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-library-small", size: size(.small, PanelSize.widths[0]))
+    }
+
+    @Test func k4PlaceCardFromResults() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: true))
+        f.navigator.apply(.place, detent: .large, hasQuery: true, placeID: f.find.card?.place.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-results-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 2600))
+    }
+
+    /// The Mac's floating card (360 wide) and the docked card in a narrow column.
+    @Test func k4PlaceCardWidths() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: true))
+        #if os(macOS)
+        try await PanelSnapshot.assertMatches(PlaceCardView(models: f.models).frame(width: PanelSize.card), name: "k4-place-card-360", size: CGSize(width: PanelSize.card, height: 2200),
+                                              variants: [.light, .dark])
+        #endif
+        f.navigator.apply(.place, detent: .large, hasQuery: true, placeID: f.find.card?.place.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-docked-280", size: CGSize(width: 280, height: 2800))
+    }
+
+    /// Conditions have not answered: the header and actions are there at once, and the modules that need a forecast hold their place.
+    @Test func k4PlaceCardLoading() async throws {
+        let f = try PanelFixture()
+        guard let place = f.mesaArch else { Issue.record("no Mesa Arch"); return }
+        f.models.openPlace(place.id)
+        guard let card = f.find.card else { Issue.record("no card"); return }
+        f.models.conditions[place.id] = ConditionsModel(place: card.place, feed: StalledFeed(), now: { PanelFixture.clock })
+        f.navigator.apply(.place, detent: .large, placeID: place.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
+    }
+
+    // MARK: K5 Trip (wireframes 06, 10, 11)
+
+    @Test func k5TripThursday() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        f.selectThursday()
+        f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
+        for width in PanelSize.widths {
+            try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-\(Int(width))", size: CGSize(width: width, height: 1500),
+                                                  variants: width == PanelSize.widths[0] ? [.light, .dark, .clock24] : [.light])
+        }
+        try await PanelSnapshot.assertMatches(root(f, .inspector), name: "k5-trip-inspector-\(Int(PanelSize.inspector))", size: CGSize(width: PanelSize.inspector, height: 1400),
+                                              variants: [.light, .clock24])
+        #if os(iOS)
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-402", size: CGSize(width: 402, height: 3400), variants: [.ax3])
+        #endif
+    }
+
+    @Test func k5TripOtherDays() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        guard let id = f.canyonCountry?.id else { return }
+        for day in [0, 3] {
+            f.models.buildModel(for: id).selectDay(day)
+            f.navigator.apply(.trip, detent: .large, tripID: id)
+            try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-day\(day + 1)-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 1500))
+        }
+    }
+
+    @Test func k5TripEmpty() async throws {
+        let f = try PanelFixture()
+        guard let recon = f.models.library.trips.first(where: { $0.name == "Moab Recon" }) else { Issue.record("no Moab Recon"); return }
+        let model = f.models.buildModel(for: recon.id)
+        model.open()
+        #expect(await PanelFixture.wait { model.header != nil })
+        f.navigator.apply(.trip, detent: .large, tripID: recon.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-empty", size: size(.large, PanelSize.widths[0]))
+    }
+
+    /// A trip the model cannot find yet: the header's shape in placeholders, never a number.
+    @Test func k5TripLoading() async throws {
+        let f = try PanelFixture()
+        f.navigator.apply(.trip, detent: .large, tripID: UUID())
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-loading", size: size(.large, PanelSize.widths[0]))
+    }
+
+    // MARK: K6 Go (wireframes 07 and 08)
+
+    private func go(_ sample: GoSample, detent: PanelDetent, width: CGFloat, name: String, variants: [PanelVariant] = [.light]) async throws {
+        let f = try PanelFixture(goSample: sample)
+        f.navigator.apply(.go, detent: detent)
+        let height = detent == .small ? PanelSize.goSmall : PanelSize.height(detent, width: width)
+        try await PanelSnapshot.assertMatches(root(f), name: "k6-go-\(name)-\(Int(width))-\(detent.rawValue)", size: CGSize(width: width, height: height), variants: variants)
+    }
+
+    @Test func k6GoLeaveSoon() async throws {
+        for width in PanelSize.widths {
+            for detent in [PanelDetent.small, .medium] {
+                try await go(.leaveSoon, detent: detent, width: width, name: "leaveSoon", variants: width == PanelSize.widths[0] ? [.light, .dark] : [.light])
+            }
+        }
+        try await go(.leaveSoon, detent: .small, width: PanelSize.widths[0], name: "leaveSoon", variants: [.clock24])
+    }
+
+    @Test func k6GoStates() async throws {
+        let w = PanelSize.widths[0]
+        try await go(.armedEarly, detent: .small, width: w, name: "armedEarly")
+        try await go(.leaveNow, detent: .small, width: w, name: "leaveNow")
+        try await go(.drivingOnTime, detent: .small, width: w, name: "drivingOnTime")
+        try await go(.drivingLate, detent: .small, width: w, name: "drivingLate")
+        try await go(.drivingMissed, detent: .small, width: w, name: "drivingMissed")
+        try await go(.atStopShooting, detent: .medium, width: w, name: "atStopShooting")
+        try await go(.atStopStayCost, detent: .small, width: w, name: "atStopStayCost")
+        try await go(.paused, detent: .small, width: w, name: "paused")
+        try await go(.finished, detent: .medium, width: w, name: "finished")
+        try await go(.idle, detent: .small, width: w, name: "idle")
+    }
+}
+
+/// A conditions feed that never answers: the place card's loading state.
+@MainActor
+final class StalledFeed: ConditionsFeed {
+    func state(for placeID: UUID, day: LocalDay) -> ConditionsLoadState { .loading(previous: nil) }
+    func request(_ place: Place, day: LocalDay, priority: ConditionsPriority) {}
+    func refresh(_ place: Place, day: LocalDay, priority: ConditionsPriority) {}
+    func cancel(_ placeID: UUID, day: LocalDay) {}
+    func live(for place: Place) async -> LiveConditions { await withCheckedContinuation { (_: CheckedContinuation<LiveConditions, Never>) in } }
+}
