@@ -58,13 +58,17 @@ public final class ConditionsModel {
     /// The windows of every outlook day whose report is held, the week grid's only input besides astronomy. Not a request: the
     /// outlook the model already asks for fills it.
     var weekWindows: [LocalDay: [LightWindow]] = [:]
+    /// The tier of each report in `weekWindows`: a cell is final (`.ready`) only from a `.complete` one.
+    var weekTiers: [LocalDay: ForecastTier] = [:]
 
     /// Light this week (E15): sunrise, sunset and night across seven days, each cell with its score, confidence, window time and
     /// load state, and which cell is next. Read from the reports the store holds; reading it asks for nothing and moves no day.
-    /// Computed from the model's clock on each read, so the next cell and the day offsets never go stale.
+    /// A score from a report that is not complete yet is `.provisional`, so `.ready` means final (`WeekCell.Load`).
+    /// Computed from the model's clock on each read, so the next cell and the day offsets never go stale. A read costs about
+    /// 0.25 ms in a debug build once each day's astronomy is solved (that part is cached by day, `geometry(for:)`).
     public var week: [WeekRow] {
         ConditionsDerivation.week(place: place, now: now(), selectedDay: selectedDay, focus: selectedWindow ?? headline?.kind, outlookDays: outlookDays,
-                                  windows: weekWindows, geometry: { self.geometry(for: $0) })
+                                  windows: weekWindows, tiers: weekTiers, geometry: { self.geometry(for: $0) })
     }
 
     // MARK: The day
@@ -330,8 +334,10 @@ public final class ConditionsModel {
         let rows = outlookDays.map { ConditionsDerivation.outlookRow(day: $0, today: today, selected: selectedDay, state: states[$0]) }
         if rows != outlook { outlook = rows }
         var held: [LocalDay: [LightWindow]] = [:]
-        for day in outlookDays { if let report = states[day]?.report { held[day] = report.daylight.windows } }
+        var tiers: [LocalDay: ForecastTier] = [:]
+        for day in outlookDays { if let report = states[day]?.report { held[day] = report.daylight.windows; tiers[day] = report.tier } }
         if held != weekWindows { weekWindows = held }
+        if tiers != weekTiers { weekTiers = tiers }
         let best = ConditionsDerivation.whenToGo(rows)
         if best != whenToGo { whenToGo = best }
     }

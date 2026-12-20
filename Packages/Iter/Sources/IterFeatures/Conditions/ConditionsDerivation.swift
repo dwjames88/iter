@@ -85,6 +85,7 @@ enum ConditionsDerivation {
     static func outlookRow(day: LocalDay, today: LocalDay, selected: LocalDay, state: ConditionsLoadState?) -> OutlookRow {
         var row = OutlookRow(day: day, isToday: day == today, isSelected: day == selected, load: .loading, opacity: 0.35)
         guard let report = state?.report else { return row }
+        row.tier = report.tier
         if let best = bestWindow(report.daylight) {
             row.load = .ready
             row.bestKind = best.kind
@@ -108,7 +109,7 @@ enum ConditionsDerivation {
         }
         guard let b = best, let kind = b.bestKind, let score = b.score, let band = b.band, let confidence = b.confidence else { return nil }
         return WhenToGo(day: b.day, kind: kind, score: score, band: band, confidence: confidence,
-                        isProvisional: rows.contains { $0.load == .loading })
+                        isProvisional: rows.contains { $0.load == .loading || $0.isProvisional })
     }
 
     // MARK: Week (E15)
@@ -136,11 +137,14 @@ enum ConditionsDerivation {
     ///   night place, also its night window), so a column whose windows have all ended is not drawn. At 6:20 PM that is tomorrow.
     /// - A cell is `.loading` until its day's report is held (its window time is astronomy and is known at once), `.unavailable`
     ///   with the engine's reason when the report has no score for it, and `.noWindow` where the sun makes no such window.
+    /// - `tiers` holds the tier of each day's report in `windows` (a day with none is not complete). A score is `.ready` only from
+    ///   a `.complete` report, else `.provisional`; a window with no score yet stays `.loading` until then, unless it is over.
     /// - `isNext` marks the place's own window kind on the first day it has not ended; a blue-hour place has no such row, so
     ///   it marks the earliest window of the grid that has not ended.
     /// - `focus` is the window kind the card shows on `selectedDay`.
     static func week(place: Place, now: Date, selectedDay: LocalDay, focus: LightWindowKind?, outlookDays: [LocalDay],
-                     windows: [LocalDay: [LightWindow]], geometry: (LocalDay) -> [(kind: LightWindowKind, span: TimeSpan)]) -> [WeekRow] {
+                     windows: [LocalDay: [LightWindow]], tiers: [LocalDay: ForecastTier] = [:],
+                     geometry: (LocalDay) -> [(kind: LightWindowKind, span: TimeSpan)]) -> [WeekRow] {
         let zone = place.timeZone
         let today = LocalDay(now, in: zone)
         func span(_ day: LocalDay, _ kind: LightWindowKind) -> TimeSpan? { geometry(day).first { $0.kind == kind }?.span }
@@ -171,13 +175,15 @@ enum ConditionsDerivation {
                 var load = WeekCell.Load.loading
                 var natural: TimeSpan?, effective: TimeSpan?
                 var scored: SkyScore?
+                var tier: ForecastTier?
                 if let held = windows[day] {
+                    tier = tiers[day]
                     if let w = held.first(where: { $0.kind == kind }) {
                         natural = w.span
                         effective = w.effectiveSpan
                         switch w.assessment {
-                        case .scored(let s): scored = s; load = .ready
-                        case .unavailable(let why): load = .unavailable(why)
+                        case .scored(let s): scored = s; load = tier == .complete ? .ready : .provisional
+                        case .unavailable(let why): load = tier == .complete || why == .inThePast ? .unavailable(why) : .loading
                         }
                     } else {
                         load = .noWindow
@@ -187,7 +193,7 @@ enum ConditionsDerivation {
                 } else {
                     load = .noWindow
                 }
-                return WeekCell(day: day, dayOffset: today.days(until: day), kind: kind, load: load, score: scored?.value, band: scored?.band,
+                return WeekCell(day: day, dayOffset: today.days(until: day), kind: kind, load: load, tier: tier, score: scored?.value, band: scored?.band,
                                 confidence: scored?.confidence, confidenceValue: scored?.confidenceValue, isLowConfidence: scored?.confidence == .low,
                                 isStale: scored?.isStale ?? false, span: natural, effectiveSpan: effective,
                                 start: natural.map { PlaceMoment($0.start, now: now, zone: zone) },
