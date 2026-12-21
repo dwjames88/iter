@@ -452,14 +452,17 @@ Wireframe: the sidebar in `09-mac-main-place-card`.
 
 Wireframes: `05-iphone-place-card`; Mac: the card in `09-mac-main-place-card`.
 
-One view, `PlaceCardView`, in three containers: the iPhone sheet (pushed), the iPad sidebar (pushed), the Mac floating card (or docked). It replaces both the old Find place card and the old Conditions page.
+One view, `PlaceCardView`, in three containers: the iPhone sheet (pushed), the iPad sidebar (pushed), the Mac floating card (or docked). It replaces both the old Find place card and the old Conditions page. It is the card of any place and of any stop, in one of two orders:
+
+- **A photo spot** (a place whose kind or category is a photo kind, and a stop of kind Photo) keeps the modules below in their order.
+- **A road place** (fuel, food, lodging, rest, parking, any Apple Maps point of interest not of a photo kind, and a stop of kind Sight, Food, Fuel, Rest, Waypoint or Lodging) shows: 1 Header; 2 Actions; 2a This stop and 2b Stay when opened from a trip; **Light here**, one compact module (4.6), at the stop's planned arrival when opened from a trip, else now; **More from Apple Maps**, a row that opens the system place card (2.8), where ratings and hours live; 9 Worth knowing; 10 Look; one **Light and Sky** disclosure, closed, holding modules 3, 3a, 4, 6, 7, 5 and 8 in the photo order; 11 Why this place; 12 Sources. Its Light here figures are module 3's for the same place, day and window.
 
 **Chrome.**
 - A card in any stacked presentation (the iPhone sheet, the iPad sidebar, the iPad inspector, the Mac sidebar when the card is docked, the Mac inspector): the system navigation bar, or the Panel's own bar where the shell asks for it (`showsBars`), and both draw the same. Leading: the system Back, which steps back exactly one level, to the list the card was opened from, at the scroll position it had (acceptance 5), and keeps the edge swipe. Trailing: Share (`ShareLink`). **No Close**: it did what Back does, and two controls for one action is one too many. Owner decision O30 records it. The Panel's iPhone references show the card as the phone shows it: without the Panel's own bar, which the phone does not use. The inline title is the place name, hidden while the large name is on screen (`toolbarTitleDisplayMode(.inline)`).
 - Mac floating card: Share and Close as two 28 pt plain circular buttons at the card's top-trailing corner (fills, not glass: they sit on the card's glass), and **no Back**. Esc closes. It is the only card with a Close, because it is in no stack to go back in; Close steps back one level, to the list it was opened from.
 - Small detent (iPhone): the title bar plus one line: compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h" (`subheadline`).
 
-**Body.** The module numbers are names, used throughout this spec; **the order on screen is 1, 2 (2a), 3 (3a), 4, 6, 7, 5, 8, 9, 10, 11, 12**: the answer, the week, then the sky that explains the score (6, 7), then sun and moon. iPhone sizes, Mac in brackets. Every height is a **minimum**: a module is as tall as its content plus 16 [12] pt of padding on all four sides, and it grows with the text size. Nothing in a module is positioned from its bottom edge.
+**Body.** The module numbers are names, used throughout this spec; **a photo spot's order on screen is 1, 2 (2a, 2b), 3 (3a), 4, 6, 7, 5, 8, 9, 10, 11, 12**: the answer, the week, then the sky that explains the score (6, 7), then sun and moon. iPhone sizes, Mac in brackets. Every height is a **minimum**: a module is as tall as its content plus 16 [12] pt of padding on all four sides, and it grows with the text size. Nothing in a module is positioned from its bottom edge.
 
 | # | Module | Geometry | Content and type | Data |
 |---|---|---|---|---|
@@ -479,7 +482,9 @@ One view, `PlaceCardView`, in three containers: the iPhone sheet (pushed), the i
 
 **Narrow panel** (under 300 pt of content width: the docked Mac card, Slide Over): the action tiles go two by two, by the ActionTile rule; in module 3 "golden until" drops to its own line and the light bar keeps only its sunrise and sunset labels; module 4 labels its rows with symbols alone. Wireframe 14.
 
-A stop opened from a trip shows the same card with a module 2a between 2 and 3: **This stop** (window picker, set-up minutes, walk-in minutes, dwell or shoot-until, note). Its first action tile reads **Remove** in place of Add to Trip ("Remove from Trip" is 104 pt wide and would never fit a tile; the module above it says which trip).
+A stop opened from a trip shows the same card with a module 2a after 2: **This stop**. Its facts line names the trip and day and gives the **three distances**, in tenths inside a trip (6.1): "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls" (from the previous stop, driven that day up to this stop, from the trip's start). Then: **Kind**, a menu: Photo (`camera`), Sight (`ticket`), Food (`fork.knife`), Fuel (`fuelpump`), Rest (`cup.and.saucer`), Waypoint (`smallcircle.filled.circle`), Lodging (`bed.double`); a change of kind sets the default dwell when the dwell still equals the old kind's (Sight 60 min, Food 45, Fuel 15, Rest 15, Waypoint 0 and locked, Photo by its window, Lodging overnight), and the spine's plate shows the kind's symbol (4.4). **Skip this stop**, a `Toggle`: the stop stays on the timeline, greyed, with no number and no times, and its legs are bridged (E25 g). The window picker (Photo only), set-up minutes, walk-in minutes, dwell or shoot-until, note. Its first action tile reads **Remove** in place of Add to Trip ("Remove from Trip" is 104 pt wide and would never fit a tile; the module above it says which trip); the Save tile saves the stop's place.
+
+A lodging stop adds module **2b, Stay**, after 2a: **Nights** (a stepper, 1 to 30) and the dates they cover ("Sat, Jun 12 → Sun, Jun 13 · 1 night", derived); **Total price** (a currency field, two decimals) with "$189.00 per night" beside it; **Confirmation**; **Booking link**; **Notes**; **More from Apple Maps** (the system place card through `stayMapItemID`, which shows the address, phone number, ratings and hours: none of them is Iter's data or stored, 1.7); **Find a Place to Stay** (phase 3); **Remove Booking**. Over the trip's nightly budget a warning StatusLabel reads "Over your $200 budget by $12 a night". The stay is the stop's place; choosing another place moves the lodging stop (Use This Place, phase 3).
 
 **States.**
 
@@ -504,6 +509,9 @@ A stop opened from a trip shows the same card with a module 2a between 2 and 3: 
 7. "Why 58" lists the engine's contributors with their signed points, and every row names its source.
 8. With the sample clock the card for Mesa Arch reads as in wireframe 05: 7:24 AM, 58, "13 h 04 min"; the week grid starts Tue 8 with 58, 81, 82, 75, 27, 82, 83 for sunrise; "Sky at Sunrise · 7:00 AM tomorrow" reads high cloud 44%, low cloud 49%, visibility 12 mi; Why 58, under "Averages over the window, 7:24 AM to 8:05 AM", reads low cloud 50% and visibility 11 mi.
 9. On a 402 × 874 phone at the large detent the header, the actions, Next light and the whole week grid are on the first screen. The card is about 2,300 pt long in all (EST), a little over three screens.
+10. A road place (a fuel stop opened from a trip) shows, in order: Header, Actions, This stop, Light here at its planned arrival, More from Apple Maps, Worth knowing, Look, the closed Light and Sky disclosure, Why this place, Sources. Its Light here figures equal module 3's for the same place, day and window.
+11. A lodging stop shows Stay after This stop; at $189.00 for 1 night and a $200 budget no budget line shows; at $212.00 it reads "Over your $200 budget by $12 a night". No address or phone field exists.
+12. Turning on Skip this stop greys the stop on the timeline with no number and no times, bridges its legs, and changes the day's and the trip's figures in the same frame; Undo restores them.
 
 ### 2.5 Trip
 
