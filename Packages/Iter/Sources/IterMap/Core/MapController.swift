@@ -261,8 +261,9 @@ public final class MapController: NSObject {
 
     func publishViewport(to session: MapSession) {
         let size = mapView.bounds.size
-        if CameraTrace.isOn, MapViewport(width: Double(size.width), height: Double(size.height)) != session.viewport { CameraTrace.log("size \(size)") }
-        session.viewportChanged(MapViewport(width: Double(size.width), height: Double(size.height)))
+        let viewport = MapViewport(width: Double(size.width), height: Double(size.height), free: size.width > 0 ? freeInsets() : .zero)
+        if CameraTrace.isOn, viewport != session.viewport { CameraTrace.log("size \(size) free \(CameraTrace.text(viewport.free))") }
+        session.viewportChanged(viewport)
     }
 
     // MARK: Annotations

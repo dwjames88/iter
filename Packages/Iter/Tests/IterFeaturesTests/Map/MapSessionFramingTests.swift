@@ -321,4 +321,24 @@ import Testing
         await s.framingSettled()
         #expect(s.command?.serial == first.serial + 1 && s.command?.reason == .tripOpened)
     }
+
+    // MARK: What the system has put over the map is covered whatever the shell passed
+
+    @Test func theCameraFramesInsideWhatMapKitLeavesOutEvenWhenTheShellDidNotCountIt() async throws {
+        // The iPad's inspector is a column in the map's safe area; its shell gives the session no inset for it.
+        let s = MapSession()
+        s.framingSettleInterval = .zero
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 72)))
+        s.viewportChanged(MapViewport(width: 1032, height: 1376, free: MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 472)))
+        #expect(s.framingInsets == MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 472), "the larger of the shell's and the system's, edge by edge")
+        // A shell that counts more keeps what it counts.
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 16, leading: 340, bottom: 500, trailing: 72)))
+        #expect(s.framingInsets == MapEdgeInsets(top: 102, leading: 340, bottom: 500, trailing: 472))
+        // The inspector opening changes MapKit's area and no inset of the shell's: the framing is applied again all the same.
+        s.layers.trip = trip()
+        s.tripOpened()
+        let first = try #require(s.command)
+        s.viewportChanged(MapViewport(width: 1032, height: 1376, free: MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 72)))
+        #expect(s.command?.serial == first.serial + 1 && s.command?.reason == .tripOpened)
+    }
 }

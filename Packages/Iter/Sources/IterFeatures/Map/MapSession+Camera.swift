@@ -94,7 +94,7 @@ extension MapSession {
     /// Rule 12. Move Pin starts: centre the pin in the visible map (the framing area).
     public func movePinStarted(at coordinate: Coordinate) {
         guard let projection else { issue(.movePinStarted, .setCenter(coordinate)); return }
-        let rect = projection.framingRect(insets.framing)
+        let rect = projection.framingRect(framingInsets)
         issue(.movePinStarted, .setCenter(projection.centerPutting(coordinate, atCenterOf: rect)))
     }
 
@@ -135,7 +135,7 @@ extension MapSession {
             if reason == .rowChosen { issue(reason, .setCenter(coordinate)) }
             return
         }
-        let rect = projection.framingRect(insets.framing)
+        let rect = projection.framingRect(framingInsets)
         let named = layers.lightDirection == nil ? selectedFootprint : MapPicture.union([selectedFootprint, Self.nameAboveSelectedFootprint])
         let footprint = MapPicture.withSpare(named)
         if projection.contains([coordinate], in: rect, footprint: footprint) { return }

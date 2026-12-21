@@ -119,7 +119,7 @@ public final class MapSession {
 
     // MARK: What the host writes back
 
-    /// The map view's size changed.
+    /// The map view's size, or what MapKit leaves out of its visible area, changed.
     public func viewportChanged(_ new: MapViewport) {
         if viewport != new {
             let hadASize = !viewport.isEmpty
@@ -165,9 +165,17 @@ public final class MapSession {
         if framingChanged { framingAreaChanged() }
     }
 
-    /// The part of the view the framing insets leave: where the camera wants things to be.
+    /// The insets the camera frames inside: the shell's framing insets, and at least what MapKit leaves out of its visible area
+    /// (`MapViewport.free`), so a system column the shell did not count (the iPad's inspector) is not framed under.
+    public var framingInsets: MapEdgeInsets {
+        let f = insets.framing, free = viewport.free
+        return MapEdgeInsets(top: max(f.top, free.top), leading: max(f.leading, free.leading), bottom: max(f.bottom, free.bottom),
+                             trailing: max(f.trailing, free.trailing))
+    }
+
+    /// The part of the view the camera frames in: where it wants things to be.
     var framingArea: CGRect {
-        let f = insets.framing
+        let f = framingInsets
         return CGRect(x: f.leading, y: f.top, width: viewport.width - f.leading - f.trailing, height: viewport.height - f.top - f.bottom)
     }
 

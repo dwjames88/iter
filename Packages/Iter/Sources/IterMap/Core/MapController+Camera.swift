@@ -94,6 +94,19 @@ extension MapController {
         return CGRect(x: bounds.minX + safe.left, y: bounds.minY + safe.top, width: bounds.width - safe.left - safe.right, height: bounds.height - safe.top - safe.bottom)
     }
 
+    /// How far in from each edge of the view MapKit's own visible area is, plus the 16 pt margin and, on the trailing side, the control
+    /// column (`MapViewport.free`), to the half point so that a hair's difference is not a change. Leading and trailing, mirrored for
+    /// right-to-left layouts.
+    func freeInsets() -> MapEdgeInsets {
+        let b = mapView.bounds, v = visibleArea()
+        func half(_ x: CGFloat) -> Double { (Double(max(0, x)) * 2).rounded() / 2 }
+        let margin = MapInsetsPolicy.framingMargin, controls = MapInsetsPolicy.controlColumn(cell: MapInsetsPolicy.platformCell)
+        let (left, right) = (half(v.minX - b.minX), half(b.maxX - v.maxX))
+        let leading = isRightToLeft ? right : left, trailing = isRightToLeft ? left : right
+        return MapEdgeInsets(top: half(v.minY - b.minY) + margin, leading: leading + margin, bottom: half(b.maxY - v.maxY) + margin,
+                             trailing: trailing + margin + controls)
+    }
+
     func point(of p: MKMapPoint) -> CGPoint { mapView.convert(p.coordinate, toPointTo: mapView) }
 
     /// The coordinate to hand `setCenter` so that `coordinate` ends at the middle of the view, which is where the session's pans mean to
@@ -120,9 +133,10 @@ extension MapController {
 
     // MARK: Framing
 
-    /// The framing area in the view's points: the view less the session's framing insets, mirrored for right-to-left layouts.
+    /// The framing area in the view's points: the view less the session's framing insets (`MapSession.framingInsets`), mirrored for
+    /// right-to-left layouts.
     func framingArea(_ session: MapSession) -> CGRect {
-        let f = session.insets.framing, size = mapView.bounds.size
+        let f = session.framingInsets, size = mapView.bounds.size
         let (left, right) = isRightToLeft ? (f.trailing, f.leading) : (f.leading, f.trailing)
         return CGRect(x: left, y: f.top, width: size.width - left - right, height: size.height - f.top - f.bottom)
     }

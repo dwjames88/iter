@@ -78,6 +78,7 @@ import Testing
 
     @Test func noLabelIsWiderThanTheWidestAndNoneIsNarrowerThanItIsHigh() {
         let widest = StopClusterLabel.widest.capsuleWidth
+        print("stop-cluster: the widest capsule is \(widest) pt (\(StopClusterLabel.widest.text) \(StopClusterLabel.widest.symbols)); \"10, 12, 14\" with the bed and the house is \(StopClusterLabel(numbers: [10, 12, 14], hasLodging: true, hasStart: true).capsuleWidth), \"10, 12 +10\" with the bed \(StopClusterLabel(numbers: [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32], hasLodging: true, hasStart: false).capsuleWidth)")
         for label in labels() {
             #expect(label.capsuleWidth <= widest, "\(label.text) \(label.symbols): \(label.capsuleWidth) against \(widest)")
             #expect(label.capsuleWidth >= Double(PinMetrics.stopClusterHeight))

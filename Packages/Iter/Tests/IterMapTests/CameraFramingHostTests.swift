@@ -158,12 +158,26 @@ import AppKit
         return (min(slackX, slackY), off)
     }
 
-    func expectFramed(_ h: Host, _ pictures: CGRect, _ what: String) {
+    /// Whether the pictures at the finest end of the next zoom bucket up would still fit the room: if they do not, the fit is as tight as
+    /// the clustering lets it be (what is drawn changes at a bucket's edge, so a zoom between the two does not exist).
+    func nextBucketFits(_ h: Host, _ fit: CameraFit) -> Bool {
+        let bucket = h.controller.clusterCamera()!.key.bucket + 1
+        let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: PinClusterer.scale(ofBucket: bucket))
+        return e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
+    }
+
+    /// The pictures are inside the room, centred, and tight: no more than 24 pt to spare where the zoom is decided, unless the next zoom
+    /// bucket up (a quarter of a level, where the clustering changes) does not fit (`fit` says what was asked).
+    func expectFramed(_ h: Host, _ pictures: CGRect, _ what: String, fit: CameraFit? = nil) {
         #expect(!pictures.isNull, "\(what): nothing is drawn")
         let room = h.room.insetBy(dx: -0.75, dy: -0.75)
         #expect(room.contains(pictures), "\(what): the pictures \(pictures) are not inside the framing area with 8 pt to spare \(h.room)")
         let (slack, off) = report(h, pictures, what)
-        #expect(slack <= 24, "\(what): \(slack) pt to spare in the dimension that decides the zoom; it should be 24 at most")
+        if slack > 24, let fit {
+            #expect(!nextBucketFits(h, fit), "\(what): \(slack) pt to spare and the next zoom bucket would have fit")
+        } else {
+            #expect(slack <= 24, "\(what): \(slack) pt to spare in the dimension that decides the zoom; it should be 24 at most")
+        }
         #expect(slack >= -0.75)
         #expect(abs(off.x) <= 1.5 && abs(off.y) <= 1.5, "\(what): the pictures are \(off) off the middle of the framing area")
     }
@@ -210,7 +224,8 @@ import AppKit
         }
     }
 
-    /// Trips of every shape, on both: always inside, never more than 24 pt of slack where the zoom is decided, centred.
+    /// Trips of every shape, on both: always inside, centred, and never more than 24 pt of slack where the zoom is decided unless the
+    /// next zoom bucket up would not fit.
     @Test func manyTripsAreFramedTightAndInside() {
         var rng = SplitMix64(seed: 0xCA3E_2026)
         for round in 0..<8 {
@@ -229,7 +244,8 @@ import AppKit
                 h.session.layers.trip = trip
                 h.session.tripOpened()
                 h.run()
-                expectFramed(h, h.pictures(h.isStop), "trip \(round) of \(n) stops, spread \(String(format: "%.2f", spread)), \(name)")
+                guard case .fit(let fit)? = h.session.command?.action else { Issue.record("expected a fit"); return }
+                expectFramed(h, h.pictures(h.isStop), "trip \(round) of \(n) stops, spread \(String(format: "%.2f", spread)), \(name)", fit: fit)
             }
         }
     }
@@ -331,6 +347,28 @@ import AppKit
         h.run()
         #expect(h.controller.statistics.commandsRun == commands, "no command after the user moved the map")
         #expect(abs(h.controller.mapView.centerCoordinate.latitude - centre.latitude) < 1e-6)
+    }
+
+    /// The iPad: the inspector is a column in the map's safe area and its shell gives the session no inset for it, so the trip was
+    /// framed across the whole view, partly under the inspector (`ipad-trip.png`).
+    @Test func aSystemColumnTheShellDidNotCountIsNotFramedUnder() {
+        let size = CGSize(width: 1032, height: 1376)
+        let h = Host(size: size, insets: MapInsets(mark: MapEdgeInsets(trailing: 400), framing: MapEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 72)))
+        defer { h.close() }
+        let visible = h.controller.visibleArea()
+        #expect(abs(visible.maxX - 632) < 1, "setup: MapKit leaves the 400 pt column out: \(visible)")
+        h.session.layers.trip = appTrip()
+        h.session.tripOpened()
+        h.run()
+        let columnEdge = 632 - 16 - MapInsetsPolicy.controlColumn(cell: MapInsetsPolicy.platformCell)
+        #expect(abs(Double(h.area.maxX) - columnEdge) < 0.01, "the framing area ends before the column, its margin and the controls: \(h.area)")
+        expectFramed(h, h.pictures(h.isStop), "the trip on the iPad with the inspector open")
+        // The inspector goes: nothing of the shell's changes, MapKit's area does, and the trip is framed again in the wider one.
+        h.session.setInsets(MapInsets(mark: .zero, framing: h.session.insets.framing))
+        h.controller.sync()
+        h.run()
+        expectFramed(h, h.pictures(h.isStop), "the trip on the iPad, inspector closed")
+        #expect(h.pictures(h.isStop).maxX > 632, "it uses the room")
     }
 
     @Test func aFitSentWhileTheAreaIsTooSmallRunsWhenItIsUsable() {
