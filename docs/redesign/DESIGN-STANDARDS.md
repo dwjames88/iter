@@ -236,7 +236,7 @@ What it does **not** buy: the 27 slider, readability and refraction changes come
 - iPhone: a search tab (G21), or a search field in the bottom toolbar if there is no tab bar.
 - iPad and Mac: `.searchable` on the split view (trailing toolbar). Use `.sidebar` placement only when search filters what the sidebar shows, or a search item in the sidebar for a dedicated discovery area.
 - Never a hand-drawn glass capsule.
-- Search starts as people type and offers recents and suggestions. The placeholder says what can be found ("Places, spots or a request").
+- Search starts as people type and offers recents and suggestions. The placeholder says what can be found and done, whole at every width ("Search or plan a trip"; DESIGN.md 2.1).
 - Apple: [Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields) (June 2026); [Adopting Liquid Glass, Search](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass); [Maps](https://developer.apple.com/design/human-interface-guidelines/maps) (search plus category filters).
 - API: `searchable(text:placement:prompt:)` [iOS 15 / macOS 12], `SearchFieldPlacement.sidebar` [macOS], `searchToolbarBehavior(.minimize)` [iOS 26], `searchSuggestions`.
 - Check: on iPhone, tapping search raises the field above the keyboard. On Mac, the field is the system's, with the system clear button and focus ring, and ⌘F focuses it.
