@@ -198,6 +198,10 @@ public final class MapSession {
         }
     }
 
+    /// Returns when the framing area has held still and the framing has been applied to it (or there was nothing to apply): what a test
+    /// waits for instead of the clock.
+    func framingSettled() async { await settleTask?.value }
+
     /// Applies the latest framing again, unless what it framed is no longer shown (a closed trip, a new search): then there is nothing
     /// to frame and the camera stays.
     func reframe() {

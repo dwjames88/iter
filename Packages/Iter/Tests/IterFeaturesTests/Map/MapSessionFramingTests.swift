@@ -199,11 +199,11 @@ import Testing
         let first = try #require(s.command)
         for i in 1...20 { s.setInsets(inset(bottom: 300 + Double(i) * 8)) }   // the sheet's top, followed every few points
         #expect(s.command == first, "nothing moves while the area is still changing")
-        try await Task.sleep(for: .milliseconds(120))
+        await s.framingSettled()
         let again = try #require(s.command)
         #expect(again.serial == first.serial + 1, "one command, not twenty")
         #expect(again.reason == .tripOpened && again.action == first.action, "the same framing, now against the new area")
-        try await Task.sleep(for: .milliseconds(80))
+        await s.framingSettled()
         #expect(s.command == again, "and no more")
     }
 
@@ -213,7 +213,7 @@ import Testing
         s.searchSubmitted()
         let search = try #require(s.command)
         s.setInsets(inset(bottom: 400))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command?.reason == .searchSubmitted && s.command?.action == search.action && s.command?.serial == search.serial + 1)
     }
 
@@ -222,12 +222,12 @@ import Testing
         let first = try #require(s.command)
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
         s.setInsets(inset(bottom: 400))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == first, "the user moved the map: no change of the area moves it back")
         // A new framing command is a new framing.
         s.tripOpened()
         s.setInsets(inset(bottom: 300))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command?.reason == .tripOpened && s.command?.serial == first.serial + 2)
     }
 
@@ -236,7 +236,7 @@ import Testing
         let first = try #require(s.command)
         s.setInsets(inset(bottom: 400))
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == first)
     }
 
@@ -245,7 +245,7 @@ import Testing
         s.zoomIn()
         let zoom = try #require(s.command)
         s.setInsets(inset(bottom: 400))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == zoom, "the zoom moved the camera off the framing")
     }
 
@@ -255,7 +255,7 @@ import Testing
         s.firstLaunch(storedRegion: nil, userLocation: Self.moab)
         let launch = try #require(s.command)
         s.setInsets(inset(bottom: 400))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == launch, "dragging the sheet on Home with nothing shown leaves the map alone (3.6)")
     }
 
@@ -263,7 +263,7 @@ import Testing
         let s = laidOut()
         s.framingSettleInterval = .milliseconds(30)
         s.setInsets(inset(bottom: 480))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == nil)
     }
 
@@ -276,7 +276,7 @@ import Testing
         #expect(s.command?.reason == .panelChanged, "rule 5, at once")
         guard case .setCenter? = s.command?.action else { Issue.record("a pan, never a zoom or a fit"); return }
         let pan = s.command
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == pan && s.command != before, "and the framing is not applied on top of it")
     }
 
@@ -285,7 +285,7 @@ import Testing
         let first = try #require(s.command)
         s.layers.trip = nil   // the trip was closed
         s.setInsets(inset(bottom: 400))
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command == first)
     }
 
@@ -318,7 +318,7 @@ import Testing
         let s = framed()
         let first = try #require(s.command)
         s.viewportChanged(MapViewport(width: 600, height: 800))   // the window was widened
-        try await Task.sleep(for: .milliseconds(100))
+        await s.framingSettled()
         #expect(s.command?.serial == first.serial + 1 && s.command?.reason == .tripOpened)
     }
 }
