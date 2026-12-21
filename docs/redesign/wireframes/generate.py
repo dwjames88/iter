@@ -226,8 +226,8 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
     fs_head = 13 if mac else 17
     fs_sub = 11 if mac else 15
     fs_foot = 10 if mac else 13
-    lane = 60 if mac else 76                    # holds "10:40 AM"
-    spine = x + m + lane + (18 if mac else 22)        # 8 pt clear between the lane and the stop plate
+    lane = 62 if mac else 78                    # the measured advance width of "10:40 AM"
+    spine = x + m + lane + (18 if mac else 20)        # 114 [92] from the edge: the plate about 8 [9] pt clear of the times' ink
     cx = spine + (16 if mac else 20)
     right = x + w - m
     k = 0.72 if mac else 1.0
