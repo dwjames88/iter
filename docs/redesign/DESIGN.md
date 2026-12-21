@@ -438,7 +438,7 @@ A stop opened from a trip shows the same card with a module 2a between 2 and 3: 
 | State | What shows |
 |---|---|
 | Loading | Header and actions at once (they need no network). Modules 3 to 8 as placeholders of their final height. Nothing shifts when data lands |
-| Quick forecast | Module 3's foot reads "Quick forecast from MET Norway. NOAA loading…" in place of the source line, with no separate line; the status beside the chip says "Quick forecast" in place of the confidence word; the chip and every week cell whose score is quick carry the dash until the full forecast replaces it |
+| Quick forecast | Module 3's foot reads "Quick forecast from MET Norway. NOAA loading…" (until phase 2 gives the model the sources still loading, "Quick forecast from MET Norway. More sources loading…") in place of the source line, with no separate line; the status beside the chip says "Quick forecast" in place of the confidence word; the chip and every week cell whose score is quick carry the dash until the full forecast replaces it |
 | Stale | Chip with the clock mark; foot "Stale, as of 6:29 AM"; a Refresh button in the foot |
 | Offline | Offline row under the header; modules show last good values with ages; module 8 hidden |
 | Out of coverage, or no forecast | Module 3 keeps the time and the light bar (computed on the device) and replaces the score with "No forecast for this place" and the reason; modules 6 to 8 hidden; sun and moon still work |
