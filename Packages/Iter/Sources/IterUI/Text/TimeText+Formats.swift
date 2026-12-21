@@ -46,6 +46,14 @@ public extension TimeText {
         }
     }
 
+    /// A day as a line that names it once: "tomorrow, Tue, Dec 8" for yesterday, today, tonight and tomorrow; any other day is its date line
+    /// alone ("Thu, Dec 10"), which already names the weekday, so no word is said twice.
+    static func dayAndDate(_ day: LocalDay, today: LocalDay, isNight: Bool = false, locale: Locale = .current) -> String {
+        let date = dateLine(day, today: today, locale: locale)
+        guard (-1...1).contains(today.days(until: day)) else { return date }
+        return "\(dayWord(day, today: today, isNight: isNight, locale: locale)), \(date)"
+    }
+
     /// The day word for the day of an instant, with the zone's abbreviation after it when the zone is not the device's
     /// ("tomorrow · PST"). Nil when the day is today and the zone is the device's: nothing to say.
     static func dayCaption(_ date: Date, in zone: TimeZone, now: Date, isNight: Bool = false, device: TimeZone = .autoupdatingCurrent,

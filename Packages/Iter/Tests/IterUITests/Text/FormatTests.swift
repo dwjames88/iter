@@ -39,6 +39,13 @@ struct FormatTests {
         #expect(plain(TimeText.clock(t, in: pacific, device: pacific, locale: us)) == "3:59 PM")
     }
 
+    /// A day is named once: "tomorrow, Tue, Dec 8", but Thursday is "Thu, Dec 10", not "Thu, Thu, Dec 10".
+    @Test func aDayAndItsDateNameTheDayOnce() {
+        func line(_ d: Int, night: Bool = false) -> String { TimeText.dayAndDate(LocalDay(year: 2026, month: 12, day: d), today: today, isNight: night, locale: us) }
+        #expect(line(7) == "today, Mon, Dec 7" && line(7, night: true) == "tonight, Mon, Dec 7" && line(8) == "tomorrow, Tue, Dec 8")
+        #expect(line(10) == "Thu, Dec 10" && line(19) == "Sat, Dec 19")
+    }
+
     @Test func dayWords() {
         func word(_ d: Int, night: Bool = false) -> String { TimeText.dayWord(LocalDay(year: 2026, month: 12, day: d), today: today, isNight: night, locale: us) }
         #expect(word(7) == "today" && word(7, night: true) == "tonight" && word(8) == "tomorrow")
