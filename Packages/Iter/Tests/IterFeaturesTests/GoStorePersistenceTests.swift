@@ -72,6 +72,31 @@ struct GoStorePersistenceTests {
         #expect(rig.persistence.activeRun(tripID: goID(100))?.id == runID)
     }
 
+    /// At launch the engine-state file of a run nothing will resume is deleted (it holds the last Apple Maps drive time); the file of the
+    /// run each trip would pick back up stays, and the sidecars beside them are not touched.
+    @Test func anAbandonedRunsEngineStateIsSweptAtLaunchAndAnActiveRunsIsKept() throws {
+        let rig = try GoRig()
+        let store = try #require(rig.store)
+        let p = StoreRunPersistence(store: store, directory: rig.directory)
+        let tripA = store.trips.create(name: "A", startDay: LocalDay(year: 2027, month: 1, day: 1), dayCount: 1).id
+        let tripB = store.trips.create(name: "B", startDay: LocalDay(year: 2027, month: 1, day: 1), dayCount: 1).id
+        let started = UUID(), active = UUID(), finished = UUID(), orphan = UUID()
+        p.save(PersistedRun(id: started, tripID: tripA, stateRaw: "active", startedAt: goH(7)))      // abandoned: a later run replaced it
+        rig.clock.set(goH(9))
+        p.save(PersistedRun(id: active, tripID: tripA, stateRaw: "active", startedAt: goH(8)))
+        p.save(PersistedRun(id: finished, tripID: tripB, stateRaw: "finished", startedAt: goH(8), endedAt: goH(12)))
+        // `orphan` has no record at all (its trip was deleted).
+        let states = FileEngineStateStore(directory: rig.directory)
+        for run in [started, active, finished, orphan] { states.save(GoEngineState(), runID: run) }
+        p.saveSidecar(RunSidecar(pausedFrom: .atStop), runID: finished)
+
+        p.removeAbandonedEngineState(from: states)
+
+        #expect(states.load(runID: active) != nil)
+        #expect(states.load(runID: started) == nil && states.load(runID: finished) == nil && states.load(runID: orphan) == nil)
+        #expect(p.loadSidecar(runID: finished)?.pausedFrom == .atStop)
+    }
+
     @Test func aFreshInstanceFindsTheRunAndItsSidecar() throws {
         let rig = try GoRig()
         let store = try #require(rig.store)

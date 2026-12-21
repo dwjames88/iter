@@ -63,12 +63,14 @@ final class GoController {
         let directory = support.appendingPathComponent("Go", isDirectory: true)
         let snapshotStore: any GoSnapshotStoring = AppGroupSnapshotStore().map { $0 as any GoSnapshotStoring }
             ?? InMemorySnapshotStore()
+        let persistence = StoreRunPersistence(store: container.library, directory: directory)
+        let engineState = FileEngineStateStore(directory: directory)
+        persistence.removeAbandonedEngineState(from: engineState)   // once per launch
         return GoEngineDependencies(
             clock: SystemSourceClock(), routing: container.routing, conditions: container.conditionsService,
             location: CoreLocationLiveLocation(), notifications: UserNotificationScheduler(), activity: ActivityKitController(),
             snapshotStore: snapshotStore, widgetReloader: WidgetKitReloader(),
-            persistence: StoreRunPersistence(store: container.library, directory: directory),
-            engineState: FileEngineStateStore(directory: directory), power: DevicePowerMonitor(), background: BackgroundTaskScheduler())
+            persistence: persistence, engineState: engineState, power: DevicePowerMonitor(), background: BackgroundTaskScheduler())
     }
 
     private static func temporaryDirectory() -> URL {
