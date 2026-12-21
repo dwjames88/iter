@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import IterFeatures
 import IterConditions
@@ -184,10 +185,100 @@ import IterUI
         #expect(conditions.week.first { $0.kind == .goldenMorning }?.cells.first?.isSelected == true)
         let hour = try #require(conditions.hours.last { $0.time <= w.span.start })
         #expect(Int(((hour.cloudHigh ?? 0) * 100).rounded()) == 44 && Int(((hour.cloudLow ?? 0) * 100).rounded()) == 49)
-        #expect(abs((hour.visibilityKm ?? 0) - 18.5) < 0.1 && abs((hour.windMs ?? 0) - 5.0) < 0.1 && abs((hour.tempC ?? 9) - -0.2) < 0.1 && Int(((hour.precipChance ?? 0) * 100).rounded()) == 17,
-                "the Sky module's right column: 11 mi, 11 mph, 32°F, 17%")
+        // The Sky module's right column reads this hour (D2): 18.53 km is 11.515 mi, so 12 mi; 11 mph, 32°F, 17%.
+        #expect(abs((hour.windMs ?? 0) - 5.0) < 0.1 && abs((hour.tempC ?? 9) - -0.2) < 0.1 && Int(((hour.precipChance ?? 0) * 100).rounded()) == 17)
+        let visibility = try #require(hour.visibilityKm)
+        #expect(p(TimeText.distance(kilometers: visibility, locale: Self.us)) == "12 mi", "Sky at Sunrise · 7:00 AM: visibility \(visibility) km")
         #expect(p(NumberText.temperature(celsius: hour.tempC ?? 0, locale: Self.us)) == "32°F" && p(NumberText.wind(metersPerSecond: hour.windMs ?? 0, fromDegrees: hour.windDirDeg, locale: Self.us)) == "11 mph WSW")
-        #expect(p(TimeText.distance(kilometers: 18.5, locale: Self.us)) == "11 mi", "18.5 km is 11.5 mi")
+        // Why 58 reads the window's averages (D2): visibility 18.48 km, 11 mi; low cloud 50%; under the caption that says so.
+        let factors = Dictionary(uniqueKeysWithValues: w.contributors.map { ($0.factor, PlaceText.factor($0, locale: Self.us)) })
+        let whyVisibility = try #require(factors[.visibility]), whyLowCloud = try #require(factors[.lowCloud])
+        #expect(p(whyVisibility.value) == "11 mi" && p(whyLowCloud.value) == "50%", "\(factors)")
+        #expect(p(PlaceText.whyCaption(w, zone: place.timeZone, locale: Self.us)) == "Averages over the window, 7:24 AM to 8:05 AM")
+    }
+
+    /// M1: the selected week cell is the one for the selected day and the window the card shows, in any column; Thursday's card gives the
+    /// Thursday figures, "7:34 AM, 9 min after sunrise" (D1, 7:25 AM to 7:34 AM).
+    @Test func aWeekCellChosenOffTheFirstColumnDrivesTheCard() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let place = try #require(f.find.card?.place), conditions = f.models.conditionsModel(for: place)
+        let thursday = try #require(conditions.week.first { $0.kind == .goldenMorning }?.cells.first { $0.day == LocalDay(year: 2026, month: 12, day: 10) })
+        conditions.select(thursday)
+        #expect(await PanelFixture.wait { conditions.headlineWindow.map { LocalDay($0.span.start, in: place.timeZone) == thursday.day && $0.effectiveSpan != nil } == true })
+        let selected = try #require(WeekModule(conditions: conditions, isNarrow: false).selection(conditions.week))
+        #expect(selected == WeekGrid.Selection(column: thursday.dayOffset, kind: .goldenMorning) && thursday.dayOffset == 3, "\(selected): the week counts from today, Monday")
+        #expect(conditions.week.flatMap(\.cells).filter(\.isSelected).map(\.day) == [thursday.day])
+        let detail = try #require(conditions.headlineWindow)
+        let line = try #require(PlaceText.terrainLine(detail, zone: place.timeZone, locale: Self.us))
+        #expect(p(line) == "Sun clears the ridge at 7:34 AM, 9 min after sunrise")
+        #expect(p(TimeText.time(detail.span.start, in: place.timeZone, locale: Self.us)) == "7:25 AM", "the sunrise window of Thursday, not Tuesday's 7:24 AM")
+    }
+
+    /// S4: Now shows the live score beside the forecast's when there is a live reading.
+    @Test func nowShowsTheLiveScoreBesideTheForecast() async throws {
+        let f = try PanelFixture()
+        guard let place = f.mesaArch else { Issue.record("no Mesa Arch"); return }
+        f.models.openPlace(place.id)
+        let card = try #require(f.find.card)
+        let conditions = await f.installLiveConditions(for: card.place)
+        #expect(await PanelFixture.wait { conditions.observation != nil })
+        let reading = try #require(conditions.live?.reading)
+        #expect(reading.score == 64 && reading.forecastScore == 58)
+        #expect(conditions.observation.map { !$0.isOld } == true, "the Now module draws only for an observation under 90 min old")
+    }
+
+    /// L9: one row per distinct source, with what it supplies; a sample run's figures are one row, which were one line each.
+    @Test func theSourcesModuleIsOneRowPerDistinctSource() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let place = try #require(f.find.card?.place), conditions = f.models.conditionsModel(for: place)
+        let facts = conditions.freshness
+        #expect(facts.count > 1)
+        for g in conditions.freshnessGroups {
+            let rows = PlaceText.sourceRows(g.facts)
+            #expect(Set(rows.map(\.fact.displayName)).count == rows.count, "no two rows name the same source")
+            #expect(rows.flatMap(\.supplies).count == g.facts.count, "every figure is named once, under its source")
+        }
+        let sample = PlaceText.sourceRows(facts)
+        #expect(sample.count == 1 && sample[0].supplies.count == facts.count && p(sample[0].fact.displayName) == "Sample data", "\(sample.map(\.supplies))")
+    }
+
+    /// L3: the foot is one line in every state: "Quick forecast from MET Norway", and in a sample run "Quick forecast · Sample data". The module
+    /// below it cannot move when the full forecast lands, so the foot row is as tall quick as final, at every width.
+    @Test func theQuickFootIsOneLineAndTheFootRowKeepsItsHeight() async throws {
+        #expect(p(PlaceText.quickFoot(sourceName: "MET Norway", isSample: false, locale: Self.us)) == "Quick forecast from MET Norway")
+        #expect(p(PlaceText.quickFoot(sourceName: "Sample data", isSample: true, locale: Self.us)) == "Quick forecast · Sample data")
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let place = try #require(f.find.card?.place)
+        let final = f.models.conditionsModel(for: place)
+        let quick = f.installProvisionalConditions(for: place)
+        #expect(await PanelFixture.wait { quick.headline != nil })
+        #expect(final.headline?.isProvisional == false && quick.headline?.isProvisional == true)
+        func foot(_ conditions: ConditionsModel, width: CGFloat) async throws -> CGFloat {
+            try await PanelSnapshot.height(NextLightModule(conditions: conditions, now: f.models.now, isNarrow: width < PanelMetrics.narrowBelow, isSample: true,
+                                                           showsWhy: .constant(false)).footRow.environment(\.locale, Self.us).frame(width: width), width: width)
+        }
+        let line = try await PanelSnapshot.height(Text("Wg").font(IterFont.footnote), width: 300)
+        for width in [338, 311, 312, 232] as [CGFloat] {
+            let a = try await foot(final, width: width), b = try await foot(quick, width: width)
+            // One row where the link shares it, two (the foot, then the link) where it does not: never a foot that wraps.
+            let rows: CGFloat = width < 260 ? 3 : 2
+            #expect(a == b && a > 0 && a < rows * line, "at \(width) pt the foot row is \(a) final and \(b) quick, a line being \(line)")
+        }
+    }
+
+    /// L5: while a drive of the trip is loading, the totals that depend on it are "–": the header's Driving and Distance and the day's driving.
+    @Test func totalsAreDashesWhileDrivesLoad() async throws {
+        let f = try PanelFixture()
+        let model = try #require(f.stallDrives())
+        model.open()
+        #expect(await PanelFixture.wait(.seconds(30)) { !model.rows.isEmpty && model.isLoadingDrives })
+        #expect(model.rows.contains(where: TripTimeline.isLoadingDrive))
+        let ready = try PanelFixture()
+        #expect(await ready.settleTrip())
+        #expect(!ready.models.buildModel(for: try #require(ready.canyonCountry).id).rows.contains(where: TripTimeline.isLoadingDrive))
     }
 
     // MARK: A score from an incomplete forecast is never drawn as final
@@ -210,7 +301,7 @@ import IterUI
         let cells = conditions.week.flatMap(\.cells)
         #expect(!cells.isEmpty && cells.allSatisfy { $0.isProvisional && $0.score != nil }, "provisional cells keep their score")
         #expect(cells.allSatisfy { PanelMapping.weekCell($0).isLowConfidence && PanelMapping.weekCell($0).score == $0.score }, "and are drawn dashed, never blanked")
-        #expect(conditions.headline.map { $0.tier != .complete } == true)
+        #expect(conditions.headline?.isProvisional == true)
     }
 
     // MARK: Trip, Thursday Dec 10 (SAMPLE-DATA 4; wireframe 06)
@@ -234,7 +325,7 @@ import IterUI
                 return "\(arriveBy.map(t) ?? s.arriveAbout.map { "about " + t($0) } ?? s.time.map(t) ?? "–:––") \(s.name)" + (arriveBy != nil ? " · \(s.dwellMinutes) min stop" : "")
             }
             let line = s.windowStart.flatMap { start in s.lightEndsAt.map { StopWindowLine.parts(s.session, end: $0, zone: zone, locale: l) }.map { "\(t(start)) \(s.number) \($0.name) · \($0.detail)" } } ?? s.name
-            return line + " \(s.name) \(s.score.map(String.init) ?? "–")" + (s.terrainNote.map { " · " + RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: l) } ?? "")
+            return line + " \(s.name) \(s.score.map(String.init) ?? "–")" + (s.terrainNote.map { " · " + RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: l) } ?? "")
         }
     }
 
@@ -351,6 +442,34 @@ import IterUI
         #expect(late.drawn.contains("golden\u{00A0}hour\u{00A0}"), "inside a part every space is a no-break space")
         let stop = tray(.atStopStayCost).line
         #expect(stop.parts.count == 2 && stop.window == 0 && stop.withoutWindow.parts.count == 1)
+        // N-S11: "after golden hour ends at 6:28 PM" is the missed line's window part, dropped before the line would wrap.
+        let missed = tray(.drivingMissed).line
+        #expect(p(missed.spoken) == "after golden hour ends at 6:28 PM · Dead Horse Point" && missed.window == 0 && p(missed.withoutWindow.spoken) == "Dead Horse Point")
+    }
+
+    /// L8: a title on two lines never leaves one word on the second: "is finished" stays together.
+    @Test func theFinishedTitleKeepsItsLastTwoWordsTogether() {
+        let finished = tray(.finished).line
+        #expect(p(finished.spoken) == "Canyonlands Weekend is finished")
+        #expect(finished.drawn == "Canyonlands Weekend is\u{00A0}finished")
+    }
+
+    /// L4: the small detent is the tray plus the air under the facts, rounded up to a whole point: 4 pt in the sheet and 16 on the Mac and iPad.
+    @Test func theGoTrayHeightIsAWholePointAndItsAirFollowsThePresentation() async throws {
+        let f = try PanelFixture(goSample: .drivingMissed)
+        f.navigator.apply(.go, detent: .small)
+        func height(_ presentation: PanelPresentation) async throws -> CGFloat {
+            try await PanelSnapshot.goTrayHeight(PanelRoot(models: f.models, presentation: presentation), width: 402)
+        }
+        let sheet = try await height(.sheet), sidebar = try await height(.sidebar)
+        #expect(sheet > 0 && sheet == sheet.rounded(.up) && sidebar == sidebar.rounded(.up) && sheet <= PanelMetrics.goTrayCap)
+        #expect(sidebar - sheet == 12, "the sidebar's 16 pt against the sheet's 4: \(sidebar) and \(sheet)")
+    }
+
+    /// L11: the station's id is its first word only when that is an airport code.
+    @Test func aStationNameThatDoesNotBeginWithACodeShowsNoId() {
+        #expect(GoTrayText.stationID("KCNY Canyonlands Field") == "KCNY")
+        #expect(GoTrayText.stationID("Canyonlands Field") == nil && GoTrayText.stationID("KCNYX Field") == nil && GoTrayText.stationID(nil) == nil)
     }
 
     /// Paused says "Paused" as its status and carries the trip name with Resume; nothing is left empty (S13).
@@ -377,7 +496,8 @@ import IterUI
         conditions.beginViewing()
         #expect(await PanelFixture.wait { conditions.headlineWindow?.effectiveSpan != nil })
         let detail = try #require(conditions.headlineWindow)
-        #expect(PlaceText.terrainMinutes(detail) == note.minutes)
+        let cardNote = try #require(PlaceText.terrain(detail))
+        #expect(cardNote.minutes == note.minutes && cardNote.side == note.side, "one rule, for the stop and the card")
         let line = try #require(PlaceText.terrainLine(detail, zone: PanelFixture.denver, locale: Self.us)).replacingOccurrences(of: "\u{202F}", with: " ")
         #expect(line.hasSuffix("9 min after sunrise") || line.hasSuffix("9\u{00A0}min after sunrise"), "\(line)")
     }
@@ -427,8 +547,9 @@ import IterUI
         #expect(await f.settleResults())
         var row = try #require(f.find.rows.first)
         row.score?.isQuick = true
-        #expect(p(PanelMapping.resultDetail(row, locale: Self.us).text).hasPrefix("Quick forecast · Arch"))
+        // L2: no source count until the score is final, so the line ends whole.
+        #expect(p(PanelMapping.resultDetail(row, locale: Self.us).text) == "Quick forecast · Arch")
         row.score?.isQuick = false
-        #expect(!PanelMapping.resultDetail(row, locale: Self.us).text.contains("Quick forecast"))
+        #expect(p(PanelMapping.resultDetail(row, locale: Self.us).text) == "Arch · 1 source")
     }
 }

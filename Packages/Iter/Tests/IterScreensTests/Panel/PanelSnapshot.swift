@@ -85,19 +85,31 @@ extension PanelSnapshot {
     }
 }
 
+extension PanelSnapshot {
+    /// The height `view` takes at `width`: drawn once, and its size read.
+    static func height(_ view: some View, width: CGFloat) async throws -> CGFloat {
+        let box = HeightBox()
+        _ = try await Snapshot.image(view.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { box.value = $0 }, appearance: .light, size: CGSize(width: width, height: 1200))
+        return box.value
+    }
+}
+
 /// The sizes a screen is drawn at: on a phone the sheet's width and the height each detent gives it (the sheet's own surface is the shell's,
 /// so the canvas holds the panel's content only); on the Mac the sidebar column, the inspector and the floating card.
 enum PanelSize {
     #if os(iOS)
     static let widths: [CGFloat] = [402, 375]
+    /// The small detent is the system's inset pill, `.height(76)` at the default size (R2), not wireframe 01's old 104 pt card.
     static func height(_ detent: PanelDetent, width: CGFloat) -> CGFloat {
         switch detent {
-        case .small: 104
+        case .small: 76
         case .medium: width == 402 ? 437 : 406
         case .large: width == 402 ? 780 : 718
         }
     }
     static let presentation = PanelPresentation.sheet
+    /// The phone's shell passes `showsBars: false` and draws the system's Back and Share itself, so a card is recorded without the Panel's own bar.
+    static let cardBar = false
     #else
     static let widths: [CGFloat] = [300]
     static func height(_ detent: PanelDetent, width: CGFloat) -> CGFloat {
@@ -108,6 +120,8 @@ enum PanelSize {
         }
     }
     static let presentation = PanelPresentation.sidebar
+    /// The Mac's docked card and inspector draw the Panel's own bar: Back and Share, no Close (R3).
+    static let cardBar = true
     #endif
     /// The trip inspector: 400 on an iPad, 440 on the Mac.
     static var inspector: CGFloat {
