@@ -134,8 +134,12 @@ public final class MapSession {
     public func cameraSettled(_ change: CameraChange) {
         visibleRegion = change.region
         if heading != change.heading { heading = change.heading }
+        let isFirstLayout = lastCameraChange == nil
         lastCameraChange = change
-        if change.byUser {
+        // The map's own first layout settles it on its default camera, before it has a size and its insets or just after, and the host
+        // cannot tell that from a drag: nothing the user did has moved a map that has never settled. It must not end Go's following or the
+        // framing a held command is about to set.
+        if change.byUser && isMapReady && !isFirstLayout {
             isFollowingGo = false
             framed = nil
             settleTask?.cancel()
@@ -188,6 +192,9 @@ public final class MapSession {
     /// nothing selected the latest framing, if the camera is still where it put it, is applied to the new area, once the area has held
     /// still for `framingSettleInterval`; what is not framed (the first launch's camera, the map after a gesture) stays where it is.
     private func framingAreaChanged() {
+        // A framing is held (it was asked for before the map could run it): it runs as the insets arrive, and frames what it shows, the
+        // selected stop with it. A pan for the selection now would move a camera that was never framed, and come first.
+        if held.values.contains(where: \.isFit) { return }
         if let selection, let coordinate = coordinate(of: selection) {
             reveal(coordinate, reason: .panelChanged, mayZoomIn: false)
             return
