@@ -92,7 +92,7 @@ public struct GoTrayView: View {
                 if let info = l.info { Label(info, systemImage: "info.circle").font(IterFont.headline).foregroundStyle(IterText.secondary) }
             }
             .fixedSize(horizontal: !wraps, vertical: true)
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             if let sky = s.sky, sky.displayScore != nil { liveSky(sky, s, word: skyWord) }
         }
     }
