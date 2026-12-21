@@ -125,6 +125,12 @@ enum PanelMapping {
 
     // MARK: Words
 
+    /// "3 sources in 2 s": Results' foot, how many sources answered and how long the search took (DESIGN 2.3).
+    static func searched(sources: Int, elapsed: TimeInterval, locale: Locale) -> String {
+        String(localized: "\(InflectedCount.sources(sources, locale: locale)) in \(TimeText.elapsed(elapsed, locale: locale))", locale: locale,
+               comment: "Results foot: how many sources answered and how long it took, e.g. 3 sources in 2 s")
+    }
+
     /// "Dec 8 – 11 · 9 stops": a trip's dates and stops, on Home and in Suggestions.
     static func tripLine(startDay: LocalDay, endDay: LocalDay, stops: Int, today: LocalDay, locale: Locale) -> String {
         "\(TimeText.dateRange(from: startDay, to: endDay, today: today, locale: locale)) · \(InflectedCount.stops(stops, locale: locale))"

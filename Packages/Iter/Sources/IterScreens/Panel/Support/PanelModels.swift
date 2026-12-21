@@ -56,11 +56,25 @@ public final class PanelModels {
         return now
     }
 
+    /// A trip's model, made on first use with its day selected (`openingDay`): a trip shown by `TripView` always has one, whichever shell opens it.
     public func buildModel(for tripID: UUID) -> BuildModel {
         if let m = builds[tripID] { return m }
         let m = container.makeBuildModel(tripID: tripID)
+        m.selectDay(openingDay(of: m, now: now))
         builds[tripID] = m
         return m
+    }
+
+    /// The day a trip opens on: the day that contains now while the trip is under way; otherwise the first day whose last window has not
+    /// ended; otherwise the first day. nil for a trip with no days.
+    func openingDay(of model: BuildModel, now: Date) -> Int? {
+        let days = model.rows.compactMap { row -> BuildDayHeader? in if case .dayHeader(let h) = row.kind { h } else { nil } }
+        if let today = days.first(where: { LocalDay(now, in: $0.timeZone) == $0.date }) { return today.index }
+        var lastEnd: [Int: Date] = [:]
+        for row in model.rows {
+            if case .stop(let s) = row.kind, let end = s.windowEnd { lastEnd[row.day] = max(lastEnd[row.day] ?? end, end) }
+        }
+        return (days.first { (lastEnd[$0.index] ?? .distantPast) > now } ?? days.first)?.index
     }
 
     public func conditionsModel(for place: Place) -> ConditionsModel {

@@ -40,6 +40,7 @@ struct PanelFixture {
         guard let trip = canyonCountry else { return nil }
         let model = BuildModel(tripID: trip.id, library: container.library, conditions: StoreConditions(container.conditions), packs: container.conditionsService,
                                routing: SilentRouting(), now: container.now, legStore: nil, isSampleData: true)
+        model.selectDay(models.openingDay(of: model, now: models.now))
         models.builds[trip.id] = model
         return model
     }

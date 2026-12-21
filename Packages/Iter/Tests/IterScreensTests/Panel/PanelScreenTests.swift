@@ -398,6 +398,37 @@ import IterUI
         #expect(p(TimeText.time(try #require(thursday.light.evening?.sunset), in: PanelFixture.denver, locale: Self.us)) == "4:56 PM")
     }
 
+    // MARK: A trip opens on a day
+
+    /// The shells open a trip with `PanelModels.buildModel(for:)` (`Shell2.openTrip`, `TripView`), and nothing selects a day for them: the model does,
+    /// by one rule. At the sample clock the trip starts tomorrow, so it opens on day 1, Tue, Dec 8, and `TripView` has its "Day 1" block and the
+    /// day's light bar (the sunrise and sunset its labels read) instead of drawing the first day's timeline under the header.
+    @Test func aTripOpensOnItsFirstDay() async throws {
+        let f = try PanelFixture()
+        let trip = try #require(f.canyonCountry)
+        f.navigator.showTrip(trip.id)
+        let model = f.models.buildModel(for: trip.id)
+        model.open()
+        #expect(await PanelFixture.wait { !model.rows.isEmpty && model.conditionsProgress.isComplete })
+        #expect(model.selectedDay == 0)
+        let day = try #require(TripView(models: f.models, tripID: trip.id).dayHeader)
+        #expect(day.index == 0 && p(TimeText.dateLine(day.date, today: f.models.library.today, locale: Self.us)) == "Tue, Dec 8")
+        #expect(day.light.morning?.sunrise != nil && day.light.evening?.sunset != nil, "the light bar's labels")
+        #expect(model.dayItems.first?.index == 0 && model.selectedDay == model.dayItems.first?.index, "the day strip marks it")
+    }
+
+    /// The rule: the day that contains now while the trip is under way; before it starts, the first day whose last window has not ended (the
+    /// first); after it ends, the first. The sample trip is seeded from the clock, so it is always Dec 8 to 11 here.
+    @Test func theOpeningDayFollowsTheClock() async throws {
+        let f = try PanelFixture()
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        let denver = PanelFixture.denver
+        func at(_ day: Int, _ hour: Int) -> Date { LocalDay(year: 2026, month: 12, day: day).at(hour: hour, minute: 0, in: denver) }
+        for (now, expected) in [(at(7, 18), 0), (at(8, 5), 0), (at(10, 12), 2), (at(11, 21), 3), (at(20, 12), 0)] {
+            #expect(f.models.openingDay(of: model, now: now) == expected, "at \(now)")
+        }
+    }
+
     // MARK: Go (SAMPLE-DATA 5; wireframes 07 and 08, and the table of DESIGN 7.1)
 
     private func tray(_ sample: GoSample) -> GoTrayLines {
@@ -467,6 +498,20 @@ import IterUI
     }
 
     /// L11: the station's id is its first word only when that is an airport code.
+    /// A duration under a minute never reads "0 min" anywhere the Panel formats one (the search's foot said "3 sources in 0 min"): the notes, the
+    /// tray's facts and lateness, the status words and the foot, each given 20 seconds.
+    @Test func noPanelDurationUnderAMinuteReadsZeroMinutes() throws {
+        let us = Self.us
+        #expect(p(PlaceText.note(.stale(age: 20), kind: .goldenMorning, locale: us)) == "The forecast is under 1 min old.")
+        #expect(p(PlaceText.note(.terrainEndsWindowEarly(by: 20), kind: .goldenMorning, locale: us)) == "The ridge delays direct light by under 1 min.")
+        #expect(p(StatusWord.late(by: 20).text(locale: us)) == "Late · under 1 min" && p(StatusWord.tight(spare: 20).text(locale: us)) == "Tight · under 1 min spare")
+        #expect(p(PanelMapping.searched(sources: 3, elapsed: 2, locale: us)) == "3 sources in 2 s" && p(PanelMapping.searched(sources: 3, elapsed: 0.2, locale: us)) == "3 sources in under 1 s")
+        var snapshot = GoSample.drivingLate.snapshot(now: GoSample.drivingLate.renderNow)
+        snapshot.drive?.driveSeconds = 20
+        let tray = GoTrayText.lines(snapshot, now: GoSample.drivingLate.renderNow, device: PanelFixture.denver, locale: us)
+        #expect(tray.facts.contains { p($0.value) == "under 1 min" } && !tray.facts.contains { $0.value.contains("0 min") && !$0.value.contains("under") })
+    }
+
     @Test func aStationNameThatDoesNotBeginWithACodeShowsNoId() {
         #expect(GoTrayText.stationID("KCNY Canyonlands Field") == "KCNY")
         #expect(GoTrayText.stationID("Canyonlands Field") == nil && GoTrayText.stationID("KCNYX Field") == nil && GoTrayText.stationID(nil) == nil)

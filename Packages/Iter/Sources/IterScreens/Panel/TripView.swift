@@ -149,7 +149,7 @@ public struct TripView: View {
         return DayStrip(days, selection: Binding(get: { model.selectedDay }, set: { model.selectDay($0) }))
     }
 
-    private var dayHeader: BuildDayHeader? {
+    var dayHeader: BuildDayHeader? {
         model.rows.lazy.compactMap { row -> BuildDayHeader? in
             if row.day == model.selectedDay, case .dayHeader(let h) = row.kind { h } else { nil }
         }.first

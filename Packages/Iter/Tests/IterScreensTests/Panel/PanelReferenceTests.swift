@@ -254,6 +254,15 @@ import IterModel
         #endif
     }
 
+    /// A trip as the shells open it, with nothing selecting a day for them (DESIGN 2.5): the model opens on day 1, so the strip marks Tue 8 and the
+    /// "Day 1 · Tue, Dec 8" block and the day's light bar sit under it, wireframes 06 and 10.
+    @Test func k5TripOpened() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-opened-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 1500))
+    }
+
     @Test func k5TripOtherDays() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
