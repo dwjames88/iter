@@ -256,32 +256,17 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
     /// the sun's. A morning window's end is the sun's either way, because a ridge delays the start.
     public var lightEndsAt: Date? { effectiveWindow?.end ?? windowEnd }
 
-    /// The terrain line ("Ridge hides the first 8 min"), only when the skyline changes the window by at least a minute as the clock
+    /// The terrain line ("Ridge hides the first 9 min"), only when the skyline changes the window by at least a minute as the clock
     /// times show it; nil otherwise, including when the terrain is unknown. The kit owns the words.
-    ///
-    /// **Rounding.** `minutes` is the difference of the two clock times as displayed, each cut to the minute like every time on the
-    /// screen (7:25:47 shows 7:25, 7:34:01 shows 7:34, so 9 min), not the duration rounded to the nearest minute (493 s is 8 min). So
-    /// the minutes agree with the clock times shown: the window's start or end, and where the light really starts or ends. `seconds` is
-    /// the engine's exact figure. A change that does not move the displayed minute (40 s lost inside one displayed minute) has no line.
     public var terrainNote: BuildTerrainNote? {
-        guard let effectiveWindow, let terrainLostSeconds, terrainLostSeconds > 0, let windowStart, let windowEnd else { return nil }
-        let side: BuildTerrainSide, minutes: Int
-        if effectiveWindow.start > windowStart {
-            side = .start
-            minutes = BuildClock.minutes(from: windowStart, to: effectiveWindow.start)
-        } else if effectiveWindow.end < windowEnd {
-            side = .end
-            minutes = BuildClock.minutes(from: effectiveWindow.end, to: windowEnd)
-        } else {
-            return nil
-        }
-        return minutes >= 1 ? BuildTerrainNote(side: side, minutes: minutes, seconds: terrainLostSeconds) : nil
+        guard let windowStart, let windowEnd else { return nil }
+        return BuildTerrainNote(window: TimeSpan(start: windowStart, end: windowEnd), effective: effectiveWindow, lostSeconds: terrainLostSeconds)
     }
 }
 
 /// Which side of a window the skyline takes light from.
 public enum BuildTerrainSide: Equatable, Sendable {
-    /// A ridge delays the start of a morning window: "Ridge hides the first 8 min".
+    /// A ridge delays the start of a morning window: "Ridge hides the first 9 min".
     case start
     /// A ridge takes the sun before the end of an evening window: "Ridge hides the last 10 min".
     case end
@@ -299,6 +284,29 @@ public struct BuildTerrainNote: Equatable, Sendable {
         self.side = side
         self.minutes = minutes
         self.seconds = seconds
+    }
+
+    /// What the skyline takes of `window`, given the `effective` window after it and the engine's `lostSeconds`: the one terrain rule, for a
+    /// stop's line and for the place card's (DESIGN 6.1, D1). nil when the terrain is unknown, takes nothing, or changes nothing the clock shows.
+    ///
+    /// **Rounding.** `minutes` is the difference of the two clock times as displayed, each cut to the minute like every time on the
+    /// screen (7:25:47 shows 7:25, 7:34:01 shows 7:34, so 9 min), not the duration rounded to the nearest minute (493 s is 8 min). So
+    /// the minutes agree with the clock times shown: the window's start or end, and where the light really starts or ends. `seconds` is
+    /// the engine's exact figure. A change that does not move the displayed minute (40 s lost inside one displayed minute) has no line.
+    public init?(window: TimeSpan, effective: TimeSpan?, lostSeconds: TimeInterval?) {
+        guard let effective, let lostSeconds, lostSeconds > 0 else { return nil }
+        let side: BuildTerrainSide, minutes: Int
+        if effective.start > window.start {
+            side = .start
+            minutes = BuildClock.minutes(from: window.start, to: effective.start)
+        } else if effective.end < window.end {
+            side = .end
+            minutes = BuildClock.minutes(from: effective.end, to: window.end)
+        } else {
+            return nil
+        }
+        guard minutes >= 1 else { return nil }
+        self.init(side: side, minutes: minutes, seconds: lostSeconds)
     }
 }
 
