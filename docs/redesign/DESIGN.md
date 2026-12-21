@@ -149,6 +149,7 @@ Layout follows the size class.
 - **Compact width** (Slide Over, narrow windows): the iPhone layout, unchanged.
 - **Regular width:** `NavigationSplitView` with two columns. The sidebar column is the panel (`navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)`). The detail is the map, full-bleed under the sidebar. A trip opens in `.inspector` on the trailing edge (`inspectorColumnWidth(min: 380, ideal: 400, max: 480)`).
 - The place card pushes inside the sidebar column.
+- **The path splits by kind, not by position.** The sidebar's stack holds Suggestions, Results and place cards; the inspector's holds the trip and its stops; each Back pops its own stack. When the sidebar is hidden (a narrow window with a trip open) a place card is pushed in the inspector's stack, never into the hidden sidebar.
 - When a trip opens and the window is under 1180 pt wide (sidebar 360 + inspector 400 would leave under 420 pt of map), `columnVisibility` becomes `.detailOnly`; the sidebar button brings it back over the map. That covers every iPad in portrait, the 13-inch included. Wireframe: `11-ipad-trip`.
 - Search is the hosted `UISearchBar` at the top of the sidebar's root page, as on the iPhone (overrule 5). While the sidebar is hidden, the leading toolbar group shows the sidebar button and a Search button; Search shows the sidebar and focuses the field (⌘F does the same).
 - Go runs on iPad as it does today; its tray is the first section of the sidebar column.
@@ -170,6 +171,7 @@ One window scene. `NavigationSplitView` (sidebar, detail) plus `.inspector`.
 - **Detail** = the map, under the toolbar, the sidebar and the inspector (`.ignoresSafeArea()`), with the map's safe-area insets set from them (section 3.7).
 - **Place card** floats at the map's top-leading corner: 12 pt from the sidebar's trailing edge, 12 pt under the toolbar, 360 wide, as tall as its content up to 12 pt above the window bottom, scrolling inside. When `detailWidth − inspectorWidth < 620` it docks: the same view pushes into the sidebar list's place, with the system Back and Share and no Close (2.4). Wireframe: `09-mac-main-place-card`.
 - **Trip** = the inspector. The sidebar keeps showing the Library with the open trip selected. A stop's detail pushes inside the inspector (`NavigationStack` in the inspector), so the timeline and the map stay visible. Wireframe: `10-mac-trip-inspector`.
+- **The path splits by kind, not by position**, as on the iPad (1.3): the sidebar's stack holds Suggestions, Results and a docked place card; the inspector's holds the trip and its stops; each Back pops its own stack. A search with a trip open stays in the sidebar. When the sidebar is hidden, a place card that cannot float (the free map under 620 pt) is pushed in the inspector's stack, never into the hidden sidebar.
 - **Toolbar:** section 2.10. **Menus:** section 8.
 - Opening the inspector in a window under 1040 pt wide collapses the sidebar (`columnVisibility = .detailOnly`); closing the inspector restores it. The user can re-open the sidebar at any time.
 - Test sizes: 761 × 600, 960 × 640, 1280 × 820, 1728 × 1117 (full screen).
