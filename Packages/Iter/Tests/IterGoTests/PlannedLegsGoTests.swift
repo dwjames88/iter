@@ -83,6 +83,29 @@ import IterPlan
         #expect(h.routing.maxRunning == 1)
     }
 
+    /// Relaunched with nothing stored (the legs are kept in memory only) and no signal: Go still has a drive time, it is the
+    /// straight-line estimate, no road distance is claimed, and once there is a position to measure from it is labelled an estimate.
+    @Test func withNoStoredLegsAndNoSignalGoShowsTheStraightLineEstimateAndLabelsIt() async throws {
+        var w = simDay()
+        w.plannedLegs = [:]
+        let h = SimHarness(w)
+        h.routing.setOffline(true)
+        await h.start()
+        // No fix yet: the drive into S1 is the straight line from the start place.
+        let first = try #require(h.last.drive)
+        #expect(abs(first.driveSeconds - Leg.estimate(from: w.home.coordinate, to: w.stop(0).place.coordinate).seconds) < 1)
+        #expect(first.source != .live && first.driveMeters == nil)
+        // A fix: the answer is the straight line from where the traveller is, and it says so.
+        let here = RunFixture.offset(w.home.coordinate, east: 2_000)
+        h.feed([LocationFix(coordinate: here, accuracyM: 5, speedMs: 0, courseDeg: nil, timestamp: h.clock.now.addingTimeInterval(10))])
+        await h.advance(by: 120)
+        let drive = try #require(h.last.drive)
+        #expect(drive.source == .offlineEstimate && drive.driveMeters == nil)
+        #expect(abs(drive.driveSeconds - Leg.estimate(from: here, to: w.stop(0).place.coordinate).seconds) < 1)
+        #expect(h.last.freshness.isOffline)
+        #expect(h.routing.maxRunning <= 1)
+    }
+
     /// The snapshot file outlives the run and carries the drive for the widgets while it goes. When the run finishes it keeps none,
     /// even for a run ended with stops still to do (those still have a "next" stop, and with it a drive and a leave-by).
     @Test func theSnapshotFileKeepsNoAppleMapsDriveOnceTheRunIsFinished() async throws {
