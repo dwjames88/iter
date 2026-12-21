@@ -736,6 +736,40 @@ iOS 26.5 only (no iOS 27.2 picture), the Mac only at 1280 x 820 with the inspect
 only at the two launch detents (above), and the quiet-machine gate is still open (the Mac's load was 6 to 25 while another worker
 tested).
 
+## Two more changes (21 December, night): drive legs are not kept on disk, and a fit leaves 40 pt
+
+Branch `redesign-legs`, cut from `rebuild` at 12a1349d and merged with `rebuild` at 302b7bb0 before the final runs. The first is not
+about the map's speed; it is a terms fix recorded here because it was made in the same pass. The second is C10.
+
+### Drive legs from Apple Maps are not kept on disk
+
+**What was wrong.** Since 23 November Build saved each trip's planned legs (stop ids, mode, `computedAt`, the start and end coordinates,
+`seconds`, `meters` and the full road polyline) to `<OfflinePacks>/<tripID>.legs` (`PlannedLegFileStore`), and nothing deleted the file:
+not deleting the trip, not finishing it, not age. Apple's Developer Program License Agreement (2026-10-29), Attachment 6, clause 2.5,
+says Map Data "may not be cached, pre-fetched, or stored ... other than on a temporary and limited basis solely as necessary", after
+which it must be deleted, and 2.2 forbids making it part of a secondary or derived database. DATA-PROVIDERS.md already said Apple Maps
+results are kept in memory only; ARCHITECTURE.md said the opposite. **Decision (the lead's): planned legs are kept in memory only.**
+
+| Item | What changed (file) | The test |
+|---|---|---|
+| a. memory only, the old path out | `AppContainer.plannedLegStore` is `InMemoryPlannedLegStore()`, no switch (`App/AppContainer.swift`); `PlannedLegFileStore`, `PlannedLegs`' `Codable` and its `format` are deleted (`Build/PlannedLegStore.swift`: a type that cannot be encoded cannot be written by accident); `GoController.input(forTrip:)`'s comment (`iOS/Sources/Go/GoController.swift`). `BuildModel`, `BuildModel+Conditions` and `GoWiring` read and write through `PlannedLegStoring` and needed nothing | `BuildPlannedLegsTests.aLiveContainerKeepsItsPlannedLegsInMemoryAndBuildAndGoShareThem`: a live container on a scratch store plans the six-stop trip, `container.plannedLegStore` holds its 5 legs and gives Go the same 5 that `GoController` reads, and no `.legs` file exists anywhere under the container's folder. The old file-store test is gone |
+| b. files already on disks | `AppContainer.removeSavedLegs(in:)`, called by `AppContainer.live` in live mode with `services.conditionsService.packsDirectory` (`App/AppContainer+Live.swift`): every `*.legs` file in the offline-packs folder, nothing else; no folder (sample data, in memory) or a missing one does nothing | `AppContainerTests.aLiveLaunchDeletesOldLegsFilesAndLeavesTheOfflinePacksAlone` (a scratch folder: two `.legs`, a pack `.json`, `notes.txt`, a file named `legs`, and a `.legs` beside the packs folder; only the two go), `theLegsSweepDoesNothingInSampleDataOrWithoutAFolder` |
+| c. Go's run state | `GoEngineState.routePath` is gone (`IterGo/Engine/GoEngineState.swift`, `GoEngine.swift`): the ETA numbers stay for the active run, the polyline does not, and an older file with the key still decodes. At launch `StoreRunPersistence.removeAbandonedEngineState(from:)` deletes the `go-engine-<run>.json` of every run that is not `activeRun(forTrip:)` of a trip (`FileEngineStateStore.removeFiles(except:)`), called once from `GoController.liveDependencies` | `EngineStateTests.theStateFileHoldsTheEtaAndNoRoadLine`, `anOldStateFileWithARoadLineStillDecodes`, `removeFilesKeepsTheActiveRunsStateAndEverythingElse`; `GoStorePersistenceTests.anAbandonedRunsEngineStateIsSweptAtLaunchAndAnActiveRunsIsKept` (an unfinished run replaced by a later one, a finished run and a run with no record are swept; the active run's file and a sidecar beside them are not) |
+| d. `go-snapshot.json` | **Not cleared at finish.** `SnapshotPublisher` overwrites the file on every publish, and a finished run's snapshot was just another one. A run that finished by itself has no next stop, so no drive; a run **ended with stops still to do** (`.end`) kept its next stop, so the finished snapshot still carried the drive's arrival, seconds, meters, the leave-by and the "Apple Maps" credit. `GoSnapshotBuilder` now gives a finished run no `leave`, `drive` or `alternative` (the stop it was heading to is still named, so the widget's text does not change) | `PlannedLegsGoTests.theSnapshotFileKeepsNoAppleMapsDriveOnceTheRunIsFinished` (a live ETA is in the file while the run goes; after `.end` it has none, and the engine's state file is gone) |
+| e. relaunched with no signal | Nothing built. With no stored legs the next stop's drive is `Leg.estimate`; once there is a fix and the router has failed it is the estimate from the traveller, labelled `.offlineEstimate` ("Offline estimate" in Go, "estimated" in the tray), with no road distance | `PlannedLegsGoTests.withNoStoredLegsAndNoSignalGoShowsTheStraightLineEstimateAndLabelsIt`. **Not labelled:** before the first fix (and for the stops after the next one, whose rows show times and no label) the estimate between stops is `ETASource.planned`, which Go words "Planned drive" (tray: "typical"). The test holds the number, not that label. Not changed |
+| f. the words | `docs/ARCHITECTURE.md` (Legs), `docs/DATA-PROVIDERS.md` (the Place ID exception after the Apple paragraph; "Memory only" with the duration on the three Apple rows that said "Cache"), `TESTING.md` (Go), the comments in `SourceCatalogue.swift` and `PlannedLegStore.swift`. `Attribution.swift`'s "Results are kept in memory only and are not stored." was checked and left: true for routes, drive times, search results and geocoding; the exceptions are the ones below | |
+
+**Not in this fix, left.** The planned leave-by and arrival times kept with a run's history (`StopVisitRecord.plannedLeaveBy` /
+`plannedArrival`, `IterStore/Schema/IterSchemaV5.swift:183-184`, written by `StoreRunPersistence.swift`); Apple citations inside a saved
+place's `citationsJSON` (`IterSchemaV5.swift:85`). **Other places that write something derived from a MapKit result, seen and not
+fixed:** a saved place's `locality`, which Find fills from the result's snippet (`IterSchemaV5.swift:58`, `FindModel+Lookup.swift:48`)
+and which is in `.iter` exports (`ITERFileV2.swift:328`); the name of a place opened from a suggestion in Recents, in `UserDefaults`
+(`Find/RecentSearches.swift:19-25`); the drive's minutes and leave-by in the text of a scheduled or delivered local notification
+(`IterGo/Notifications/NotificationPlanner.swift:200-211`, held by the system); the leave-by and arrival in a Live Activity's content
+(`IterGoActivity/GoActivityContent.swift:72`, held by the system until the activity ends); the last live ETA's seconds and meters in
+`go-engine-<run>.json`, kept on purpose for the active run and deleted at its end; and `docs/redesign/AUDIT.md:182`, which still
+describes the old `.legs` file (a dated audit, left).
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
