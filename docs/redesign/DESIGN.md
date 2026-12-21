@@ -715,7 +715,7 @@ Glass count per screen: iPhone 2 (stack, Search This Area or Move banner). iPad 
 | 10 | The location button, ⌘L | Follow, as in 3.5 |
 | 11 | Zoom, rotate and pitch commands and keys | As commanded |
 | 12 | Move Pin starts | Centre the pin in the visible map |
-| 13 | Go, while following | Keep you and the next stop framed, re-framed at most every 10 s and only when you have moved 5 % of the span. A gesture stops following until Location is tapped |
+| 13 | Go starts, then while following | On entering Go: one framing command for you and the next stop inside the framing area (built in phase 1). While following (phase 2): keep you and the next stop framed, re-framed at most every 10 s and only when you have moved 5 % of the span. A gesture stops following until Location is tapped |
 | 14 | A day or window is chosen on the place card | No movement; the light direction redraws |
 
 **What never moves the map:** data arriving (scores, drive times, conditions), a refresh, a timer or countdown tick, re-sorting, a filter chip, the Map Modes menu, opening or closing a modal sheet, hover, scrolling the panel, and the user's own detent drag when nothing is selected.
@@ -1233,11 +1233,13 @@ The cases in brackets are `GoSample` cases at their own clocks. `GoSample` is fo
 | Medium | A row of three equal `.bordered` buttons: Leave Now (I'm Here while driving), Skip Stop, End Trip (confirms with a dialog). A "Sky at Mesa Arch" module: "Live 64 Good, steady" (`headline`), the regular chip with the window's time, and FactPairs on three equal columns: **Forecast** "60"; **Station KCNY** "6 min ago" (with the shield when the station is military); **Confidence** "Medium". "Today" with "2 stops left today", and a LightBar with the now tick and no labels |
 | Large | Weather now, here and at the stop (temperature, cloud, visibility, wind speed, rain, each with station and age). Today's full timeline with done rows dimmed and ticked. Alerts. Freshness: one source line each for location, ETA (with the distance: "Apple Maps, live · 51 mi · 2 min ago"), conditions and the offline pack. Permission rows when something is off. A Search button in the bar pushes Home over Go |
 
+**No search control at small and medium.** While Go is the root the tray has no search field and no Search button at the small and medium detents: the tray is the whole surface there. Pulling it to large shows the bar with Search, which pushes Home over Go (1.2).
+
 **Small detent while Go runs** is the tray, its height measured from its content: about 217 pt as built at the default size, growing with the text size to 280 at most; beyond that the facts row moves to the medium detent. The map's bottom inset follows it (3.7), so the Apple Maps mark sits above the tray.
 
 **iPad.** The tray is the first section of the sidebar column, the same five lines at the sidebar's width (320 to 400), with the medium content under it in the same scroll; the map is beside it, not under it, so nothing is covered. There is no separate frame for it: it is the column of wireframe 08 from the tray's top down.
 
-**The map in Go** follows camera rule 13: you and the next stop, framed above the tray. The whole multi-day trip is never framed at the start of a run (fixes rough spot 11). The location dot is where you are: before you leave, that is the start of the leg. The driven part of the leg dims. The route never runs under the next stop's name. Offline, the route line and stops stay, the offline plate shows, and the tray's status reads "Offline · ETA is an estimate".
+**The map in Go.** While a Go session runs the map shows only three things: your position, the next stop as the selected stop (its number, or the bed or the house), and the leg from you to it, a straight line until routed paths arrive in phase 2. Results, saved places and the rest of the trip are not drawn. Entering Go issues one framing command for you and the next stop inside the framing area, above the tray (rule 13's framing); following and the re-frame cadence are phase 2's (rule 13). The whole multi-day trip is never framed at the start of a run (fixes rough spot 11). The location dot is where you are: before you leave, that is the start of the leg. From phase 2 the driven part of the leg dims and the route never runs under the next stop's name. Offline, the leg and the next stop stay, the offline plate shows, and the tray's status reads "Offline · ETA is an estimate".
 
 **States.**
 
