@@ -6,6 +6,12 @@ compiling beside these runs). **The figures of 6 and 7 December were taken on ma
 figure under "The gate on macOS 27.3" was taken in one session on macOS 27.3 with Xcode 27.3.** The gate is P6 of DESIGN.md section
 10 as BUILD-PLAN "Gates" words it; the instruction was "make it accurate, fast".
 
+**Status on 21 December: the camera is fixed (C1 to C6, "The camera after the first real shots"): a fit frames the pictures as they are
+drawn, tight and centred in the framing area; MapKit's own measure of its visible area is read, not assumed, so the framing insets are no
+longer taken off twice; a framing holds until the user moves the map and is applied again when the framing area changes; a stop
+cluster reads as a range across a lodging; one function sizes it; the Apple Maps mark sits 10 pt above the sheet; the gate is still
+unmeasured on a quiet machine.**
+
 **Status on 20 December, evening: the clusterer is finished, tested on the Mac and on both Simulator runtimes (182 tests), and in;
 leg labels keep clear of stops and the camera holds under tilt and rotation (below); the gate has not been measured on a quiet
 machine, and lead 3 (an empty new map at 100 fps against the old app's 117) is narrowed and not solved.** Other workers were
@@ -461,16 +467,16 @@ proved by package tests that ran on macOS; none of the Simulator proofs could be
 
 | | Fault | What changed | Proof (package tests, macOS) |
 |---|---|---|---|
-| F1 | A cluster of trip stops looked like a stop: "7", "3", "2" were numbers and counts alike | A stop cluster, active day or other day, is a capsule 32 high in the stop's style naming its members' numbers, never a count: a range ("3–5"), a list ("2, 7"), at most three numbers, else the first two and "+N" ("2, 5 +2"); a lodging or start place adds its symbol once, and a cluster of only those is the symbol alone. Saved and result clusters keep their count. VoiceOver "Stops 3 to 5", "Stops 2 and 7". `StopClusterLabel`, `PinContent.Kind.stopCluster`, drawn by `StopClusterPin` | `StopClusterLabelTests` (ranges, lists, +N, symbols, symbols alone, spoken), `StopClusterTests.aClusterOfStopsNamesItsStopsAndNeverCountsThem`, `anOtherDaysClusterIsTheSameCapsuleInItsDimStyle`, `aStopClustersPictureIsACapsule32HighWithoutACount`, `theFootprintHoldsTheWidestLabelTheCapsuleMakes`, `MapPictureTests.aStopAndTheWidestStopClusterFitTheirFootprint` |
+| F1 | **(C3 sized it, C4 made a lodging bridge its range: see below.)** A cluster of trip stops looked like a stop: "7", "3", "2" were numbers and counts alike | A stop cluster, active day or other day, is a capsule 32 high in the stop's style naming its members' numbers, never a count: a range ("3–5"), a list ("2, 7"), at most three numbers, else the first two and "+N" ("2, 5 +2"); a lodging or start place adds its symbol once, and a cluster of only those is the symbol alone. Saved and result clusters keep their count. VoiceOver "Stops 3 to 5", "Stops 2 and 7". `StopClusterLabel`, `PinContent.Kind.stopCluster`, drawn by `StopClusterPin` | `StopClusterLabelTests` (ranges, lists, +N, symbols, symbols alone, spoken), `StopClusterTests.aClusterOfStopsNamesItsStopsAndNeverCountsThem`, `anOtherDaysClusterIsTheSameCapsuleInItsDimStyle`, `aStopClustersPictureIsACapsule32HighWithoutACount`, `theFootprintHoldsTheWidestLabelTheCapsuleMakes`, `MapPictureTests.aStopAndTheWidestStopClusterFitTheirFootprint` |
 | F2 | Legs dangled: an absorbed stop's leg ended in empty map | **What I chose:** the cluster stays at its seed (the clusterer's guarantee that no two groups overlap is computed there, and a centroid would break it), and a leg's end at a stop that is in a cluster is re-ended at the cluster's coordinate: the cluster's coordinate is added to that end of the path and the picture, which is above the line, hides the join. A routed polyline keeps every point it has; only its ends are added to, so the rule holds for road paths in phase 2 unchanged. A leg whose two stops are in one cluster has no path, and its label and direction mark are dropped. The ends of a leg are its `fromStopID`/`toStopID` when it has them (`LegValue`, additive, default nil) else the stops nearest the ends of its path within 300 m (`TripLayer.endStops(of:)`) | `StopClusterTests.noDrawnLegEndsInEmptyMap` (the sample trip, seven cameras from 3° to 0.1°, a phone and a Mac window: every end of every route line that is in view lies under a stop's or a cluster's picture; it fails without the re-ending, checked), `aLegInsideOneClusterIsNotDrawnAndNeitherAreItsLabelAndMark`, `aLegFromAClusterEndsAtTheClustersPictureNotAtItsOwnStop`, `theEndsOfALegAreFoundByIdOrByTheNearestStop` |
-| F3 | Results not framed: a coordinate on screen was taken for a pin on screen | In rules 2, 3, 4, 5 and 7 a pin is visible when the whole picture (`MapPicture` footprint around the coordinate) lies inside the framing area with 8 pt to spare. The session knows no clusters, and needs none: a cluster is drawn at its seed, a member, the framing area is convex, and every footprint is the widest the pin or its cluster can be, so a cluster clears the area when its members do. Every fit (6, 7, 8, 9, 13) now carries `CameraCommand.pictureMargin` (footprint plus 8) which the host adds to the framing insets as edge padding (it yields where it would leave under a third of the view), so the pictures end where the rules say they are visible | `MapSessionFramingTests` (a result 30 pt inside the edge is not visible, 45 is; under the sheet's inset; under the control cluster; the top and the tail differ; a selected pin needs the 8 pt; a stop picture cut at the edge refits), `CameraFramingHostTests.resultsAtTheEdgeAreFramedBecauseTheirPicturesAreCutNotOnlyTheirCoordinates` (a real `MKMapView`: the pictures cut by the edge before, inside the framing area with 8 pt after, and asked again it does not move), `MapPictureTests` (each footprint holds the drawn picture; found the selected footprint 4 pt short and without room for a name above) |
+| F3 | **(Superseded on 21 December: `pictureMargin` and the table of `MapPicture` footprints are gone; see C1 and C2 below.)** Results not framed: a coordinate on screen was taken for a pin on screen | In rules 2, 3, 4, 5 and 7 a pin is visible when the whole picture (`MapPicture` footprint around the coordinate) lies inside the framing area with 8 pt to spare. The session knows no clusters, and needs none: a cluster is drawn at its seed, a member, the framing area is convex, and every footprint is the widest the pin or its cluster can be, so a cluster clears the area when its members do. Every fit (6, 7, 8, 9, 13) now carries `CameraCommand.pictureMargin` (footprint plus 8) which the host adds to the framing insets as edge padding (it yields where it would leave under a third of the view), so the pictures end where the rules say they are visible | `MapSessionFramingTests` (a result 30 pt inside the edge is not visible, 45 is; under the sheet's inset; under the control cluster; the top and the tail differ; a selected pin needs the 8 pt; a stop picture cut at the edge refits), `CameraFramingHostTests.resultsAtTheEdgeAreFramedBecauseTheirPicturesAreCutNotOnlyTheirCoordinates` (a real `MKMapView`: the pictures cut by the edge before, inside the framing area with 8 pt after, and asked again it does not move), `MapPictureTests` (each footprint holds the drawn picture; found the selected footprint 4 pt short and without room for a name above) |
 | F5 | The mark sat about 22 pt above the sheet, not 10 | **Measured, not applied** (below) | none: needs a Simulator |
 | F6 | A command sent before the map had a size and its insets fitted the wrong region | `MapSession` holds a command until the map can run it (`isMapReady`: a size, and the shell's insets declared, `setInsets(.zero)` if nothing covers the map), then releases the latest of each reason in order (`releasedCommands`; a later region or fit drops the earlier relative commands). No shell has to wait: PhoneShell2's own wait for both is no longer needed. The host runs the batch | `MapSessionFramingTests.aFitSentBeforeTheFirstLayoutLandsAfterIt`, `theInsetsFirstAndThenTheSizeAlsoReleases`, `noInsetsAtAllIsDeclaredWithZeroInsets`, `aSecondCommandOfTheSameReasonSentMeanwhileReplacesTheFirst`, `zoomsSentMeanwhileCollapseToTheLatest`, `commandsOfDifferentReasonsAreReleasedInOrderAndAWholeCameraCommandUndoesTheEarlierOnes`; `CameraFramingHostTests.aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt` (a real map: nothing runs with no size, nothing with a size and no insets, one command after both), `aSecondCommandSentMeanwhileReplacesTheFirstAndRunsOnce` |
 | Rule 6 | Does opening a trip frame every stop's picture? | Yes now, and tested: it did not before (the fit asked for the coordinates only) | `CameraFramingHostTests.aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt`: every drawn stop and stop cluster frame is inside the framing area with 8 pt to spare, and every stop is that far inside that its widest cluster fits; `MapSessionFramingTests.openingATripAsksTheHostForRoomForEveryStopsPicture` |
 
 Rule 1 (first launch at 60 km) does not frame saved places, as the lead said, and is left.
 
-**F5, measured on one runtime.** Probe `-IterMapProbeMark YES` (no pins, no route, the sheet stand-in 84 high and 10 in from the edge,
+**F5, measured on one runtime, then applied (C5 below).** Probe `-IterMapProbeMark YES` (no pins, no route, the sheet stand-in 84 high and 10 in from the edge,
 so its top is 94 above the bottom; iPhone 17 Pro, iOS 26.5, 402 x 874, `directionalLayoutMargins.bottom` read back 104): the mark's
 ink (the lowest dark pixel of the logo and the Legal link; `docs/redesign/map-perf/ink.py` reads it from the screenshot, with `png.py` beside it, no libraries needed) ends **112.0 pt above the
 screen's bottom edge, 8.0 pt above the margin**, so the gap to the sheet is **18.0 pt**, not 10 (the real shell's trip shot reads
@@ -495,6 +501,153 @@ The tree on 26.5 is two direct subviews of the map view; whether it is on 27.2 i
   which the Simulator has not seen. The mark is where it was (F5 not applied).
 - *Results, before:* the "2" cluster is cut in half by the left edge, and the camera did not move.
 - *Results, after:* not taken (the session ended first).
+
+## The camera after the first real shots: C1 to C6 (21 December)
+
+The first real renders of both shells (`build/phase1/`, taken by the verification worker from `rebuild` at ec5fe19c; the same switches
+re-taken in `build/camera/before` and `after`, neither tracked) showed the camera framing what is shown neither tightly nor in the part
+of the map nothing covers. Everything below was measured first, with `-IterMapCameraTrace YES` (one `iter-camera:` line for the map's
+size, the insets, each command with the framing area and the visible area, and where the camera settled and who moved it).
+
+### C2, the cause (measured, and the same for all four cases)
+
+**MapKit measures the camera inside its own visible area, which is the view less its safe area (the Mac) or its layout margins (the
+phone), and the framing insets were handed to it as padding inside that area.** On the Mac the sidebar, the inspector and the floating
+card are the map's safe area (the shell has the system and `additionalSafeAreaInsets` hold them there so MapKit places the mark by
+them): `visibleMapRect` covers only the free map, `setCenter` puts a coordinate at its middle and `setVisibleMapRect(_:edgePadding:)`
+fits inside it, the padding taken from its edges. The session's framing insets are measured from the view's edges, the sidebar
+included. So the sidebar was taken off twice.
+
+The trace lines (the render copy, 1280 x 820, the code at ec5fe19c):
+
+```
+trip, inspector open: settled ... visibleMapRect (280, 52, 560 x 768)      framing (t 68 l 296 b 16 r 504)  margin (t 28 l 68 b 28 r 68)
+card floating:        settled ... visibleMapRect (652, 52, 628 x 768)      framing (t 68 l 668 b 16 r 64)   margin (t 46 l 44 b 26 r 44)
+```
+
+The padding MapKit was given inside a visible area 560 wide was 296 + 504 = 800 (the host had already dropped the pictures' margin,
+68 each side, as it did where it would leave under a third of the view): `setVisibleMapRect` had a box of negative width to put the
+trip in and landed anywhere, zoomed out about 2.7 times, 110 pt left of the free map's middle. In the
+card case the padding began 668 + 44 = 712 in from a visible area that itself began at 652, which is x 1364 in a view 1280 wide: the
+selected pin landed at x 1180 and the other result off the screen. The docked 761-wide window (sidebar only, area 481 wide, framing 296
+from the edge) and the stop in the inspector are the same arithmetic, and so is the iPhone at the medium sheet (the sheet's 437 in the
+framing bottom, plus the mark's own margin in MapKit's area: nothing left to frame in). The same arithmetic at the small sheet leaves a
+little room, which is why Go was framed correctly at the small sheet and 300 km wide at the medium one.
+
+It reproduces without the app: a map in a window (never shown) with the shell's insets behaves as the app does, and today's code, run
+through the same four scenarios in a scratch worktree (`build/camera/old-code-host-tests.log`), draws what the shots show:
+
+| Scenario (host test on today's code) | Pictures | Framing area (room with 8 spare) | Off centre |
+|---|---|---|---|
+| the app's trip, the phone, small sheet | 219 x 203 pt (the shot: 217 x 190) | 298 x 673 | (-5, -21) |
+| the app's trip, the Mac, inspector open | 262 x 260 (the shot: 253 x 250) | 464 x 720 | (-85, +45) (the shot: -110) |
+| two results, the card floating | at x 1145, outside the room 676 to 1208 (the shot: 1180) | 532 x 720 | (+239, +91) |
+
+(A map in no window ignores its safe area, which is why the earlier host tests passed.)
+
+**No shell has to change, and none should know how MapKit counts.** What the shells pass is right: `MapSession.setInsets(MapInsets(mark:
+framing:))`, the `mark` for MapKit to place the Apple Maps mark by, the `framing` from the view's edges for the camera. The host now
+reads MapKit's own area (`MapController.visibleArea()`, the projection of `visibleMapRect`'s corners, so it is whatever MapKit says on
+each platform and each hosting, not a guess) and works every camera out in the view's own points; **a framing inset is turned into a
+camera in `MapController.fitTarget` and `coordinateToCentre`, nowhere else, and nothing is handed to MapKit as padding**. Two shell
+observations, not causes: `Mac/Sources/Shell2/MainWindow2.swift:74` (`onChange(of: mapInsets(card:), initial: true)`) gives the
+session three insets in the first 150 ms (framing (16,16,16,64) before the layout, then (48,296,16,504), then (68,296,16,504)), and
+`Shell2Map` (both shells, `keepLayersCurrent`) sends `searchSubmitted()` for every change of the result set, so a search whose results
+arrive one at a time makes two fits 160 ms apart, the first zooming to a kilometre around the one result (the card trace: span 0.014
+degrees, then 0.166). The session now absorbs the first (below); the second is a shell or model question for the lead.
+
+### What changed, by fault
+
+| Fault | What changed (file) | The test | The shot |
+|---|---|---|---|
+| C1 a trip framed far too wide and off-centre | `CameraFit` instead of a box and a table of picture sizes (`IterFeatures/Map/CameraCommand.swift`, `MapSession+Camera.swift`); the fit is solved in `MapController+Camera.swift` (`fitTarget`) on the clusterer's levels (`ClusterEngine.pictures`); `MapPicture`'s table of sizes is gone, only the 8 pt and the selected pin's footprint remain | `CameraFramingHostTests.aTripOnThePhoneFillsTheFramingAreaAndIsCentredInIt`, `aTripOnTheMacWithTheInspectorFillsTheFreeMapAndIsCentredInIt`, `manyTripsAreFramedTightAndInside` (16 trips on both), `theFitEndsOnAZoomWhoseDrawnPicturesAreTheOnesItMeasured`; red on today's code (above) | see the table below |
+| C2 fits on the wrong area | `MapController.visibleArea`, `fitTarget`, `coordinateToCentre`, `wholeViewRegion`; the session re-applies the framing (`MapSession.framingAreaChanged`, `reframe`), keeps it until the user moves the map, defers a fit under 120 pt | `withTheCardFloatingTheResultsAreFramedInTheMapItLeavesAndNeitherIsLost`, `withTheSheetAtMediumAGoFramesTheLegAndNotThreeHundredKilometres`, `aSelectionPansAndNeverZoomsWhenTheCardFloatsOverIt`, `anInsetChangeAppliesTheFramingAgainAndAGestureEndsIt`, `aFitSentWhileTheAreaIsTooSmallRunsWhenItIsUsable`; `MapSessionFramingTests` (a drag through twenty insets moves the camera once, a gesture ends the framing, the first launch is never re-applied, a selection is panned and never re-fitted, the 120 pt floor) | below |
+| C3 a wide stop cluster drawn wider than its room, on iOS | `StopClusterLabel.capsuleWidth` is the one measure; `PinContent.bodySize` (so the drawing) and `ClusterFootprints` (the footprint is the widest label's, `StopClusterLabel.widest`) both call it; `PinMetrics.stopClusterMaxWidth` (120) is gone | `MapPictureTests.everyStopClusterTheLabelsCanMakeFitsTheStopFamilysFootprint` (every label, both of the failing ones named), `theDrawnCapsuleIsAsWideAsTheFunctionSaysAndItsHalo`, `noLabelIsWiderThanTheWidestAndNoneIsNarrowerThanItIsHigh` | n/a |
+| C4 a cluster's label as a range | `StopClusterLabel`: a member that shows a symbol bridges the range (`bridges`); "with lodging" in VoiceOver | `StopClusterLabelTests.aMemberWithoutANumberThatSitsInTheClusterBridgesTheRange`, `aGapWhoseStopIsNotInTheClusterStillBreaksTheRange`, `voiceOverReadsTheStopsNotACount` | the trip shots: "4–6" and a bed |
+| C5 the mark 18 pt above the sheet | `MapInsetsPolicy.markInkPadding` (8) taken off the phone's mark margin: 96 on Home, 196 in Go | `MapInsetsPolicyTests` | the mark 9.7 pt above the small sheet and 10.0 above the Go tray (ink.py), from 18.0 and 18.0 |
+| C6 two iOS-only test failures | `StorePlacementTests` name the platform's bundle id | `StorePlacementTests` on both | n/a |
+
+### C1, the fit: the rule, the stopping rule, and what bounds the slack
+
+After a fit the union of the pictures **as they are drawn at the resulting zoom** lies inside the framing area with 8 pt to spare, the
+fit is tight (no more than about 24 pt of slack beyond that in the dimension that decides the zoom), and the pictures are centred in
+the framing area. What a picture is depends on the zoom (stops that stand alone at one zoom are in a wider capsule at the next), so
+reserving room for the widest capsule round every stop zoomed out, which merged the stops into the capsules it had made room for.
+`fitTarget` iterates instead, on the clusterer's own levels, with the bitmaps the map draws:
+
+1. **Start** at the zoom the coordinates alone allow: the box round the fit's coordinates (at least `minimumSpanMeters` across, 1.1 km
+   by default, 20 km for rule 3's zoom) fills the room, the framing area less 8 pt. The zoom bucket (a quarter of a level) it falls in
+   is the first tried.
+2. **Cluster at that zoom, measure the real pictures.** The pictures are `ClusterEngine.pictures(bucket:)`: the groups the map would
+   hand MapKit at that bucket that hold one of the fit's places, and the annotations that never cluster (the selected pin), each as its
+   own bitmap round its anchor.
+3. **Adjust.** If the pictures fit the room at the bucket's finest zoom, the answer is the largest zoom in the bucket at which they do
+   (the extent of fixed pictures is convex in the zoom, so a bisection to 40 steps finds it). If they do not, the next coarser bucket
+   is tried and its groups are measured in their turn.
+4. **Stop** at the first bucket in which they fit (the finest zoom at which what is drawn fits), or after 80 buckets (twenty levels),
+   keeping the coarsest tried. Then place the camera so that the middle of the pictures is at the middle of the framing area.
+
+Tested as: the bucket the map is in after the fit is the one measured, and the extent measured at the chosen zoom equals the drawn
+pictures' union to 1.5 pt (`theFitEndsOnAZoomWhoseDrawnPicturesAreTheOnesItMeasured`, phone and Mac). The result on the app's nine-stop
+trip: Mac inspector open, 464 pt wide in a room 464 wide (slack 0.01 pt), 0 pt off the middle; the phone at the small sheet, 288.6 pt
+in a room 298 (slack 9.4 pt: **the bucket's upper edge**, below). On sixteen random trips of 3 to 11 stops at both sizes the pictures
+were inside by -0.01 pt or better and the slack in the deciding dimension at most 12.1 pt (`print` lines of `manyTripsAreFramedTightAndInside`).
+
+**What bounds the slack.** A bucket is a quarter of a level, 19 % in scale. If the next finer bucket would fit only by a change in
+what is drawn (a capsule splits into stops that spread further apart than the capsule was wide), the answer is the bucket's upper edge
+and the slack is what that leaves, up to a few tens of points on a 300 pt room. 24 pt held in all 16 random trips and the app's. If it
+must hold on every trip, the buckets would have to be finer for fits only; not built.
+
+### What the shots show
+
+The same switches as the evidence (`SAMPLE="-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES"`),
+`build/phase1/shoot-mac.sh`'s commands on the Mac render copy at 1280 x 820 (1:1) and `scripts/shot-ios.sh` on iPhone 17 Pro iOS 26.5
+and the iPad Pro 13-inch on 26.5. Margins are from the box round the pins (`docs/redesign/map-perf/pictures.py`, the pins' fill colour,
+blobs of 18 pt or more) to the edges of the free map, in points: left / top / right / bottom. The right margin includes the control
+column (48 pt on the Mac, 56 on the phone) and the 16 pt, so the framing area's own edge is 64 (Mac) or 72 (phone) in from the right;
+"centred" is in the framing area.
+
+| Shot (the free map, in points) | Before (`build/phase1`, the code at ec5fe19c) | After (`build/camera/after`) |
+|---|---|---|
+| Mac trip, inspector open (x 280 to 840, y 52 to 820) | pins 253 x 250; margins 43 / 304 / 264 / 214; middle 110 pt left of the free map's and 45 below | pins **457 x 521**; margins **27 / 123 / 76 / 124**; 24.5 left of the free map's middle, which is the control column: in the framing area, 0 off. The "1", "3" and "4–6" capsules, "7", "8" and "9" are all in; the capsule "4–6" with its bed |
+| Mac stop in the inspector (same free map) | no pin in the free map: it shows Colorado, the stops are under the sidebar | the same frame as the trip: 457 x 521; 27 / 123 / 76 / 124 |
+| Mac card floating (x 652 to 1280) | the selected pin alone, 62 x 26 at 499 / 459 / 67 / 283, the scale bar 3 mi over 214 pt gone to 7.5 mi over 184 pt, the other result off the screen | both results, pins **523 x 406**, margins **29 / 178 / 76 / 184**, scale bar 3 mi over 214 pt as before the card |
+| Mac 761 wide, card docked (x 280 to 761, y 52 to 652) | both results merged into a "2" cluster at 37.5 mi over 160 pt | two plates, **374 x 282**, **28 / 156 / 79 / 162** |
+| Mac Results (x 280 to 1280) | 569 x 443, 334 / 179 / 97 / 146 | 209 x 147, 104 / 490 / 687 / 131: **the fit is skipped** (rule 2: every result is visible at the first camera); see "Open" |
+| iPhone trip, small sheet (y 59 to 780.6) | pins 221 x 194; 57.7 / 258.7 / 123 / 268.9 | pins **289 x 291**; margins **28.3 / 215.7 / 84.7 / 215.3**; vertically 0.2 off the middle; the Salt Lake City to Flagstaff view is gone, the trip is Page to Moab and "4–9" is one capsule with a bed |
+| iPhone trip, medium sheet (y 59 to 437) | not shot | 289 x 291; 28.3 / 34 / 84.7 / 53.3; 0.1 off the middle of the framing area above the sheet |
+| iPhone Results, small sheet | the plates 58 and 55 apart (the fit ran, because "visible" was judged in the double-counted area) | the two results are one "2" cluster, whole, at x 61 to 118: the fit is **skipped** (rule 2: the cluster that holds them is visible at the first camera), as on the Mac. **Looks worse than before; see the question under "Open"** |
+| iPhone Go, small sheet | the leg framed (the sample's 35 km leg) | the same: the trace says the next stop's name block and the leg's far end fill the 298 pt room (pictures 298 x 212.7) |
+| iPhone Go, medium sheet | the view about 300 km wide for the 35 km leg | **about 53 km wide** (132 m a point); the stop and the leg's far end inside the framing area above the sheet |
+| iPad trip, inspector open (x 0 to 632, y 86 to 1356) | pins 411 x 465; 76 / 403.5 / 145 / 401.5 | pins **520.5 x 592.5**; **27.5 / 338.5 / 84 / 339**. (With the host change alone the first re-shot had the trip framed across the whole view and stops 3 to 7 under the inspector: the iPad shell passes no inset for it, `PadShell2.swift:49`, `inspectorWidth: 0`; the old padding put the trip in MapKit's area by accident. `MapViewport.free` is the fix, below.) |
+
+The mark: `docs/redesign/map-perf/ink.py` on the iPhone 17 Pro, iOS 26.5, scale 3. **Small sheet (top 93.4 pt above the bottom, from the
+shell's own measure): before 18.0 pt (the ink at 111.7), after 9.7 pt (103.3). Go tray (top 226): before 18.0, after 10.0 (ink at 236.0).**
+The Mac's mark is not part of C5 (it sits 10 pt in from the free map's edge, as before).
+
+**What the iPad showed, and `MapViewport.free`.** The iPad's inspector is a column in the map's safe area; its shell passes the
+session no inset for it (`inspectorWidth: 0`), which is wrong by 3.7 ("trailing = inspector width when shown") and had been right only
+because MapKit's padding was relative to its own area. The session now frames inside **the larger, edge by edge, of the shell's framing
+insets and what MapKit leaves out of its own area plus the 16 pt and the control column** (`MapViewport.free`, written by the host from
+`visibleArea()`, rounded to half a point; `MapSession.framingInsets`). The system's safe area is the part of the map the system has put
+something over, whatever a shell passed: the status bar, the home indicator, a sidebar, an inspector. It changes nothing on the Mac
+(`MapInsetsPolicy.mac` already gives that rectangle) and 2 pt on the phone, and the inspector opening or closing, which changes MapKit's
+area and no inset of the shell's, now applies the framing again (`MapSessionFramingTests.theCameraFramesInsideWhatMapKitLeavesOutEvenWhenTheShellDidNotCountIt`,
+`CameraFramingHostTests.aSystemColumnTheShellDidNotCountIsNotFramedUnder`). No shell has to pass anything new; the iPad's shell should
+still pass the inspector's width, but need not.
+
+### The widest stop cluster (C3) and the tests
+
+On iOS the widest capsule is **140 pt** ("11, 33 +10" with the bed and the house; the footprint is that plus its 4 pt of halo each side);
+"10, 12, 14" with both symbols is 136 and "10, 12 +10" with the bed 116 (the bitmaps came out 141 and 122 including the halo in the
+evidence, which the function now counts as 144 and 124: it measures a little wide, never narrow). `MapPictureTests` holds every label of
+every form (ranges, lists, "+N", one and two digits, each symbol combination) to the family's footprint on the Mac, iOS 27.2 and iOS 26.5.
+
+Test runs, this branch, `redesign-camera`: **Mac, `swift test -j 2 --filter 'IterMapTests|IterFeaturesTests'`: IterMapTests 220 passed, IterFeaturesTests 634 passed; iOS 27.2 (iPhone Duo)
+and iOS 26.5 (iPhone 17 Pro), `scripts/test-ios-package.sh` with `-jobs 2`: IterMapTests 220 passed and IterFeaturesTests 634 passed on both**
+(`StorePlacementTests` pass on iOS now). The property test `manyTripsAreFramedTightAndInside` (eight random trips of 3 to 11 stops, on a phone and a Mac, both
+sizes) found 14 of 16 within 2.1 pt of the room in the deciding dimension; the other two, on the phone, were 59.6 and 104.4 pt short of it, **at a
+bucket's upper edge: the next zoom bucket up does not fit**, which is the stopping rule's tightest answer. The test says so (`nextBucketFits`).
 
 ## Not verified: needs a logged-in Mac
 
@@ -540,6 +693,37 @@ show MapKit's own layout of the views (a test process does not move a view for a
 
 ## Open, and not done
 
+- **What DESIGN.md should say after the camera work of 21 December (C1 to C6).** Section 3.6 and 3.7 are the lead's to edit; this is
+  the wording the code builds.
+  - **3.6, "Visible means the whole picture", its last sentence:** "Every fit (rules 2, 6, 7, 8, 9 and 13) is solved against the
+    pictures as they are drawn at the zoom it ends on (a pin, or the cluster that holds it, 3.3). Afterwards the union of those
+    pictures lies wholly inside the framing area with 8 pt to spare; in the dimension that decides the zoom no more than about 24 pt
+    remain beyond that (more only where the next finer zoom would change what is drawn so that it no longer fits); and the union is
+    centred in the framing area. The skip in rules 2 and 7 is judged on the pictures as drawn now."
+  - **3.6, a new paragraph after the table, "A framing holds":** "A fit is the camera's framing until the user pans, zooms or rotates
+    the map or another command moves it; a new fit replaces it. While it holds, when the framing area changes (a sheet's detent, the
+    Mac card floating or docking, an inspector opening or closing, the window resized) the framing is applied again to the new area,
+    once the area has held still for 250 ms, as one move (unanimated under Reduce Motion): a drag through any number of intermediate
+    insets makes one. (a) Only a command that frames content holds this way: results, a trip, a day, a leg, a cluster, Go. Rule 1's
+    first-launch camera frames nothing the user asked for and is never applied again. (b) With a pin selected, rule 5 alone applies:
+    the smallest pan that uncovers it, never a zoom, never a new fit. (c) A framing area under 120 pt wide or high frames nothing:
+    the fit waits, and is applied to the area when it is usable. If what was framed is no longer shown (the trip was closed) the
+    camera stays."
+  - **3.6, "What never moves the map":** "the user's own detent drag when nothing is framed or selected".
+  - **3.7, a new sentence under the table:** "MapKit measures its camera in the map less its safe area or layout margins, the same
+    that place the mark and the Legal link. The framing insets are measured from the view's edges and are never given to MapKit as
+    padding: the camera is worked out in the view's own points from the area MapKit measures in."
+  - **3.2 and R5, the stop cluster:** "capsule 32 high, as wide as its label, never shortened (up to 141 at the iPhone's text size with
+    both symbols); at most 120 with its halo" goes. Add: "A member with no number shown (the lodging, the start place) that is in
+    the cluster bridges the range: stops 4, 6, 7, 8 and 9 with the lodging that is stop 5 read '4–9' and a bed; a gap whose stop is
+    not in the cluster breaks it ('4, 7'). VoiceOver: 'Stops 4 to 9, with lodging'."
+  - **A question for the lead, not decided here:** rule 2 skips the fit when every result is already visible, as written. At the Mac's
+    first camera (60 km round the location) both sample results are visible, so Results does not move the map and the two plates
+    stand small in the lower left (`build/camera/after/mac-results.png`); before this change the fit ran because "visible" was
+    judged in the wrong area, so Results looked framed. If Results should always frame, `searchSubmitted` sends `onlyIfNeeded: false`:
+    one flag, and 3.6 rule 2 loses "Skipped if every result is already visible".
+  - **A question for the lead, not decided here:** `Shell2Map` (both shells) sends `searchSubmitted()` for every change of the set of
+    results, so results arriving one at a time move the camera twice (to a kilometre round the first, then out to both).
 - **The gate on a quiet machine.** Not measured (status at the top). Run `scripts/bench-pins.sh --gate`, `--ios --gate` and
   `ITER_IOS_RUNTIME="iOS 26.5" scripts/bench-pins.sh --ios --gate` with nothing else compiling or running a simulator and the Mac
   session unlocked; each prints its load and says DISTURBED if it was above 8. Two of the Simulator gates aborted on a row ("the
@@ -594,9 +778,9 @@ show MapKit's own layout of the views (a test process does not move a view for a
     inside the framing area." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
   - **F6**, 3.6, the first paragraph: "A command sent before the map has a size and the shell has said what covers it is held, and the
     latest command of each reason is sent when it has both. A shell with nothing over the map says so with zero insets."
-  - **F5**, 3.7, the iPhone row, once the figures are in: "the mark's ink sits 10 pt above the sheet's lowest resting position;
-    MapKit pads the mark inside its margin (8 pt on iOS 26.5, measured), so the margin is given less that padding, read from the map at
-    run time". Not to be written before 27.2 and the iPad are measured and the run-time reading exists.
+  - **F5**, 3.7, the iPhone row, now that the figures are in (C5): "the mark's ink sits 10 pt above the sheet's lowest resting position;
+    MapKit pads the ink 8 pt inside the margin it is given (measured on iPhone iOS 26.5 and 27.2 and the iPad on 26.5: three runtimes
+    agree), so the margin is the distance less 8: 96 on Home and 196 in Go". Closes O-a.
 
 ## The three leads the previous worker left
 

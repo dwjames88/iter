@@ -228,7 +228,7 @@ import Testing
     @Test func theViewportIsWrittenBack() {
         let (session, c) = make(size: CGSize(width: 390, height: 844))
         c.sync()
-        #expect(session.viewport == MapViewport(width: 390, height: 844))
+        #expect(session.viewport.width == 390 && session.viewport.height == 844)
     }
 
     @Test func aMoveTheControllerAskedForIsNotTheUsers() {

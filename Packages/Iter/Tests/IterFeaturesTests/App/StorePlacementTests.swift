@@ -4,14 +4,20 @@ import Testing
 
 @Suite struct StorePlacementTests {
     private let real = URL(fileURLWithPath: "/Users/someone/Library/Application Support/Iter/Iter.store")
+    /// The real app's bundle id on this platform, spelled out so the test pins it (the product's constant would only agree with itself).
+    #if os(iOS)
+    private let realID = "com.dwjames.iter.ios"
+    #else
+    private let realID = "com.dwjames.iter"
+    #endif
 
     @Test func realAppOpensRealStore() throws {
-        let p = try StorePlacement.resolve(bundleID: "com.dwjames.iter", options: LaunchOptions(), environment: [:], realStoreURL: real)
+        let p = try StorePlacement.resolve(bundleID: realID, options: LaunchOptions(), environment: [:], realStoreURL: real)
         #expect(p == .file(real))
     }
 
     @Test func realAppIgnoresStorePath() throws {
-        let p = try StorePlacement.resolve(bundleID: "com.dwjames.iter", options: LaunchOptions(storePath: "/tmp/x.store"),
+        let p = try StorePlacement.resolve(bundleID: realID, options: LaunchOptions(storePath: "/tmp/x.store"),
                                            environment: [:], realStoreURL: real)
         #expect(p == .file(real))
     }
@@ -29,7 +35,7 @@ import Testing
     }
 
     @Test func testHostWithRealIDStaysInMemory() throws {
-        let p = try StorePlacement.resolve(bundleID: "com.dwjames.iter", options: LaunchOptions(),
+        let p = try StorePlacement.resolve(bundleID: realID, options: LaunchOptions(),
                                            environment: ["XCTestConfigurationFilePath": "/x"], realStoreURL: real)
         #expect(p == .inMemory)
     }

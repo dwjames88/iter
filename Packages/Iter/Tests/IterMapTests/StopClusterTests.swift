@@ -56,7 +56,7 @@ import Testing
         guard case .stopCluster(let label, let otherDay) = cluster.content.kind else { Issue.record("a stop cluster is a `.stopCluster`, not a count"); return }
         #expect(label.text == "1\u{2013}2" && label.symbols == ["bed.double.fill"] && !otherDay)
         #expect(cluster.clusterMembers?.count == 3, "the three members are still its members")
-        #expect(cluster.title == "Stops 1 to 2, lodging. Double-tap to zoom.")
+        #expect(cluster.title == "Stops 1 to 2, with lodging. Double-tap to zoom.")
         #expect(cluster.priority == .required && cluster.isSelectable && cluster.selection == nil)
         // Stop 3 is a stop, drawn as itself.
         #expect(handed.contains { $0.id == "stop:\(t.three.stopID.uuidString)" })
@@ -75,7 +75,7 @@ import Testing
         let content = PinContent(kind: .stopCluster(StopClusterLabel(numbers: [3, 4, 5], hasLodging: false, hasStart: false), otherDay: false))
         let rendered = PinBitmapCache(limit: 50).pin(for: Self.key(content))
         #expect(abs(rendered.image.size.height - (Double(PinMetrics.stopClusterHeight) + 8)) < 1.5, "32 high and 4 of halo each side")
-        #expect(rendered.image.size.width >= 32 && rendered.image.size.width <= Double(PinMetrics.stopClusterMaxWidth) + 8)
+        #expect(rendered.image.size.width >= 32 && rendered.image.size.width <= ClusterFootprints.all(factor: 1)["stop"]!.width)
     }
 
     @Test func theFootprintHoldsTheWidestLabelTheCapsuleMakes() {

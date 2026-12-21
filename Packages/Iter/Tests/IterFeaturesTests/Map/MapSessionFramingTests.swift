@@ -4,8 +4,9 @@ import IterModel
 import Testing
 @testable import IterFeatures
 
-/// F3 and F6 of the map's follow-up: "visible" means the whole picture inside the framing area with 8 pt to spare (3.6 rules 2 to 7),
-/// the fits keep that room free, and a command sent before the map can run it is held and then sent.
+/// The map's follow-up: a selected pin is "visible" only as a whole picture inside the framing area with 8 pt to spare (3.6 rules 3 to
+/// 5); a fit is a `CameraFit` the host solves against the pictures (`CameraFramingHostTests`); a command sent before the map can run
+/// it is held and then sent; and a framing is applied again when the framing area changes, until the user moves the map (C2).
 @MainActor
 @Suite struct MapSessionFramingTests {
     static let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
@@ -32,58 +33,7 @@ import Testing
         ResultPin(placeID: UUID(), coordinate: c, name: "P", rank: rank, score: 50, window: .goldenEvening)
     }
 
-    // MARK: F3: a coordinate on screen is not a pin on screen
-
-    @Test func aResultWhoseCoordinateIsInsideButWhosePlateCrossesTheEdgeIsNotVisible() {
-        let s = laidOut()
-        // The left edge of the framing area is x = 16; a plate reaches 36 to the left of its coordinate, and 8 must be spare.
-        s.layers.results = [result(at(16 + 30, 200)), result(at(200, 200), rank: 2)]
-        s.searchSubmitted()
-        #expect(s.command?.reason == .searchSubmitted, "the plate at the edge was taken for visible")
-        #expect(s.command?.pictureMargin == MapPicture.withSpare(MapPicture.result), "the fit keeps the pictures' room free")
-        // 36 + 8 inside the edge it is visible.
-        let s2 = laidOut()
-        s2.layers.results = [result(at(16 + 44 + 1, 200)), result(at(200, 200), rank: 2)]
-        s2.searchSubmitted()
-        #expect(s2.command == nil)
-    }
-
-    @Test func aResultUnderTheSheetsInsetIsNotVisibleUntilItsWholePlateIsAbove() {
-        let s = laidOut()
-        let bottom = 800.0 - Self.framing.bottom   // 500
-        // The plate's anchor is its bottom, 18 with the halo (the cluster capsule it may be in is centred on the coordinate).
-        s.layers.results = [result(at(200, bottom - 10)), result(at(210, 150), rank: 2)]
-        s.searchSubmitted()
-        #expect(s.command?.reason == .searchSubmitted)
-        let s2 = laidOut()
-        s2.layers.results = [result(at(200, bottom - 18 - 8 - 1)), result(at(210, 150), rank: 2)]
-        s2.searchSubmitted()
-        #expect(s2.command == nil)
-    }
-
-    @Test func aResultUnderTheControlClusterIsNotVisible() {
-        let s = laidOut()
-        let right = 400.0 - Self.framing.trailing   // 330: the control column's edge is in the framing inset
-        s.layers.results = [result(at(right - 20, 200)), result(at(200, 150), rank: 2)]
-        s.searchSubmitted()
-        #expect(s.command?.reason == .searchSubmitted)
-        let s2 = laidOut()
-        s2.layers.results = [result(at(right - 36 - 8 - 1, 200)), result(at(200, 150), rank: 2)]
-        s2.searchSubmitted()
-        #expect(s2.command == nil)
-    }
-
-    @Test func theTopAndTheTailAreNotTheSameDistance() {
-        // A plate reaches 38 above its coordinate and 18 below: a result 30 below the top edge is cut, one 30 above the bottom is not.
-        let top = laidOut()
-        top.layers.results = [result(at(200, 60 + 30)), result(at(210, 300), rank: 2)]
-        top.searchSubmitted()
-        #expect(top.command != nil)
-        let bottom = laidOut()
-        bottom.layers.results = [result(at(200, 500 - 30)), result(at(210, 300), rank: 2)]
-        bottom.searchSubmitted()
-        #expect(bottom.command == nil)
-    }
+    // MARK: A selected pin needs its whole picture inside
 
     @Test func aSelectedPinMustBeInsideWithTheRoomToSpare() {
         let s = laidOut()
@@ -98,36 +48,46 @@ import Testing
         #expect(s2.command == nil)
     }
 
-    @Test func choosingADayRefitsWhenAStopsPictureIsCutEvenIfItsCoordinateIsVisible() {
+    // MARK: The fits ask for pictures
+
+    @Test func aSearchAsksForTheResultsPicturesAndForNothingIfTheyAreAlreadyInside() throws {
         let s = laidOut()
-        let trip = UUID()
-        // A stop 20 inside the right edge of the framing area: its picture (a cluster capsule is 60 each side) crosses the edge.
-        let a = StopPin(tripID: trip, stopID: UUID(), coordinate: at(330 - 20, 200), name: "A", number: 1, day: 0)
-        let b = StopPin(tripID: trip, stopID: UUID(), coordinate: at(100, 300), name: "B", number: 2, day: 0)
-        s.layers.trip = TripLayer(tripID: trip, activeDay: 0, stops: [a, b], legs: [LegValue(id: "0", day: 0, path: [a.coordinate, b.coordinate], durationText: "9 min")])
-        s.tripDayChosen(0)
-        #expect(s.command?.reason == .tripDayChosen)
-        #expect(s.command?.pictureMargin == MapPicture.withSpare(MapPicture.stop))
-        let inside = laidOut()
-        inside.layers.trip = TripLayer(tripID: trip, activeDay: 0, stops: [
-            StopPin(tripID: trip, stopID: UUID(), coordinate: at(330 - 70, 200), name: "A", number: 1, day: 0), b])
-        inside.tripDayChosen(0)
-        #expect(inside.command == nil)
+        let a = at(100, 200), b = at(200, 300)
+        s.layers.results = [result(a), result(b, rank: 2)]
+        s.searchSubmitted()
+        #expect(s.command?.reason == .searchSubmitted)
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == [a, b] && fit.points.isEmpty, "the pictures of the results, which the host measures as drawn")
+        #expect(fit.onlyIfNeeded, "rule 2: skipped if every result is already visible, which only the host can tell")
     }
 
-    // MARK: Rule 6: opening a trip frames every stop's picture
-
-    @Test func openingATripAsksTheHostForRoomForEveryStopsPicture() throws {
+    @Test func openingATripAsksForEveryStopsPictureAndEveryLegsRoad() throws {
         let s = laidOut()
-        let trip = UUID()
-        let stops = [StopPin(tripID: trip, stopID: UUID(), coordinate: Self.moab, name: "A", number: 1, day: 0),
-                     StopPin(tripID: trip, stopID: UUID(), coordinate: Coordinate(latitude: 38.62, longitude: -109.52), name: "B", number: 2, day: 0)]
-        s.layers.trip = TripLayer(tripID: trip, activeDay: 0, stops: stops)
+        s.layers.trip = trip()
         s.tripOpened()
-        let command = try #require(s.command)
-        #expect(command.reason == .tripOpened)
-        // The host's edge padding is the framing insets plus this: the stops' pictures plus the room to spare, on every side.
-        #expect(command.pictureMargin == MapEdgeInsets(top: 28, leading: 68, bottom: 28, trailing: 68))
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == s.layers.trip!.stops.map(\.coordinate))
+        #expect(fit.points == s.layers.trip!.legs.flatMap(\.path))
+        #expect(!fit.onlyIfNeeded, "rule 6 frames the trip once, whatever is on screen")
+    }
+
+    @Test func choosingADayAsksForItsStopsAndOnlyIfTheyAreNotInsideAlready() throws {
+        let s = laidOut()
+        s.layers.trip = trip()
+        s.tripDayChosen(0)
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.onlyIfNeeded && fit.pictures == s.layers.trip!.stops.map(\.coordinate))
+    }
+
+    @Test func aLegAsksForTheStopsAtItsEndsAndItsRoad() throws {
+        let s = laidOut()
+        var t = trip()
+        t.legs[0].fromStopID = t.stops[0].stopID
+        t.legs[0].toStopID = t.stops[1].stopID
+        s.layers.trip = t
+        s.legChosen("0")
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == [t.stops[0].coordinate, t.stops[1].coordinate] && fit.points == t.legs[0].path)
     }
 
     // MARK: F6: a command waits for a map that can run it
@@ -150,8 +110,8 @@ import Testing
         #expect(s.isMapReady)
         let command = try #require(s.command)
         #expect(command.reason == .tripOpened)
-        guard case .fit(let box) = command.action else { Issue.record("expected a fit"); return }
-        for stop in s.layers.trip!.stops { #expect(box.contains(stop.coordinate)) }
+        guard case .fit(let fit) = command.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == s.layers.trip!.stops.map(\.coordinate))
         #expect(s.releasedCommands == [command])
     }
 
@@ -187,8 +147,8 @@ import Testing
         s.viewportChanged(Self.viewport)
         s.setInsets(MapInsets(mark: .zero, framing: Self.framing))
         #expect(s.releasedCommands.count == 1, "the first was replaced, not run as well")
-        guard case .fit(let box)? = s.command?.action else { Issue.record("expected a fit"); return }
-        #expect(box.contains(Coordinate(latitude: 38.9, longitude: -109.2)), "it is the second command that runs")
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures.contains(Coordinate(latitude: 38.9, longitude: -109.2)), "it is the second command that runs")
     }
 
     @Test func zoomsSentMeanwhileCollapseToTheLatest() {
@@ -219,5 +179,166 @@ import Testing
         s.zoomIn()
         #expect(s.command?.action == .zoom(distanceFactor: 0.5))
         #expect(s.releasedCommands == [s.command!])
+    }
+
+    // MARK: C2: a framing holds until the user moves the map
+
+    /// A session with a trip framed, that waits `settle` for the framing area to hold still.
+    func framed(settle: Duration = .milliseconds(30)) -> MapSession {
+        let s = laidOut()
+        s.framingSettleInterval = settle
+        s.layers.trip = trip()
+        s.tripOpened()
+        return s
+    }
+
+    func inset(bottom: Double) -> MapInsets { MapInsets(mark: .zero, framing: MapEdgeInsets(top: 60, leading: 16, bottom: bottom, trailing: 70)) }
+
+    @Test func aDragThroughTwentyInsetsMovesTheCameraOnceAfterTheAreaHoldsStill() async throws {
+        let s = framed()
+        let first = try #require(s.command)
+        for i in 1...20 { s.setInsets(inset(bottom: 300 + Double(i) * 8)) }   // the sheet's top, followed every few points
+        #expect(s.command == first, "nothing moves while the area is still changing")
+        await s.framingSettled()
+        let again = try #require(s.command)
+        #expect(again.serial == first.serial + 1, "one command, not twenty")
+        #expect(again.reason == .tripOpened && again.action == first.action, "the same framing, now against the new area")
+        await s.framingSettled()
+        #expect(s.command == again, "and no more")
+    }
+
+    @Test func aNewFramingReplacesTheOldOne() async throws {
+        let s = framed()
+        s.layers.results = [result(at(100, 200))]
+        s.searchSubmitted()
+        let search = try #require(s.command)
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command?.reason == .searchSubmitted && s.command?.action == search.action && s.command?.serial == search.serial + 1)
+    }
+
+    @Test func theUsersOwnGestureEndsTheFraming() async throws {
+        let s = framed()
+        let first = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command == first, "the user moved the map: no change of the area moves it back")
+        // A new framing command is a new framing.
+        s.tripOpened()
+        s.setInsets(inset(bottom: 300))
+        await s.framingSettled()
+        #expect(s.command?.reason == .tripOpened && s.command?.serial == first.serial + 2)
+    }
+
+    @Test func aGestureDuringTheWaitCancelsIt() async throws {
+        let s = framed()
+        let first = try #require(s.command)
+        s.setInsets(inset(bottom: 400))
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        await s.framingSettled()
+        #expect(s.command == first)
+    }
+
+    @Test func anotherCommandThatMovesTheCameraEndsTheFraming() async throws {
+        let s = framed()
+        s.zoomIn()
+        let zoom = try #require(s.command)
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command == zoom, "the zoom moved the camera off the framing")
+    }
+
+    @Test func theFirstLaunchCameraFramesNothingAndIsNeverAppliedAgain() async throws {
+        let s = laidOut()
+        s.framingSettleInterval = .milliseconds(30)
+        s.firstLaunch(storedRegion: nil, userLocation: Self.moab)
+        let launch = try #require(s.command)
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command == launch, "dragging the sheet on Home with nothing shown leaves the map alone (3.6)")
+    }
+
+    @Test func nothingFramedAndNothingSelectedMovesNothingWhenTheSheetIsDragged() async throws {
+        let s = laidOut()
+        s.framingSettleInterval = .milliseconds(30)
+        s.setInsets(inset(bottom: 480))
+        await s.framingSettled()
+        #expect(s.command == nil)
+    }
+
+    @Test func aSelectedPinIsRevealedByAPanAndNeverRefitted() async throws {
+        let s = framed()
+        let stop = s.layers.trip!.stops[0]
+        s.select(.stop(tripID: stop.tripID, stopID: stop.stopID), from: .map)
+        let before = s.command
+        s.setInsets(inset(bottom: 640))   // the sheet rises over the stop
+        #expect(s.command?.reason == .panelChanged, "rule 5, at once")
+        guard case .setCenter? = s.command?.action else { Issue.record("a pan, never a zoom or a fit"); return }
+        let pan = s.command
+        await s.framingSettled()
+        #expect(s.command == pan && s.command != before, "and the framing is not applied on top of it")
+    }
+
+    @Test func aFramingOfWhatIsNoLongerShownIsDropped() async throws {
+        let s = framed()
+        let first = try #require(s.command)
+        s.layers.trip = nil   // the trip was closed
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command == first)
+    }
+
+    @Test func aFramingAreaTooSmallToFrameAnythingDefersTheFitUntilItIsUsable() throws {
+        let s = laidOut()
+        // The sheet pulled to large with no area kept for it: 60 high.
+        s.setInsets(inset(bottom: 800 - 60 - 60))
+        #expect(!s.isFramingAreaUsable)
+        s.layers.trip = trip()
+        s.tripOpened()
+        #expect(s.command == nil && s.releasedCommands.isEmpty, "held, not run into 60 pt")
+        s.zoomIn()
+        #expect(s.command?.reason == .viewCommand, "only the fit waits")
+        s.setInsets(inset(bottom: 300))
+        #expect(s.isFramingAreaUsable)
+        #expect(s.command?.reason == .tripOpened, "applied to the area as soon as it is usable")
+    }
+
+    @Test func theLeastUsableAreaIsOneHundredAndTwentyPointsEachWay() {
+        let s = laidOut()
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 400 - 119)))
+        #expect(!s.isFramingAreaUsable, "119 wide")
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 400 - 120)))
+        #expect(s.isFramingAreaUsable, "120 wide, 800 high")
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 0, leading: 0, bottom: 800 - 119, trailing: 0)))
+        #expect(!s.isFramingAreaUsable, "119 high")
+    }
+
+    @Test func theMapBeingResizedAppliesTheFramingAgainToo() async throws {
+        let s = framed()
+        let first = try #require(s.command)
+        s.viewportChanged(MapViewport(width: 600, height: 800))   // the window was widened
+        await s.framingSettled()
+        #expect(s.command?.serial == first.serial + 1 && s.command?.reason == .tripOpened)
+    }
+
+    // MARK: What the system has put over the map is covered whatever the shell passed
+
+    @Test func theCameraFramesInsideWhatMapKitLeavesOutEvenWhenTheShellDidNotCountIt() async throws {
+        // The iPad's inspector is a column in the map's safe area; its shell gives the session no inset for it.
+        let s = MapSession()
+        s.framingSettleInterval = .zero
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 72)))
+        s.viewportChanged(MapViewport(width: 1032, height: 1376, free: MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 472)))
+        #expect(s.framingInsets == MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 472), "the larger of the shell's and the system's, edge by edge")
+        // A shell that counts more keeps what it counts.
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 16, leading: 340, bottom: 500, trailing: 72)))
+        #expect(s.framingInsets == MapEdgeInsets(top: 102, leading: 340, bottom: 500, trailing: 472))
+        // The inspector opening changes MapKit's area and no inset of the shell's: the framing is applied again all the same.
+        s.layers.trip = trip()
+        s.tripOpened()
+        let first = try #require(s.command)
+        s.viewportChanged(MapViewport(width: 1032, height: 1376, free: MapEdgeInsets(top: 102, leading: 16, bottom: 36, trailing: 72)))
+        #expect(s.command?.serial == first.serial + 1 && s.command?.reason == .tripOpened)
     }
 }

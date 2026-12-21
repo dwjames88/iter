@@ -48,8 +48,13 @@ any file in Core**. Everything below is the contract they build on.
    `resetNorth()`, `toggle3D()`, and read `tracking`, `heading`, `pitch`, `mode`. They never reach the map view. The compass needle
    rotates by `session.heading`.
 6. **Insets.** Shells call `session.setInsets(MapInsets(mark:, framing:))`. `mark` is what MapKit places the Apple Maps mark and
-   Legal link by (the controller applies it: layout margins on iOS, additional safe-area insets on Mac); `framing` is the camera's
-   edge padding and the rectangle the camera rules test against. Zero means zero: pass the margins you want on every side.
+   Legal link by (the controller applies it: layout margins on iOS, additional safe-area insets on Mac); `framing` is the rectangle
+   the camera frames inside, measured from the edges of the view (the sidebar, inspector and sheet are over the map). **The camera
+   never gives `framing` to MapKit as padding**: MapKit measures inside its own visible area (the view less its safe area and
+   layout margins), so the controller reads that area and works every camera out in the view's own points
+   (`MapController.fitTarget`), framing inside the larger of `framing` and what MapKit leaves out (`MapSession.framingInsets`).
+   Zero means zero: pass the margins you want on every side. `-IterMapCameraTrace YES` logs the size, the insets, each command and
+   where the camera settled (`CameraTrace`).
 7. **Selection both ways.** Panel → `session.select(_:from: .panel)`; the map writes `session.select(_:from: .map)` on a tap and
    `clearSelection()` on a tap on empty map. Clusters are not selectable: a tap calls `session.clusterTapped(members:)`.
 8. **Dragging an own spot (Mac).** Specs for own spots carry `isDraggable` on macOS; when the drag ends the controller calls

@@ -72,28 +72,23 @@ import Testing
 
     // MARK: Rule 2
 
-    @Test func searchFramesResultsThatAreNotAllVisible() {
+    @Test func searchFramesTheResults() {
         let s = laidOut()
         let far = Coordinate(latitude: 39.4, longitude: -109.5)
         s.layers.results = [pin(at: Self.moab), pin(at: far, rank: 2)]
         s.searchSubmitted()
         #expect(s.command?.reason == .searchSubmitted)
-        guard case .fit(let box)? = s.command?.action else { Issue.record("expected fit"); return }
-        #expect(box.contains(Self.moab) && box.contains(far))
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected fit"); return }
+        #expect(fit.pictures == [Self.moab, far])
+        // "Skipped if every result is already visible" is the host's to judge: it alone knows the pictures as drawn
+        // (`CameraFramingHostTests`).
+        #expect(fit.onlyIfNeeded)
     }
 
-    @Test func searchIsSkippedWhenEveryResultIsAlreadyVisible() {
+    @Test func searchWithNoResultsFramesNothing() {
         let s = laidOut()
-        s.layers.results = [pin(at: coordinate(dx: -50, dy: -100)), pin(at: coordinate(dx: 40, dy: 50), rank: 2)]
         s.searchSubmitted()
         #expect(s.command == nil)
-    }
-
-    @Test func aResultUnderTheSheetCountsAsNotVisible() {
-        let s = laidOut()
-        s.layers.results = [pin(at: coordinate(dx: 0, dy: 330))]   // on screen, but under the sheet
-        s.searchSubmitted()
-        #expect(s.command?.reason == .searchSubmitted)
     }
 
     // MARK: Rule 3
@@ -128,9 +123,9 @@ import Testing
         let target = Coordinate(latitude: 40.5, longitude: -109.5)   // outside the wide box's framing
         s.layers.results = [pin(id, at: target)]
         s.select(.place(id), from: .panel)
-        guard case .fit(let box)? = s.command?.action else { Issue.record("expected a fit"); return }
-        #expect(box.center == target)
-        #expect(abs(box.spanMeters - 20_000) < 1)
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == [target])
+        #expect(fit.minimumSpanMeters == 20_000, "a 20 km span around it: a lone place is not the ground under it")
     }
 
     @Test func aRowNeverZoomsOut() {
@@ -186,7 +181,7 @@ import Testing
         guard case .setCenter? = s.command?.action else { Issue.record("expected a pan"); return }
     }
 
-    @Test func aChangeOfDetentWithNothingSelectedMovesNothing() {
+    @Test func aChangeOfDetentWithNothingFramedOrSelectedMovesNothing() {
         let s = laidOut()
         s.setInsets(MapInsets(mark: s.insets.mark, framing: MapEdgeInsets(top: 60, leading: 16, bottom: 480, trailing: 70)))
         #expect(s.command == nil)
@@ -218,17 +213,17 @@ import Testing
         s.layers.trip = tripLayer()
         s.tripOpened()
         #expect(s.command?.reason == .tripOpened)
-        guard case .fit(let box)? = s.command?.action else { Issue.record("expected a fit"); return }
-        for stop in s.layers.trip!.stops { #expect(box.contains(stop.coordinate)) }
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        for stop in s.layers.trip!.stops { #expect(fit.pictures.contains(stop.coordinate)) }
     }
 
-    @Test func choosingADayFitsItUnlessItsStopsAreAllVisible() {
+    @Test func choosingADayFitsItsStops() {
         let s = laidOut()
         s.layers.trip = tripLayer()
-        s.tripDayChosen(0)   // both day-0 stops are inside the box already
-        #expect(s.command == nil)
         s.tripDayChosen(1)
         #expect(s.command?.reason == .tripDayChosen)
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.pictures == [Coordinate(latitude: 37.2, longitude: -112.0)] && fit.onlyIfNeeded)
     }
 
     @Test func choosingALegFitsTheLeg() {
@@ -236,8 +231,8 @@ import Testing
         s.layers.trip = tripLayer()
         s.legChosen("1")
         #expect(s.command?.reason == .legChosen)
-        guard case .fit(let box)? = s.command?.action else { Issue.record("expected a fit"); return }
-        #expect(box.contains(Coordinate(latitude: 37.2, longitude: -112.0)))
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(fit.coordinates.contains(Coordinate(latitude: 37.2, longitude: -112.0)))
         #expect(s.layers.trip?.selectedLegID == "1")
     }
 
