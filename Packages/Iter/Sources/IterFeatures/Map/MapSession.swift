@@ -78,6 +78,8 @@ public final class MapSession {
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     /// Commands sent before the map could run them, the latest of each reason.
     @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
+    /// The map has settled on a camera of its own or a command's since it could run commands (not the layout's first settle).
+    @ObservationIgnored private var hasSettledSinceReady = false
     @ObservationIgnored private var insetsDeclared = false
     @ObservationIgnored private var goLastFrame: (at: Date, you: Coordinate)?
 
@@ -137,15 +139,18 @@ public final class MapSession {
     public func cameraSettled(_ change: CameraChange) {
         visibleRegion = change.region
         if heading != change.heading { heading = change.heading }
-        let isFirstLayout = lastCameraChange == nil
-        lastCameraChange = change
         // The map's own first layout settles it on its default camera, before it has a size and its insets or just after, and the host
-        // cannot tell that from a drag: nothing the user did has moved a map that has never settled. It must not end Go's following or the
-        // framing a held command is about to set.
-        if change.byUser && isMapReady && !isFirstLayout {
-            isFollowingGo = false
-            framed = nil
-            settleTask?.cancel()
+        // cannot tell that from a drag: nothing the user did has moved a map that has never settled. It is not a move anyone asked for, so
+        // it must not end Go's following or the framing a held command is about to set, and it is not the camera a framing leaves.
+        let isFirstLayout = lastCameraChange == nil && change.byUser
+        lastCameraChange = change
+        if isMapReady && !isFirstLayout {
+            hasSettledSinceReady = true
+            if change.byUser {
+                isFollowingGo = false
+                framed = nil
+                settleTask?.cancel()
+            }
         }
     }
 
@@ -195,14 +200,22 @@ public final class MapSession {
     /// nothing selected the latest framing, if the camera is still where it put it, is applied to the new area, once the area has held
     /// still for `framingSettleInterval`; what is not framed (the first launch's camera, the map after a gesture) stays where it is.
     private func framingAreaChanged() {
-        // A framing is held (it was asked for before the map could run it): it runs as the insets arrive, and frames what it shows, the
-        // selected stop with it. A pan for the selection now would move a camera that was never framed, and come first.
-        if held.values.contains(where: \.isFit) { return }
-        if let selection, let coordinate = coordinate(of: selection) {
+        if let selection, let coordinate = coordinate(of: selection), !framingIsComing(showing: coordinate) {
             reveal(coordinate, reason: .panelChanged, mayZoomIn: false)
             return
         }
         settleThenReframe()
+    }
+
+    /// A framing that will show `coordinate` is held (asked for before the map could run it) or on its way (issued, and the map has not
+    /// settled since it became ready, so the session's camera is still the one the map started on, not the one the framing leaves). A pan to reveal the coordinate now would be worked out on the old
+    /// camera and run in the framing's place; the framing runs as the insets arrive, or is applied again to the new area once that holds
+    /// still, and frames the selected stop with it.
+    private func framingIsComing(showing coordinate: Coordinate) -> Bool {
+        let onItsWay = hasSettledSinceReady ? nil : command.flatMap { $0.isFit ? $0 : nil }
+        return (Array(held.values) + (onItsWay.map { [$0] } ?? [])).contains {
+            if case .fit(let fit) = $0.action { fit.coordinates.contains(coordinate) } else { false }
+        }
     }
 
     /// Rule 2: asks for the framing of these results. It is sent when the settle is over (`settleThenReframe`), so results that arrive

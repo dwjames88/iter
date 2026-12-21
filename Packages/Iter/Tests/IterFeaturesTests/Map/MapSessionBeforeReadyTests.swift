@@ -74,6 +74,37 @@ import Testing
         #expect(s.command?.reason == .goFollowing && s.isFollowingGo)
     }
 
+    @Test func aSecondInsetChangeWhileTheGoFitIsOnItsWayAppliesTheFramingAgainAndDoesNotPanAroundIt() throws {
+        // The phone gives its insets twice within milliseconds (the sheet's frame settles); the host has not run the fit yet, so the
+        // session's camera is still the map's default one, and a pan worked out on it would run in the fit's place.
+        let s = MapSession()
+        s.framingSettleInterval = .zero
+        _ = goStarted(s)
+        firstLayout(s)
+        declareInsets(s)
+        let first = try #require(s.command)
+        #expect(first.reason == .goFollowing)
+        declareInsets(s, Self.moved)
+        #expect(s.command?.reason == .goFollowing && (s.command?.serial ?? 0) > first.serial, "the framing is applied to the new area: \(String(describing: s.command))")
+        #expect(s.isFollowingGo)
+    }
+
+    @Test func onceTheMapHasSettledOnTheFramingAnInsetChangeRevealsASelectedStopAgain() throws {
+        let s = MapSession()
+        s.framingSettleInterval = .zero
+        _ = goStarted(s)
+        firstLayout(s)
+        declareInsets(s)
+        let fit = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false, commandSerial: fit.serial))
+        let stop = try #require(s.layers.trip?.stops.first)
+        let projection = try #require(s.projection)
+        let point = projection.point(for: stop.coordinate)
+        // The sheet rises over the stop: the new framing area is to the right of it.
+        declareInsets(s, MapEdgeInsets(top: 60, leading: Double(point.x) + 80, bottom: 100, trailing: 20))
+        #expect(s.command?.reason == .panelChanged, "rule 5 is back: \(String(describing: s.command))")
+    }
+
     @Test func aRealGestureAfterTheMapIsReadyStillEndsGoFollowing() {
         let s = MapSession()
         _ = goStarted(s)
@@ -88,6 +119,7 @@ import Testing
 
     @Test func aTripOpenedBeforeTheMapIsReadyRunsItsFitAndKeepsFramingAfterTheFirstLayout() throws {
         let s = MapSession()
+        s.framingSettleInterval = .zero
         s.layers.trip = trip()
         s.tripOpened()
         firstLayout(s)
@@ -95,13 +127,13 @@ import Testing
         #expect(s.command?.reason == .tripOpened && s.releasedCommands.count == 1)
         // The framing it set is intact: a later change of the framing area applies it again, until the user moves the map.
         let first = try #require(s.command?.serial)
-        s.framingSettleInterval = .zero
         declareInsets(s, Self.moved)
         #expect(s.command?.reason == .tripOpened && (s.command?.serial ?? 0) > first, "the framing follows the free map")
     }
 
     @Test func resultsSubmittedBeforeTheMapIsReadyRunTheirFitAfterTheFirstLayout() throws {
         let s = MapSession()
+        s.framingSettleInterval = .zero
         let far = Coordinate(latitude: 39.4, longitude: -109.5)
         s.layers.results = [
             ResultPin(placeID: UUID(), coordinate: Self.moab, name: "P", rank: 1, score: 50, window: .goldenEvening),
@@ -112,7 +144,6 @@ import Testing
         declareInsets(s)
         #expect(s.command?.reason == .searchSubmitted && s.releasedCommands.count == 1)
         let first = try #require(s.command?.serial)
-        s.framingSettleInterval = .zero
         declareInsets(s, Self.moved)
         #expect(s.command?.reason == .searchSubmitted && (s.command?.serial ?? 0) > first, "the framing follows the free map")
     }
