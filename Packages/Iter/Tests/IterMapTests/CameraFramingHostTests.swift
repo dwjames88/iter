@@ -408,10 +408,34 @@ import AppKit
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1, "a coordinate on screen is not a pin on screen: the camera moves")
         expectFramed(h, h.pictures(h.isResult), "the two results")
-        // Asked again, with the pictures inside, it does not move.
+        // Asked again for the same results (a return to a list that is framed), nothing is sent and it does not move.
         h.session.searchSubmitted()
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1)
+    }
+
+    /// The evidence of 21 December: at the first launch camera (60 km round you) the two sample results are on screen already, and rule 2
+    /// used to skip the move, leaving the Mac's two plates small in a corner and the phone's one "2" cluster. A search always frames.
+    @Test func aSearchWhoseResultsAreVisibleAlreadyStillFramesThemTight() {
+        let a = Coordinate(latitude: 38.4708, longitude: -109.7405), b = Coordinate(latitude: 38.389, longitude: -109.8677)
+        for (name, size, insets) in [("phone", phone, phoneInsets()), ("Mac", mac, macInsets())] {
+            let h = Host(size: size, insets: insets, systemSafeArea: name == "phone" ? Self.phoneSafeArea : .zero)
+            defer { h.close() }
+            h.session.firstLaunch(storedRegion: nil, userLocation: Fixtures.moab)
+            h.run()
+            h.session.layers.results = [Fixtures.result(UUID(), rank: 1, at: a), Fixtures.result(UUID(), rank: 2, at: b)]
+            h.controller.sync()
+            let view = CGRect(origin: .zero, size: h.size)
+            let before = h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.map(\.frame)
+            #expect(!before.isEmpty && before.allSatisfy { h.room.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
+            #expect(view.contains(before.reduce(CGRect.null) { $0.union($1) }))
+            let commands = h.controller.statistics.commandsRun
+            h.session.searchSubmitted()
+            h.run()
+            #expect(h.controller.statistics.commandsRun == commands + 1, "\(name): the camera moves though every result was visible")
+            expectFramed(h, h.pictures(h.isResult), "\(name): the two results, framed from the first launch camera")
+            #expect(h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.count == 2, "\(name): two plates, not one cluster")
+        }
     }
 
     // MARK: F6
