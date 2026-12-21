@@ -65,8 +65,7 @@ def search_row(s, x, y, w, text=None, focused=False):
         s.circle(x + fw - 20, y + 22, 9, fill=TER)
         s.icon("close", x + fw - 20, y + 22, 8, WHITE)
     else:
-        # The pill at the small detent is too narrow for the whole prompt; the system shortens it at its tail (DESIGN 2.1).
-        s.text(x + 38, y + 28, "Search places, or plan a trip" if fw >= 290 else "Search places, or plan a…", size=17, fill=TER)
+        s.text(x + 38, y + 28, "Search or plan a trip", size=17, fill=TER)   # one string at every detent, never shortened (DESIGN 2.1, R7-1)
         s.icon("mic", x + fw - 20, y + 22, 17, SEC)
     if focused:
         s.text(x + w, y + 28, "Cancel", size=17, anchor="end")
@@ -848,7 +847,7 @@ def mac_sidebar_frame(s, text=None, h=804, w=292):
         s.circle(w - 18, 66, 7, fill=TER)
         s.icon("close", w - 18, 66, 6, WHITE)
     else:
-        s.text(46, 70.5, "Search places, or plan a trip", size=13, fill=TER)
+        s.text(46, 70.5, "Search or plan a trip", size=13, fill=TER)
 
 
 def mac_toolbar(s, title, right_edge=1272, inspector_on=False, x0=324, win_right=1272):
@@ -1292,15 +1291,25 @@ MONTANA = dict(
     day_pairs=[("Leave", "8:00 AM"), ("Arrive about", "12:18 PM"), ("Driving", "5 h 3 min"), ("Distance", "267.8 mi"),
                ("Stops", "3"), ("Fuel", "$26.02"), ("Lodging", "–"), ("Day total", "$26.02")],
     day_captions={0: "1 skipped", 1: "8.4 gal"}, day_captions1={1: "PDT"},
-    day_gas=("Gas price", EIA),
+    day_gas=None,                  # one source prices every leg: only the Costs bar names it (DESIGN 6.6, R7-2)
     flags=[],
 )
 
+# The mixed-price state (SAMPLE-DATA section 6; frame 20): no trip price, legs 1 to 3 on the seeded EIA week, Libby's $3.199 entered
+# Jun 11 prices legs 4 and 5. Sources differ between days and inside day 2.
+MONTANA_MIXED = dict(
+    MONTANA,
+    costs=[("Fuel", "$49.21", "15.7 gal", None), ("Lodging", "$189.00", "1 night", None), ("Total", "$238.21", None, None)],
+    gas=("Gas prices", "2 sources"),
+    day_pairs=[("Leave", "8:00 AM"), ("Arrive about", "12:18 PM"), ("Driving", "5 h 3 min"), ("Distance", "267.8 mi"),
+               ("Stops", "3"), ("Fuel", "$26.59"), ("Lodging", "–"), ("Day total", "$26.59")],
+    day_gas=("Gas prices", "2 sources"),
+)
 
-def mt_header(s, x, y, w):
+
+def mt_header(s, x, y, w, t=MONTANA):
     """The Montana trip's header on a phone: the gas price line wraps, its Your price field under the sources (DESIGN 2.5)."""
     m = 16
-    t = MONTANA
     s.text(x + m, y + 30, t["name"], size=28, weight=700, serif=True)
     s.button(x + w - m - 112, y + 2, 112, 44, "Start Trip", primary=True, size=15)
     y += 48
@@ -1313,8 +1322,11 @@ def mt_header(s, x, y, w):
         if caption:
             s.text(x + m + i * cw, y + h + 11, caption, size=13, fill=SEC)
     y += h + 34
-    s.text(x + m, y, "Gas price", size=12, fill=SEC)
-    s.text(x + m + 66, y, EIA, size=13, fill=SEC)
+    lab, val = t["gas"]
+    s.text(x + m, y, lab, size=12, fill=SEC)
+    s.text(x + m + 66, y, val, size=13, fill=SEC)
+    if val.endswith("sources"):                 # the count opens Summary
+        s.icon("chevron", x + m + 66 + len(val) * 13 * 0.55 + 8, y - 4, 11, SEC)
     y += 28
     s.text(x + m + 66, y, "Your price", size=13, weight=600)
     s.rect(x + m + 66 + 76, y - 22, 92, 30, fill=FILL, r=8, stroke=LINE)
@@ -1359,6 +1371,7 @@ def mt_day_pane(s, x, y, w, t=MONTANA, mac=False):
         y += 6 if mac else 8
         s.text(x + m, y, t["day_gas"][0], size=10 if mac else 12, fill=SEC)
         s.text(x + m + (52 if mac else 66), y, t["day_gas"][1], size=fs, fill=SEC)
+        y += 4
     for ic, word in t["flags"]:
         y += 16 if mac else 22
         s.status(x + m, y, word, icon=ic, strong=True, size=fs)
@@ -1434,21 +1447,33 @@ def road_timeline(s, x, y, w, rows, bottom=10000):
     return y
 
 
-EIA2 = ["EIA Rocky Mountain average,", "week of Jun 7"]     # the source line, wrapped at its comma on a phone's timeline
+EIA2 = ["EIA Rocky Mountain average,", "week of Jun 7"]     # a source line, wrapped at its comma on a phone's timeline
 
+# Sun, Jun 13. One instant, one row (DESIGN 4.4, R7-3): a flexible stop has no Arrive row (its "about" time is the arrival), and
+# Sandpoint, with no time spent at it, has no Leave row. Every plate shows its number (R7-4). One source for the trip: the drive rows
+# show the price only (R7-2).
 MT_ROWS = [
     ("leave", "8:00 AM", "Leave Lodge at Whitefish Lake", "Day start"),
-    ("drive", "1 h 37 min · 89.6 mi", "Sample", ["2.8 gal · $8.67 at $3.098"] + EIA2),
-    ("step", "9:37 AM", None, "Arrive about"),
+    ("drive", "1 h 37 min · 89.6 mi", "Sample", ["2.8 gal · $8.67 at $3.098"]),
     ("stop", "9:37 AM", None, "3", "fuel", "Libby", "no fixed time · 15 min stop"),
     ("leave", "9:52 AM", "Leave Libby", "No fixed arrival"),
     ("skip", "Kootenai Falls"),
-    ("drive", "2 h 1 min · 105.3 mi", "Sample", ["3.3 gal · $10.22 at $3.098"] + EIA2 + ["Enters PDT (−1 h)"]),
-    ("step", "10:53 AM", "PDT", "Arrive about"),
-    ("stop", "10:53 AM", "PDT", None, "waypoint", "Sandpoint", "no fixed time"),
-    ("leave", "10:53 AM", "Leave Sandpoint", "No fixed arrival"),
-    ("drive", "1 h 25 min · 72.9 mi", "Sample", ["2.3 gal · $7.13 at $3.098"] + EIA2),
-    ("step", "12:18 PM", "PDT", "Arrive about"),
+    ("drive", "2 h 1 min · 105.3 mi", "Sample", ["3.3 gal · $10.22 at $3.098", "Enters PDT (−1 h)"]),
+    ("stop", "10:53 AM", "PDT", "4", "waypoint", "Sandpoint", "no fixed time"),
+    ("drive", "1 h 25 min · 72.9 mi", "Sample", ["2.3 gal · $7.13 at $3.098"]),
+    ("stop", "12:18 PM", "PDT", "5", "cup", "Spokane", "no fixed time · rest"),
+]
+
+# The mixed-price state: the day's sources differ, so each drive row names its own on the line under its fuel line (R7-2).
+MT_ROWS_MIXED = [
+    ("leave", "8:00 AM", "Leave Lodge at Whitefish Lake", "Day start"),
+    ("drive", "1 h 37 min · 89.6 mi", "Sample", ["2.8 gal · $8.67 at $3.098"] + EIA2),
+    ("stop", "9:37 AM", None, "3", "fuel", "Libby", "no fixed time · 15 min stop"),
+    ("leave", "9:52 AM", "Leave Libby", "No fixed arrival"),
+    ("skip", "Kootenai Falls"),
+    ("drive", "2 h 1 min · 105.3 mi", "Sample", ["3.3 gal · $10.56 at $3.199", "Libby, entered Jun 11", "Enters PDT (−1 h)"]),
+    ("stop", "10:53 AM", "PDT", "4", "waypoint", "Sandpoint", "no fixed time"),
+    ("drive", "1 h 25 min · 72.9 mi", "Sample", ["2.3 gal · $7.36 at $3.199", "Libby, entered Jun 11"]),
     ("stop", "12:18 PM", "PDT", "5", "cup", "Spokane", "no fixed time · rest"),
 ]
 
@@ -1458,11 +1483,12 @@ def phone_at(s, ox, title_map=True):
     s.map_bg(ox, 0, 402, 874, seed=3)
 
 
-def iphone_trip_road():
+def iphone_trip_road(t=MONTANA, rows=None, title="iPhone · Trip · a road day with costs (Montana sample, Sun Jun 13): the top, and scrolled to the timeline"):
     """Frame 15: the Montana trip, Sun Jun 13, on two screens of one phone: the top of the trip, then the same sheet scrolled to the
-    day's timeline."""
+    day's timeline. Frame 20 is the same day in the mixed-price state."""
+    rows = rows or MT_ROWS
     W = 402 * 2 + 24
-    s = Svg(W, 874, "iPhone · Trip · a road day with costs (Montana sample, Sun Jun 13): the top, and scrolled to the timeline")
+    s = Svg(W, 874, title)
     s.rect(0, 0, W, 874, fill="#ffffff")
     for ox in (0, 426):
         s.map_bg(ox, 0, 402, 874, seed=4)
@@ -1476,13 +1502,13 @@ def iphone_trip_road():
     for i, ic in enumerate(("ellipsis", "share")):
         s.circle(402 - 38 - 52 * i, 104, 22, fill=FILL)
         s.icon(ic, 402 - 38 - 52 * i, 104, 18)
-    y = mt_header(s, 0, 124, 402)
+    y = mt_header(s, 0, 124, 402, t=t)
     y = mt_strip(s, 16, y + 6, 370) + 26
-    y = mt_day_pane(s, 0, y, 402)
+    y = mt_day_pane(s, 0, y, 402, t=t)
     # No light bar and no Moon caption: the day has no Photo stop (DESIGN 2.5). The timeline follows the pane.
     s.clip_begin(0, y - 4, 402, 852 - y + 4)
     s.line(16, y, 386, y, stroke=HAIR)
-    road_timeline(s, 0, y + 6, 402, MT_ROWS, bottom=852)
+    road_timeline(s, 0, y + 6, 402, rows, bottom=852)
     s.clip_end()
     # Right: scrolled; the inline title shows in the bar.
     s.circle(426 + 38, 104, 22, fill=FILL)
@@ -1490,13 +1516,19 @@ def iphone_trip_road():
     s.text(426 + 201, 110, "Montana Loop", size=17, weight=600, anchor="middle")
     s.clip_begin(426, 132, 402, 852 - 132)
     s.line(426 + 16, 140, 426 + 386, 140, stroke=HAIR)
-    road_timeline(s, 426, 146, 402, MT_ROWS, bottom=852)
+    road_timeline(s, 426, 146, 402, rows, bottom=852)
     s.clip_end()
     for ox in (0, 426):
         s.add(f'<g transform="translate({ox},0)">')
         phone_chrome(s, time="7:30")
         s.add('</g>')
     return s
+
+
+def iphone_trip_road_mixed():
+    return iphone_trip_road(MONTANA_MIXED, MT_ROWS_MIXED,
+                            "iPhone · Trip · the mixed-price state, drawn for the builder (Montana, Sun Jun 13: Libby priced at $3.199, "
+                            "the rest on the EIA week; not the default sample state)")
 
 
 def summary_content(s, x, y, w, mac=False, bottom=10000):
@@ -1751,6 +1783,7 @@ SCREENS = [
     ("17-mac-summary-inspector", mac_summary),
     ("18-iphone-garage-vehicle", iphone_garage_vehicle),
     ("19-iphone-trip-settings", iphone_trip_settings),
+    ("20-iphone-trip-mixed-prices", iphone_trip_road_mixed),
 ]
 
 

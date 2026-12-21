@@ -28,6 +28,7 @@ Wireframes are in [wireframes/](wireframes/) as SVG at exact point sizes with a 
 | `17-mac-summary-inspector` | Mac: Summary in the trip's inspector |
 | `18-iphone-garage-vehicle` | The Garage, and the vehicle sheet's form |
 | `19-iphone-trip-settings` | Trip Settings |
+| `20-iphone-trip-mixed-prices` | The trip in the mixed-price state, drawn for the builder (Montana, Sun Jun 13: Libby priced at $3.199, the rest on the EIA week; not the default sample state) |
 
 `wireframes/generate.py` redraws them all (`python3 docs/redesign/wireframes/generate.py`).
 

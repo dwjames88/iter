@@ -8,7 +8,7 @@ Written 6 December 2026, revised the same day after REVIEW-2, on 20 December aft
 |---|---|---|
 | 01 to 06, 09 to 11, 14 | The app's sample mode: `AppContainer.sample(options:now:seed:)` with `SampleLibrary.seed`, `SampleConditions`, `SampleDiscovery`, `SampleRouting`, run through the real `Scheduler`, `LightEngine`, `ConditionsService`, `BuildModel`, `FindModel` and `ConditionsModel` | **Mon 7 Dec 2026, 6:20 PM** in Moab (`2026-12-08T01:20:00Z`), location Moab `38.5733,-109.5498` |
 | 07, 08, 12 | `GoSample.leaveSoon` in `IterGoActivity/GoSnapshotSamples.swift` (trip "Canyonlands Weekend"), with its windows corrected to the light engine's (E23) | **Sat 24 Oct 2026, 4:17 PM** MDT (today the fixture's own clock is 4:30 PM) |
-| 15 to 19 | The trip-costs team's Montana fixture (section 6), not the repository's code | **Sat 12 Jun 2027, 7:30 AM** MDT |
+| 15 to 20 | The trip-costs team's Montana fixture (section 6), not the repository's code; 20 is its mixed-price state | **Sat 12 Jun 2027, 7:30 AM** MDT |
 
 **How it was produced.** A throwaway Swift tool in a scratch folder linked the `Iter` package by path, built the sample container with the fixed clock and printed what the models hold. The tool is kept here as `sample-dump.swift.txt` and its output (without the raw Go dumps) as `sample-dump-output.txt`. No file in the repository was changed to run it.
 
@@ -229,7 +229,7 @@ Lock Screen strip, to scale from now to the end of blue hour (4:17 to 6:56 PM, 1
 
 Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM for the 13 min margin, to 4:41 PM.
 
-## 6. Montana Loop, the road sample (frames 15 to 19)
+## 6. Montana Loop, the road sample (frames 15 to 20)
 
 **These figures are the trip-costs team's fixture (its PLAN.md 2.8.3 and 2.13.4, case A), not the repository's code; they are confirmed when that team's `IterCostsTests` and E25 tests are green.** Every sum below was re-checked by hand for this sheet and reconciles.
 
@@ -251,7 +251,7 @@ Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM
 | Libby → Sandpoint (bridging Kootenai Falls) | 2 | 169,464 | 7,260 | 2 h 1 min · 105.3 mi · Enters PDT (−1 h) | 1,053 | 33 → 3.3 gal | 1,022 → $10.22 |
 | Sandpoint → Spokane | 2 | 117,321 | 5,100 | 1 h 25 min · 72.9 mi | 729 | 23 → 2.3 gal | 713 → $7.13 |
 
-**The times** (E25: each day starts at 8:00 AM in the zone it starts from; every stop is a flexible stop timed forward, so its time is "about" and its Leave rows read "Day start" or "No fixed arrival"):
+**The times** (E25: each day starts at 8:00 AM in the zone it starts from; every stop is a flexible stop timed forward, so its time is "about", it has no Arrive row, and its Leave rows read "Day start" or "No fixed arrival"; DESIGN 4.4, one instant, one row). Sandpoint has no stop length (`"dwellMin": 0` in the fixture), so it has no Leave row: the drive to Spokane follows its module. Libby is day 2's only stop with time spent at it (15 min).
 
 | Day | Row | Time |
 |---|---|---|
@@ -261,8 +261,8 @@ Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM
 | Sun 13 | Leave Lodge at Whitefish Lake ("Day start") | 8:00 AM |
 | | Libby, about (97 min) | 9:37 AM; leave 9:52 AM (15 min) |
 | | Kootenai Falls | Skipped: no time |
-| | Sandpoint, about (121 min; 11:53 AM MDT) | 10:53 AM PDT; leave 10:53 AM |
-| | Spokane, about (85 min) | 12:18 PM PDT |
+| | Sandpoint, about (121 min; 11:53 AM MDT) | 10:53 AM PDT; no time spent, no Leave row |
+| | Spokane, about (85 min: 10:53 AM + 85 min) | 12:18 PM PDT |
 
 **The trip's figures, and how they reconcile.**
 
@@ -277,11 +277,25 @@ Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM
 
 **What the screens read** (frames 15 to 19):
 - Header: Dates "Jun 12 – 13"; Days "2 · 1 night"; Driving "10 h 17 min"; Distance "501.2 mi". Start Trip shows (the first day is today), so Trip Settings is at the start of the readiness row; readiness "Sample data · forecasts for all 5 stops" (sample conditions answer for any place; the skipped stop is not counted). The fixture's legs are routed, not estimates: no "drives estimated", and each drive row's basis reads "Sample".
-- Costs bar: Fuel "$48.64" ("15.7 gal"), Lodging "$189.00" ("1 night"), Total "$237.64"; Gas price "EIA Rocky Mountain average, week of Jun 7"; Your price empty ("Add").
-- Day 2's pane: "Day 2 · Sun, Jun 13", "Lodge at Whitefish Lake → Spokane"; Leave 8:00 AM; Arrive about 12:18 PM, "PDT" under it on a phone; Driving 5 h 3 min; Distance 267.8 mi; Stops 3 ("1 skipped"); Fuel $26.02 ("8.4 gal"); Lodging –; Day total $26.02; Gas price "EIA Rocky Mountain average, week of Jun 7"; no flags. No light bar and no Moon caption: the day has no Photo stop.
+- Costs bar: Fuel "$48.64" ("15.7 gal"), Lodging "$189.00" ("1 night"), Total "$237.64"; Gas price "EIA Rocky Mountain average, week of Jun 7"; Your price empty ("Add"). One source prices every leg, so the Costs bar is the only place on the trip screen that names it (DESIGN 6.6, R7-2): no Day pane and no drive row repeats it.
+- Day 2's timeline (frame 15): 8:00 AM Leave Lodge at Whitefish Lake, "Day start"; drive "1 h 37 min · 89.6 mi" over "2.8 gal · $8.67 at $3.098"; Libby (3), about 9:37 AM, "no fixed time · 15 min stop"; 9:52 AM Leave Libby, "No fixed arrival"; Kootenai Falls, skipped; drive "2 h 1 min · 105.3 mi" over "3.3 gal · $10.22 at $3.098" and "Enters PDT (−1 h)"; Sandpoint (4), about 10:53 AM PDT, "no fixed time"; drive "1 h 25 min · 72.9 mi" over "2.3 gal · $7.13 at $3.098"; Spokane (5), about 12:18 PM PDT. Each instant appears once.
+- Day 2's pane: "Day 2 · Sun, Jun 13", "Lodge at Whitefish Lake → Spokane"; Leave 8:00 AM; Arrive about 12:18 PM, "PDT" under it on a phone; Driving 5 h 3 min; Distance 267.8 mi; Stops 3 ("1 skipped"); Fuel $26.02 ("8.4 gal"); Lodging –; Day total $26.02; no gas line (one source for the trip); no flags. No light bar and no Moon caption: the day has no Photo stop.
 - Day 1's pane (Summary): "Great Falls → Lodge at Whitefish Lake"; Leave 8:00 AM; Arrive about 3:14 PM; Driving 5 h 14 min; Distance 233.4 mi; Stops 2; Fuel $22.62 ("7.3 gal"); Lodging $189.00; Day total $211.62.
 - Summary: Vehicle "2023 Toyota Camry · 32 mpg combined"; Economy Combined 32, Highway 39, Custom; the price row "EIA Rocky Mountain average · $3.098 · week of Jun 7 · legs 1–5"; the totals row 501.2 mi, 10 h 17 min, $48.64, $189.00, $237.64 (on a phone the Driving column goes first, by StatTable's narrow rule); Lodging "Lodge at Whitefish Lake · 1 night · $189.00"; the foot's EIA line "Source: U.S. Energy Information Administration, published Tue, Jun 8".
 - Sandpoint's three distances: "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls" (105.3; 89.6 + 105.3; 175.0 + 58.4 + 89.6 + 105.3).
 - Go's Fuel module on the leg from Logan Pass: "1.8 gal · $5.58 at $3.098", "EIA Rocky Mountain average, week of Jun 7".
 - With a typed price of $3.199 (the trip's own, or Siri's "Set the gas price"), the fuel is $50.23, the sum of the five rounded legs (1,759 + 576 + 896 + 1,056 + 736 cents), though 15.7 gal × $3.199 is $50.22 (DESIGN 6.1).
-- Libby priced at $3.199 on its card (case C): legs 4 and 5 take it, $10.56 and $7.36; Day 2 $26.59; fuel $49.21; total $238.21; the Gas prices line reads "EIA Rocky Mountain average on 3 legs · Libby, entered Jun 11, on 2 legs".
+
+**The mixed-price state (frame 20, drawn for the builder; not the default).** `-IterSeedTrip montana` seeds case A above. Frame 20 is case C's figures (the trip-costs PLAN 2.13.4) with case A's source for legs 1 to 3: **no trip price**; legs 1 to 3 on the seeded EIA week of Jun 7 at $3.098; Libby's own price, **$3.199, entered Jun 11** (typed on its card, Price here; dated inside the sample's time, the day before the trip), prices legs 4 and 5, the legs from Libby on (6.6 order 1). PLAN's case C has the trip price $3.098 typed instead of the average; the cents are the same.
+
+| Leg | Gallons | Price and source | Cents |
+|---|---|---|---:|
+| 1 Great Falls → Logan Pass | 5.5 | $3.098 · EIA Rocky Mountain average, week of Jun 7 | 55 × 3,098 = 170,390 → 1,704 |
+| 2 Logan Pass → Lodge at Whitefish Lake | 1.8 | $3.098 · EIA | 18 × 3,098 = 55,764 → 558 |
+| 3 Lodge at Whitefish Lake → Libby | 2.8 | $3.098 · EIA (it starts before Libby) | 28 × 3,098 = 86,744 → 867 |
+| 4 Libby → Sandpoint | 3.3 | $3.199 · Libby, entered Jun 11 | 33 × 3,199 = 105,567 → 1,056 |
+| 5 Sandpoint → Spokane | 2.3 | $3.199 · Libby, entered Jun 11 | 23 × 3,199 = 73,577 → 736 |
+
+Day 1: 1,704 + 558 = **$22.62**, Day total **$211.62** (one source: EIA). Day 2: 867 + 1,056 + 736 = **$26.59**, Day total **$26.59** (two sources). Fuel 2,262 + 2,659 = **$49.21** (15.7 gal); Lodging **$189.00**; Total **$238.21**. Every sum reconciles.
+
+What frame 20 reads (day 2): the Costs bar Fuel "$49.21" ("15.7 gal"), Lodging "$189.00", Total "$238.21", "Gas prices  2 sources"; Day 2's pane Fuel "$26.59" ("8.4 gal"), Day total "$26.59", "Gas prices  2 sources"; the drive from the lodge "2.8 gal · $8.67 at $3.098" over "EIA Rocky Mountain average, week of Jun 7"; the drive from Libby "3.3 gal · $10.56 at $3.199" over "Libby, entered Jun 11" and "Enters PDT (−1 h)"; the drive from Sandpoint "2.3 gal · $7.36 at $3.199" over "Libby, entered Jun 11". Day 1's pane (Summary, not drawn in frame 20) reads "Gas price  EIA Rocky Mountain average, week of Jun 7", Fuel $22.62. Summary's block would list "EIA Rocky Mountain average · $3.098 · week of Jun 7 · legs 1–3" and "Libby · $3.199 · entered Jun 11 · legs 4–5".

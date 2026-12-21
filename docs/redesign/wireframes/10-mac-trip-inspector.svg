@@ -61,7 +61,7 @@
 <rect x="20" y="52" width="268" height="28" rx="14" fill="#ededed"/>
 <circle cx="33.1" cy="65.1" r="3.3" fill="none" stroke="#5c5c5c" stroke-width="1.2"/>
 <path d="M35.68,67.68 L38.8,70.8" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="46" y="70.5" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search places, or plan a trip</text>
+<text x="46" y="70.5" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search or plan a trip</text>
 <text x="28" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Trips</text>
 <rect x="16" y="118" width="276" height="44" rx="10" fill="#e4e4e4"/>
 <circle cx="32.25" cy="144.125" r="1.66667" fill="none" stroke="#111111" stroke-width="1.36364"/>

@@ -40,7 +40,7 @@
 <rect x="24" y="435" width="302" height="44" rx="22" fill="#ededed"/>
 <circle cx="42.725" cy="455.725" r="4.675" fill="none" stroke="#5c5c5c" stroke-width="1.54545"/>
 <path d="M46.38,459.38 L50.8,463.8" fill="none" stroke="#5c5c5c" stroke-width="1.54545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="62" y="463" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search places, or plan a trip</text>
+<text x="62" y="463" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search or plan a trip</text>
 <rect x="303.875" y="450.2" width="4.25" height="8.075" rx="2.125" fill="none" stroke="#5c5c5c" stroke-width="1.54545"/>
 <path d="M301.325,456.575 A4.675000000000001,4.675000000000001 0 0 0 310.675,456.575 M306,461.25 L306,464.225" fill="none" stroke="#5c5c5c" stroke-width="1.54545" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="356" cy="457" r="22" fill="#ededed"/>
