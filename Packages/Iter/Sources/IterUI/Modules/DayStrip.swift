@@ -29,6 +29,10 @@ public struct DayStrip: View {
     public let days: [Day]
     @Binding public var selection: Int?
 
+    /// The id of the cell the strip is scrolled to lead with, and the strip's width.
+    @State private var leading: Int?
+    @State private var width: CGFloat = 0
+
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.self) private var env
@@ -73,29 +77,41 @@ public struct DayStrip: View {
     private var visibleCount: Int { min(days.count, typeSize >= .accessibility1 ? 2 : 4) }
 
     public var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        if i > 0 {
-                            // The gap between two cells, sized from the strip's width like the cells.
-                            Color.clear.frame(height: 0)
-                                .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).gap }
-                        }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                    // A cell and the gap after it are one scroll target, so a day the strip leads with starts at the strip's edge.
+                    HStack(spacing: 0) {
                         cell(day)
                             .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).cell }
                             .iterProbe("day.cell.\(i)")
-                            .id(day.id)
+                        if i < days.count - 1 {
+                            // The gap, sized from the strip's width like the cells.
+                            Color.clear.frame(height: 0)
+                                .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).gap }
+                        }
                     }
                 }
-                .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.viewAligned)
-            // The selected day is always in view, at every text size: scrolled to on open and on a change of day, by the least that shows it.
-            .onAppear { if let selection { proxy.scrollTo(selection) } }
-            .onChange(of: selection) { _, day in if let day { withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(day) } } }
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $leading, anchor: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The selected day is always in view, at every text size: scrolled to on open (once the strip has a width) and on a change of day.
+        .onChange(of: width) { if let id = leadingToShow(selection) { leading = id } }
+        .onChange(of: selection) { _, day in if let id = leadingToShow(day) { withAnimation(.smooth(duration: 0.2)) { leading = id } } }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The cell the strip should lead with for `day` to show as the last of the whole cells in view (the cells are never narrower than 81, so
+    /// a strip may show fewer than `visibleCount`); nil when it is in view already.
+    private func leadingToShow(_ day: Int?) -> Int? {
+        guard let day, width > 0, let index = days.firstIndex(where: { $0.id == day }) else { return nil }
+        let g = Self.geometry(containerWidth: width, visibleCount: visibleCount)
+        let whole = max(1, Int((width + g.gap) / (g.cell + g.gap) + 0.001))
+        let first = leading.flatMap { id in days.firstIndex { $0.id == id } } ?? 0
+        return index < first || index >= first + whole ? days[max(0, index - whole + 1)].id : nil
     }
 
     /// A cell: the date and the count on the left, 8 pt from the leading edge; the day's best score in a ramp dot at the bottom trailing
