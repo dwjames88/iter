@@ -1,11 +1,11 @@
 # Iter
 
-Iter is a road-trip planner for photographers. It helps you be in the right place when the light is right. It has four stages, in one flow:
+Iter is a road-trip planner on one map, for the Mac, iPhone and iPad. A trip is days; a day is drives, stops and a place to sleep, with times in each stop's own zone and the miles, driving time, fuel and lodging that add up on screen. Photographers can save locations, and every place, every stop on its planned day and the spot where you stand shows its light. Iter has two modes and two capabilities used in both:
 
-1. **Find.** Search for photo spots by name or by a plain request ("waterfalls near Yosemite for sunrise"). With Apple Intelligence on the device, the request is understood by the model. Without it, a simple parser still finds places. Every place is checked against real map data and cites where it came from.
-2. **Conditions.** For a spot and a day, Iter shows the weather and the sky and scores each shooting window (sunrise, sunset, golden hour, blue hour, night) from 0 to 100. Each number says which source it came from, how old it is, and what could not be found.
-3. **Build.** Put spots into a trip, day by day. Iter orders the stops by light, works out drive times, set-up time and when to leave, and flags what does not fit.
-4. **Go.** On the iPhone, trip mode follows the trip: the next stop, when to leave, the drive time, current weather and the sky now. It uses a Live Activity, the Dynamic Island, the Lock Screen and notifications.
+1. **Plan.** Build a trip day by day: stops of every kind (photo spots, sights, food, fuel, rest, lodging), drive times and distances, when to leave, fuel at your car's mileage and your gas price, lodging and its cost, a pane of figures for each day and a summary of the trip. Iter flags what does not fit.
+2. **Go.** On the iPhone, trip mode follows the trip: your next move, when to leave, the drive time, tonight's bed, fuel, and the light where you are. It uses a Live Activity, the Dynamic Island, the Lock Screen and notifications.
+3. **Search.** Find places by name or by a plain request ("waterfalls near Yosemite for sunrise"). With Apple Intelligence on the device, the request is understood by the model. Without it, a simple parser still finds places. Every place is checked against real map data and cites where it came from.
+4. **Light.** For a place and a day, Iter shows the weather and the sky and scores each shooting window (sunrise, golden hour, blue hour, night) from 0 to 100. Each number says which source it came from, how old it is, and what could not be found.
 
 Everything is free to run. Iter uses free public data (NOAA, MET Norway, USGS, OpenStreetMap, Wikipedia, NASA and Apple Maps) and needs no account and no key. The full list is in [docs/DATA-PROVIDERS.md](docs/DATA-PROVIDERS.md).
 
