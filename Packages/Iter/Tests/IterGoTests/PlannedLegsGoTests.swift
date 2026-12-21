@@ -82,4 +82,27 @@ import IterPlan
         #expect(h.routing.etaCalls == 1)
         #expect(h.routing.maxRunning == 1)
     }
+
+    /// The snapshot file outlives the run and carries the drive for the widgets while it goes. When the run finishes it keeps none,
+    /// even for a run ended with stops still to do (those still have a "next" stop, and with it a drive and a leave-by).
+    @Test func theSnapshotFileKeepsNoAppleMapsDriveOnceTheRunIsFinished() async throws {
+        let w = simDay()
+        let h = SimHarness(w)
+        h.routing.setTraffic { a, b, _ in SimWorld.driveSeconds(a, b) * 1.5 }
+        await h.start()
+        let leaveBy = try #require(h.last.leave?.leaveBy)
+        await h.advance(to: leaveBy.addingTimeInterval(-28 * 60))
+        let going = try #require(h.store.read())
+        #expect(going.drive?.source == .live && going.leave != nil && going.sources.contains("Apple Maps"))
+        #expect(going.sourceDetails?.contains { $0.name == "Apple Maps" } == true)
+
+        await h.perform(.end)
+        let done = try #require(h.store.read())
+        #expect(done.phase == .finished && done.runID == going.runID)
+        #expect(done.next?.id == w.stop(0).id, "the stop it was heading to is still named")
+        #expect(done.drive == nil && done.leave == nil && done.alternative == nil)
+        #expect(!done.sources.contains("Apple Maps") && done.sourceDetails?.contains { $0.name == "Apple Maps" } != true)
+        let runID = try #require(going.runID)
+        #expect(h.engineState.load(runID: runID) == nil, "and the engine's own state file is gone")
+    }
 }
