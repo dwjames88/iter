@@ -23,7 +23,7 @@ struct SourceFoot: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if fact.isMilitary { Image(systemName: "shield.lefthalf.filled").accessibilityHidden(true) }
                 if fact.isStale { Image(systemName: "exclamationmark.triangle").foregroundStyle(IterTone.warning).accessibilityHidden(true) }
-                Text(PlaceText.sourceLine(fact, now: now, zone: zone, locale: locale))
+                Text(PlaceText.sourceLine(fact, now: now, zone: zone, locale: locale).brokenOnlyAtDots)
             }
             .font(IterFont.footnote).foregroundStyle(IterText.secondary)
             .accessibilityElement(children: .combine)
@@ -62,10 +62,11 @@ struct NextLightModule: View {
     var now: Date
     /// A narrow panel (the docked Mac card, Slide Over): "golden until" has its own line and the light bar keeps only its sun labels.
     var isNarrow: Bool
+    /// A sample run: its quick foot names the sample data, which has no further sources loading.
+    var isSample: Bool
     @Binding var showsWhy: Bool
 
     @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var zone: TimeZone { conditions.place.timeZone }
     private var today: LocalDay { LocalDay(now, in: zone) }
@@ -92,7 +93,7 @@ struct NextLightModule: View {
         let overline = inProgress ? String(localized: "\(name) ends in", locale: locale, comment: "Next light: the window is on now")
                                   : String(localized: "\(name) in", locale: locale, comment: "Next light: counting to the window's start")
         let day = conditions.selectedDay
-        let dayLine = "\(TimeText.dayWord(day, today: today, isNight: kind == .night, locale: locale)), \(TimeText.dateLine(day, today: today, locale: locale))"
+        let dayLine = TimeText.dayAndDate(day, today: today, isNight: kind == .night, locale: locale)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(overline); Spacer(minLength: 8); Text(dayLine).multilineTextAlignment(.trailing)
@@ -104,7 +105,8 @@ struct NextLightModule: View {
             }
             scoreLine(kind)
             if let terrain {
-                SlottedLine { Image(systemName: "mountain.2").font(IterFont.caption2).accessibilityHidden(true) } words: {
+                // Small, so that it ends 4 pt or more before the words that every line of the module starts at the same place.
+                SlottedLine { Image(systemName: "mountain.2").font(IterFont.caption2).imageScale(.small).accessibilityHidden(true) } words: {
                     Text(terrain).fixedSize(horizontal: false, vertical: true)
                 }
                 .font(IterFont.footnote).foregroundStyle(IterText.primary)
@@ -112,14 +114,22 @@ struct NextLightModule: View {
             LightBar(day: PanelMapping.lightBarDay(conditions.timeline, zone: zone), windows: [span], now: day == today ? now : nil,
                      labels: isNarrow ? .sunOnly(sunrise: conditions.timeline.sunrise, sunset: conditions.timeline.sunset) : .sun(sunrise: conditions.timeline.sunrise, sunset: conditions.timeline.sunset),
                      summary: lightSummary(kind, span))
-            HStack(alignment: .firstTextBaseline) {
-                foot
-                Spacer(minLength: 8)
-                if let headline { whyButton(headline.value) }
-            }
+            footRow
         }
         .redacted(reason: isLoading ? .placeholder : [])
     }
+
+    /// The foot and, trailing, the link to Why. The foot is one line, whatever the state. Where the source line and the link do not share a row, the
+    /// link has the row under it; the source line, the longer of the two feet, decides that in both states, so nothing moves when the full forecast lands.
+    var footRow: some View {
+        let why = headline.map { whyButton($0.value) }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { sourceFoot.hidden(); foot }; Spacer(minLength: 8); why }
+            VStack(alignment: .leading, spacing: 4) { foot; HStack { Spacer(minLength: 0); why } }
+        }
+    }
+
+    private var sourceFoot: SourceFoot { SourceFoot(fact: conditions.freshness(for: .forecast), now: now, zone: zone) }
 
     private func countdown(_ seconds: TimeInterval) -> some View {
         Text(TimeText.countdownNumber(seconds, locale: locale)).font(IterFont.display).foregroundStyle(IterText.primary).lineLimit(1).minimumScaleFactor(1)
@@ -131,14 +141,13 @@ struct NextLightModule: View {
             .fixedSize()
     }
 
-    /// The score is a quick forecast: it will change when the full one arrives (DESIGN 4.1, 2.4 States).
-    private var isQuick: Bool { headline.map { $0.tier != .complete } ?? false }
-
     /// "58 Good · High confidence" and, trailing, when the light ends; or the reason there is no score. While the score is a quick forecast
-    /// the word after the dot is "Quick forecast": never "High confidence" beside a dashed chip.
+    /// the word after the dot is "Quick forecast" and the bars are at level none: no confidence is claimed beside a dashed chip, and nothing
+    /// moves when the full forecast lands (DESIGN 2.4, L1).
     @ViewBuilder private func scoreLine(_ kind: LightWindowKind) -> some View {
         if let headline {
-            let level = PanelMapping.level(headline.confidence), band = PanelMapping.band(headline.band)
+            let isQuick = headline.isProvisional
+            let level = isQuick ? ConfidenceLevel.none : PanelMapping.level(headline.confidence), band = PanelMapping.band(headline.band)
             let score = band.map { NumberText.scoreWithBand(headline.value, band: $0, locale: locale) } ?? NumberText.score(headline.value, locale: locale)
             let word = isQuick ? StatusWord.quickForecast.text(locale: locale) : level.map { String(localized: "\($0.name(locale: locale)) confidence", locale: locale) }
             ViewThatFits(in: .horizontal) {
@@ -167,16 +176,16 @@ struct NextLightModule: View {
         if let detail { Text(PlaceText.lightEnds(detail, zone: zone, locale: locale)).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
     }
 
-    /// The source line, or while the score is a quick forecast "Quick forecast from MET Norway. More sources loading…" in its place; a
-    /// forecast past its limit is "Stale, as of 6:29 AM" (DESIGN 2.4 States).
+    /// The source line, or while the score is a quick forecast "Quick forecast from MET Norway" ("Quick forecast · Sample data" in a sample run)
+    /// in its place; a forecast past its limit is "Stale, as of 6:29 AM". One line in every state, so the module is as tall quick as final
+    /// (DESIGN 2.4 States, L3).
     @ViewBuilder private var foot: some View {
-        let fact = conditions.freshness(for: .forecast)
         if let headline, headline.isStale {
             StatusLabel(.stale(asOf: TimeText.time(conditions.generatedAt ?? now, in: zone, locale: locale)), size: .footnote, locale: locale)
-        } else if isQuick, let fact {
-            Text("Quick forecast from \(fact.displayName). More sources loading…").font(IterFont.footnote).foregroundStyle(IterText.secondary)
+        } else if headline?.isProvisional == true, let fact = conditions.freshness(for: .forecast) {
+            Text(PlaceText.quickFoot(sourceName: fact.sourceName, isSample: isSample, locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1)
         } else {
-            SourceFoot(fact: fact, now: now, zone: zone)
+            sourceFoot
         }
     }
 
@@ -230,8 +239,7 @@ struct WhyModule: View {
             let zone = conditions.place.timeZone
             IterUI.ModuleCard(title: String(localized: "Why \(NumberText.score(score, locale: locale))", locale: locale)) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Averages over the window, \(TimeText.time(detail.span.start, in: zone, locale: locale)) to \(TimeText.time(detail.span.end, in: zone, locale: locale))")
-                        .font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                    Text(PlaceText.whyCaption(detail, zone: zone, locale: locale)).font(IterFont.footnote).foregroundStyle(IterText.secondary)
                     let scale = max(30, Double(detail.contributors.map { abs($0.points) }.max() ?? 0))
                     ForEach(detail.contributors) { c in
                         let f = PlaceText.factor(c, locale: locale)
@@ -287,7 +295,7 @@ struct WeekModule: View {
     }
 
     /// A grid column is named by its cell's `dayOffset` (`WeekGrid.Column.id`), not by its place in the row.
-    private func selection(_ week: [WeekRow]) -> WeekGrid.Selection? {
+    func selection(_ week: [WeekRow]) -> WeekGrid.Selection? {
         guard let kind = conditions.selectedWindow ?? conditions.headline?.kind, let row = week.first(where: { $0.kind == kind }),
               let cell = row.cells.first(where: { $0.day == conditions.selectedDay }) else { return nil }
         return WeekGrid.Selection(column: cell.dayOffset, kind: kind)
@@ -364,7 +372,8 @@ struct SkyAtWindowModule: View {
 // MARK: - 7. Hour by hour
 
 /// One column per hour of the selected day: time, a cloud glyph, temperature and wind; the hours inside the selected window are shaded.
-/// The strip runs to the module's edges and is cut there (not at its padding), and opens at the hour before the window.
+/// The strip opens at the hour before the window, its first column on the module's content edge with nothing of the column before it beside
+/// it; it runs on to the module's trailing edge and is cut there (not at its padding).
 struct HoursModule: View {
     var conditions: ConditionsModel
 
@@ -395,9 +404,9 @@ struct HoursModule: View {
                     }
                     .scrollTargetLayout()
                 }
-                // The module pads its content; the strip takes that padding back as scroll margin, so it is clipped at the module's edge.
-                .contentMargins(.horizontal, IterModuleMetrics.padding, for: .scrollContent)
-                .padding(.horizontal, -IterModuleMetrics.padding)
+                // The module pads its content; the strip takes the trailing padding back as scroll margin, so it is clipped at the module's edge.
+                .contentMargins(.trailing, IterModuleMetrics.padding, for: .scrollContent)
+                .padding(.trailing, -IterModuleMetrics.padding)
                 .scrollPosition(id: $position, anchor: .leading)
                 .onAppear { position = first }
             }
@@ -461,7 +470,8 @@ struct SunMoonModule: View {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: PanelMetrics.columnGap, verticalSpacing: 4) {
                         ForEach(lines) { l in
                             GridRow {
-                                Text(l.name).font(IterFont.subheadline).foregroundStyle(IterText.primary).gridColumnAlignment(.leading)
+                                Text(l.name).font(IterFont.subheadline).foregroundStyle(IterText.primary).frame(maxWidth: .infinity, alignment: .leading)
+                                    .gridColumnAlignment(.leading)
                                 value(l.time).gridColumnAlignment(.trailing)
                                 value(l.bearing).gridColumnAlignment(.trailing)
                             }
@@ -607,8 +617,8 @@ struct WhyPlaceModule: View {
     }
 }
 
-/// One source line per figure, grouped by origin in tier order, military first, each group with its count; every figure's run and age start
-/// on one column. Then the attributions.
+/// One row per distinct source, grouped by origin in tier order, military first: its source line (name, run, age) and under it what it supplies.
+/// A sample run is one row over everything it supplies. Then the attributions.
 struct SourcesModule: View {
     var conditions: ConditionsModel
     var now: Date
@@ -622,19 +632,14 @@ struct SourcesModule: View {
             IterUI.ModuleCard(title: String(localized: "Sources", locale: locale)) {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(groups) { g in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(g.tier.map { DataText.name($0) } ?? String(localized: "Other", locale: locale)).font(IterFont.footnoteSemibold).foregroundStyle(IterText.primary)
-                                Spacer(minLength: 8)
-                                Text(g.facts.count.formatted(.number.locale(locale))).font(IterFont.footnote.monospacedDigit()).foregroundStyle(IterText.secondary)
-                            }
-                            ViewThatFits(in: .horizontal) {
-                                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 2) {
-                                    ForEach(g.facts) { f in GridRow { label(f); SourceFoot(fact: f, now: now, zone: zone).fixedSize() } }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(g.tier.map { DataText.name($0) } ?? String(localized: "Other", locale: locale)).font(IterFont.footnoteSemibold).foregroundStyle(IterText.primary)
+                            ForEach(PlaceText.sourceRows(g.facts), id: \.fact.id) { row in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    SourceFoot(fact: row.fact, now: now, zone: zone)
+                                    Text(row.supplies.joined(separator: ", ")).font(IterFont.footnote).foregroundStyle(IterText.primary)
                                 }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    ForEach(g.facts) { f in VStack(alignment: .leading, spacing: 0) { label(f); SourceFoot(fact: f, now: now, zone: zone) } }
-                                }
+                                .accessibilityElement(children: .combine)
                             }
                         }
                     }
@@ -643,6 +648,4 @@ struct SourcesModule: View {
             }
         }
     }
-
-    private func label(_ f: FreshnessFact) -> some View { Text(f.label).font(IterFont.footnote).foregroundStyle(IterText.primary) }
 }

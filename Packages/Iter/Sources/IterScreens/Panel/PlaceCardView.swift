@@ -6,7 +6,7 @@ import IterUI
 /// The place card (DESIGN 2.4; wireframes 05, 09, 14): one view for the iPhone sheet, the iPad sidebar, the Mac floating card and the
 /// docked card. It reads the card `FindModel` holds for the selection and the place's `ConditionsModel`, and draws the header, the
 /// action tiles and the modules in the order of the spec: the answer, the week, then the sky that explains the score, then sun and moon.
-/// The bar (Back, Share, Close) is `PanelRoot`'s, so the same card sits in a sheet, a column and a floating panel.
+/// The bar (Back and Share) is `PanelRoot`'s, so the same card sits in a sheet, a column and a floating panel.
 ///
 /// **Detents.** At small the card is one line under the bar: the compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h". Medium and
 /// large show the whole card; the sheet decides how much is on screen.
@@ -68,7 +68,7 @@ public struct PlaceCardView: View {
                 PanelStateNotes(models: models, showsSample: false)
                 header(card, conditions)
                 actions(card)
-                TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, showsWhy: $showsWhy) }
+                TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
                 WeekModule(conditions: conditions, isNarrow: isNarrow)
                 SkyAtWindowModule(conditions: conditions, now: models.now)
@@ -93,7 +93,7 @@ public struct PlaceCardView: View {
     /// results (the kind and the verification are the result's).
     private func header(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         // A score from an earlier forecast tier is not final: the chip carries the dash until the full forecast replaces it (DESIGN 2.4 "States").
-        let chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale, isProvisional: conditions.headline.map { $0.tier != .complete } ?? false) }
+        let chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale, isProvisional: conditions.headline?.isProvisional ?? false) }
         let name = Text(card.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
         let locality = Text(card.locality).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
