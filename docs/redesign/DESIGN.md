@@ -703,7 +703,7 @@ Glass count per screen: iPhone 2 (stack, Search This Area or Move banner). iPad 
 
 ### 3.6 Camera rules
 
-`MapSession` sends a `CameraCommand` with a reason. `IterMapView` runs it with `setVisibleMapRect(_:edgePadding:animated:)` or `setCamera(_:animated:)`. Under Reduce Motion every command runs unanimated (G33).
+`MapSession` sends a `CameraCommand` with a reason. `IterMapView` runs it with `setVisibleMapRect(_:edgePadding:animated:)` or `setCamera(_:animated:)`. Under Reduce Motion every command runs unanimated (G33). A command is held until the map has a size and the shell has set its insets; then the latest command of each reason runs, in order. A shell with nothing over the map sets zero insets, so its commands are not held for ever.
 
 **What moves the map** (a closed list):
 
@@ -714,7 +714,7 @@ Glass count per screen: iPhone 2 (stack, Search This Area or Move banner). iPad 
 | 3 | A row is chosen in the panel | If the pin is outside the framing area: pan until it is inside, keeping the zoom. Never zoom out. If the span is over 200 km: zoom to a 20 km span around it |
 | 4 | A pin is tapped on the map | No movement, unless the panel or a control covers it: then the smallest pan that uncovers it |
 | 5 | The panel changes detent, or the Mac card appears | Only if the selected pin would be covered: the smallest pan that uncovers it |
-| 6 | A trip is opened | Fit the whole trip once |
+| 6 | A trip is opened | Fit the whole trip once: every stop's picture, not only its coordinate |
 | 7 | A trip day is chosen | Fit that day, unless all of its stops are already visible |
 | 8 | A leg is chosen | Fit the leg |
 | 9 | A cluster is tapped | Zoom to its members |
@@ -723,6 +723,8 @@ Glass count per screen: iPhone 2 (stack, Search This Area or Move banner). iPad 
 | 12 | Move Pin starts | Centre the pin in the visible map |
 | 13 | Go starts, then while following | On entering Go: one framing command for you and the next stop inside the framing area (built in phase 1). While following (phase 2): keep you and the next stop framed, re-framed at most every 10 s and only when you have moved 5 % of the span. A gesture stops following until Location is tapped |
 | 14 | A day or window is chosen on the place card | No movement; the light direction redraws |
+
+**Visible means the whole picture.** In rules 2, 3, 4, 5 and 7 a pin is visible when its whole picture, or the picture of the cluster that holds it, lies inside the framing area (the map less the insets, 3.7) with 8 pt to spare: a coordinate on screen is not a pin on screen. Every fit (rules 6, 7, 8, 9 and 13) keeps that room free at the edges, so the pictures end inside the framing area.
 
 **What never moves the map:** data arriving (scores, drive times, conditions), a refresh, a timer or countdown tick, re-sorting, a filter chip, the Map Modes menu, opening or closing a modal sheet, hover, scrolling the panel, and the user's own detent drag when nothing is selected.
 
