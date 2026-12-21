@@ -86,7 +86,7 @@ struct PadShell2: View {
                     .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
             }
         }
-        .environment(\.panelPresentation, .inspector)
+        .environment(\.panelPresentation, .sidebar)
         .environment(\.isOnGlass, true)
         .inspectorColumnWidth(min: 380, ideal: 400, max: 480)
     }

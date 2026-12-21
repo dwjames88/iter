@@ -18,12 +18,11 @@ struct TripInspector: View {
     var body: some View {
         Group {
             if let top = shell.navigator.split.inspector.last {
-                PanelRoot(models: shell.models, level: top, presentation: .inspector, showsSearchRow: false, showsBars: true)
+                PanelRoot(models: shell.models, level: top, showsSearchRow: false, showsBars: true)
             } else {
                 TripView(models: shell.models, tripID: tripID)
             }
         }
-        .environment(\.panelPresentation, .inspector)
         .environment(\.isOnGlass, true)
         .focusSection()
     }
