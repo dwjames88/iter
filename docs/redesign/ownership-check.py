@@ -81,7 +81,8 @@ check('PHASE 2', p2, new2, scope2)
 # Wave 2R, the road core: after phase 2's B has landed, before phase 3. The lead's B2, J, T; the trip-costs team's TC1 to TC8.
 p2r={
  'TC1':TC_NOW['TC1'],'TC3':TC_NOW['TC3'],'TC4':TC_NOW['TC4'],'TC6':TC_NOW['TC6'],
- 'TC5':([S+'IterSources/Registry/SourceCatalogue.swift',S+'IterSources/Registry/Attribution.swift','docs/DATA-PROVIDERS.md'],[]),
+ 'TC5':([S+'IterSources/Registry/SourceCatalogue.swift',S+'IterSources/Registry/Attribution.swift','docs/DATA-PROVIDERS.md',
+        T+'IterSourcesTests/SourceRegistryTests.swift',S+'IterModel/Provenance.swift',S+'IterFeatures/Settings/SettingsModel.swift'],[]),   # G7, G8
  'TC7':([S+'IterModel/Trip.swift',S+'IterStore/Schema/**',S+'IterStore/Mapping/RecordMapping.swift',S+'IterStore/Documents/ITERFileV2.swift',S+'IterStore/Repositories/TripRepository.swift',T+'IterStoreTests/Migration/**'],[]),
  'TC8':([S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/Support/HomeParts.swift'],[]),
  'B2':([S+'IterFeatures/Build/**',T+'IterFeaturesTests/Build/**'],[]),
