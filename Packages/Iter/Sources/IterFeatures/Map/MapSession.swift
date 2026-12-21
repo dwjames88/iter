@@ -221,7 +221,7 @@ public final class MapSession {
 
     /// Applies the latest framing, once nothing that bears on it (the framing area, the results) has changed for `framingSettleInterval`:
     /// one move however many changes came in that time. The one timer, for the area and for the content.
-    func settleThenReframe() {
+    private func settleThenReframe() {
         guard framed != nil else { return }
         settleTask?.cancel()
         if framingSettleInterval <= .zero {
