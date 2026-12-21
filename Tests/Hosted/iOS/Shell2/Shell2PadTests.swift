@@ -96,7 +96,8 @@ import IterShell
         #expect(h.pages.count == 1, "Results are the root page drawn in place")
         h.navigator.showPlace(try #require(h.shell.models.library.homePlaces.first?.id))
         #expect(await h.wait { h.pages.count == 2 }, "a card over them is pushed in the sidebar's stack")
-        #expect(h.navigator.split.trip != nil && h.navigator.path.first == .trip(try #require(h.navigator.split.trip)))
+        let trip = try #require(h.navigator.split.trip)
+        #expect(h.navigator.path.first == .trip(trip), "the trip is on the path, and not in the sidebar's stack")
         h.navigation?.popViewController(animated: false)
         #expect(await h.wait { h.navigator.path.count == 2 && h.navigator.split.sidebar == [.results] }, "the sidebar's Back pops its card and leaves the trip")
     }
