@@ -1907,3 +1907,60 @@ After the shells were built: 01 (the small detent as the inset pill, with the ma
 ### Frames not redrawn
 
 13 draws a result cluster and no stop cluster, so R5 moves nothing in it. 02 and 03 are the medium and large detents, which R2 leaves as they were. 09 keeps the scale bar at the bottom until O-f is judged. 04 already draws the search row with Cancel, as the hosted bar has it, and 11 draws the iPad's Search button with the sidebar hidden, as 1.3 says. No frame draws a stop cluster, a tilted map or a card in the inspector's stack.
+
+---
+
+## Changes after REVIEW-4
+
+21 December 2026. [REVIEW-4.md](REVIEW-4.md) re-measured every REVIEW-3 item on the fixed screens and read both shells. The lead decided what it asked; the decisions are below, and every section named is corrected in place. With "Changes after REVIEW-3" and "Changes after the shells were built", this is what the fixer of the six screens and V (BUILD-PLAN wave D) owe.
+
+### Decisions
+
+| # | Review | Question | Decision | Where |
+|---|---|---|---|---|
+| L1 | N-S2 | **The confidence bars while a score is quick** | **Level none**: all three bars drawn empty, as the kit draws a bar above the level (outlined in the secondary text colour, `IterStroke.thin`), in the same slot and size. No confidence is claimed yet, which is why it goes with "Quick forecast"; nothing moves when the full forecast lands | 2.4 module 3, 4.6 (ConfidenceBars) |
+| L2 | N-S6 | **A quick Results row's third line** | **"Quick forecast · Arch"**: the source count returns when the score is final, so the line ends whole. Corrects the wording D12 gave | 2.3 (rows, acceptance 5), 4.3 (line 3), the D12 row |
+| L3 | N-S1, the foot ruling | **Module 3's foot while quick** | **One line in every state, never wrapped**; the module is the same height quick and final. A sample run: "Quick forecast · Sample data". A live run: "Quick forecast from MET Norway", with "· NOAA loading…" appended only when it fits on the line and once the model names the sources still loading (phase 2) | 2.4 module 3 and States, the D12 row, "Not to ship as built" 5 of the shells round; BUILD-PLAN phase 2 (C) |
+| L4 | the Go tray padding ruling, N-S12 | **The padding under the tray's facts** | **4 pt in the sheet** (it already keeps the home indicator's area clear), **16 on the Mac and iPad**. The published small-detent height (`GoTrayHeightKey`) is the content plus that padding, rounded up to a whole point | 1.2, 3.7, 7.1 (the small detent, acceptance 1), the D14 row |
+| L5 | note 7 | **Totals while drives load** | Every total that depends on a loading drive shows "–": the header's Driving and Distance, and the driving total of the day that holds it. They fill in when the drives have landed. Beside D10's "–:––" | 2.5 States |
+| L6 | note 1 | **R3 and the Panel's own bar** | On the Mac's floating card: Share and Close at the trailing edge, **no Back**. In every stacked presentation (sheet, sidebar, inspector): Back at the leading edge, Share at the trailing edge, **no Close**, whether the bar is the system's or the Panel's own (`showsBars`). The Panel's iPhone references show the card as the phone shows it, without the Panel's bar | 2.4 chrome, the R3 row, "Not to ship as built" 1 of the shells round |
+| L7 | note 10 | **The Sources module** | **One row per distinct source** with what it supplies, never one line per figure or feed. 2.4 said "one source line per field", which is how a sample run drew nine identical lines; corrected | 2.4 module 12 |
+| L8 | note 9 | **A word alone on a title's last line** | The finished tray's title keeps "is finished" together. General rule, new in 6.1: a title or sentence on two lines never leaves a single word on the second | 6.1 (Line breaks), 7.1 (finished) |
+| L9 | N-S8, N-S9 | **Large text: the selected day and the dividers** | In a week grid or day strip at accessibility sizes the selected day is always in view. A divider's inset is its row's text edge at every size | 2.5 (Day strip), 4.3, 4.6 (DayStrip, WeekGrid), section 9 (Panel, Place card, Timeline) |
+| L10 | note 13 | **Go on the Mac's map** | As on the iPhone's: R4 applies to both shells. The shared layers loop of V passes the Go session | 7.1, the R4 row; BUILD-PLAN wave D (V) |
+
+**Also decided, in BUILD-PLAN:** V's list from REVIEW-4's "The shells, for the consolidation brief" (one `Shell2`, one `Shell2Map` and its 20 ms wait gone from both shells, one `clockLocale`, one `inPlace` and `rootLevel`, one pushed-path binding, one clearing rule in `AppNavigator.clearSearch()`, `PanelTripMenuItems` once, the More circle from `PanelSearchRow`, `Shell2Root.old` and `PanelPresentation.inspector` deleted, `PhoneShell2` reading `GoTrayHeightKey`). Wave D starts once S's review fixes are merged, because V edits `PanelRoot` and `PanelMetrics` in the same change as the shells. Phase 2: `GoSnapshot` carries the day's sun events (note 12). Phase 5: `PanelMetrics.hitSlop` from the measured line (note 11).
+
+### Not to ship as built
+
+REVIEW-4's must-fix and should-fix items. Each is **fix to the spec as written**; the evidence and the files are in [REVIEW-4.md](REVIEW-4.md).
+
+1. N-M1, K4: "tomorrow" sits 3 pt above the locality's baseline (2.4 module 1, wireframe 05). Fix to the spec as written.
+2. N-M2, K4: the ridge symbol ends 2 pt before its words (2.4 module 3, wireframe 05). Fix to the spec as written.
+3. N-M3, K2 Mac: the dividers start 23 pt right of the text (4.3, L9; wireframe 10 draws none in the sidebar). Fix to the spec as written.
+4. N-M4, K1 Mac sidebar: the trip rows and Recents have two text edges (2.1, wireframe 10). Fix to the spec as written.
+5. N-S1, K4 quick: the Next light module grows by a line (L3). Fix to the spec as written.
+6. N-S2, K4 quick: the bars draw high beside "Quick forecast" (L1). Fix to the spec as written.
+7. N-S3, K4: Sun and Moon's columns stop short of the module's edge (2.4 module 5). Fix to the spec as written.
+8. N-S4, K4: Hour by Hour opens on fragments of a column (2.4 module 7). Fix to the spec as written.
+9. N-S5, K4 narrow cards: the source line breaks inside a phrase; the Mac's symbols sit on rows of their own (2.4 narrow panel, R14, wireframe 14). Fix to the spec as written.
+10. N-S6, K3: the quick row's third line is cut (L2). Fix to the spec as written.
+11. N-S7, K2: the Ask glyph is 6 pt off the symbol column (2.2). Fix to the spec as written.
+12. N-S8, AX3: the dividers start where the circle used to end (L9). Fix to the spec as written.
+13. N-S9, K5 AX3: the strip hides the selected day (L9). Fix to the spec as written.
+14. N-S10, K6 `atStopStayCost`: the sample mark goes when the sky word yields (7.1 States, D14). Fix to the spec as written.
+15. N-S11, K6 `drivingMissed`: line 4 wraps; "after golden hour ends at 6:28 PM" is its droppable window part (D14). Fix to the spec as written.
+16. N-S12, K6: a grey line under the two tallest trays (L4: the height rounded up). Fix to the spec as written.
+17. N-S13, code: two terrain rules; one function in `TripText`, called by both (6.1, D1). Fix to the spec as written.
+18. N-S14, code: "provisional" worked out four ways; one `isProvisional` per value type, in one file (4.1, D12). Fix to the spec as written.
+
+### Open, to be judged on the running app
+
+| # | Question | As built | What decides it |
+|---|---|---|---|
+| O-i | **Go's facts repeat the display while driving** | "Arrive 5:46 PM" is the display and again a fact (`drivingLate`, `drivingMissed`); "Arrive in 21 min" stands beside "Drive · live 21 min" (`drivingOnTime`). 7.1's facts are the same in every phase (REVIEW-4 note 6) | The lead, on the running tray |
+| O-j | **Home's rows at AX3 carry no kind** (O-h) | No circle and no kind symbol; REVIEW-4 judges the rows still readable as places | Stays as built until the phase 5 size pass |
+
+### Frames not redrawn
+
+No decision of this round changes a frame. 05 and 09 draw module 3 and the Results rows in the final state (bars at high, the source line, "Arch · 1 source"); L1 to L3 change only the quick state, which no frame draws. 07 and 08 already put 44.5 pt between the facts' ink and the screen's bottom, against about 46 under L4 (REVIEW-4's arithmetic), so the tray's padding is drawn to within 1.5 pt. No frame draws drives loading, the Sources module, the finished tray, an accessibility size or the Mac in Go.
