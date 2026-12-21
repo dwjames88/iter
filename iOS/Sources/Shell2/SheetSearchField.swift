@@ -22,9 +22,6 @@ struct SheetSearchField: ViewModifier {
     }
 
     private var navigator: AppNavigator { models.navigator }
-    /// A root page with no field starts below the sheet's grabber.
-    static let grabberHeight: CGFloat = 12
-
     private func focus() {
         if !navigator.isSearching { detentBeforeSearch = navigator.detent }
         navigator.beginSearch()
@@ -41,9 +38,9 @@ struct SheetSearchField: ViewModifier {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !isShown {
-                    Color.clear.frame(height: Self.grabberHeight)
+                    Color.clear.frame(height: Shell2Layout.grabber)
                 } else {
-                    HStack(spacing: 8) {
+                    HStack(spacing: IterSpace.sm) {
                         HostedSearchBar(text: $find.text, prompt: "Places, spots or a request", isSearching: navigator.isSearching,
                                         focusRequest: navigator.searchFocusRequest,
                                         onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
@@ -52,10 +49,10 @@ struct SheetSearchField: ViewModifier {
                             PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
                                 PanelMoreMenuItems()
                             }
-                            .padding(.trailing, 16)
+                            .padding(.trailing, IterSpace.lg)
                         }
                     }
-                    .padding(.top, 10)
+                    .padding(.top, Shell2Layout.fieldTop)
                 }
             }
     }

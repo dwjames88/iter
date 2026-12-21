@@ -25,7 +25,7 @@ struct PadShell2: View {
 
     /// A sidebar of 360 and an inspector of 400 leave under 420 pt of map below 1180 pt: the sidebar steps aside while a trip is open (1.3).
     static func sidebarVisibility(hasTrip: Bool, windowWidth: CGFloat) -> NavigationSplitViewVisibility {
-        hasTrip && windowWidth < 1180 ? .detailOnly : .all
+        hasTrip && windowWidth < Shell2Layout.sidebarStepsAsideBelow ? .detailOnly : .all
     }
 
     var body: some View {
@@ -43,7 +43,7 @@ struct PadShell2: View {
         .task(id: sidebarWidth) {
             // The inspector is a column that narrows the map, so only the sidebar, which floats over it, is an inset (3.7). The system's
             // safe area already moves the mark and Legal past it, so the mark's inset is nothing; the camera frames between them.
-            try? await Task.sleep(for: .milliseconds(150))
+            try? await Task.sleep(for: Shell2Layout.settle)
             guard visibility == .detailOnly || sidebarWidth > 0 else { return }   // until the sidebar has a width the map is not framed
             shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: 0).framing))
         }
@@ -54,7 +54,7 @@ struct PadShell2: View {
     private var sidebar: some View {
         PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
             .environment(\.isOnGlass, true)
-            .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)
+            .navigationSplitViewColumnWidth(min: Shell2Layout.sidebar.min, ideal: Shell2Layout.sidebar.ideal, max: Shell2Layout.sidebar.max)
     }
 
     // MARK: Detail: the map, and the trip in the inspector
@@ -91,6 +91,6 @@ struct PadShell2: View {
         }
         .environment(\.panelPresentation, .sidebar)
         .environment(\.isOnGlass, true)
-        .inspectorColumnWidth(min: 380, ideal: 400, max: 480)
+        .inspectorColumnWidth(min: Shell2Layout.inspector.min, ideal: Shell2Layout.inspector.ideal, max: Shell2Layout.inspector.max)
     }
 }

@@ -11,19 +11,17 @@ import IterUI
 struct PhoneShell2: View {
     let shell: Shell2
 
-    /// Home's small detent is 104 pt at the default text size (grabber 20, row 48, gap 8, home-indicator clearance 28), growing with the
-    /// text to at most 148 (1.2): the sheet's whole height, and the system adds the home indicator's area below the detent, so the
-    /// detent is this less the clearance. The Go tray's is measured from its content, to at most 280 (D14); until it has been measured
-    /// the tray's built height, about 217, stands in.
-    @ScaledMetric(relativeTo: .body) private var smallHeight = 104
-    @State private var trayContent: CGFloat?
-    @State private var measuredTray: CGFloat?
+    @ScaledMetric(relativeTo: .body) private var smallHeight = Shell2Layout.smallHeight
+    /// The Go tray's height as the Panel publishes it (`GoTrayHeightKey`): its content and the air under the facts, rounded up and capped at
+    /// 280 (D14), 0 until it has been measured.
+    @State private var trayHeight: CGFloat = 0
     @State private var sheetFrame = CGRect.zero
     @State private var resting = SheetResting()
 
     private var navigator: AppNavigator { shell.navigator }
+    /// The sheet's lowest resting height: Home's small detent, or the Go tray's with the shell's grabber over it once the tray has a height.
     private var lowest: CGFloat {
-        navigator.root == .go ? min((trayContent ?? 205) + SheetSearchField.grabberHeight, 280) : min(smallHeight, 148)
+        navigator.root == .go && trayHeight > 0 ? trayHeight + Shell2Layout.grabber : min(smallHeight, Shell2Layout.smallMost)
     }
 
     var body: some View {
@@ -32,11 +30,6 @@ struct PhoneShell2: View {
             ZStack { Shell2Map(shell: shell) }
                 .overlay { MapControlCluster(session: shell.session) }
                 .sheet(isPresented: .constant(true)) { sheet(screen) }
-                .task(id: measuredTray) {
-                    // The first layout reports a scroll view the size of the screen; the tray's own height follows within a frame or two.
-                    try? await Task.sleep(for: .milliseconds(150))
-                    if !Task.isCancelled { trayContent = measuredTray }
-                }
                 .task(id: InsetsInput(screen: screen, sheet: sheetFrame, lowest: lowest, detent: navigator.detent)) { await publishInsets(screen) }
         }
     }
@@ -47,9 +40,7 @@ struct PhoneShell2: View {
         SheetPanel(shell: shell)
             .environment(\.isOnGlass, true)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheetFrame = $0 }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
-                if navigator.root == .go, navigator.path.isEmpty, navigator.detent == .small { measuredTray = height }
-            }
+            .onPreferenceChange(GoTrayHeightKey.self) { trayHeight = $0 }
             .presentationDetents([small(screen), .medium, .large], selection: selection(screen))
             .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             .presentationDragIndicator(.visible)
@@ -58,7 +49,7 @@ struct PhoneShell2: View {
 
     /// Home's small is a top row and the clearance under it, so its detent is the height less the clearance. The Go tray's is the room its
     /// content needs, with the system's area on top of it.
-    private func small(_ screen: Screen) -> PresentationDetent { .height(navigator.root == .go ? lowest : lowest - min(28, screen.safe.bottom)) }
+    private func small(_ screen: Screen) -> PresentationDetent { .height(navigator.root == .go ? lowest : lowest - min(Shell2Layout.homeIndicatorClearance, screen.safe.bottom)) }
 
     /// The navigator's detent as the sheet's, and back: a drag writes the navigator, and the navigator moves the sheet.
     private func selection(_ screen: Screen) -> Binding<PresentationDetent> {
@@ -82,7 +73,7 @@ struct PhoneShell2: View {
 
     /// Reads the sheet's real frame once it has come to rest (a drag restarts the wait), then gives the session the insets of 3.7.
     private func publishInsets(_ screen: Screen) async {
-        try? await Task.sleep(for: .milliseconds(150))
+        try? await Task.sleep(for: Shell2Layout.settle)
         guard !Task.isCancelled, sheetFrame != .zero else { return }
         let safe = screen.safe
         shell.session.setInsets(resting.insets(top: screen.height - sheetFrame.minY, detent: navigator.detent, lowest: lowest, screenHeight: screen.height,

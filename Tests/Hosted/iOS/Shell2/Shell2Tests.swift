@@ -113,6 +113,9 @@ extension Shell2Harness where Content == PhoneShell2 {
 
 }
 
+/// Set from a preference's change callback.
+private final class Height: @unchecked Sendable { var value: CGFloat = 0 }
+
 @MainActor
 @Suite(.serialized) struct Shell2PhoneTests {
     // MARK: One map
@@ -197,6 +200,18 @@ extension Shell2Harness where Content == PhoneShell2 {
         h.navigator.showPlace(place)
         h.navigator.back()
         #expect(await h.wait { h.pages.count == 1 }, "a pop on the navigator pops the stack")
+    }
+
+    // MARK: The Go tray's height reaches the shell
+
+    @Test func theGoTraysPublishedHeightReachesAnAncestorOfTheSheetsStack() async throws {
+        let box = Height()
+        let h = try Shell2Harness(CGSize(width: 402, height: 874), switches: ["-IterPanel", "go", "-IterGoSample", "leaveSoon"]) { shell in
+            SheetPanel(shell: shell).onPreferenceChange(GoTrayHeightKey.self) { box.value = $0 }
+        }
+        #expect(await h.wait { box.value > 0 }, "the tray has been measured and published through the navigation stack")
+        #expect(box.value == box.value.rounded(.up) && box.value <= 280, "a whole number of points, at most 280: \(box.value)")
+        #expect(h.navigator.root == .go)
     }
 
     // MARK: The map's insets follow the sheet
