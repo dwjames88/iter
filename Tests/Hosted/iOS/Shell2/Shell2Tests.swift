@@ -239,11 +239,13 @@ extension Shell2Harness where Content == PhoneShell2 {
         #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
         #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
 
-        // The framing waits for the map's size and the shell's insets, which the sheet gives it on the phone.
-        #expect(session.selection == nil, "nothing is selected before the map can be framed")
-        session.setInsets(MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: 0))
+        // The next stop is selected at once; the framing is held by the session until the shell has given the map its insets, which the
+        // sheet does on the phone.
         #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
         #expect(session.isFollowingGo)
+        #expect(session.command == nil, "no camera command runs before the shell has set the map's insets")
+        session.setInsets(MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: 0))
+        #expect(await h.wait { session.command != nil }, "the held framing runs once they are set")
         let command = try #require(session.command)
         #expect(command.reason == .goFollowing, "you and the next stop are framed (rule 13), not the trip")
         guard case .fit(let region) = command.action else { Issue.record("not a fit: \(command.action)"); return }

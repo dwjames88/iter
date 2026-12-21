@@ -6,7 +6,7 @@ import IterUI
 
 /// The window's one map, under everything (DESIGN.md 1.2 to 1.4, 3.1), and the loop that keeps its layers and first camera in step with
 /// the models. The map is made by the session's controller on first use and handed back after that, so the panel, the sheet, the card and
-/// the inspector never make another.
+/// the inspector never make another. A camera command sent before the map has a size and the shell its insets is held by `MapSession`.
 public struct Shell2Map: View {
     let shell: Shell2
     @Environment(\.locale) private var locale
@@ -34,8 +34,6 @@ public struct Shell2Map: View {
             let old = session.layers
             guard new != old else { continue }
             session.layers = new
-            // A camera command waits for the map to have a size and the shell to have given it its insets: it is framed inside them.
-            while session.viewport.isEmpty || session.insets == .zero { try? await Task.sleep(for: .milliseconds(20)) }
             if let go = new.go, let stop = new.trip?.stops.first {
                 guard old.go == nil else { continue }
                 session.select(.stop(tripID: stop.tripID, stopID: stop.stopID), from: .panel)
