@@ -66,11 +66,11 @@ public struct PanelRoot: View {
             searchRow(.more)
             ResultsView(models: models, detent: detent)
         case .place(let id):
-            bar(title: detent == .small ? find.card?.name : nil, trailing: { share; close }) {
+            bar(title: detent == .small ? find.card?.name : nil, trailing: { share }) {
                 PlaceCardView(models: models, detent: detent).onAppear { models.openPlace(id) }
             }
         case .stop:
-            bar(title: detent == .small ? find.card?.name : nil, trailing: { share; close }) {
+            bar(title: detent == .small ? find.card?.name : nil, trailing: { share }) {
                 PlaceCardView(models: models, detent: detent, isStop: true)
             }
         case .trip(let id):
@@ -99,6 +99,9 @@ public struct PanelRoot: View {
 
     // MARK: Bar
 
+    /// The bar of a stacked level (the sheet, the sidebar, the inspector): Back at the leading edge, the level's own buttons at the trailing
+    /// edge, and no Close on a card, which would do what Back does (R3, DESIGN 2.4 chrome). The Mac's floating card is in no stack and draws
+    /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
     private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
             if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back() }, trailing: trailing) }
@@ -112,13 +115,6 @@ public struct PanelRoot: View {
 
     private var share: some View {
         PanelCircleButton(systemImage: "square.and.arrow.up", label: String(localized: "Share", locale: locale, comment: "VoiceOver: share the open place or trip"))
-    }
-
-    private var close: some View {
-        PanelCircleButton(systemImage: "xmark", label: String(localized: "Close", locale: locale, comment: "VoiceOver: close the place card")) {
-            find.deselect()
-            navigator.back()
-        }
     }
 
     private var tripMenu: some View {
