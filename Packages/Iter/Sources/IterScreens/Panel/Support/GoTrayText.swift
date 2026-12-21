@@ -44,12 +44,29 @@ struct GoTrayLine: Equatable {
     /// The words as the screen reader gets them.
     var spoken: String { parts.joined(separator: " · ") }
     /// The words as drawn: a part never breaks inside.
-    var drawn: String { parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ") }
+    var drawn: String { parts.joined(separator: " · ").brokenOnlyAtDots }
+}
+
+extension String {
+    /// The line as drawn when it may break only at " · " (DESIGN 7.1, D14): each part's own spaces are no-break. A line of one part has no " · "
+    /// to break at and wraps like a title, which never leaves a single word on its last line (DESIGN 6.1, Line breaks): its last space is no-break.
+    var brokenOnlyAtDots: String {
+        let parts = components(separatedBy: " · ")
+        guard parts.count == 1 else { return parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ") }
+        guard let space = lastIndex(of: " ") else { return self }
+        return replacingCharacters(in: space...space, with: "\u{00A0}")
+    }
 }
 
 enum GoTrayText {
     /// The next stop's zone (its clock is the one the tray's times are read on), else the stop it is at, else the device's.
     static func zone(_ s: GoSnapshot, device: TimeZone) -> TimeZone { (s.next ?? s.current).flatMap { TimeZone(identifier: $0.timeZoneIdentifier) } ?? device }
+
+    /// A station's id. The snapshot names a station "KCNY Canyonlands Field" and has no field for the id (phase 2), so it is the first word when
+    /// that is four capitals, an airport code; a name that does not begin with one has no id to show.
+    static func stationID(_ name: String?) -> String? {
+        name?.split(separator: " ").first.map(String.init).flatMap { $0.wholeMatch(of: /[A-Z]{4}/) == nil ? nil : $0 }
+    }
 
     static func lines(_ s: GoSnapshot, now: Date, device: TimeZone, locale: Locale) -> GoTrayLines {
         let zone = zone(s, device: device)
@@ -112,7 +129,9 @@ enum GoTrayText {
             out.status = .missed
             out.overline = String(localized: "Arrive", locale: locale)
             out.display = clock(s.drive?.arrival ?? now.addingTimeInterval(drive))
-            out.line = GoTrayLine(parts: [stop?.windowEnd.map { String(localized: "after \(window(stop) ?? "") ends at \(clock($0))", locale: locale) }, name].compactMap { $0 })
+            // "after golden hour ends at 6:28 PM" is the window part: the facts give the window, so it goes first when the line does not fit.
+            out.line = GoTrayLine(parts: [stop?.windowEnd.map { String(localized: "after \(window(stop) ?? "") ends at \(clock($0))", locale: locale) }, name].compactMap { $0 },
+                                  window: stop?.windowEnd == nil ? nil : 0)
             out.alternative = alternative(s, zone: zone, locale: locale)
         case .early, .leaveSoon, .leaveNow, .atStop, .unscheduled:
             out.status = onTheRoad && leaveStatus != .unscheduled ? .onTime : clockWord(leaveStatus)
@@ -125,7 +144,7 @@ enum GoTrayText {
                 out.overline = String(localized: "Leave", locale: locale)
                 out.display = clock(leaveBy)
                 let day = LocalDay(leaveBy, in: zone)
-                out.line = GoTrayLine("\(TimeText.dayWord(day, today: today, locale: locale)), \(TimeText.dateLine(day, today: today, locale: locale))", name)
+                out.line = GoTrayLine(TimeText.dayAndDate(day, today: today, locale: locale), name)
             } else if let leaveBy, leaveStatus == .leaveNow {
                 // "Leave now" lasts exactly the margin: the number counts down to the moment you would be late (7.1).
                 out.overline = String(localized: "Margin left", locale: locale)
