@@ -275,7 +275,7 @@ public struct ResultsView: View {
                 action: { open(row) })
                 .panelRowMargins()
                 .id(row.id)
-            if usesDividers { RowDivider() }
+            if usesDividers { RowDivider(afterPlaceRow: true) }
         }
     }
 
@@ -292,7 +292,7 @@ public struct ResultsView: View {
                 .panelRowMargins()
                 .redacted(reason: .placeholder)
                 .accessibilityHidden(true)
-            if usesDividers { RowDivider() }
+            if usesDividers { RowDivider(afterPlaceRow: true) }
         }
     }
 
