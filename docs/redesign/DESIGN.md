@@ -41,7 +41,9 @@ Wireframes are in [wireframes/](wireframes/) as SVG at exact point sizes with a 
 
 ### 0.1 The design in one paragraph
 
-Iter opens on a map and never leaves it. One panel holds everything you type and everything you keep. Selecting a thing shows its card in that panel (or, on a wide Mac window, beside it) and the map re-frames around it. A trip is a timeline of one day at a time: when to leave, how long the drive is, when to set up, when the light is. Every time and score is large, exact, in tabular digits, and says its day, its source and its age. On the road the panel becomes a tray with one countdown and one button, and the Lock Screen carries the same line.
+Iter is a road-trip planner on one map. A trip is days; a day is drives, stops and a place to sleep, with times in each stop's own zone and distances, fuel and lodging costs that add up on screen. Photography is two capabilities inside it: saved places, and the light at any place, at any stop on its planned day, and where you stand. Iter opens on a map and never leaves it. One panel holds everything you type and everything you keep. Selecting a thing shows its card in that panel (or, on a wide Mac window, beside it) and the map re-frames around it. A trip day is a pane of its figures over a timeline: when to leave, how long and how far the drive is, what it costs, where you sleep, when the light is. Every time, figure and score is large, exact, in tabular digits, and says its day, its source and its age. On the road the panel becomes a tray with one countdown and one button, your next move beside the light where you are, and the Lock Screen carries the same line.
+
+**Modes and capabilities.** Iter has two modes: **Plan** (a trip, its days and stops, Summary and Trip Settings) and **Go** (a trip under way, section 7). **Search** (2.2, 2.3) and **Light** (scores, windows and sky: 2.4 modules 3 to 8, and Light here in 2.1 and 7.1) are capabilities used inside both. These are the words the user reads and the words of these documents; the earlier stage names Find, Conditions and Build are not used. The code keeps its names: `FindModel`, `ConditionsModel` and `BuildModel`, and their folders `Find`, `Conditions` and `Build`, are not renamed.
 
 ### 0.2 Principles
 
@@ -55,6 +57,8 @@ Iter opens on a map and never leaves it. One panel holds everything you type and
 8. **Honest about gaps.** "No forecast", "Estimated", "Offline", "Stale, as of 6:29 AM" are states with their own design, not error pop-ups.
 9. **Nothing moves the map but the user's intent.** The camera rules in section 3.6 are a closed list.
 10. **Delete what is replaced.** Each build phase names the files it removes. No old path stays reachable.
+11. **Parts add up.** Every total is the sum of the parts shown beside it, in the units shown: legs to a day, days to the trip, fuel and lodging to the total, each computed from the figures as displayed (6.1). A total over a part that is still loading is "–"; a total over an estimate says so ("drives estimated").
+12. **Every control says what it does.** A control has a visible label, or is a standard symbol whose words are in its menu, its tooltip (`.help` on the Mac) and its VoiceOver label; symbol-only controls are the system's own (Back, Share, the Mac card's Close, the More circle beside the search field, the map controls). Nothing essential is reachable only through an unlabelled overflow: Trip Settings, the gas price, the vehicle, the day start, the booking, Add Stop and Find Stops Along the Way each have a labelled control on the trip or on the stop's card, and More repeats them and holds the rare actions (Duplicate, Move to Folder, Delete). An input sits beside what it changes: the price under the fuel cost, the vehicle at the top of Summary, the nights beside the stay's price.
 
 ### 0.3 Where this spec overrules the lead, and why
 
@@ -78,18 +82,26 @@ Everything else in the lead's direction stands.
 
 ### 0.4 The owner's goals and where each is met
 
-| Goal (22 Nov and 6 Dec 2026) | Where |
+| Goal (22 Nov, 6 Dec and 21 Dec 2026) | Where |
 |---|---|
+| **A road-trip planner through and through, with location saving for photographers** (21 Dec) | 0.1; 2.1 (the trip first); 2.4 (any stop's card, stop kinds, Stay); saved places (2.1, 2.4 module 2, 2.9) |
+| **Plan my next move while checking on the light at the local spot** (21 Dec) | 7.1 (Light here, Tonight and Fuel under the tray; "If you stay for golden hour here"); 2.1 (the Next Trip card's three lines) |
+| Mileage, time and duration; a pane with each day's figures | 2.5 (the header, the Day pane), 2.12 (Summary), 4.4 (the drive row's second line) |
+| A car that pulls its mpg; the gas cost; the gas price easy to find and change | 2.14 (Garage), 2.5 (the Costs bar), 2.12, 4.6 (InlineValueField), 6.1 |
+| Hotels attached to the trip | 2.4 (the Stay module); Find a Place to Stay (phase 3) |
+| Trip settings with real choices | 2.13 (Trip Settings) |
+| Siri: find stops along the way, a trip from a sentence, voice control | Phase 3 (BUILD-PLAN; the closing section, RP23 to RP25) |
+| Everything free | No paid source or account (O15, O39) |
 | Find places; use AI to search maps and other sources | 2.2 (Ask Iter row, completions), 2.3 (results with sources), 2.4 module 11 (why, citations) |
 | Google, Reddit and other sources | Listed as "Not set up" until the owner supplies access (O15); the Sources popover shows every source asked |
 | Good, free sources | Source lines on every figure (6.1, 6.2); Sources grouped by tier (6.5); radar waits on a licence (O8) |
 | **Military sources as much as possible** | 6.5: the shield and the origin label on every figure that came from one. Today that is a station observation from a military airfield (the Now module, Why, Go's station line); no forecast source is military yet, Military listed first under Sources and in Settings, and the on-device military standards (MGRS, World Magnetic Model) named. More military models are O23 |
 | Weather and sky data for places | 2.4 modules 3 to 9 |
-| A trip-building experience | 2.5, 4.4 |
+| A trip-planning experience | 2.5, 4.4, 2.12 to 2.14 |
 | Trip mode with ETA, leave times, current weather, forecasting, live sky index | Section 7; the one definition of leave-by and spare in 6.4 |
 | Functions of Maps on Mac and iOS | Section 3, 2.7, 2.9, section 8; MAPS-PARITY section 3 item by item in BUILD-PLAN phase 3 |
 | The feeling of Flighty | 0.2 principles 4 to 7; 4.4 (timeline, Tight), 7.2 (Live Activity) |
-| Accurate | 6.4 (the engine's arithmetic, shown one tap from every time), 6.1 (durations that add up), SAMPLE-DATA.md (every wireframe number from the engine) |
+| Accurate | 0.2 principle 11 (parts add up), 6.4 (the engine's arithmetic, shown one tap from every time), 6.1 (durations, distances and costs that add up), SAMPLE-DATA.md (every wireframe number from the engine or the trip-costs fixture) |
 | Fast | Section 10 |
 | Full of details | 2.4 (twelve modules, Why), 3.4 (light direction, imagery) |
 | Liquid Glass by the HIG | Section 12 |
@@ -561,7 +573,7 @@ Mac presents the same forms as window sheets, and Apple's place detail as `mapIt
 
 ### 2.10 Mac toolbar
 
-Unified toolbar over the map, system glass. Window title: "Iter" is never shown; the title is the context ("Find", or the open trip's name, truncated by the system).
+Unified toolbar over the map, system glass. Window title: "Iter" is never shown; the title is the context ("Search", or the open trip's name, truncated by the system).
 
 | Group | Items | Notes |
 |---|---|---|
