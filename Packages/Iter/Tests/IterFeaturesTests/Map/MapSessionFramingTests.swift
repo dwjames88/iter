@@ -50,15 +50,17 @@ import Testing
 
     // MARK: The fits ask for pictures
 
-    @Test func aSearchAsksForTheResultsPicturesAndForNothingIfTheyAreAlreadyInside() throws {
+    @Test func aSearchAsksForTheResultsPicturesAndFramesThemWhereverTheyAre() async throws {
         let s = laidOut()
-        let a = at(100, 200), b = at(200, 300)
+        s.framingSettleInterval = .milliseconds(20)
+        let a = at(100, 200), b = at(200, 300)   // both inside the framing area already
         s.layers.results = [result(a), result(b, rank: 2)]
         s.searchSubmitted()
+        await s.framingSettled()
         #expect(s.command?.reason == .searchSubmitted)
         guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
         #expect(fit.pictures == [a, b] && fit.points.isEmpty, "the pictures of the results, which the host measures as drawn")
-        #expect(fit.onlyIfNeeded, "rule 2: skipped if every result is already visible, which only the host can tell")
+        #expect(!fit.onlyIfNeeded, "rule 2: always, visible already or not")
     }
 
     @Test func openingATripAsksForEveryStopsPictureAndEveryLegsRoad() throws {
@@ -88,6 +90,165 @@ import Testing
         s.legChosen("0")
         guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
         #expect(fit.pictures == [t.stops[0].coordinate, t.stops[1].coordinate] && fit.points == t.legs[0].path)
+    }
+
+    // MARK: C7: a search frames its results, once
+
+    /// A session with a search's results arriving one at a time: `arrive` adds a result and makes the shells' call. Nothing is framed
+    /// until the results have held still for the settle, which these tests make long enough to be clear of the gaps between results.
+    func searching(settle: Duration = .milliseconds(300)) -> MapSession {
+        let s = laidOut()
+        s.framingSettleInterval = settle
+        return s
+    }
+
+    func arrive(_ s: MapSession, _ c: Coordinate) {
+        s.layers.results.append(result(c, rank: s.layers.results.count + 1))
+        s.searchSubmitted()
+    }
+
+    func framedPictures(_ command: CameraCommand?) -> [Coordinate] {
+        if case .fit(let fit)? = command?.action { fit.pictures } else { [] }
+    }
+
+    @Test func twoResultsArrivingOneAfterTheOtherGiveOneMoveFramingBoth() async throws {
+        let s = searching()
+        let a = at(100, 200), b = at(200, 300)
+        arrive(s, a)
+        try await Task.sleep(for: .milliseconds(160))   // the second result, as in the shells' trace
+        #expect(s.command == nil, "the first result alone is not framed: the results have not held still")
+        arrive(s, b)
+        #expect(s.command == nil)
+        await s.framingSettled()
+        let move = try #require(s.command)
+        #expect(move.serial == 1 && s.releasedCommands == [move], "one move, not two")
+        #expect(move.reason == .searchSubmitted && framedPictures(move) == [a, b], "and it frames both")
+    }
+
+    @Test func aThirdResultAfterTheMoveIsASecondMoveFramingThree() async throws {
+        let s = searching(settle: .milliseconds(30))
+        let a = at(100, 200), b = at(200, 300), c = at(250, 100)
+        arrive(s, a)
+        arrive(s, b)
+        await s.framingSettled()
+        let first = try #require(s.command)
+        #expect(framedPictures(first) == [a, b])
+        arrive(s, c)   // while the framing holds: a later change to the results frames again, after the same settle
+        #expect(s.command == first)
+        await s.framingSettled()
+        #expect(s.command?.serial == first.serial + 1 && framedPictures(s.command) == [a, b, c])
+        await s.framingSettled()
+        #expect(s.command?.serial == first.serial + 1, "and no more")
+    }
+
+    @Test func aChangeOfTheFramingAreaWhileTheResultsWaitIsStillOneMoveInTheNewArea() async throws {
+        let s = searching(settle: .milliseconds(60))
+        arrive(s, at(100, 200))
+        s.setInsets(inset(bottom: 400))
+        await s.framingSettled()
+        #expect(s.command?.serial == 1 && s.releasedCommands.count == 1)
+    }
+
+    @Test func theSameResultsAgainWhileTheFramingHoldsSendNothing() async throws {
+        // Back from a place card to a results list that is framed.
+        let s = searching(settle: .milliseconds(30))
+        arrive(s, at(100, 200))
+        arrive(s, at(200, 300))
+        await s.framingSettled()
+        let framed = try #require(s.command)
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command == framed)
+    }
+
+    @Test func aResultThatArrivesAfterTheUsersGestureMovesNothing() async throws {
+        let s = searching(settle: .milliseconds(30))
+        arrive(s, at(100, 200))
+        arrive(s, at(200, 300))
+        await s.framingSettled()
+        let framed = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        arrive(s, at(250, 100))   // the same search's late result: it adds to what was framed
+        await s.framingSettled()
+        #expect(s.command == framed, "the map is where the user put it")
+    }
+
+    @Test func aGestureWhileTheResultsWaitDropsTheMoveAndALateResultStillMovesNothing() async throws {
+        let s = searching(settle: .milliseconds(60))
+        arrive(s, at(100, 200))
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        await s.framingSettled()
+        #expect(s.command == nil)
+        arrive(s, at(200, 300))
+        await s.framingSettled()
+        #expect(s.command == nil)
+    }
+
+    @Test func afterAGestureAnotherSearchOrANarrowerOneFramesAgain() async throws {
+        let s = searching(settle: .milliseconds(30))
+        let a = at(100, 200), b = at(200, 300)
+        arrive(s, a)
+        arrive(s, b)
+        await s.framingSettled()
+        let first = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        // Another search: results that do not hold the ones framed.
+        let d = at(150, 150), e = at(60, 400)
+        s.layers.results = [result(d), result(e, rank: 2)]
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command?.serial == first.serial + 1 && framedPictures(s.command) == [d, e])
+        // A filter that narrowed the results: a subset is not a late result either.
+        let second = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        s.layers.results = [result(d)]
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command?.serial == second.serial + 1 && framedPictures(s.command) == [d])
+    }
+
+    @Test func noResultsFrameNothingAndForgetWhatWasFramed() async throws {
+        let s = searching(settle: .milliseconds(30))
+        let a = at(100, 200), b = at(200, 300)
+        arrive(s, a)
+        arrive(s, b)
+        await s.framingSettled()
+        let first = try #require(s.command)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
+        s.layers.results = []
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command == first, "nothing to frame")
+        // Nothing is remembered now, so results that contain the old ones are a search of their own.
+        s.layers.results = [result(a), result(b, rank: 2), result(at(250, 100), rank: 3)]
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command?.serial == first.serial + 1 && framedPictures(s.command).count == 3)
+    }
+
+    @Test func aSearchWhoseResultsAreAlreadyInsideTheFramingAreaStillAsksForTheFit() async throws {
+        let s = searching(settle: .milliseconds(20))
+        s.layers.results = [result(at(150, 250)), result(at(170, 270), rank: 2)]
+        s.searchSubmitted()
+        await s.framingSettled()
+        guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
+        #expect(!fit.onlyIfNeeded)
+    }
+
+    @Test func aSearchAfterATripWasFramedFramesItsResults() async throws {
+        // A results framing does not hold once a trip has been framed over it: the next call is a search of its own.
+        let s = searching(settle: .milliseconds(30))
+        arrive(s, at(100, 200))
+        await s.framingSettled()
+        s.layers.trip = trip()
+        s.tripOpened()
+        await s.framingSettled()
+        let tripFit = try #require(s.command)
+        #expect(tripFit.reason == .tripOpened)
+        s.layers.results = [result(at(300, 300))]
+        s.searchSubmitted()
+        await s.framingSettled()
+        #expect(s.command?.reason == .searchSubmitted && s.command?.serial == tripFit.serial + 1)
     }
 
     // MARK: F6: a command waits for a map that can run it
@@ -211,6 +372,7 @@ import Testing
         let s = framed()
         s.layers.results = [result(at(100, 200))]
         s.searchSubmitted()
+        await s.framingSettled()
         let search = try #require(s.command)
         s.setInsets(inset(bottom: 400))
         await s.framingSettled()

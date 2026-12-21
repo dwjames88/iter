@@ -131,23 +131,8 @@ import AppKit
         MapInsetsPolicy.mac(.init(toolbarHeight: 52, sidebarWidth: 280, cardWidth: card, inspectorWidth: inspector))
     }
 
-    /// The sample trip of the app: nine stops from Page to Moab, a lodging in each, numbered 1, 3, 4, 6, 7, 8, 9 with beds at 2 and 5.
-    func appTrip() -> TripLayer {
-        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
-        let trip = id(7000)
-        let places: [(Double, Double, Int, StopPin.Role, Int)] = [
-            (36.8791, -111.5104, 1, .stop, 0), (36.9147, -111.4558, 2, .lodging, 0), (36.9804, -110.1128, 3, .stop, 1),
-            (38.4708, -109.7405, 4, .stop, 1), (38.5733, -109.5498, 5, .lodging, 1), (38.7436, -109.5195, 6, .stop, 2),
-            (38.6877, -109.5360, 7, .stop, 2), (38.2200, -109.7600, 8, .stop, 3), (38.4640, -109.8210, 9, .stop, 3),
-        ]
-        let stops = places.enumerated().map { i, p in
-            StopPin(tripID: trip, stopID: id(7001 + i), coordinate: Coordinate(latitude: p.0, longitude: p.1), name: "Stop \(p.2)", number: p.2, role: p.3, day: p.4)
-        }
-        let legs = zip(stops, stops.dropFirst()).enumerated().map { i, pair in
-            LegValue(id: "leg\(i)", day: pair.0.day, path: [pair.0.coordinate, pair.1.coordinate], isEstimated: true, durationText: "1 h")
-        }
-        return TripLayer(tripID: trip, activeDay: nil, stops: stops, legs: legs)
-    }
+    /// The sample trip of the app (`Fixtures.appTrip`).
+    func appTrip() -> TripLayer { Fixtures.appTrip() }
 
     /// The part of the framing area's room the pictures leave, and where their middle is against the area's.
     func report(_ h: Host, _ pictures: CGRect, _ what: String) -> (slack: Double, off: CGPoint) {
@@ -408,10 +393,34 @@ import AppKit
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1, "a coordinate on screen is not a pin on screen: the camera moves")
         expectFramed(h, h.pictures(h.isResult), "the two results")
-        // Asked again, with the pictures inside, it does not move.
+        // Asked again for the same results (a return to a list that is framed), nothing is sent and it does not move.
         h.session.searchSubmitted()
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1)
+    }
+
+    /// The evidence of 21 December: at the first launch camera (60 km round you) the two sample results are on screen already, and rule 2
+    /// used to skip the move, leaving the Mac's two plates small in a corner and the phone's one "2" cluster. A search always frames.
+    @Test func aSearchWhoseResultsAreVisibleAlreadyStillFramesThemTight() {
+        let a = Coordinate(latitude: 38.4708, longitude: -109.7405), b = Coordinate(latitude: 38.389, longitude: -109.8677)
+        for (name, size, insets) in [("phone", phone, phoneInsets()), ("Mac", mac, macInsets())] {
+            let h = Host(size: size, insets: insets, systemSafeArea: name == "phone" ? Self.phoneSafeArea : .zero)
+            defer { h.close() }
+            h.session.firstLaunch(storedRegion: nil, userLocation: Fixtures.moab)
+            h.run()
+            h.session.layers.results = [Fixtures.result(UUID(), rank: 1, at: a), Fixtures.result(UUID(), rank: 2, at: b)]
+            h.controller.sync()
+            let view = CGRect(origin: .zero, size: h.size)
+            let before = h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.map(\.frame)
+            #expect(!before.isEmpty && before.allSatisfy { h.room.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
+            #expect(view.contains(before.reduce(CGRect.null) { $0.union($1) }))
+            let commands = h.controller.statistics.commandsRun
+            h.session.searchSubmitted()
+            h.run()
+            #expect(h.controller.statistics.commandsRun == commands + 1, "\(name): the camera moves though every result was visible")
+            expectFramed(h, h.pictures(h.isResult), "\(name): the two results, framed from the first launch camera")
+            #expect(h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.count == 2, "\(name): two plates, not one cluster")
+        }
     }
 
     // MARK: F6
