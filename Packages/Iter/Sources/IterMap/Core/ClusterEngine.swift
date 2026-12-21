@@ -203,6 +203,32 @@ final class ClusterEngine {
         return out
     }
 
+    /// One picture of the camera at a zoom bucket: where it is drawn (map points), what it looks like, and which of the coordinates it
+    /// was asked for it stands for.
+    struct Picture {
+        var point: MKMapPoint
+        var content: PinContent
+        var covers: [Coordinate]
+    }
+
+    /// The pictures the camera draws at `bucket` for the places at `coordinates` (`MapController.fitTarget`): one for each group that
+    /// holds one of them, a lone place being its own, and one for each annotation that never clusters (the selected pin). The level is
+    /// the one the map would draw at that zoom, worked out now if it is not at hand.
+    func pictures(bucket: Int, turned: Bool, at coordinates: Set<Coordinate>) -> [Picture] {
+        var out: [Picture] = []
+        let level = levels[PinClusterer.LevelKey(bucket: bucket, turned: turned)] ?? computeOnMain(PinClusterer.LevelKey(bucket: bucket, turned: turned))
+        for group in level.groups {
+            let covered = group.members.map { places[$0].coordinate }.filter(coordinates.contains)
+            guard !covered.isEmpty else { continue }
+            let spec = group.count == 1 ? places[group.seed] : clusterSpec(group)
+            out.append(Picture(point: MKMapPoint(x: group.x, y: group.y), content: spec.content, covers: covered))
+        }
+        for spec in always where coordinates.contains(spec.coordinate) && spec.clusterFamily == nil && spec.slidesAlong == nil {
+            out.append(Picture(point: MKMapPoint(MapKitBridge.coordinate(spec.coordinate)), content: spec.content, covers: [spec.coordinate]))
+        }
+        return out
+    }
+
     private func stopClusters(of level: PinClusterer.Level) -> [UUID: StopCluster] {
         guard hasStops else { return [:] }
         var found: [UUID: StopCluster] = [:]
@@ -218,7 +244,7 @@ final class ClusterEngine {
 
     /// A cluster as a spec: drawn where its first (highest-ranked) member is, with the count and the best score, and the ids of
     /// its members for a tap. Its id is its first member's, so a cluster that only gains or loses members is updated in place.
-    private func clusterSpec(_ group: PinClusterer.Group) -> AnnotationSpec {
+    func clusterSpec(_ group: PinClusterer.Group) -> AnnotationSpec {
         let seed = places[group.seed]
         var best: Int?
         for m in group.members {

@@ -79,6 +79,7 @@ public final class MapController: NSObject {
     // Configuration, insets and camera.
     private var appliedConfiguration: ConfigurationKey?
     private var appliedMark: MapEdgeInsets?
+    private var tracedInsets: MapInsets?
     var executedSerial = 0
     var moveTracker = ProgrammaticMoveTracker()
     var currentMoveWasProgrammatic = false
@@ -220,6 +221,10 @@ public final class MapController: NSObject {
     private func apply(_ session: MapSession) {
         applyConfiguration(mode: session.mode, satelliteLabels: session.satelliteLabels)
         applyMarkInsets(session.insets.mark)
+        if CameraTrace.isOn, session.insets != tracedInsets {
+            tracedInsets = session.insets
+            CameraTrace.log("insets mark \(CameraTrace.text(session.insets.mark)) framing \(CameraTrace.text(session.insets.framing)) map \(mapView.bounds.size)")
+        }
         publishViewport(to: session)
 
         let layers = session.layers
@@ -256,6 +261,7 @@ public final class MapController: NSObject {
 
     func publishViewport(to session: MapSession) {
         let size = mapView.bounds.size
+        if CameraTrace.isOn, MapViewport(width: Double(size.width), height: Double(size.height)) != session.viewport { CameraTrace.log("size \(size)") }
         session.viewportChanged(MapViewport(width: Double(size.width), height: Double(size.height)))
     }
 

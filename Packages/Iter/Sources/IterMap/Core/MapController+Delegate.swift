@@ -78,7 +78,8 @@ extension MapController: MKMapViewDelegate {
         let serial = moveTracker.didChange(wasProgrammatic: programmatic)
         // While a tracking mode is following the user, the system moves the map: that is not a gesture.
         let byUser = !programmatic && mapView.userTrackingMode == .none
-        session.cameraSettled(CameraChange(region: MapKitBridge.geoRegion(mapView.region), heading: mapView.camera.heading,
+        if CameraTrace.isOn { CameraTrace.log("settled \(CameraTrace.text(mapView.region)) map \(mapView.bounds.size) byUser \(byUser) serial \(serial.map(String.init) ?? "-") coordinates \(traceBoxes())") }
+        session.cameraSettled(CameraChange(region: MapKitBridge.geoRegion(wholeViewRegion()), heading: mapView.camera.heading,
                                            byUser: byUser, commandSerial: serial))
         session.pitchChanged(mapView.camera.pitch)
         publishViewport(to: session)
