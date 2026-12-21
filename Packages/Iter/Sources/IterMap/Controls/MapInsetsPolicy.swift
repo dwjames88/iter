@@ -87,18 +87,29 @@ public enum MapInsetsPolicy {
     /// The mark's gap above the sheet's lowest resting position (G36: 10 pt above).
     public static let markGapAboveSheet = 10.0
 
-    /// iPhone (3.7): the mark sits 10 pt above the sheet's lowest resting position, that is `lowestRestingDetent + sheetInset + 10`
-    /// up from the screen's bottom edge (104 on Home, 204 in Go). It changes only when the root or the text size changes, and does not
-    /// follow the sheet upward, so the mark is covered only while the sheet is raised. The framing area is the map above the sheet's
-    /// current top, less 16 on every side, less the control stack's column on the trailing side.
+    /// How far MapKit pads the Apple Maps mark's ink inside the bottom margin it is given: the margin is where MapKit's own views
+    /// for the mark end, and the ink ends 8 pt above that (the logo's own padding). Measured with the probe (`-IterMapProbeMark YES`,
+    /// `docs/redesign/map-perf/ink.py`), a margin of 104 on a map with the sheet stand-in's top at 94:
+    /// - iPhone 17 Pro, iOS 26.5: ink 112.0 pt above the bottom edge, 8.0 above the margin;
+    /// - iPhone Duo, iOS 27.2: ink 112.0, 8.0 above the margin;
+    /// - iPad, iOS 26.5: the logo's view ends 101 and the Legal link's 114 above the bottom for that margin, as on both phones (the
+    ///   ink is the same 8 inside it; the iPad shot's own ink column is crossed by map labels, so it cannot be read from pixels).
+    /// Three runtimes agree, so it is a constant, taken off the margin: the ink then sits `markGapAboveSheet` above the sheet.
+    public static let markInkPadding = 8.0
+
+    /// iPhone (3.7): the mark's ink sits 10 pt above the sheet's lowest resting position, that is `lowestRestingDetent + sheetInset +
+    /// 10` up from the screen's bottom edge (104 on Home, 204 in Go); MapKit pads the ink 8 pt inside the margin it is given
+    /// (`markInkPadding`), so the margin is 96 on Home and 196 in Go. It changes only when the root or the text size changes, and does
+    /// not follow the sheet upward, so the mark is covered only while the sheet is raised. The framing area is the map above the
+    /// sheet's current top, less 16 on every side, less the control stack's column on the trailing side.
     ///
     /// **`mark` is what is added to the system's safe area, not the total**: UIKit adds the safe area to a view's layout margins, so
     /// 104 set on a map with a 34 pt home-indicator inset is a margin of 138 (measured in the probe: `directionalLayoutMargins.bottom`
-    /// read back 138 and the mark sat 34 pt above where 3.7 puts it). So `mark.bottom` is the distance less the safe area's bottom,
-    /// never below zero. Pass the container's real safe area; with none, `mark` is the total.
+    /// read back 138 and the mark sat 34 pt above where 3.7 puts it). So `mark.bottom` is the distance less the ink's padding and less
+    /// the safe area's bottom, never below zero. Pass the container's real safe area; with none, `mark` is the total.
     public static func phone(_ sheet: PhoneSheet, systemSafeArea: MapEdgeInsets = .zero, cell: Double = MapControlMetrics.touchCell) -> MapInsets {
         let bottom = sheet.lowestRestingDetent + sheet.sheetInset + markGapAboveSheet
-        let mark = MapEdgeInsets(top: 0, leading: 0, bottom: max(0, bottom - systemSafeArea.bottom), trailing: 0)
+        let mark = MapEdgeInsets(top: 0, leading: 0, bottom: max(0, bottom - markInkPadding - systemSafeArea.bottom), trailing: 0)
         let framing = MapEdgeInsets(top: systemSafeArea.top + framingMargin, leading: systemSafeArea.leading + framingMargin,
                                     bottom: max(sheet.currentTop, bottom - markGapAboveSheet) + framingMargin,
                                     trailing: systemSafeArea.trailing + framingMargin + controlColumn(cell: cell))
