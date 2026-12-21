@@ -569,14 +569,14 @@ degrees, then 0.166). The session absorbs the first (below); the second is answe
 
 ### C1, the fit: the rule, the stopping rule, and what bounds the slack
 
-After a fit the union of the pictures **as they are drawn at the resulting zoom** lies inside the framing area with 8 pt to spare, the
-fit is tight (no more than about 24 pt of slack beyond that in the dimension that decides the zoom), and the pictures are centred in
+After a fit the union of the pictures **as they are drawn at the resulting zoom** lies inside the framing area with 8 pt to spare
+(40 pt since C10, below; 8 stays the room of "visible"), the fit is tight (no more than about 24 pt of slack beyond that in the dimension that decides the zoom), and the pictures are centred in
 the framing area. What a picture is depends on the zoom (stops that stand alone at one zoom are in a wider capsule at the next), so
 reserving room for the widest capsule round every stop zoomed out, which merged the stops into the capsules it had made room for.
 `fitTarget` iterates instead, on the clusterer's own levels, with the bitmaps the map draws:
 
 1. **Start** at the zoom the coordinates alone allow: the box round the fit's coordinates (at least `minimumSpanMeters` across, 1.1 km
-   by default, 20 km for rule 3's zoom) fills the room, the framing area less 8 pt. The zoom bucket (a quarter of a level) it falls in
+   by default, 20 km for rule 3's zoom) fills the room, the framing area less 8 pt (40 since C10). The zoom bucket (a quarter of a level) it falls in
    is the first tried.
 2. **Cluster at that zoom, measure the real pictures.** The pictures are `ClusterEngine.pictures(bucket:)`: the groups the map would
    hand MapKit at that bucket that hold one of the fit's places, and the annotations that never cluster (the selected pin), each as its
@@ -770,6 +770,61 @@ and which is in `.iter` exports (`ITERFileV2.swift:328`); the name of a place op
 `go-engine-<run>.json`, kept on purpose for the active run and deleted at its end; and `docs/redesign/AUDIT.md:182`, which still
 describes the old `.legs` file (a dated audit, left).
 
+### C10: a fit leaves 40 pt, "visible" stays 8
+
+**The fault** (`build/camera2/mac-results.png`, 1280 x 820, the Mac Results shot): two results framed so tightly that the plates sat in
+opposite corners of the free map, one beside the control cluster at the top right and one just above the Apple Maps mark: margins to
+the free map 32 / 28 / 81 / 35 pt (left / top / right / bottom, `pictures.py`). The fit kept the pictures inside the framing area
+with `MapPicture.spare`, 8 pt. That figure is right for deciding whether a pin is *visible* (the pans of rules 3, 4 and 5, and the skip
+in rule 7), and too small as the room of a *fit*.
+
+**What changed.** Two named constants in `IterFeatures/Map/MapPictures.swift` (the file has no `CameraCommand.pictureMargin`, the
+brief's name for the first; it is `MapPicture.spare`):
+
+| Constant | Value | Where it is used |
+|---|---|---|
+| `MapPicture.spare` | 8 pt (unchanged) | `MapSession.reveal` (`MapPicture.withSpare(selectedFootprint)`, rules 3, 4, 5); `MapController.fitTarget`'s skip for `onlyIfNeeded` (rule 7: `picturesAreInside(fit, room: visible)`) |
+| `MapPicture.fitRoom` | 40 pt (new) | `MapController.fitTarget`: `room = area.insetBy(dx: fitRoom, dy: fitRoom)`, which is the room the iteration of C1 fills and centres the pictures in |
+
+`CameraFit` has no new field: nothing passes a room. The framing area itself (the map less the shell's insets, 16 pt from what covers
+the map and the 56 or 48 pt control column) is as before, so the margins from the free map are the framing area's own plus the 40.
+`MapPicture.spare` is also still the room round a selected pin's footprint when a pan reveals it.
+
+**Tests** (`CameraFramingHostTests`, a real map in a window; `MapSessionFramingTests`): `Host.room` is now the 40 pt room and every
+`expectFramed` (inside the room, centred to 1.5 pt, no more than 24 pt of slack in the deciding dimension unless the next bucket does
+not fit) runs against it: the trips on the phone and the Mac, sixteen random trips, the card floating, the iPad's inspector, the two
+results from the first launch camera. New: `aFitLeavesFortyPointsOfTheFramingAreaOnEverySide` (two results on both platforms and the
+app's trip: each of the four margins to the framing area is at least 40 pt) and `aDaysFitIsSkippedOnEightPointsAndNotOnTheFortyAFitLeaves`
+(a stop whose picture is 20 pt inside the framing area is not framed by rule 7; one that is 4 pt inside is, and ends 40 pt in). A pan
+for a selected pin still asks 8: `MapSessionFramingTests.aSelectedPinMustBeInsideWithTheRoomToSpare` (a pin 97 pt from the edge is left,
+90 is panned: 88 of footprint plus 8), `MapSessionTests` (the name ends 8 pt inside the framing edge).
+
+**The closest zoom of a fit, reported and not changed.** A lone result, or two a few metres apart (the box round them is a point),
+is fitted at the zoom where a box of **`CameraFit.defaultMinimumSpanMeters` = 1,100 m** across fills the *smaller* dimension of the
+room: `CameraCommand.swift:66` is the number, and `MapController+Camera.swift:219` to `222` (`minimum`, `width`/`height`, `cap`,
+`top`) turn it into the scale a fit may not exceed (`high = min(cap, ...)`, line 232), so no fit goes closer. Two results a few
+metres apart are two plates the clusterer cannot separate at that zoom, so what is measured and drawn is one cluster, which fits at
+once. Rule 3's zoom (`MapSession.rowZoomMeters`) is 20 km. With the 40 pt room the ground in view at the closest fit is the framing
+area's smaller dimension over the room's, times 1,100 m (computed from the code, not shot): the Mac Results window (framing area
+920 x 736 pt, room 840 x 656) shows **1,234 m** across the height at the closest fit, from 1,124 m with the 8 pt room; the iPhone at
+the small sheet (framing area 314 pt wide, room 234) shows **1,476 m** across, from 1,159 m. The fit is never closer than that.
+
+**Shots** (switches `SAMPLE="-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES -IterShell new
+-IterClock 12"`, results `-IterPanel results -IterFindQuery "viewpoints near Canyonlands"`; the Mac render copy at 1280 x 820, iPhone
+17 Pro on iOS 26.5; `build/legs/` against `build/camera2/`, neither tracked). Margins from the box round the plates or pins
+(`pictures.py`) to the free map, left / top / right / bottom, in points:
+
+| Shot (the free map, in points) | Before (`build/camera2`) | After (`build/legs`) |
+|---|---|---|
+| iPhone Results, small sheet (y 59 to 780.6) | two plates 290.0 x 213.3; margins 27.3 / 252.0 / 84.7 / 256.3 | two plates **225.3 x 160.0**; margins **60.0 / 278.7 / 116.7 / 282.9**; 2.1 off vertically. The trace: `fit 2 items, 3 buckets from -35`, room (56, 118, 234 x 604.5), one command (`#2 searchSubmitted`) |
+| iPhone trip, small sheet | pins 289.0 x 290.7; 28.3 / 215.7 / 84.7 / 215.3; "1", "3" and "4-9" with a bed | pins **226.3 x 219.0**; **59.7 / 251.7 / 116.0 / 250.9**; 0.4 off vertically. **What changed on screen: the room is 234 pt wide, not 298, so the fit is one zoom bucket coarser and stop 3 is now inside the capsule: "1" and "3-9" with a bed.** Nothing is cut and the leg runs from the capsule to "1" |
+| Mac Results (x 280 to 1280, y 52 to 820) | 887 x 705; 32 / 28 / 81 / 35 | **not shot: the Mac session locked at about 23:25 UTC** (`CGSSessionScreenIsLocked = Yes`; `screencapture` says "could not create image from window"). The render copy is built (`build/render/Iter.app`). From the host test on a real map in a window (1280 x 820, the shell's insets): margins to the framing area 50.0 / 40.0 / 50.0 / 40.0, which is **66 / 56 / 114 / 56** to the free map, the box 20 pt narrower than the room, centred |
+| Mac trip, inspector open (x 280 to 840) | 457 x 521; 27 / 123 / 76 / 124 | **not shot** (as above). Host test: 40.0 / 140.7 / 40.0 / 140.7 to the framing area, which is **56 / 156.7 / 104 / 156.7** to the free map |
+
+The Mac shots are `scripts/shot-mac.sh --no-build --light build/legs/mac-results.png -- -IterNow 2026-12-07T18:20:00-07:00 -IterLocation
+38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterClock 12 -IterPanel results -IterFindQuery "viewpoints near Canyonlands"` and the
+same with `-IterPanel trip`, on an unlocked screen.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
@@ -816,11 +871,13 @@ show MapKit's own layout of the views (a test process does not move a view for a
 
 - **What DESIGN.md should say after the camera work of 21 December (C1 to C6).** Section 3.6 and 3.7 are the lead's to edit; this is
   the wording the code builds.
-  - **3.6, "Visible means the whole picture", its last sentence:** "Every fit (rules 2, 6, 7, 8, 9 and 13) is solved against the
-    pictures as they are drawn at the zoom it ends on (a pin, or the cluster that holds it, 3.3). Afterwards the union of those
-    pictures lies wholly inside the framing area with 8 pt to spare; in the dimension that decides the zoom no more than about 24 pt
-    remain beyond that (more only where the next finer zoom would change what is drawn so that it no longer fits); and the union is
-    centred in the framing area. The skip in rule 7 is judged on the pictures as drawn now (rule 2 has none)."
+  - **3.6, "Visible means the whole picture", its last sentence** (changed by C10, 21 December, evening: a fit leaves 40 pt, visible
+    stays 8): "Every fit (rules 2, 6, 7, 8, 9 and 13) is solved against the pictures as they are drawn at the zoom it ends on (a pin,
+    or the cluster that holds it, 3.3). Afterwards the union of those pictures lies wholly inside the framing area with 40 pt to
+    spare on every side; in the dimension that decides the zoom no more than about 24 pt remain beyond that (more only where the
+    next finer zoom would change what is drawn so that it no longer fits); and the union is centred in the framing area. The skip in
+    rule 7 is judged on the pictures as drawn now, inside the framing area with 8 pt to spare (rule 2 has none)." The same paragraph's
+    first sentence, for rules 3, 4 and 5 (a pan that reveals a pin), keeps the 8 pt.
   - **3.6, a new paragraph after the table, "A framing holds":** "A fit is the camera's framing until the user pans, zooms or rotates
     the map or another command moves it; a new fit replaces it. While it holds, when the framing area changes (a sheet's detent, the
     Mac card floating or docking, an inspector opening or closing, the window resized) the framing is applied again to the new area,
@@ -907,8 +964,8 @@ show MapKit's own layout of the views (a test process does not move a view for a
     first member), and a leg whose two stops are in one cluster is not drawn, nor are its direction mark and its label."
   - **F3**, 3.6, after the table: "**Visible means the whole picture.** In rules 3, 4, 5 and 7 a pin is visible when its whole
     picture, or the picture of the cluster that holds it, lies inside the framing area with at least 8 pt to spare: a coordinate on
-    screen is not a pin on screen. Every fit (rules 6, 7, 8, 9 and 13) keeps the same room free at the edges, so the pictures end
-    inside the framing area." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
+    screen is not a pin on screen. Every fit (rules 2, 6, 7, 8, 9 and 13) leaves 40 pt free at every edge of the framing area (C10), so the pictures end
+    well inside it and clear of the controls and the Apple Maps mark." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
   - **F6**, 3.6, the first paragraph: "A command sent before the map has a size and the shell has said what covers it is held, and the
     latest command of each reason is sent when it has both. A shell with nothing over the map says so with zero insets."
   - **F5**, 3.7, the iPhone row, now that the figures are in (C5): "the mark's ink sits 10 pt above the sheet's lowest resting position;

@@ -18,7 +18,8 @@ import AppKit
 /// MapKit does in the app; a map in no window ignores them. So every test hosts the map in a window and gives it the same insets the
 /// shells give (`MapInsetsPolicy`): the phone's mark margin as layout margins, the Mac's sidebar, card and inspector as additional
 /// safe-area insets. The framing area is the view less the session's framing insets, and a fit must put the pictures, as the map
-/// draws them, inside it with 8 pt to spare, centred, and tight (`CameraFit`).
+/// draws them, inside it with `MapPicture.fitRoom` (40 pt) to spare on every side, centred, and tight (`CameraFit`). What only pans, or
+/// skips a fit, keeps `MapPicture.spare` (8 pt).
 @MainActor
 @Suite(.serialized) struct CameraFramingHostTests {
     // MARK: Hosting
@@ -95,7 +96,9 @@ import AppKit
 
         /// The framing area in the view's points.
         var area: CGRect { controller.framingArea(session) }
-        var room: CGRect { area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare) }
+        /// What a fit leaves free all round, and what "visible" asks of a pin.
+        var room: CGRect { area.insetBy(dx: MapPicture.fitRoom, dy: MapPicture.fitRoom) }
+        var visibleRoom: CGRect { area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare) }
 
         /// The union of the pictures of the places that cluster, as the map draws them: where its own projection puts each coordinate,
         /// less its bitmap's anchor.
@@ -156,7 +159,7 @@ import AppKit
     func expectFramed(_ h: Host, _ pictures: CGRect, _ what: String, fit: CameraFit? = nil) {
         #expect(!pictures.isNull, "\(what): nothing is drawn")
         let room = h.room.insetBy(dx: -0.75, dy: -0.75)
-        #expect(room.contains(pictures), "\(what): the pictures \(pictures) are not inside the framing area with 8 pt to spare \(h.room)")
+        #expect(room.contains(pictures), "\(what): the pictures \(pictures) are not inside the framing area with 40 pt to spare \(h.room)")
         let (slack, off) = report(h, pictures, what)
         if slack > 24, let fit {
             #expect(!nextBucketFits(h, fit), "\(what): \(slack) pt to spare and the next zoom bucket would have fit")
@@ -231,6 +234,71 @@ import AppKit
                 h.run()
                 guard case .fit(let fit)? = h.session.command?.action else { Issue.record("expected a fit"); return }
                 expectFramed(h, h.pictures(h.isStop), "trip \(round) of \(n) stops, spread \(String(format: "%.2f", spread)), \(name)", fit: fit)
+            }
+        }
+    }
+
+    // MARK: A fit leaves room
+
+    /// The owner's shot: two results on the Mac sat 32 / 28 / 81 / 35 pt from the free map's edges, a plate against the control column and
+    /// one above the Apple Maps mark. A fit now leaves `MapPicture.fitRoom` between the pictures and every edge of the framing area, on a
+    /// search, a trip and a leg alike, on both platforms.
+    @Test func aFitLeavesFortyPointsOfTheFramingAreaOnEverySide() {
+        #expect(MapPicture.fitRoom == 40 && MapPicture.spare == 8)
+        func expectRoom(_ h: Host, _ p: CGRect, _ what: String) {
+            let a = h.area
+            let margins = [("left", p.minX - a.minX), ("top", p.minY - a.minY), ("right", a.maxX - p.maxX), ("bottom", a.maxY - p.maxY)]
+            for (side, m) in margins { #expect(m >= MapPicture.fitRoom - 0.75, "\(what): \(m) pt from the framing area's \(side) edge, not 40") }
+            print("camera-room: \(what): margins to the framing area \(margins.map { "\($0.0) \($0.1)" })")
+        }
+        let results = [Fixtures.result(UUID(), rank: 1, at: Coordinate(latitude: 38.4708, longitude: -109.7405)),
+                       Fixtures.result(UUID(), rank: 2, at: Coordinate(latitude: 38.389, longitude: -109.8677))]
+        for (name, size, insets) in [("phone", phone, phoneInsets()), ("Mac", mac, macInsets())] {
+            let h = Host(size: size, insets: insets, systemSafeArea: name == "phone" ? Self.phoneSafeArea : .zero)
+            defer { h.close() }
+            h.session.layers.results = results
+            h.session.searchSubmitted()
+            h.run()
+            expectRoom(h, h.pictures(h.isResult), "\(name): two results")
+            expectFramed(h, h.pictures(h.isResult), "\(name): two results")
+        }
+        let h = Host(size: mac, insets: macInsets(inspector: 440))
+        defer { h.close() }
+        h.session.layers.trip = appTrip()
+        h.session.tripOpened()
+        h.run()
+        expectRoom(h, h.pictures(h.isStop), "Mac: the app's trip, inspector open")
+    }
+
+    /// "Visible" stays 8 pt wherever a rule only asks whether a picture is in: the skip in rule 7 (a day whose pictures are all in is not
+    /// framed) is judged on `MapPicture.spare`, not on the 40 pt a fit that does run leaves. A stop 20 pt inside the framing area is in,
+    /// so the day is left; one 4 pt inside is cut by the 8 pt, so the day is framed, and leaves 40.
+    @Test func aDaysFitIsSkippedOnEightPointsAndNotOnTheFortyAFitLeaves() {
+        for (inside, moves) in [(20.0, false), (4.0, true)] {
+            let h = Host(size: mac, insets: macInsets())
+            defer { h.close() }
+            let map = h.controller.mapView
+            map.setRegion(MKCoordinateRegion(center: MapKitBridge.coordinate(Fixtures.moab), span: MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.45)), animated: false)
+            h.settle()
+            let id = UUID()
+            func put(atX x: Double) {
+                let c = MapKitBridge.coordinate(map.convert(CGPoint(x: x, y: h.area.midY), toCoordinateFrom: map))
+                h.session.layers.trip = TripLayer(tripID: id, activeDay: 0, stops: [StopPin(tripID: id, stopID: UUID(), coordinate: c, name: "S", number: 1, role: .stop, day: 0)], legs: [])
+                h.controller.sync()
+            }
+            put(atX: h.area.minX + 80)
+            let reach = h.area.minX + 80 - h.pictures(h.isStop).minX   // how far the stop's picture reaches left of its coordinate
+            put(atX: h.area.minX + inside + reach)
+            let edge = h.pictures(h.isStop).minX - h.area.minX
+            #expect(abs(edge - inside) < 1, "setup: the picture's left edge is \(edge) pt inside the framing area, not \(inside)")
+            let commands = h.controller.statistics.commandsRun
+            h.session.tripDayChosen(0)
+            h.run()
+            #expect(h.controller.statistics.commandsRun == commands + (moves ? 1 : 0), "inside by \(inside): the day is \(moves ? "framed" : "left alone")")
+            if moves {
+                let p = h.pictures(h.isStop)   // one stop: the zoom is the closest a fit goes, so the slack is not the point here
+                #expect(h.room.insetBy(dx: -0.75, dy: -0.75).contains(p), "the day's stop \(p) is inside the room \(h.room)")
+                #expect(abs(p.midX - h.area.midX) <= 1.5 && abs(p.midY - h.area.midY) <= 1.5, "and centred in the framing area \(h.area): \(p)")
             }
         }
     }
@@ -412,7 +480,7 @@ import AppKit
             h.controller.sync()
             let view = CGRect(origin: .zero, size: h.size)
             let before = h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.map(\.frame)
-            #expect(!before.isEmpty && before.allSatisfy { h.room.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
+            #expect(!before.isEmpty && before.allSatisfy { h.visibleRoom.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
             #expect(view.contains(before.reduce(CGRect.null) { $0.union($1) }))
             let commands = h.controller.statistics.commandsRun
             h.session.searchSubmitted()

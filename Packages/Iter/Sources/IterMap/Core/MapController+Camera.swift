@@ -191,7 +191,7 @@ extension MapController {
     /// the next), and the zoom depends on what the pictures are. It is solved on the clusterer's own levels and not by reserving room
     /// for the worst case, which zooms out, which merges stops into the very capsules it made room for:
     /// 1. The most the coordinates alone allow: the zoom at which the box round them (at least `minimumSpanMeters` across) fills the
-    ///    room, the framing area less `MapPicture.spare` all round. The zoom bucket that falls in is the first tried.
+    ///    room, the framing area less `MapPicture.fitRoom` all round. The zoom bucket that falls in is the first tried.
     /// 2. In a bucket, the pictures are the clusterer's groups at that bucket (`ClusterEngine.pictures`) with the bitmaps the map
     ///    draws them with, so what is measured is what is drawn. If they fit the room at the bucket's finest zoom, the answer is the
     ///    largest zoom in the bucket at which they do: the extent of fixed pictures is a convex function of the zoom, so it is found by
@@ -204,11 +204,13 @@ extension MapController {
     /// unless the next bucket up fits only by a jump in what is drawn, in which case the slack is what that jump leaves.
     func fitTarget(_ fit: CameraFit, session: MapSession) -> MKMapRect? {
         let area = framingArea(session)
-        let room = area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare)
+        let room = area.insetBy(dx: MapPicture.fitRoom, dy: MapPicture.fitRoom)
         guard room.width > 1, room.height > 1, !fit.coordinates.isEmpty else { return nil }
         let turned = abs(mapView.camera.heading) > 0.5 || mapView.camera.pitch > 0.5
-        if fit.onlyIfNeeded, picturesAreInside(fit, room: room) {
-            CameraTrace.log("fit skipped: the pictures are inside \(CameraTrace.text(room)) already")
+        // Visible, for the skip, is the rule's own 8 pt and not the room a fit leaves: pictures that are in need no move.
+        let visibleRoom = area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare)
+        if fit.onlyIfNeeded, picturesAreInside(fit, room: visibleRoom) {
+            CameraTrace.log("fit skipped: the pictures are inside \(CameraTrace.text(visibleRoom)) already")
             return nil
         }
         let points = fit.coordinates.map { MKMapPoint(MapKitBridge.coordinate($0)) }
