@@ -134,7 +134,7 @@ public struct HomeView: View {
                 .padding(.top, 28)
             ForEach(Array(visiblePlaces.enumerated()), id: \.element.id) { _, row in
                 placeRow(row).panelRowMargins()
-                RowDivider()
+                RowDivider(afterPlaceRow: true)
             }
         }
         if !tripItems.isEmpty {

@@ -70,7 +70,7 @@ struct ConditionsSnapshotTests {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        try await Snapshot.assertMatches(view, name: "conditions-confidence", size: CGSize(width: Self.width, height: 110),
+        try await Snapshot.assertMatches(view, name: "conditions-confidence", size: CGSize(width: Self.width, height: 144),
                                          background: IterColor.backgroundWindow)
     }
 }

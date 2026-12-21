@@ -275,7 +275,7 @@ public struct ResultsView: View {
                 action: { open(row) })
                 .panelRowMargins()
                 .id(row.id)
-            if usesDividers { RowDivider() }
+            if usesDividers { RowDivider(afterPlaceRow: true) }
         }
     }
 
@@ -292,7 +292,7 @@ public struct ResultsView: View {
                 .panelRowMargins()
                 .redacted(reason: .placeholder)
                 .accessibilityHidden(true)
-            if usesDividers { RowDivider() }
+            if usesDividers { RowDivider(afterPlaceRow: true) }
         }
     }
 
@@ -371,13 +371,10 @@ public struct ResultsView: View {
         return DataText.sourceLine(source: ConditionsModel.catalogueName(source), run: nil, fetchedAt: at, now: models.now, in: s.timeZone, locale: locale)
     }
 
-    /// "3 sources in under 1 s".
+    /// "3 sources in 2 s".
     private var searched: String? {
         guard find.progress.total > 0, !isRunning else { return nil }
-        let n = InflectedCount.sources(find.progress.total, locale: locale)
-        let seconds = find.progress.elapsed
-        let took = seconds < 1 ? String(localized: "under 1 s", locale: locale) : TimeText.shortDuration(seconds.rounded(), locale: locale)
-        return String(localized: "\(n) in \(took)", locale: locale, comment: "Results foot: how many sources answered and how long it took, e.g. 3 sources in under 1 s")
+        return PanelMapping.searched(sources: find.progress.total, elapsed: find.progress.elapsed, locale: locale)
     }
 }
 

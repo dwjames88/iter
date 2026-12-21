@@ -40,7 +40,8 @@ public enum FactorContribution: Sendable, Hashable {
 
 /// One factor of the Sky Index: symbol, name, its reading, and how much it moved the score. Direction reads from the
 /// side of the centre line and the sign, never from colour (green is never used; both sides are `text/secondary`,
-/// like `SignedBar`). A missing reading says "No data" in the neutral grey, and the row has no bar.
+/// like `SignedBar`). A missing reading says "No data" in the neutral grey, and the row has no bar; a factor that has points but no reading of its
+/// own (the ridge, haze) has its name and its bar and nothing under the name.
 /// Conditions component (new, not yet drawn in Figma).
 public struct FactorRow: View {
     public let name: String
@@ -65,9 +66,12 @@ public struct FactorRow: View {
 
     var noDataText: String { String(localized: "No data", bundle: .module, locale: locale, comment: "Factor row: the factor has no reading") }
 
+    /// A reading, or "No data" when there is neither a reading nor points; points alone need no second line.
+    private var valueLine: String? { valueText ?? (contribution == nil ? noDataText : nil) }
+
     /// "Cloud cover, 30 percent, helps by +12".
     var accessibilityText: String {
-        var parts = [name, valueText ?? noDataText]
+        var parts = [name] + [valueLine].compactMap { $0 }
         if let c = contribution {
             let t = c.text(locale: locale)
             switch c.direction {
@@ -83,13 +87,15 @@ public struct FactorRow: View {
         HStack(spacing: IterSpace.sm) {
             Image(systemName: symbol)
                 .font(IterFont.callout)
-                .foregroundStyle(valueText == nil ? IterColor.noForecast : IterColor.textSecondary.color)
+                .foregroundStyle(valueLine == noDataText ? IterColor.noForecast : IterColor.textSecondary.color)
                 .frame(width: IterSize.iconLarge, alignment: .center)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: IterSpace.xxs) {
                 Text(verbatim: name).font(IterFont.callout).foregroundStyle(IterColor.textPrimary)
-                Text(verbatim: valueText ?? noDataText).font(IterFont.secondary)
-                    .foregroundStyle(valueText == nil ? IterColor.textTertiary.color : IterColor.textSecondary.color)
+                if let valueLine {
+                    Text(verbatim: valueLine).font(IterFont.secondary)
+                        .foregroundStyle(valueText == nil ? IterColor.textTertiary.color : IterColor.textSecondary.color)
+                }
             }
             Spacer(minLength: IterSpace.sm)
             contributionView

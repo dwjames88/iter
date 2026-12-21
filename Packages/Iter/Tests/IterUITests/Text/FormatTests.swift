@@ -39,6 +39,21 @@ struct FormatTests {
         #expect(plain(TimeText.clock(t, in: pacific, device: pacific, locale: us)) == "3:59 PM")
     }
 
+    /// A day is named once: "tomorrow, Tue, Dec 8", but Thursday is "Thu, Dec 10", not "Thu, Thu, Dec 10".
+    @Test func aDayAndItsDateNameTheDayOnce() {
+        func line(_ d: Int, night: Bool = false) -> String { TimeText.dayAndDate(LocalDay(year: 2026, month: 12, day: d), today: today, isNight: night, locale: us) }
+        #expect(line(7) == "today, Mon, Dec 7" && line(7, night: true) == "tonight, Mon, Dec 7" && line(8) == "tomorrow, Tue, Dec 8")
+        #expect(line(10) == "Thu, Dec 10" && line(19) == "Sat, Dec 19")
+    }
+
+    /// A duration above 0 never reads "0 min" (a search that took 2 s said "3 sources in 0 min"); zero is zero, and a run is timed in seconds.
+    @Test func aDurationUnderAMinuteIsNeverZeroMinutes() {
+        #expect(plain(TimeText.shortDuration(20, locale: us)) == "under 1 min" && plain(TimeText.shortDuration(29.9, locale: us)) == "under 1 min")
+        #expect(TimeText.shortDuration(30, locale: us) == "1\u{00A0}min" && TimeText.shortDuration(0, locale: us) == "0\u{00A0}min")
+        #expect(TimeText.elapsed(0.4, locale: us) == "under 1 s" && TimeText.elapsed(2, locale: us) == "2 s" && TimeText.elapsed(59.4, locale: us) == "59 s")
+        #expect(TimeText.elapsed(59.6, locale: us) == "1\u{00A0}min" && TimeText.elapsed(125, locale: us) == "2\u{00A0}min")
+    }
+
     @Test func dayWords() {
         func word(_ d: Int, night: Bool = false) -> String { TimeText.dayWord(LocalDay(year: 2026, month: 12, day: d), today: today, isNight: night, locale: us) }
         #expect(word(7) == "today" && word(7, night: true) == "tonight" && word(8) == "tomorrow")

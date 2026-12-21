@@ -313,13 +313,19 @@ struct PanelSectionHeader: View {
 
 // MARK: - Dividers
 
-/// The hairline between two rows on the iPhone, from the text column's leading edge (36 pt circle, 12, then the text) to the margin.
+/// The hairline between two rows on the iPhone, from the text column's leading edge (36 pt circle, 12, then the text) to the margin, at every
+/// text size. After a place row (`PlaceRowView`) that edge moves with its circle: fixed from `accessibility1`, gone from `accessibility3`.
 struct RowDivider: View {
+    /// The row above is a place row: Home's saved places and Results.
+    var afterPlaceRow = false
+
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .headline) private var circle = PanelMetrics.symbolCircle
 
     var body: some View {
+        let inset = afterPlaceRow ? PlaceRowView.textInset(style: .phone, typeSize: typeSize, circle: circle) : circle + PanelMetrics.symbolGap
         Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline)
-            .padding(.leading, PanelMetrics.margin + circle + PanelMetrics.symbolGap)
+            .padding(.leading, PanelMetrics.margin + inset)
             .padding(.trailing, PanelMetrics.margin)
             .accessibilityHidden(true)
     }

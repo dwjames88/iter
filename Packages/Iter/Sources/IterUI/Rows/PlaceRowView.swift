@@ -162,6 +162,13 @@ public struct PlaceRowView: View {
     /// ("about 16 h 32 min drive", 4.3: whole, never wrapped) has the width of the row.
     private var showsCircle: Bool { style == .phone && typeSize < .accessibility3 }
 
+    /// Where a row's text starts, from the row's leading edge: after the circle and its 12 pt gap. From `accessibility1` the circle stops growing (36), and
+    /// from `accessibility3` it goes, so the text starts at the edge. A divider between rows starts here (DESIGN 4.3); `circle` is the scaled 36.
+    public static func textInset(style: Style, typeSize: DynamicTypeSize, circle: CGFloat) -> CGFloat {
+        guard style == .phone, typeSize < .accessibility3 else { return 0 }
+        return (typeSize >= .accessibility1 ? 36 : circle) + 12
+    }
+
     /// The text's minimum height: it makes the row 76 high with three lines and 64 with two [Mac: 64 and 48], with 8 pt above and below.
     static func minTextHeight(style: Style, hasDetail: Bool) -> CGFloat {
         switch style {

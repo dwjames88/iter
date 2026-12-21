@@ -88,6 +88,7 @@ public enum StatusWord: Sendable, Hashable {
             return String(localized: "Out of coverage", bundle: .module, locale: locale, comment: "Data status: outside every source's coverage")
         case .confidence(let level):
             switch level {
+            case .none: return String(localized: "No confidence yet", bundle: .module, locale: locale, comment: "Confidence status: a quick forecast claims none")
             case .low: return String(localized: "Low confidence", bundle: .module, locale: locale, comment: "Confidence status")
             case .medium: return String(localized: "Medium confidence", bundle: .module, locale: locale, comment: "Confidence status")
             case .high: return String(localized: "High confidence", bundle: .module, locale: locale, comment: "Confidence status")

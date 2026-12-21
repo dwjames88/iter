@@ -40,6 +40,7 @@ struct PanelFixture {
         guard let trip = canyonCountry else { return nil }
         let model = BuildModel(tripID: trip.id, library: container.library, conditions: StoreConditions(container.conditions), packs: container.conditionsService,
                                routing: SilentRouting(), now: container.now, legStore: nil, isSampleData: true)
+        model.selectDay(models.openingDay(of: model, now: models.now))
         models.builds[trip.id] = model
         return model
     }
@@ -55,6 +56,17 @@ struct PanelFixture {
         let model = ConditionsModel(place: place, feed: feed, now: { Self.clock })
         models.conditions[place.id] = model
         model.start()
+        return model
+    }
+
+    /// The card's conditions with a live reading in them: 64 now against the forecast's 58 (the sample has no live score of its own). Installed for
+    /// `place`, started, and its live load done.
+    func installLiveConditions(for place: Place) async -> ConditionsModel {
+        let feed = LiveReadingFeed(base: StoreConditionsFeed(store: container.conditions, service: container.conditionsService))
+        let model = ConditionsModel(place: place, feed: feed, now: { Self.clock })
+        models.conditions[place.id] = model
+        model.start()
+        await model.loadLive()
         return model
     }
 
@@ -152,6 +164,24 @@ final class NearTermFeed: ConditionsFeed {
     func refresh(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.refresh(place, day: day, priority: priority) }
     func cancel(_ placeID: UUID, day: LocalDay) { base.cancel(placeID, day: day) }
     func live(for place: Place) async -> LiveConditions { await base.live(for: place) }
+}
+
+/// The sample feed with a live reading that has a score: 64 now, the forecast alone 58.
+@MainActor
+final class LiveReadingFeed: ConditionsFeed {
+    let base: any ConditionsFeed
+    init(base: any ConditionsFeed) { self.base = base }
+
+    func state(for placeID: UUID, day: LocalDay) -> ConditionsLoadState { base.state(for: placeID, day: day) }
+    func request(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.request(place, day: day, priority: priority) }
+    func refresh(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.refresh(place, day: day, priority: priority) }
+    func cancel(_ placeID: UUID, day: LocalDay) { base.cancel(placeID, day: day) }
+    func live(for place: Place) async -> LiveConditions {
+        var live = await base.live(for: place)
+        live.reading.score = 64
+        live.reading.forecastScore = 58
+        return live
+    }
 }
 
 /// A score source that never answers: every slot stays loading.

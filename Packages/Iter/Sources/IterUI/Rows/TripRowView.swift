@@ -119,7 +119,8 @@ public struct TripRowView: View {
             image.font(IterFont.subheadline).foregroundStyle(IterText.primary).frame(width: circleSize, height: circleSize)
                 .background(.fill.tertiary, in: .circle).accessibilityHidden(true)
         case .sidebarNext, .sidebar:
-            image.font(IterFont.subheadline).foregroundStyle(IterText.secondary).frame(width: 20).accessibilityHidden(true)
+            // A sidebar's bare symbol takes 16 and the gap 8 after it, the slot every sidebar row's text starts after (DESIGN 4.3).
+            image.font(IterFont.subheadline).foregroundStyle(IterText.secondary).frame(width: 16).accessibilityHidden(true)
         }
     }
 }

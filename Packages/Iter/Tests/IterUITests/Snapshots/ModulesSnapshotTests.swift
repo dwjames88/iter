@@ -220,6 +220,20 @@ import Testing
         #endif
     }
 
+    /// DESIGN 2.4 narrow panel, R14: in the docked Mac card's 232 pt the symbol column stands beside seven whole columns, not above each row.
+    @Test func aNarrowGridKeepsItsSymbolsBesideTheCells() async throws {
+        struct Host: View {
+            @State var selection: WeekGrid.Selection?
+            var body: some View { WeekGrid(columns: ModulesSnapshotTests.columns, rows: ModulesSnapshotTests.rows, isNarrow: true, selection: $selection) }
+        }
+        let probe = try await Measure.frames(Host(), width: 232, height: 300)
+        #if os(macOS)
+        #expect(probe.frames["week.label.0"] == nil, "not the stacked form, whose labels have a line of their own")
+        let first = probe.rect("week.tile.0.0"), last = probe.rect("week.tile.0.6")
+        #expect(first.minX >= 26 && last.maxX <= 232.5, "the tiles run from \(first.minX) to \(last.maxX), after a 26 pt symbol column")
+        #endif
+    }
+
     // MARK: Day strip, measured
 
     /// DESIGN 2.5: cells 8 apart, 6 apart while they would otherwise be under 84 wide, never under 81 wide; the text 8 from the leading
@@ -247,6 +261,17 @@ import Testing
         #expect(mark3.minX - count3.maxX >= 4 - 0.1, "text to warning \(mark3.minX - count3.maxX)")
         _ = c3
         print("DAYSTRIP", width, "cell", c0.width, "gap", c1.minX - c0.maxX, "height", c0.height, "text->dot (2 stops)", probe.rect("day.dot.0").minX - probe.rect("day.count.0").maxX)
+    }
+
+    /// DESIGN 2.5, L9: the selected day is always in view, at every text size. At accessibility 3 two days show; Thursday is the third.
+    @Test func theSelectedDayIsInView() async throws {
+        struct Host: View {
+            @State var selection: Int? = 2
+            var body: some View { DayStrip(ModulesSnapshotTests.days, selection: $selection) }
+        }
+        let probe = try await Measure.frames(Host(), width: 370, height: 300, typeSize: .accessibility3)
+        let thursday = probe.rect("day.cell.2")
+        #expect(thursday.minX >= -0.5 && thursday.maxX <= 370.5, "Thursday spans \(thursday.minX) to \(thursday.maxX) of a 370 pt strip")
     }
 
     @Test func dayStripGeometryRule() {

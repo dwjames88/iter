@@ -16,6 +16,8 @@ struct PlaceHeaderLayout: Layout {
         var side: Bool
         var name: CGSize, chip: CGSize, locality: CGSize, day: CGSize
         var top: CGFloat
+        /// How far the locality and the day word sit below the row's top, so that they share a first baseline.
+        var localityY: CGFloat = 0, dayY: CGFloat = 0
         var size: CGSize
     }
 
@@ -31,8 +33,14 @@ struct PlaceHeaderLayout: Layout {
         if !stacksChip, lines <= 2 {
             let top = max(nameSide.height, chipSize.height)
             let loc = locality.sizeThatFits(ProposedViewSize(width: max(0, width - day.width - (day.width > 0 ? spacing : 0)), height: nil))
-            let row = max(loc.height, day.height)
-            return Plan(side: true, name: nameSide, chip: chipSize, locality: loc, day: day, top: top, size: CGSize(width: width, height: top + rowGap + row))
+            // The day word is smaller than the locality: the two share a first baseline, not a top.
+            let localityBase = locality.dimensions(in: ProposedViewSize(loc))[.firstTextBaseline]
+            let dayBase = subviews.count > 3 ? subviews[3].dimensions(in: ProposedViewSize(day))[.firstTextBaseline] : 0
+            let base = max(localityBase, dayBase)
+            let localityY = base - localityBase, dayY = base - dayBase
+            let row = max(localityY + loc.height, dayY + day.height)
+            return Plan(side: true, name: nameSide, chip: chipSize, locality: loc, day: day, top: top, localityY: localityY, dayY: dayY,
+                        size: CGSize(width: width, height: top + rowGap + row))
         }
         let nameFull = name.sizeThatFits(ProposedViewSize(width: width, height: nil))
         let loc = locality.sizeThatFits(ProposedViewSize(width: width, height: nil))
@@ -54,8 +62,8 @@ struct PlaceHeaderLayout: Layout {
             subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (p.top - p.name.height) / 2), anchor: .topLeading, proposal: ProposedViewSize(width: p.name.width, height: p.name.height))
             subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY + (p.top - p.chip.height) / 2), anchor: .topTrailing, proposal: ProposedViewSize(p.chip))
             let y = bounds.minY + p.top + rowGap
-            subviews[2].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(p.locality))
-            if hasDay { subviews[3].place(at: CGPoint(x: bounds.maxX, y: y), anchor: .topTrailing, proposal: ProposedViewSize(p.day)) }
+            subviews[2].place(at: CGPoint(x: bounds.minX, y: y + p.localityY), anchor: .topLeading, proposal: ProposedViewSize(p.locality))
+            if hasDay { subviews[3].place(at: CGPoint(x: bounds.maxX, y: y + p.dayY), anchor: .topTrailing, proposal: ProposedViewSize(p.day)) }
         } else {
             subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: p.name.height))
             let rowY = bounds.minY + p.name.height + 8, rowH = max(p.chip.height, p.day.height)

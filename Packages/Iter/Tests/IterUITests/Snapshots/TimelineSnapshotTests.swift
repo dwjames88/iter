@@ -34,7 +34,8 @@ import Testing
         }
     }
 
-    /// The other rows: statuses, lodging, flexible and overnight stops, the transfer, a stop with a long window line.
+    /// The other rows: statuses, Friday's drive to a flexible stop timed backward (SAMPLE-DATA section 4, D3: 12:44 PM, 2 h 6 min, park 2:50 PM with
+    /// the 18 min margin, the fuel stop at 3:08 PM with no "about"), lodging, overnight stops, the transfer, a stop with a long window line.
     private struct Others: View {
         @Environment(\.locale) private var locale
 
@@ -43,11 +44,10 @@ import Testing
             PrefixedColumn(width: 370) {
                 LeaveRow(leaveBy: S.at(10, 5, 2), zone: z, title: "Leave Sunset Point", detail: .status(.tight(spare: 240)), spine: .start)
                 LeaveRow(leaveBy: S.at(10, 9, 30), zone: z, title: "Leave Goblin Valley", detail: .status(.doesNotFit(short: 540)))
-                LeaveRow(leaveBy: S.at(10, 12, 44), zone: z, title: "Leave Delicate Arch", detail: .noFixedArrival, dayWord: "Fri")
-                DriveRow(leave: S.at(10, 12, 44), park: S.at(10, 14, 50), meters: 121_000, basis: "Typical traffic")
-                ParkRow(park: S.at(10, 14, 50), next: nil, zone: z, hasWalkIn: false)
-                PlaceStopRow(time: TimelineTime(instant: S.at(10, 17, 19), zone: z, prefix: "about"), symbol: "fuelpump.fill", title: "Fuel in Hanksville",
-                             subtitle: "no fixed time · 20 min stop")
+                LeaveRow(leaveBy: S.at(11, 12, 44, 13), zone: z, title: "Leave Delicate Arch", detail: .latestTimeToLeave, dayWord: "Fri")
+                DriveRow(leave: S.at(11, 12, 44, 13), park: S.at(11, 14, 50, 26), meters: 147_300, basis: "Typical traffic")
+                ParkRow(park: S.at(11, 14, 50, 26), next: S.at(11, 15, 8, 3), zone: z, hasWalkIn: false)
+                PlaceStopRow(time: TimelineTime(instant: S.at(11, 15, 8, 3), zone: z), symbol: "fuelpump.fill", title: "Fuel in Hanksville", subtitle: "20 min stop")
                 PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 30), zone: z), title: "Lodging in Moab",
                              subtitle: "by \(TimeText.time(S.at(10, 21, 30), in: z, locale: locale))")
                 PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 22), zone: z), title: "Lodging in Moab", subtitle: "Overnight") {
@@ -101,8 +101,8 @@ import Testing
         var body: some View {
             let z = S.denver
             ModuleCard(title: "Leave Mesa Arch") {
-                LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60 + 40, marginRule: "5 min + 10% of the drive",
-                                      drive: 56 * 60 + 36, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
+                LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60, marginRule: "5 min + 10% of the drive",
+                                      drive: 57 * 60, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
             }
             .frame(width: 330)
         }
@@ -126,8 +126,8 @@ import Testing
                 SetUpRow(setUpBy: S.at(10, 7, 5, 47), windowStart: S.at(10, 7, 25, 47), zone: z)
                 LeaveRow(leaveBy: S.at(10, 13, 57, 28), zone: z, title: "Leave Mesa Arch", detail: .status(.fits), action: {})
                 TimelineDetailRow {
-                    LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60 + 40, marginRule: "5 min + 10% of the drive",
-                                          drive: 56 * 60 + 36, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
+                    LeaveArithmetic(.init(windowStart: S.at(10, 16, 14, 44), setUp: 20 * 60, walkIn: 50 * 60, margin: 10 * 60, marginRule: "5 min + 10% of the drive",
+                                          drive: 57 * 60, leaveBy: S.at(10, 13, 57, 28), freeAt: S.at(10, 8, 7, 6), freeReason: "the sunrise window ends", zone: z))
                         .padding(.vertical, 8)
                 }
                 DriveRow(leave: S.at(10, 13, 57, 28), park: S.at(10, 14, 54, 4), meters: 66_000, basis: "Estimated")

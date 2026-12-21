@@ -46,6 +46,14 @@ public extension TimeText {
         }
     }
 
+    /// A day as a line that names it once: "tomorrow, Tue, Dec 8" for yesterday, today, tonight and tomorrow; any other day is its date line
+    /// alone ("Thu, Dec 10"), which already names the weekday, so no word is said twice.
+    static func dayAndDate(_ day: LocalDay, today: LocalDay, isNight: Bool = false, locale: Locale = .current) -> String {
+        let date = dateLine(day, today: today, locale: locale)
+        guard (-1...1).contains(today.days(until: day)) else { return date }
+        return "\(dayWord(day, today: today, isNight: isNight, locale: locale)), \(date)"
+    }
+
     /// The day word for the day of an instant, with the zone's abbreviation after it when the zone is not the device's
     /// ("tomorrow · PST"). Nil when the day is today and the zone is the device's: nothing to say.
     static func dayCaption(_ date: Date, in zone: TimeZone, now: Date, isNight: Bool = false, device: TimeZone = .autoupdatingCurrent,
@@ -104,14 +112,16 @@ public extension TimeText {
     /// are zero-padded ("13 h 04 min").
     enum DurationStyle: Sendable { case standalone, padded }
 
-    /// "38 min", "1 h 52 min", "13 h 04 min" (padded), "3 days" above 48 hours. A number and its unit are joined by a no-break space, so a
-    /// line never ends on "9" with "min" on the next (DESIGN 4.4).
+    /// "38 min", "1 h 52 min", "13 h 04 min" (padded), "3 days" above 48 hours; "under 1 min" for a duration above 0 that rounds to no minute, which
+    /// never reads "0 min" (6.1 gives no form for it). A number and its unit are joined by a no-break space, so a line never ends on "9" with
+    /// "min" on the next (DESIGN 4.4).
     static func shortDuration(_ seconds: TimeInterval, style: DurationStyle = .standalone, locale: Locale = .current) -> String {
         shortDurationText(seconds, style: style, locale: locale).replacing(/(\d) (?=\p{L})/) { "\($0.1)\u{00A0}" }
     }
 
     private static func shortDurationText(_ seconds: TimeInterval, style: DurationStyle, locale: Locale) -> String {
         let total = max(0, Int((seconds / 60).rounded()))
+        if total == 0, seconds > 0 { return String(localized: "under 1 min", bundle: .module, locale: locale, comment: "A duration above 0 that rounds to no minute") }
         if total >= 48 * 60 {
             let days = Int((Double(total) / 1440).rounded())
             return String(localized: "\(days) days", bundle: .module, locale: locale, comment: "A duration of days, e.g. 3 days")
@@ -122,6 +132,14 @@ public extension TimeText {
         let hours = h.formatted(.number.locale(locale))
         if m == 0 && style == .standalone { return String(localized: "\(hours) h", bundle: .module, locale: locale, comment: "A duration in whole hours, e.g. 2 h") }
         return String(localized: "\(hours) h \(minutes) min", bundle: .module, locale: locale, comment: "A duration in hours and minutes, e.g. 1 h 52 min")
+    }
+
+    /// How long a run took (2.3's foot, "5 sources in 2 s"): seconds under a minute, "under 1 s" under one, else the duration form.
+    static func elapsed(_ seconds: TimeInterval, locale: Locale = .current) -> String {
+        let s = Int(seconds.rounded())
+        if s < 1 { return String(localized: "under 1 s", bundle: .module, locale: locale, comment: "A run that took less than a second") }
+        if s < 60 { return String(localized: "\(s) s", bundle: .module, locale: locale, comment: "A run's duration in seconds, e.g. 2 s") }
+        return shortDuration(TimeInterval(s), locale: locale)
     }
 
     /// "in 13 h 04 min"; "now" under a minute; "6 min ago" once past.

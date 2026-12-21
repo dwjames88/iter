@@ -5,8 +5,9 @@ import IterModel
 import IterUI
 
 /// The height the Go tray needs at the width it is drawn, capped at `PanelMetrics.goTrayCap`: the small detent is measured from the tray's
-/// content, not fixed (DESIGN 7.1). The value is the tray's content height plus the panel's bottom margin, in points, and 0 until the tray has
-/// been measured; a shell reads it with `.onPreferenceChange(GoTrayHeightKey.self)` on the panel and adds its own chrome (the grabber).
+/// content, not fixed (DESIGN 7.1). The value is the tray's content height plus the air under the facts (`PanelPresentation.goTrayBottom`),
+/// rounded up to a whole point, and 0 until the tray has been measured; a shell reads it with `.onPreferenceChange(GoTrayHeightKey.self)` on
+/// the panel and adds its own chrome (the grabber).
 public struct GoTrayHeightKey: PreferenceKey {
     public static let defaultValue: CGFloat = 0
     public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
@@ -22,6 +23,7 @@ public struct GoTrayView: View {
     var detent: PanelDetent = .small
 
     @Environment(\.locale) private var locale
+    @Environment(\.panelPresentation) private var presentation
     @State private var trayHeight: CGFloat = 0
 
     public init(models: PanelModels, detent: PanelDetent = .small) {
@@ -41,11 +43,12 @@ public struct GoTrayView: View {
                     if detent != .small, s.phase != .paused, s.phase != .finished { medium(s) }
                 }
                 .padding(.horizontal, PanelMetrics.margin)
-                .padding(.bottom, PanelMetrics.margin)
+                .padding(.bottom, presentation.goTrayBottom)
             }
             .scrollBounceBehavior(.basedOnSize)
-            // Nothing is published until the tray has a height, so a shell never reads the first, unmeasured layout as a real one.
-            .preference(key: GoTrayHeightKey.self, value: trayHeight > 0 ? min(trayHeight + PanelMetrics.margin, PanelMetrics.goTrayCap) : 0)
+            // Nothing is published until the tray has a height, so a shell never reads the first, unmeasured layout as a real one. Rounded
+            // up, so the content never overflows the detent by a fraction and shows the scroll view's edge.
+            .preference(key: GoTrayHeightKey.self, value: trayHeight > 0 ? min(ceil(trayHeight + presentation.goTrayBottom), PanelMetrics.goTrayCap) : 0)
         } else {
             ContentUnavailableView(String(localized: "No trip running", locale: locale), systemImage: "car")
         }
@@ -55,11 +58,14 @@ public struct GoTrayView: View {
 
     private func tray(_ s: GoSnapshot, _ l: GoTrayLines) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            // The status is the one word that says whether to move, so it keeps its line: the sky word goes first, then the status may wrap.
+            // The status is the one word that says whether to move, so it keeps its line: the sky word goes first ("sky" before "Sample", which is
+            // the only sample mark the tray has), then the status may wrap.
+            let word = GoTrayText.skyWord(s.sky, isSample: models.isSample || s.isSampleData == true, locale: locale)
             ViewThatFits(in: .horizontal) {
-                statusRow(l, s, showsSkyWord: true, wraps: false)
-                statusRow(l, s, showsSkyWord: false, wraps: false)
-                statusRow(l, s, showsSkyWord: false, wraps: true)
+                statusRow(l, s, skyWord: word.full, wraps: false)
+                if let short = word.short { statusRow(l, s, skyWord: short, wraps: false) }
+                statusRow(l, s, skyWord: nil, wraps: false)
+                statusRow(l, s, skyWord: nil, wraps: true)
             }
             if !l.overline.isEmpty { Text(l.overline).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary) }
             if l.display.isEmpty {
@@ -79,15 +85,15 @@ public struct GoTrayView: View {
         .accessibilityLabel(GoTrayText.spoken(l, locale: locale))
     }
 
-    private func statusRow(_ l: GoTrayLines, _ s: GoSnapshot, showsSkyWord: Bool, wraps: Bool) -> some View {
+    private func statusRow(_ l: GoTrayLines, _ s: GoSnapshot, skyWord: String?, wraps: Bool) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Group {
                 if let status = l.status { StatusLabel(status, size: .headline, locale: locale) }
                 if let info = l.info { Label(info, systemImage: "info.circle").font(IterFont.headline).foregroundStyle(IterText.secondary) }
             }
             .fixedSize(horizontal: !wraps, vertical: true)
-            Spacer(minLength: 8)
-            if let sky = s.sky, sky.displayScore != nil { liveSky(sky, s, showsWord: showsSkyWord) }
+            Spacer(minLength: 0)
+            if let sky = s.sky, sky.displayScore != nil { liveSky(sky, s, word: skyWord) }
         }
     }
 
@@ -120,12 +126,9 @@ public struct GoTrayView: View {
         .buttonStyle(PanelCapsuleStyle(isProminent: action != .doneHere, width: PanelMetrics.trayButtonWidth))
     }
 
-    /// "Live sky" ("Sample sky" in a sample run) and the compact chip with its score: "Forecast" instead while the number is a forecast.
-    private func liveSky(_ sky: GoSkyInfo, _ s: GoSnapshot, showsWord: Bool) -> some View {
-        let word = sky.liveScore == nil ? String(localized: "Forecast", locale: locale)
-            : (models.isSample || s.isSampleData == true ? String(localized: "Sample sky", locale: locale) : String(localized: "Live sky", locale: locale))
-        return HStack(spacing: 8) {
-            if showsWord { Text(word).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
+    private func liveSky(_ sky: GoSkyInfo, _ s: GoSnapshot, word: String?) -> some View {
+        HStack(spacing: 8) {
+            if let word { Text(word).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
             skyChip(sky, s, size: .compact)
         }
         .accessibilityElement(children: .combine)
@@ -136,7 +139,7 @@ public struct GoTrayView: View {
         var state: ScoreChip.State = []
         if sky.displayScore == nil { state.insert(.loading) }
         else {
-            if PanelMapping.isDashed(isLowConfidence: sky.confidence == .low, isProvisional: false) { state.insert(.lowConfidence) }
+            if sky.confidence == .low { state.insert(.lowConfidence) }
             if sky.isStale { state.insert(.stale) }
         }
         return ScoreChip(kind: kind, time: sky.windowStart ?? now, zone: GoTrayText.zone(s, device: models.deviceZone), score: sky.displayScore, size: size, state: state,
@@ -163,9 +166,9 @@ public struct GoTrayView: View {
         let station = s.weather.first { $0.basis == .observation }
         var facts: [FactPairs.Fact] = []
         if sky.liveScore != nil, let f = sky.forecastScore { facts.append(.init(String(localized: "Forecast", locale: locale), NumberText.score(f, locale: locale))) }
-        // The snapshot names a station "KCNY Canyonlands Field": its identifier is the first word (it has no field of its own).
-        if let station, let id = station.stationName?.split(separator: " ").first {
-            facts.append(.init(String(localized: "Station \(String(id))", locale: locale), DataText.sourceAge(of: station.asOf, now: now, in: GoTrayText.zone(s, device: models.deviceZone), locale: locale)))
+        if let station {
+            facts.append(.init(GoTrayText.stationID(station.stationName).map { String(localized: "Station \($0)", locale: locale) } ?? String(localized: "Station", locale: locale),
+                               DataText.sourceAge(of: station.asOf, now: now, in: GoTrayText.zone(s, device: models.deviceZone), locale: locale)))
         }
         facts.append(.init(String(localized: "Confidence", locale: locale), PanelMapping.level(sky.confidence).name(locale: locale)))
         return IterUI.ModuleCard(title: String(localized: "Sky at \(name)", locale: locale)) {

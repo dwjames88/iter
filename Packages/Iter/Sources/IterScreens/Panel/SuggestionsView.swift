@@ -49,14 +49,14 @@ public struct SuggestionsView: View {
             listHeader(String(localized: "Recents", locale: locale))
             ForEach(entries) { entry in
                 SuggestionLine(symbol: .system("clock"), title: Text(entry.text), subtitle: nil, minHeight: 52, action: { find.text = entry.text })
-                RowDivider()
+                divider
             }
         }
         listHeader(String(localized: "Search Nearby", locale: locale)).padding(.top, entries.isEmpty ? 0 : 8)
         ForEach(CategoryChips.kinds, id: \.self) { kind in
             SuggestionLine(symbol: CategorySymbol.symbol(kind), title: Text(CategoryChips.word(kind)), subtitle: nil, minHeight: 52,
                            action: { find.text = CategoryChips.word(kind).lowercased() })
-            RowDivider()
+            divider
         }
     }
 
@@ -71,12 +71,12 @@ public struct SuggestionsView: View {
                                subtitle: Text(m.score.map { PanelMapping.windowLine($0, now: models.now, locale: locale) } ?? m.subtitle),
                                chip: m.score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) },
                                minHeight: 56, spokenTitle: m.name, action: { open(match: m) })
-                RowDivider()
+                divider
             }
             ForEach(find.tripMatches) { t in
                 SuggestionLine(symbol: .system("point.topleft.down.to.point.bottomright.curvepath"), title: highlighted(t.name, t.nameHighlights),
                                subtitle: Text(PanelMapping.tripLine(startDay: t.startDay, endDay: t.endDay, stops: t.stopCount, today: models.library.today, locale: locale)), minHeight: 56, spokenTitle: t.name, action: { navigator.showTrip(t.id) })
-                RowDivider()
+                divider
             }
         }
         if !find.completions.isEmpty {
@@ -88,7 +88,7 @@ public struct SuggestionsView: View {
                                minHeight: 52, spokenTitle: c.title,
                                spokenKind: isQuery ? String(localized: "Search suggestion", locale: locale) : String(localized: "Apple Maps suggestion", locale: locale),
                                action: { open(completion: c) })
-                RowDivider()
+                divider
             }
         }
         if let coordinate = find.suggestions.coordinate {
@@ -96,7 +96,7 @@ public struct SuggestionsView: View {
             SuggestionLine(symbol: .system("mappin.and.ellipse"), title: Text("Drop a pin at \(text)"), subtitle: nil, minHeight: 52, action: {
                 Task { _ = await find.dropPin(at: coordinate) }
             })
-            RowDivider()
+            divider
         }
         if let notice = find.completionNotice { PanelNote(text: Text(notice.text), systemImage: nil).panelRowMargins().padding(.vertical, 8) }
     }
@@ -108,10 +108,11 @@ public struct SuggestionsView: View {
             find.askIter()
             navigator.showResults()
         } label: {
-            // The icon sits in the slot a row's circle and its gap take, so this row's text starts where every row's does (DESIGN 2.2).
+            // The icon is centred in the circle a row's symbol has, then the gap, so this row's text starts where every row's does (DESIGN 2.2).
             HStack(spacing: 0) {
                 Image(systemName: "sparkle.magnifyingglass").font(IterFont.body).foregroundStyle(IterText.primary).accessibilityHidden(true)
-                    .frame(width: presentation.symbolSlot(circle: circle))
+                    .frame(width: presentation.symbolWidth(circle: circle))
+                    .padding(.trailing, presentation.symbolGap)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Ask Iter for \(Text(text).bold()) photo spots").font(IterFont.body).foregroundStyle(IterText.primary)
                         .lineLimit(typeSize >= .accessibility1 ? 4 : 2)
@@ -178,6 +179,9 @@ public struct SuggestionsView: View {
     }
 
     private func listHeader(_ title: String) -> some View { PanelSectionHeader(title: title, style: .list) }
+
+    /// Between rows in the sheet; a sidebar draws none (wireframe 10): its rows have a bare symbol, not a circle, to inset a divider under.
+    @ViewBuilder private var divider: some View { if presentation == .sheet { RowDivider() } }
 }
 
 /// One suggestion row: a 36 pt circle with a symbol, a title in `body` with its subtitle in `subheadline`, and a compact chip trailing.

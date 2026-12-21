@@ -12,9 +12,12 @@ import IterModel
 /// inspector and the floating card. Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
 /// A glass sheet and a map do not draw offscreen: the canvas holds the panel's content, the way the shell's surface would carry it.
 @MainActor @Suite(.serialized) struct PanelReferenceTests {
-    private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation) -> some View {
-        PanelRoot(models: f.models, presentation: presentation)
+    private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation, showsBars: Bool = true) -> some View {
+        PanelRoot(models: f.models, presentation: presentation, showsBars: showsBars)
     }
+
+    /// A card as its shell shows it: the Mac's docked card draws the Panel's own bar (Back and Share, no Close); the phone's shell draws the system's.
+    private func cardRoot(_ f: PanelFixture) -> some View { root(f, showsBars: PanelSize.cardBar) }
 
     private func size(_ detent: PanelDetent, _ width: CGFloat) -> CGSize { CGSize(width: width, height: PanelSize.height(detent, width: width)) }
 
@@ -145,18 +148,18 @@ import IterModel
         #expect(await f.settlePlaceCard(fromResults: false))
         f.navigator.apply(.place, detent: .large, placeID: f.find.card?.place.id)
         for width in PanelSize.widths {
-            try await PanelSnapshot.assertMatches(root(f), name: "k4-place-library-\(Int(width))", size: CGSize(width: width, height: 2600),
+            try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-library-\(Int(width))", size: CGSize(width: width, height: 2600),
                                                   variants: width == PanelSize.widths[0] ? [.light, .dark] : [.light])
         }
         f.navigator.apply(.place, detent: .small, placeID: f.find.card?.place.id)
-        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-library-small", size: size(.small, PanelSize.widths[0]))
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-library-small", size: size(.small, PanelSize.widths[0]))
     }
 
     @Test func k4PlaceCardFromResults() async throws {
         let f = try PanelFixture()
         #expect(await f.settlePlaceCard(fromResults: true))
         f.navigator.apply(.place, detent: .large, hasQuery: true, placeID: f.find.card?.place.id)
-        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-results-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 2600))
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-results-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 2600))
     }
 
     /// The Mac's floating card (360 wide) and the docked card in a narrow column.
@@ -168,7 +171,45 @@ import IterModel
                                               variants: [.light, .dark])
         #endif
         f.navigator.apply(.place, detent: .large, hasQuery: true, placeID: f.find.card?.place.id)
-        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-docked-280", size: CGSize(width: 280, height: 2800))
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-docked-280", size: CGSize(width: 280, height: 2800))
+    }
+
+    /// Thursday's card: the third column of the week grid is chosen, so the outline sits off the first column and the card reads Thursday's sunrise,
+    /// "Sun clears the ridge at 7:34 AM, 9 min after sunrise" (7:25 AM to 7:34 AM, D1). M1 and the terrain line, off Tuesday.
+    @Test func k4PlaceCardThursday() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let place = try #require(f.find.card?.place), conditions = f.models.conditionsModel(for: place)
+        let thursday = try #require(conditions.week.first { $0.kind == .goldenMorning }?.cells.first { $0.day == LocalDay(year: 2026, month: 12, day: 10) })
+        conditions.select(thursday)
+        #expect(await PanelFixture.wait { conditions.headlineWindow.map { LocalDay($0.span.start, in: place.timeZone) == thursday.day && $0.effectiveSpan != nil } == true })
+        f.navigator.apply(.place, detent: .large, placeID: place.id)
+        let width = PanelSize.widths[0]
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-thursday-\(Int(width))", size: CGSize(width: width, height: 1500))
+    }
+
+    /// Why 58 open (D2): under its caption, "Averages over the window, 7:24 AM to 8:05 AM", visibility reads 11 mi as the window's average, where
+    /// Sky at Sunrise reads 12 mi at 7:00 AM. A popover on the Mac (340 wide), a disclosure under Next light on the phone.
+    @Test func k4WhyOpen() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settlePlaceCard(fromResults: false))
+        let conditions = f.models.conditionsModel(for: try #require(f.find.card?.place))
+        let width = PanelMetrics.whyIsPopover ? PanelMetrics.whyPopoverWidth : PanelSize.widths[0] - 32
+        try await PanelSnapshot.assertMatches(WhyModule(conditions: conditions, now: f.models.now).frame(width: width), name: "k4-why-\(Int(width))",
+                                              size: CGSize(width: width, height: 460))
+    }
+
+    /// Now with a live score beside the forecast's (S4): the sample has no live reading, so a fixture gives one, 64 against 58.
+    @Test func k4NowWithALiveScore() async throws {
+        let f = try PanelFixture()
+        guard let place = f.mesaArch else { Issue.record("no Mesa Arch"); return }
+        f.models.openPlace(place.id)
+        let card = try #require(f.find.card)
+        let conditions = await f.installLiveConditions(for: card.place)
+        #expect(await PanelFixture.wait { conditions.observation != nil })
+        let width = PanelSize.widths[0] - 2 * PanelMetrics.margin
+        try await PanelSnapshot.assertMatches(StationNowModule(conditions: conditions, now: f.models.now).frame(width: width), name: "k4-now-live-\(Int(width))",
+                                              size: CGSize(width: width, height: 220))
     }
 
     /// Conditions have not answered: the header and actions are there at once, and the modules that need a forecast hold their place.
@@ -179,7 +220,7 @@ import IterModel
         guard let card = f.find.card else { Issue.record("no card"); return }
         f.models.conditions[place.id] = ConditionsModel(place: card.place, feed: StalledFeed(), now: { PanelFixture.clock })
         f.navigator.apply(.place, detent: .large, placeID: place.id)
-        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
 
     /// Every outlook report at the near-term tier: the week's cells, the header chip and Next light's note say the score is not final.
@@ -192,7 +233,7 @@ import IterModel
         let conditions = f.installProvisionalConditions(for: card.place)
         #expect(await PanelFixture.wait { conditions.headline != nil && conditions.week.flatMap(\.cells).allSatisfy { $0.score != nil } })
         f.navigator.apply(.place, detent: .large, placeID: place.id)
-        try await PanelSnapshot.assertMatches(root(f), name: "k4-place-provisional", size: CGSize(width: PanelSize.widths[0], height: 1500))
+        try await PanelSnapshot.assertMatches(cardRoot(f), name: "k4-place-provisional", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
 
     // MARK: K5 Trip (wireframes 06, 10, 11)
@@ -211,6 +252,15 @@ import IterModel
         #if os(iOS)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-402", size: CGSize(width: 402, height: 3400), variants: [.ax3])
         #endif
+    }
+
+    /// A trip as the shells open it, with nothing selecting a day for them (DESIGN 2.5): the model opens on day 1, so the strip marks Tue 8 and the
+    /// "Day 1 · Tue, Dec 8" block and the day's light bar sit under it, wireframes 06 and 10.
+    @Test func k5TripOpened() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-opened-\(Int(PanelSize.widths[0]))", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
 
     @Test func k5TripOtherDays() async throws {
@@ -234,8 +284,30 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-empty", size: size(.large, PanelSize.widths[0]))
     }
 
+    #if os(iOS)
+    /// The iPhone's disclosure: the leave-by arithmetic open under the Leave row (D11), as a tap on the row leaves it.
+    @Test func k5TripLeaveByOpen() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        f.selectThursday()
+        let trip = try #require(f.canyonCountry?.id)
+        let model = f.models.buildModel(for: trip)
+        let leave = try #require(TripTimeline.items(day: 2, rows: model.rows, locale: Locale(identifier: "en_US")).first { if case .leave(_, _, _, _, let a, _) = $0.kind { a != nil } else { false } })
+        f.navigator.apply(.trip, detent: .large, tripID: trip)
+        try await PanelSnapshot.assertMatches(TripView(models: f.models, tripID: trip, openLeave: leave.id).environment(\.panelPresentation, .sheet), name: "k5-trip-leave-open-402",
+                                              size: CGSize(width: 402, height: 1500))
+    }
+    #endif
+
+    /// A trip that is not in the library (deleted while its page was open) says so in words, not with a skeleton that never resolves.
+    @Test func k5TripNotFound() async throws {
+        let f = try PanelFixture()
+        f.navigator.apply(.trip, detent: .large, tripID: UUID())
+        try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-notfound", size: size(.large, PanelSize.widths[0]))
+    }
+
     /// Every drive is being worked out (the router never answers): Leave and Park read "–:––", Drive says so and keeps its height, Walk in
-    /// and Set up keep their times (DESIGN 2.5 States).
+    /// and Set up keep their times; the header's Driving and Distance and the day's driving read "–" (DESIGN 2.5 States).
     @Test func k5TripDrivesLoading() async throws {
         let f = try PanelFixture()
         let model = try #require(f.stallDrives())
@@ -280,6 +352,10 @@ import IterModel
         try await go(.paused, detent: .medium, width: w, name: "paused")
         try await go(.finished, detent: .medium, width: w, name: "finished")
         try await go(.idle, detent: .small, width: w, name: "idle")
+        #if os(macOS)
+        // A column that takes the title onto two lines: "is finished" stays together on the second (6.1, Line breaks).
+        try await go(.finished, detent: .medium, width: 320, name: "finished-narrow")
+        #endif
     }
 }
 

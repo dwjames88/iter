@@ -20,11 +20,16 @@ public enum PanelPresentation: Sendable, Hashable {
 }
 
 extension PanelPresentation {
-    /// The width of the slot a row's symbol takes with its gap: a circle (36, scaled with the text) and 12 in the sheet; the bare 16 pt symbol
-    /// and 8 in a sidebar. Every row's text starts here, and so does the Ask Iter row's.
-    func symbolSlot(circle: CGFloat) -> CGFloat {
-        self == .sheet ? circle + PanelMetrics.symbolGap : PanelMetrics.sidebarSymbol + PanelMetrics.sidebarGap
-    }
+    /// The width of a row's symbol and the gap after it: a circle (36, scaled with the text) and 12 in the sheet; the bare 16 pt symbol and 8 in a
+    /// sidebar. Every row's text starts after both, and so does the Ask Iter row's.
+    func symbolWidth(circle: CGFloat) -> CGFloat { self == .sheet ? circle : PanelMetrics.sidebarSymbol }
+    var symbolGap: CGFloat { self == .sheet ? PanelMetrics.symbolGap : PanelMetrics.sidebarGap }
+}
+
+extension PanelPresentation {
+    /// The air under the Go tray's facts: 4 in the sheet, which already keeps the home indicator's area clear, and 16 on the Mac and iPad
+    /// (DESIGN 7.1, L4). The Mac's margin is 12, but its tray keeps the 16 the iPad's does.
+    var goTrayBottom: CGFloat { self == .sheet ? 4 : 16 }
 }
 
 public extension EnvironmentValues {

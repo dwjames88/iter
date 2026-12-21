@@ -18,13 +18,10 @@ enum PlaceText {
         }
     }
 
-    /// What the skyline takes of a window, in minutes, **as displayed**: the difference of the two clock times the screen shows (the window's
-    /// own edge and the effective one), which is also what the trip's terrain line says (6.1, D1): Mesa Arch on Thursday, 7:25 AM to 7:34 AM,
-    /// is 9 min, and the engine's 493 s is not rounded on its own. nil when the skyline changes nothing the clock shows.
-    static func terrainMinutes(_ w: WindowDetail) -> Int? {
-        guard let effective = w.effectiveSpan, let lost = w.terrainLostSeconds, lost > 0 else { return nil }
-        let shown = isMorning(w.kind) ? TripText.shownSeconds(from: w.span.start, to: effective.start) : TripText.shownSeconds(from: effective.end, to: w.span.end)
-        return shown >= 60 ? Int(shown / 60) : nil
+    /// What the skyline takes of a window: the same figure a stop's terrain line gives, computed by the one rule (`BuildTerrainNote`, D1): Mesa
+    /// Arch on Thursday, 7:25 AM to 7:34 AM, is 9 min, and the engine's 493 s is not rounded on its own.
+    static func terrain(_ w: WindowDetail) -> BuildTerrainNote? {
+        BuildTerrainNote(window: w.span, effective: w.effectiveSpan, lostSeconds: w.terrainLostSeconds)
     }
 
     /// When the light ends, in the form of module 3: "golden until 8:05 AM" for a sunrise window, "until sunset 4:56 PM" for golden hour, and
@@ -35,7 +32,7 @@ enum PlaceText {
         case .goldenMorning:
             return String(localized: "golden until \(end)", locale: locale, comment: "Next light: a sunrise window's end")
         case .goldenEvening:
-            if terrainMinutes(w) != nil {
+            if terrain(w) != nil {
                 let direct = TimeText.time(w.effectiveEnd, in: zone, locale: locale)
                 return String(localized: "direct light until \(direct)", locale: locale, comment: "Next light: a golden hour cut by a ridge")
             }
@@ -49,19 +46,32 @@ enum PlaceText {
 
     /// The terrain line, only when the skyline changes the window: "Sun clears the ridge at 7:32 AM, 8 min after sunrise" for a morning
     /// window (the effective start) or "Sun goes behind the ridge at 4:46 PM, 10 min before sunset" for an evening one (the effective end).
-    /// The minutes are `terrainMinutes`: the trip's stop line gives the same figure.
     static func terrainLine(_ w: WindowDetail, zone: TimeZone, locale: Locale) -> String? {
-        guard let minutes = terrainMinutes(w), let effective = w.effectiveSpan else { return nil }
-        let shown = TimeText.shortDuration(TimeInterval(minutes) * 60, locale: locale)
-        if isMorning(w.kind) {
+        guard let note = terrain(w), let effective = w.effectiveSpan else { return nil }
+        let shown = TimeText.shortDuration(TimeInterval(note.minutes) * 60, locale: locale)
+        switch note.side {
+        case .start:
             let at = TimeText.time(effective.start, in: zone, locale: locale)
             return String(localized: "Sun clears the ridge at \(at), \(shown) after sunrise", locale: locale, comment: "Next light: the ridge delays the first direct light")
+        case .end:
+            let at = TimeText.time(effective.end, in: zone, locale: locale)
+            return String(localized: "Sun goes behind the ridge at \(at), \(shown) before sunset", locale: locale, comment: "Next light: the ridge ends the direct light early")
         }
-        let at = TimeText.time(effective.end, in: zone, locale: locale)
-        return String(localized: "Sun goes behind the ridge at \(at), \(shown) before sunset", locale: locale, comment: "Next light: the ridge ends the direct light early")
+    }
+
+    /// Module 3's foot while the score is a quick forecast, on one line: "Quick forecast from MET Norway", and in a sample run "Quick forecast ·
+    /// Sample data", which has no other sources loading to speak of (DESIGN 2.4 States, L3).
+    static func quickFoot(sourceName: String, isSample: Bool, locale: Locale) -> String {
+        let quick = StatusWord.quickForecast.text(locale: locale)
+        return (isSample ? "\(quick) · \(sourceName)" : String(localized: "\(quick) from \(sourceName)", locale: locale)).brokenOnlyAtDots
     }
 
     // MARK: Why (module 3a)
+
+    /// What the rows of "Why 58" measure: "Averages over the window, 7:24 AM to 8:05 AM", the scored window's own start and end as displayed.
+    static func whyCaption(_ w: WindowDetail, zone: TimeZone, locale: Locale) -> String {
+        String(localized: "Averages over the window, \(TimeText.time(w.span.start, in: zone, locale: locale)) to \(TimeText.time(w.span.end, in: zone, locale: locale))", locale: locale)
+    }
 
     struct Factor { var name: String; var symbol: String; var value: String }
 
@@ -184,6 +194,16 @@ enum PlaceText {
         let at = observed ? (f.issuedAt ?? f.fetchedAt) : f.fetchedAt
         if f.isStale { return "\(f.displayName) · \(DataText.staleText(asOf: at, now: now, in: zone, locale: locale))" }
         return DataText.sourceLine(source: f.displayName, run: observed ? nil : f.issuedAt, fetchedAt: at, now: now, in: zone, locale: locale)
+    }
+
+    /// The Sources module's rows: one per distinct source, with the labels of the figures it supplies, in the order the facts come, under the source
+    /// line (name, run, age) of the first of them (DESIGN 2.4 module 12). A sample run is one row, over everything it supplies.
+    static func sourceRows(_ facts: [FreshnessFact]) -> [(fact: FreshnessFact, supplies: [String])] {
+        var rows: [(fact: FreshnessFact, supplies: [String])] = []
+        for f in facts {
+            if let i = rows.firstIndex(where: { $0.fact.displayName == f.displayName }) { rows[i].supplies.append(f.label) } else { rows.append((f, [f.label])) }
+        }
+        return rows
     }
 
     /// The Now module's line: "Canyonlands Field (KCNY) · 24 mi · 18 min ago"; a military airfield adds the engine's own origin label.

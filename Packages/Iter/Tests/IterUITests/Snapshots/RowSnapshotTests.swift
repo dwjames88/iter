@@ -57,9 +57,13 @@ import Testing
         TripRowView(name: name, detail: detail, trailing: RowText.tripStart(start, today: today, locale: us), style: .phone)
     }
 
-    /// A separator that starts under the text, as the list draws it (48 pt in: the circle and its gap).
+    /// A separator that starts under the text, as the list draws it (the circle and its gap: 48 pt in at the default size, and where a place row's
+    /// text starts at every other: `PlaceRowView.textInset`).
     private struct Separator: View {
-        var body: some View { Divider().padding(.leading, 48) }
+        var circleRows = false
+        @Environment(\.dynamicTypeSize) private var typeSize
+        @ScaledMetric(relativeTo: .headline) private var circle: CGFloat = 36
+        var body: some View { Divider().padding(.leading, circleRows ? circle + 12 : PlaceRowView.textInset(style: .phone, typeSize: typeSize, circle: circle)) }
     }
 
     private struct PhoneRows: View {
@@ -79,7 +83,7 @@ import Testing
                 }
                 Text("Trips").font(IterFont.headline).padding(.vertical, 8)
                 RowSnapshotTests.trip("Canyon Country", "Dec 8 – 11 · 9 stops", start: LocalDay(year: 2026, month: 12, day: 8))
-                Separator()
+                Separator(circleRows: true)
                 RowSnapshotTests.trip("Eastern Sierra Autumn", "Jan 22 – 24, 2027 · 6 stops", start: LocalDay(year: 2027, month: 1, day: 22))
             }
             .frame(width: width, alignment: .leading)
@@ -135,6 +139,16 @@ import Testing
             }
             .frame(width: 370, alignment: .leading)
         }
+    }
+
+    /// A divider starts at the row's text edge at every size: after the circle and its 12 pt gap (48), still 48 while the circle stops growing
+    /// from `accessibility1`, and at the row's edge once the circle is gone from `accessibility3` (R14, L9).
+    @Test func aDividerStartsAtTheTextEdge() {
+        #expect(PlaceRowView.textInset(style: .phone, typeSize: .large, circle: 36) == 48)
+        #expect(PlaceRowView.textInset(style: .phone, typeSize: .xxxLarge, circle: 42) == 54)
+        #expect(PlaceRowView.textInset(style: .phone, typeSize: .accessibility1, circle: 60) == 48)
+        #expect(PlaceRowView.textInset(style: .phone, typeSize: .accessibility3, circle: 80) == 0)
+        #expect(PlaceRowView.textInset(style: .sidebar, typeSize: .large, circle: 36) == 0)
     }
 
     // MARK: Snapshots
@@ -284,8 +298,8 @@ import Testing
     }
 
     @Test func theTerrainLineWords() {
-        #expect(plainSpaces(RowText.terrainNote(lostSeconds: 8 * 60, isMorning: true, locale: Self.us)) == "Ridge hides the first 8 min")
-        #expect(plainSpaces(RowText.terrainNote(lostSeconds: 10 * 60 + 12, isMorning: false, locale: Self.us)) == "Ridge hides the last 10 min")
+        #expect(plainSpaces(RowText.terrainNote(minutes: 8, isMorning: true, locale: Self.us)) == "Ridge hides the first 8 min")
+        #expect(plainSpaces(RowText.terrainNote(minutes: 10, isMorning: false, locale: Self.us)) == "Ridge hides the last 10 min")
     }
 
     @Test func aChipStatesItsFactsAsText() {

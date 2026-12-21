@@ -28,6 +28,15 @@ struct TimelineItem: Identifiable {
 }
 
 enum TripTimeline {
+    /// The row is a drive that is still being worked out (a leg's Drive row, or a transfer's).
+    static func isLoadingDrive(_ row: BuildRow) -> Bool {
+        switch row.kind {
+        case .drive(let d): if case .loading = d.state { true } else { false }
+        case .transfer(let t): if case .loading? = t.drive?.state { true } else { false }
+        case .dayHeader, .stop, .suggestion, .conflicts, .footer: false
+        }
+    }
+
     /// The rows of `day` (0-based), in time order. A transfer into the day opens it; a transfer into the next day that the plan makes the
     /// evening before closes it (that is where the day's driving total counts it).
     static func items(day: Int, rows: [BuildRow], locale: Locale) -> [TimelineItem] {
@@ -145,12 +154,14 @@ enum TripTimeline {
         }
     }
 
-    /// The arithmetic of a leave-by, only for a leg the scheduler checked against a deadline.
+    /// The arithmetic of a leave-by, only for a leg the scheduler checked against a deadline. Its margin and drive are the durations the Park and
+    /// Drive rows show (the difference of two clock times as displayed, 6.1), so the sum reads true: 4:14 PM − 20 − 50 − 10 − 57 min = 1:57 PM.
     private static func arithmetic(_ d: BuildDrive, stop: BuildStop?, previous: BuildStop?, locale: Locale) -> LeaveArithmetic.Inputs? {
-        guard d.rule == .deadline, let leaveBy = d.leaveBy, let seconds = d.seconds, let stop, let start = stop.windowStart else { return nil }
+        guard d.rule == .deadline, let leaveBy = d.leaveBy, let arrive = d.arrive, let stop, let start = stop.windowStart else { return nil }
         let reason = previous.flatMap { p in p.dwellMinutes == 0 ? String(localized: "the \(LightText.name(p.session).lowercased()) window ends", locale: locale) : nil }
         return LeaveArithmetic.Inputs(windowStart: start, setUp: TimeInterval(stop.setUpBufferMinutes) * 60, walkIn: TimeInterval(stop.walkInMinutes ?? 0) * 60,
-                                      margin: d.marginSeconds, marginRule: String(localized: "5 min + 10% of the drive", locale: locale), drive: seconds,
+                                      margin: TimeInterval(d.shownMarginMinutes ?? Int((d.marginSeconds / 60).rounded())) * 60,
+                                      marginRule: String(localized: "5 min + 10% of the drive", locale: locale), drive: TripText.shownSeconds(from: leaveBy, to: arrive),
                                       leaveBy: leaveBy, freeAt: d.freeAt, freeReason: reason, zone: d.leaveZone)
     }
 }

@@ -12,7 +12,7 @@ enum PanelMapping {
     // MARK: Chips
 
     /// A score is dashed when its confidence is low or it comes from a forecast that is not complete yet, a quick forecast that the full one
-    /// will replace (DESIGN 4.1, D12). The one rule: chips, week cells and the Go tray's sky chip all ask it.
+    /// will replace (DESIGN 4.1, D12). The one rule, for the chips and the week cells; what "provisional" is for each value is below.
     static func isDashed(isLowConfidence: Bool, isProvisional: Bool) -> Bool { isLowConfidence || isProvisional }
 
     /// The chip's state flags: loading ("–" and a pulse), no forecast (card fill, en dash), dashed (`isDashed`) and stale (the clock badge).
@@ -25,7 +25,7 @@ enum PanelMapping {
         case .scored: break
         }
         if !s.hasWindow, s.value == nil { state.insert(.noForecast) }
-        if s.value != nil, isDashed(isLowConfidence: s.isLowConfidence, isProvisional: s.isQuick || isProvisional) { state.insert(.lowConfidence) }
+        if s.value != nil, isDashed(isLowConfidence: s.isLowConfidence, isProvisional: s.isProvisional || isProvisional) { state.insert(.lowConfidence) }
         if s.isStale, s.value != nil { state.insert(.stale) }
         return state
     }
@@ -98,14 +98,15 @@ enum PanelMapping {
 
     // MARK: Results rows
 
-    /// A result's third line: its kind and sources, led by "Quick forecast · " while its score is quick or else "Low confidence · " while it
-    /// is low, so a dashed chip always has its reason beside it (DESIGN 2.3, 4.3). The saved place's bookmark leads.
+    /// A result's third line: its kind and sources, led by "Low confidence · " while its score is low; while it is quick, "Quick forecast · Arch" with
+    /// no source count until the score is final, so the line ends whole. A dashed chip always has its reason beside it (DESIGN 2.3, 4.3, L2). The
+    /// saved place's bookmark leads.
     static func resultDetail(_ row: FindRow, locale: Locale) -> PlaceRowView.Detail {
-        let text = RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: locale)
         if row.score?.isQuick == true {
-            return PlaceRowView.Detail(String(localized: "Quick forecast · \(text)", locale: locale, comment: "A result row's third line while its score is a quick forecast"), isSaved: row.isSaved)
+            return PlaceRowView.Detail(String(localized: "Quick forecast · \(row.kindsText)", locale: locale, comment: "A result row's third line while its score is a quick forecast"), isSaved: row.isSaved)
         }
-        return PlaceRowView.Detail(text, isSaved: row.isSaved, isLowConfidence: row.score?.isLowConfidence ?? false)
+        return PlaceRowView.Detail(RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: locale), isSaved: row.isSaved,
+                                   isLowConfidence: row.score?.isLowConfidence ?? false)
     }
 
     /// A row's chip before any forecast has answered: the window's symbol and time with "–" for the score, redacted with the row.
@@ -123,6 +124,12 @@ enum PanelMapping {
     }
 
     // MARK: Words
+
+    /// "3 sources in 2 s": Results' foot, how many sources answered and how long the search took (DESIGN 2.3).
+    static func searched(sources: Int, elapsed: TimeInterval, locale: Locale) -> String {
+        String(localized: "\(InflectedCount.sources(sources, locale: locale)) in \(TimeText.elapsed(elapsed, locale: locale))", locale: locale,
+               comment: "Results foot: how many sources answered and how long it took, e.g. 3 sources in 2 s")
+    }
 
     /// "Dec 8 – 11 · 9 stops": a trip's dates and stops, on Home and in Suggestions.
     static func tripLine(startDay: LocalDay, endDay: LocalDay, stops: Int, today: LocalDay, locale: Locale) -> String {
@@ -146,3 +153,11 @@ enum PanelMapping {
         kinds.first.map { CategorySymbol.symbol($0) } ?? CategorySymbol.symbol(PlaceCategory.landscape)
     }
 }
+
+// MARK: - Provisional
+
+// What "provisional" means for each value the Panel draws: a score from a forecast the full one will replace (DESIGN 4.1, D12). Decided here,
+// once per value type; `WeekCell.isProvisional` is the model's own.
+extension FindScore { var isProvisional: Bool { isQuick } }
+extension HeadlineScore { var isProvisional: Bool { tier != .complete } }
+extension BuildStop { var isProvisional: Bool { scoreIsImproving } }
