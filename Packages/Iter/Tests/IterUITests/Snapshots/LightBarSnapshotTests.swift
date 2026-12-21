@@ -24,8 +24,8 @@ import Testing
                 Text("Trip day: the stops' own events (Thu 10 Dec)").font(IterFont.footnote).foregroundStyle(IterText.secondary)
                 LightBar(day: S.lightDay(10), windows: [TimeSpan(start: S.at(10, 7, 25, 47), end: S.at(10, 8, 7, 6)), TimeSpan(start: S.at(10, 16, 14, 44), end: S.at(10, 16, 56, 21))],
                          labels: .sun(sunrise: S.at(10, 7, 25), sunset: S.at(10, 16, 56)), summary: "Light on Thursday, December 10.")
-                Text("Narrow panel (200 pt)").font(IterFont.footnote).foregroundStyle(IterText.secondary)
-                LightBar(day: day, windows: [window[0]], labels: .sun(sunrise: S.at(8, 7, 24), sunset: S.at(8, 16, 58)), summary: "Light on Tuesday, December 8.")
+                Text("Narrow panel (200 pt): the sun labels only").font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                LightBar(day: day, windows: [window[0]], labels: .sunOnly(sunrise: S.at(8, 7, 24), sunset: S.at(8, 16, 58)), summary: "Light on Tuesday, December 8.")
                     .frame(width: 200)
             }
             .frame(width: 340, alignment: .leading)

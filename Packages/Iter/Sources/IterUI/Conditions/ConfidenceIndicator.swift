@@ -25,8 +25,8 @@ public enum ConfidenceLevel: Int, CaseIterable, Sendable, Hashable, Comparable {
     }
 }
 
-/// A small mark for confidence plus an optional word. The level reads from the mark's shape, not its colour: an empty
-/// ring is low, a half-filled disc is medium, a full disc is high (ink on every level).
+/// A small mark for confidence plus an optional word. The level reads from the mark's shape, not its colour: three signal bars,
+/// one solid for low, two for medium, three for high, the rest drawn as outlines (ink on every level).
 /// Conditions component (new, not yet drawn in Figma); built to `size/confidenceMark`.
 public struct ConfidenceIndicator: View {
     public let level: ConfidenceLevel
@@ -53,33 +53,26 @@ public struct ConfidenceIndicator: View {
     }
 }
 
-/// The mark alone.
+/// The mark alone: three bars of rising height inside `size/confidenceMark`, as many solid as the level, the rest outlined.
 struct ConfidenceMark: View {
     let level: ConfidenceLevel
 
     var body: some View {
         let d = IterSize.confidenceMark
-        ZStack {
-            Circle().strokeBorder(IterColor.textSecondary, lineWidth: IterStroke.regular)
-            switch level {
-            case .low: EmptyView()
-            case .medium: HalfDisc().fill(IterColor.textSecondary).padding(IterStroke.regular * 2)
-            case .high: Circle().fill(IterColor.textSecondary).padding(IterStroke.regular * 2)
+        let width = d / 4, gap = (d - 3 * width) / 2
+        HStack(alignment: .bottom, spacing: gap) {
+            ForEach(0..<3, id: \.self) { i in
+                let bar = RoundedRectangle(cornerRadius: width / 3, style: .continuous)
+                let height = d * (0.4 + 0.3 * CGFloat(i))
+                if i <= level.rawValue {
+                    bar.fill(IterColor.textSecondary).frame(width: width, height: height)
+                } else {
+                    bar.strokeBorder(IterColor.textSecondary, lineWidth: IterStroke.thin).frame(width: width, height: height)
+                }
             }
         }
-        .frame(width: d, height: d)
+        .frame(width: d, height: d, alignment: .bottom)
         .accessibilityHidden(true)
-    }
-}
-
-private struct HalfDisc: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        p.move(to: c)
-        p.addArc(center: c, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
-        p.closeSubpath()
-        return p
     }
 }
 

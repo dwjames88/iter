@@ -97,7 +97,8 @@ public struct CloudBars: View {
         return GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(IterColor.resolve("background/control", in: env))
-                if let f = layer.fraction, f > 0 {
+                // As displayed: a value that reads "0%" leaves the track empty; one that reads 1% or more keeps its bar.
+                if let f = layer.fraction, Int((f * 100).rounded(.toNearestOrEven)) > 0 {
                     // The cloud tokens are pale by design; a 1 pt secondary-ink outline keeps the amount readable at 3:1.
                     let w = max(8, g.size.width * min(f, 1))
                     Capsule().fill(fill).frame(width: w)

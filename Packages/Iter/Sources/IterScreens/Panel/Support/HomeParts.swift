@@ -7,8 +7,8 @@ import IterUI
 // row, and the sidebar's denser rows. All are built from the kit's text, tokens and `ModuleCard`.
 
 /// The Next Trip card (DESIGN 2.1): the overline "Next Trip" and, trailing, what the countdown counts to; the trip's name in serif and the
-/// countdown trailing; a hairline; then Dates, Stops and the first stop on shares of the width, 30% / 16% / 54%, because the third holds a
-/// place name. Every figure is the model's: `NextTripStart` is the scheduler's number for the first stop, the same one the trip shows.
+/// countdown trailing, with one flexible gap of at least 8 pt between them; a hairline; then Dates, Stops and the first stop on shares of the
+/// width, 28% / 14% / 58%, because the third holds a place name and the longest label. Every figure is the model's: `NextTripStart` is the scheduler's number for the first stop, the same one the trip shows.
 struct NextTripCard: View {
     var trip: TripRow
     var start: NextTripStart?
@@ -81,8 +81,8 @@ struct NextTripCard: View {
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) { nextTrip; Spacer(minLength: 8); over }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    name.lineLimit(2).minimumScaleFactor(1)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    name.lineLimit(2)
                     Spacer(minLength: 8)
                     if let countdown { Text(countdown).font(IterFont.timeLarge.weight(.bold)).foregroundStyle(IterText.primary).lineLimit(1).fixedSize() }
                 }
@@ -98,27 +98,26 @@ struct NextTripCard: View {
         ]
         return Group {
             if typeSize >= .accessibility1 {
+                // Label over value, the value on its own line: a place name is never squeezed beside a three-line label.
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(pairs.enumerated()), id: \.offset) { _, p in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(p.label).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                            Spacer(minLength: 8)
-                            Text(p.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary).multilineTextAlignment(.trailing)
-                        }
-                    }
+                    ForEach(Array(pairs.enumerated()), id: \.offset) { _, p in pair(p.label, p.value) }
                 }
             } else {
-                SharedWidthRow(shares: [0.30, 0.16, 0.54], spacing: 8) {
+                SharedWidthRow(shares: [0.28, 0.14, 0.58], spacing: 8) {
                     ForEach(Array(pairs.enumerated()), id: \.offset) { _, p in
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(p.label).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1)
-                            Text(p.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
-                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 37, alignment: .topLeading)
+                        pair(p.label, p.value).frame(maxWidth: .infinity, minHeight: 37, alignment: .topLeading)
                     }
                 }
             }
+        }
+    }
+
+    /// A label over its value (`FactPairs`' own type, 4.6).
+    private func pair(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(typeSize >= .accessibility1 ? nil : 1)
+            Text(value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(IterText.primary)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -131,7 +130,7 @@ struct NextTripCard: View {
     }
 }
 
-/// A row of children whose widths are stated shares of the width less the gaps (30% / 16% / 54%), each child proposed exactly its share.
+/// A row of children whose widths are stated shares of the width less the gaps (28% / 14% / 58%), each child proposed exactly its share.
 /// When the last does not fit whole in its share (a 375 pt phone: "First stop · 3:44 PM tomorrow" is wider than 54% of the card), it moves to a
 /// row of its own under the others, which keep their shares of the first row: nothing is cut and each row's columns stay aligned.
 struct SharedWidthRow: Layout {

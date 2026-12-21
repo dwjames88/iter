@@ -105,10 +105,7 @@ public struct HomeView: View {
 
     // MARK: States
 
-    @ViewBuilder private var stateRows: some View {
-        if models.isSample { SampleRow() }
-        if models.isOffline { OfflineRow() }
-    }
+    private var stateRows: some View { PanelStateNotes(models: models).panelRowMargins() }
 
     private var emptyState: some View {
         ContentUnavailableView {
@@ -175,8 +172,7 @@ public struct HomeView: View {
     }
 
     private func tripDetail(_ t: TripRow) -> String {
-        let dates = TimeText.dateRange(from: t.startDay, to: t.endDay, today: library.today, locale: locale)
-        return "\(dates) · \(InflectedCount.stops(t.stopCount, locale: locale))"
+        PanelMapping.tripLine(startDay: t.startDay, endDay: t.endDay, stops: t.stopCount, today: library.today, locale: locale)
     }
 
     // MARK: Recents
@@ -184,8 +180,9 @@ public struct HomeView: View {
     @ViewBuilder private func recents(headerTop: CGFloat) -> some View {
         let entries = models.recents.entries
         if !entries.isEmpty {
-            PanelSectionHeader(title: String(localized: "Recents", locale: locale), trailing: String(localized: "Clear", locale: locale),
-                               trailingLabel: String(localized: "Clear recent searches", locale: locale), action: { models.recents.clear() })
+            PanelSectionHeader(title: String(localized: "Recents", locale: locale), style: presentation == .sheet ? .section : .list,
+                               trailing: String(localized: "Clear", locale: locale), trailingLabel: String(localized: "Clear recent searches", locale: locale),
+                               action: { models.recents.clear() })
                 .padding(.top, headerTop)
             ForEach(entries) { entry in
                 RecentRow(title: entry.text, detail: recentDetail(entry), action: {
@@ -208,18 +205,25 @@ public struct HomeView: View {
 
     @ViewBuilder private var sidebarSections: some View {
         if !tripItems.isEmpty {
-            sidebarHeader(String(localized: "Trips", locale: locale))
+            PanelSectionHeader(title: String(localized: "Trips", locale: locale), style: .list)
             ForEach(Array(tripItems.enumerated()), id: \.element.id) { index, item in
                 sidebarTrip(item, isNext: index == 0 && library.nextTrip?.id == item.id)
             }
         }
         if !library.homePlaces.isEmpty {
-            sidebarHeader(String(localized: "Saved Places", locale: locale)).padding(.top, 8)
+            PanelSectionHeader(title: String(localized: "Saved Places", locale: locale), style: .list).padding(.top, 8)
             ForEach(visiblePlaces) { row in
                 SidebarPlaceLine(name: row.name, line: row.score.map { PanelMapping.windowLine($0, now: models.now, locale: locale) } ?? row.locality,
                                  chip: row.score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) },
                                  action: { open(place: row.id) })
                     .panelRowMargins()
+            }
+            ForEach(library.placeFolders) { folder in
+                sidebarFolder(folder, isOpen: openFolders.contains(folder.id)) {
+                    ForEach(library.places(in: folder.id)) { row in
+                        SidebarPlaceLine(name: row.name, line: row.locality, chip: nil, action: { open(place: row.id) }).padding(.leading, Self.folderIndent).panelRowMargins()
+                    }
+                }
             }
             if library.savedPlaces.count > 3 {
                 Button { showsAllPlaces.toggle() } label: {
@@ -233,39 +237,41 @@ public struct HomeView: View {
         recents(headerTop: 8)
     }
 
-    private func sidebarHeader(_ title: String) -> some View {
-        Text(title).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary)
-            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-            .padding(.horizontal, PanelMetrics.margin)
-            .accessibilityAddTraits(.isHeader)
-    }
+    /// How far a folder's rows are indented under it.
+    private static let folderIndent: CGFloat = 28
 
     @ViewBuilder private func sidebarTrip(_ item: TripItem, isNext: Bool) -> some View {
         switch item {
         case .trip(let t):
             sidebarTripRow(t, isNext: isNext, indent: 0)
         case .folder(let f, _, let trips):
-            let isOpen = openFolders.contains(f.id)
-            Button {
-                if isOpen { openFolders.remove(f.id) } else { openFolders.insert(f.id) }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(IterFont.caption.weight(.semibold)).foregroundStyle(IterText.tertiary)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 12).accessibilityHidden(true)
-                    Image(systemName: "folder").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
-                    Text(f.name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(f.count.formatted(.number.locale(locale))).font(IterFont.subheadline.monospacedDigit()).foregroundStyle(IterText.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: IterGrid.sidebarRowSingle, alignment: .leading)
-                .contentShape(.rect)
+            sidebarFolder(f, isOpen: openFolders.contains(f.id), unit: { InflectedCount.trips($0, locale: locale) }) {
+                ForEach(trips) { sidebarTripRow($0, isNext: false, indent: Self.folderIndent) }
             }
-            .buttonStyle(.plain)
-            .panelRowMargins()
-            .accessibilityLabel("\(f.name), \(InflectedCount.trips(f.count, locale: locale))")
-            .accessibilityValue(isOpen ? String(localized: "expanded", locale: locale) : String(localized: "collapsed", locale: locale))
-            if isOpen { ForEach(trips) { sidebarTripRow($0, isNext: false, indent: 28) } }
         }
+    }
+
+    /// A folder row that opens in place: chevron, folder symbol, name, and its count trailing (the sidebar's `DisclosureGroup`, DESIGN 2.1).
+    @ViewBuilder private func sidebarFolder<Rows: View>(_ f: FolderRow, isOpen: Bool, unit: ((Int) -> String)? = nil, @ViewBuilder rows: () -> Rows) -> some View {
+        Button {
+            if isOpen { openFolders.remove(f.id) } else { openFolders.insert(f.id) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right").font(IterFont.caption.weight(.semibold)).foregroundStyle(IterText.tertiary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 12).accessibilityHidden(true)
+                Image(systemName: "folder").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
+                Text(f.name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(f.count.formatted(.number.locale(locale))).font(IterFont.subheadline.monospacedDigit()).foregroundStyle(IterText.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: IterGrid.sidebarRowSingle, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .panelRowMargins()
+        .accessibilityLabel("\(f.name), \(unit?(f.count) ?? f.count.formatted(.number.locale(locale)))")
+        .accessibilityValue(isOpen ? String(localized: "expanded", locale: locale) : String(localized: "collapsed", locale: locale))
+        if isOpen { rows() }
     }
 
     private func sidebarTripRow(_ t: TripRow, isNext: Bool, indent: CGFloat) -> some View {

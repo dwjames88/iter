@@ -41,9 +41,9 @@ import Testing
         #expect(StatusLabel.Role.ok.symbol == "checkmark.circle" && StatusLabel.Role.warning.symbol == "exclamationmark.triangle")
         #expect(StatusLabel.Role.danger.symbol == "xmark.octagon" && StatusLabel.Role.info.symbol == "info.circle")
         let us = Locale(identifier: "en_US")
-        #expect(StatusWord.tight(spare: 240).text(locale: us) == "Tight · 4 min spare")
-        #expect(StatusWord.doesNotFit(short: 540).text(locale: us) == "Does not fit · short 9 min")
-        #expect(StatusWord.late(by: 360).text(locale: us) == "Late · 6 min")
+        #expect(plainSpaces(StatusWord.tight(spare: 240).text(locale: us)) == "Tight · 4 min spare")
+        #expect(plainSpaces(StatusWord.doesNotFit(short: 540).text(locale: us)) == "Does not fit · short 9 min")
+        #expect(plainSpaces(StatusWord.late(by: 360).text(locale: us)) == "Late · 6 min")
         #expect(StatusWord.fits.role == .ok && StatusWord.tight(spare: 1).role == .warning && StatusWord.missed.role == .danger && StatusWord.noForecast.role == .info)
     }
 }

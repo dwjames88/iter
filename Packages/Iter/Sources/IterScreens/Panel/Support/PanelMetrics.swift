@@ -19,6 +19,14 @@ public enum PanelPresentation: Sendable, Hashable {
     }
 }
 
+extension PanelPresentation {
+    /// The width of the slot a row's symbol takes with its gap: a circle (36, scaled with the text) and 12 in the sheet; the bare 16 pt symbol
+    /// and 8 in a sidebar. Every row's text starts here, and so does the Ask Iter row's.
+    func symbolSlot(circle: CGFloat) -> CGFloat {
+        self == .sheet ? circle + PanelMetrics.symbolGap : PanelMetrics.sidebarSymbol + PanelMetrics.sidebarGap
+    }
+}
+
 public extension EnvironmentValues {
     @Entry var panelPresentation: PanelPresentation = .platform
 }
@@ -58,6 +66,58 @@ enum PanelMetrics {
 
     /// The touch target of anything small: 44 on iOS, 28 on the Mac (DESIGN 9).
     static var target: CGFloat { IterSize.hitTargetPlatform }
+
+    /// How far a small control's tappable area reaches past its drawing on each side, so a 20 pt line has a `target`-high area
+    /// (`panelHitArea()`).
+    static var hitSlop: CGFloat { (target - 20) / 2 }
+
+    /// The circle that carries a row's symbol, and the gap after it: every row's text starts `symbolCircle + symbolGap` after the margin,
+    /// and so does the Ask Iter row's (DESIGN 4.3).
+    static let symbolCircle: CGFloat = 36
+    static let symbolGap: CGFloat = 12
+
+    /// In a sidebar a row's symbol is bare, 16 wide with 8 after it (DESIGN 4.3).
+    static let sidebarSymbol: CGFloat = 16
+    static let sidebarGap: CGFloat = 8
+
+    /// A recent search in the sheet: 48 high (DESIGN 2.1).
+    static let recentRowHeight: CGFloat = 48
+
+    /// The air above and below a suggestion row's two lines (rows are 52 and 56 high at the default size).
+    static let suggestionAir: CGFloat = 4
+
+    /// The Ask Iter row (DESIGN 2.2): 60 high, corner 14, 12 of padding after its text.
+    static let askRowHeight: CGFloat = 60
+    static let askCorner: CGFloat = 14
+    static let askTrailing: CGFloat = 12
+
+    /// A symbol's slot in a line of text: wide enough for the confidence bars and the ridge symbol, so the words after them align.
+    static let iconSlot: CGFloat = 20
+    /// The gap between two columns of a module (Sky at the window, Sun and Moon).
+    static let columnGap: CGFloat = 12
+
+    /// A section's list header (footnote semibold) and a one-line state note (sample data, offline) are this high.
+    static let listHeaderHeight: CGFloat = 28
+    static let noteHeight: CGFloat = 26
+
+    /// The leave-by arithmetic's least width as a popover (Mac, iPad).
+    static let arithmeticPopoverWidth: CGFloat = 280
+    /// The Why popover's width on the Mac.
+    static let whyPopoverWidth: CGFloat = 340
+    /// An hour's column in Hour by hour: its padding and the corner of its shade.
+    static let hourColumnInset: CGFloat = 6
+    static let hourColumnCorner: CGFloat = 8
+    /// A pushed level's bar: the circles and 4 pt of air.
+    static var barHeight: CGFloat { circle + 4 }
+    /// Hour by hour's least height.
+    static let hoursHeight: CGFloat = 96
+    /// The cloud bars keep at least this much width beside the values (Sky at the window stays two columns while they have it).
+    static let cloudBarsMinWidth: CGFloat = 150
+    /// Navigate, Resume and Close are 124 × 44; Start Trip is 112 × 44 (DESIGN 7.1, 2.5).
+    static let trayButtonWidth: CGFloat = 124
+    static let startTripWidth: CGFloat = 112
+    /// The Go tray's small detent never grows past this (DESIGN 7.1); beyond it the facts row moves to the medium detent.
+    static let goTrayCap: CGFloat = 280
 
     /// A panel narrower than this is the docked Mac card or Slide Over: tiles go two by two, labels drop to symbols (DESIGN 2.4).
     static let narrowBelow: CGFloat = 300

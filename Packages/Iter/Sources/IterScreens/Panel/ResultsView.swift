@@ -18,6 +18,8 @@ public struct ResultsView: View {
     @Environment(\.panelPresentation) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsSources = false
+    @State private var picksDate = false
+    @State private var pickedDate = Date()
 
     public init(models: PanelModels, detent: PanelDetent = .large) {
         self.models = models
@@ -32,15 +34,13 @@ public struct ResultsView: View {
         case .idle, .finished, .failed, .cancelled: false
         }
     }
-    private var rowStyle: PlaceRowView.Style { .platform }
 
     public var body: some View {
         if detent != .small {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if models.isSample { SampleRow() }
-                        if models.isOffline { OfflineRow() }
+                        PanelStateNotes(models: models).panelRowMargins()
                         header
                         chips
                         content
@@ -64,9 +64,11 @@ public struct ResultsView: View {
 
     // MARK: Header
 
-    private var countTitle: String {
+    /// "2 Places", or "Searching…" while nothing has come; nothing at all over a search that found nothing or failed (a count of 0 there
+    /// says less than the state under it).
+    private var countTitle: String? {
         if isRunning, find.rows.isEmpty { return String(localized: "Searching…", locale: locale) }
-        return InflectedCount.places(find.rows.count, locale: locale).localizedCapitalized
+        return find.rows.isEmpty ? nil : InflectedCount.places(find.rows.count, locale: locale).localizedCapitalized
     }
 
     private var progressLine: String? {
@@ -87,18 +89,17 @@ public struct ResultsView: View {
             sourcesButton
         }
         .padding(.horizontal, PanelMetrics.margin)
-        .frame(minHeight: presentation == .sheet ? 44 : 28)
+        .frame(minHeight: PanelMetrics.target)
     }
 
-    private var countText: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(progressLine ?? countTitle).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).fixedSize()
-                .accessibilityAddTraits(.isHeader)
+    @ViewBuilder private var countText: some View {
+        if let title = progressLine ?? countTitle {
+            Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
         }
     }
 
     @ViewBuilder private var areaText: some View {
-        if let name = find.area?.name, progressLine == nil {
+        if let name = find.area?.name, progressLine == nil, countTitle != nil {
             Text(name).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(1).truncationMode(.tail)
         }
     }
@@ -136,12 +137,16 @@ public struct ResultsView: View {
         .accessibilityLabel(String(localized: "Sort", locale: locale))
     }
 
+    /// Rows are separated by a hairline on the phone; the Mac's sidebar rows are closer and have none.
+    private var usesDividers: Bool { PlaceRowView.Style.platform == .phone }
     private var downSources: [SourceChip] { find.chips.filter { $0.state == .down } }
+    /// Every source that was asked failed: the Sources button carries the warning, as it does for one that is down.
+    private var noSourceAnswered: Bool { if case .failed = find.phase { true } else { false } }
 
     private var sourcesButton: some View {
         Button { showsSources = true } label: {
             HStack(spacing: 4) {
-                if !downSources.isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(IterTone.warning).accessibilityHidden(true) }
+                if !downSources.isEmpty || noSourceAnswered { Image(systemName: "exclamationmark.triangle").foregroundStyle(IterTone.warning).accessibilityHidden(true) }
                 Text("Sources")
             }
             .font(IterFont.subheadline).foregroundStyle(IterText.primary)
@@ -220,11 +225,20 @@ public struct ResultsView: View {
             dayItem(String(localized: "Next", locale: locale), .next, current)
             dayItem(String(localized: "Today", locale: locale), .today, current)
             dayItem(String(localized: "Tomorrow", locale: locale), .tomorrow, current)
+            Button(String(localized: "Pick a Date…", locale: locale)) { picksDate = true }
         } label: {
             Text(dayChipLabel)
         }
         .menuStyle(.button).buttonStyle(PanelChipStyle()).menuIndicator(.hidden)
         .accessibilityLabel(String(localized: "Day, \(dayChipLabel)", locale: locale))
+        .popover(isPresented: $picksDate) {
+            DatePicker(String(localized: "Date", locale: locale), selection: $pickedDate, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                .padding(PanelMetrics.margin).presentationCompactAdaptation(.popover)
+                .onChange(of: pickedDate) { _, date in
+                    find.scoreTarget.day = .date(LocalDay(date, in: models.deviceZone))
+                    picksDate = false
+                }
+        }
     }
 
     private func dayItem(_ title: String, _ day: FindScoreTarget.Day, _ current: FindScoreTarget.Day) -> some View {
@@ -253,16 +267,15 @@ public struct ResultsView: View {
             PlaceRowView(
                 name: row.name,
                 figure: PanelMapping.figure(row.drive),
-                detail: PlaceRowView.Detail(RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: locale),
-                                            isSaved: row.isSaved, isLowConfidence: row.score?.isLowConfidence ?? false),
-                symbol: PanelMapping.symbol(kinds: row.kinds, category: nil),
+                detail: PanelMapping.resultDetail(row, locale: locale),
+                symbol: PanelMapping.symbol(kinds: row.kinds),
                 chip: row.score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) },
-                style: rowStyle,
+                style: .platform,
                 isSelected: find.selectedID == row.id,
                 action: { open(row) })
                 .panelRowMargins()
                 .id(row.id)
-            if rowStyle == .phone { RowDivider() }
+            if usesDividers { RowDivider() }
         }
     }
 
@@ -275,11 +288,11 @@ public struct ResultsView: View {
     private var placeholders: some View {
         ForEach(0..<3, id: \.self) { _ in
             PlaceRowView(name: "Placeholder name", figure: PlaceRowView.Figure(seconds: 1800, isRouted: false),
-                         detail: PlaceRowView.Detail("Placeholder · 1 source"), symbol: .system("mappin"), style: rowStyle)
+                         detail: PlaceRowView.Detail("Placeholder · 1 source"), symbol: .system("mappin"), chip: PanelMapping.placeholderChip, style: .platform)
                 .panelRowMargins()
                 .redacted(reason: .placeholder)
                 .accessibilityHidden(true)
-            if rowStyle == .phone { RowDivider() }
+            if usesDividers { RowDivider() }
         }
     }
 

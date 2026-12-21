@@ -17,6 +17,7 @@ public struct TripView: View {
     var detent: PanelDetent = .large
 
     @Environment(\.locale) private var locale
+    @Environment(\.panelPresentation) private var presentation
     @State private var openLeave: String?
 
     public init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large) {
@@ -32,7 +33,7 @@ public struct TripView: View {
         if detent != .small {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    if models.isOffline { OfflineRow().padding(.horizontal, -PanelMetrics.margin) }
+                    PanelStateNotes(models: models, showsSample: false)
                     if let header = model.header { content(header) } else { placeholder }
                 }
                 .padding(.horizontal, PanelMetrics.margin)
@@ -61,8 +62,6 @@ public struct TripView: View {
             dayStrip
             if let day = dayHeader { dayTitle(day) }
             timeline
-            Button {} label: { Label(String(localized: "Add Stop", locale: locale), systemImage: "plus.circle.dashed").font(IterFont.body) }
-                .buttonStyle(PanelCapsuleStyle())
         }
     }
 
@@ -100,7 +99,7 @@ public struct TripView: View {
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
         #if os(iOS)
         if (0...1).contains(today.days(until: h.startDay)) {
-            Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: 112))
+            Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
         }
         #endif
     }
@@ -120,7 +119,7 @@ public struct TripView: View {
             }
         }
         switch model.packState {
-        case .ready(let at): parts.append(String(localized: "offline pack built \(TimeText.time(at, in: model.startPlace?.timeZone ?? .current, locale: locale))", locale: locale))
+        case .ready(let at): parts.append(String(localized: "offline pack built \(TimeText.time(at, in: model.startPlace?.timeZone ?? models.deviceZone, locale: locale))", locale: locale))
         case .failed: parts.append(String(localized: "offline pack could not be built", locale: locale))
         case .none, .building, .sampleData, .unavailable: break
         }
@@ -190,59 +189,78 @@ public struct TripView: View {
 
     // MARK: Timeline
 
+    /// The day's rows, then Add Stop on the spine at its end. A leg's Leave and Drive rows are one element for VoiceOver (DESIGN 4.4).
     private var timeline: some View {
         let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
         return LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { i in row(items, i) }
+            AddStopRow(spine: .end)
         }
         .timelineColumn()
         .padding(.top, 4)
     }
 
-    private func spine(_ i: Int, of count: Int) -> TimelineSpine {
-        count == 1 ? .alone : i == 0 ? .start : i == count - 1 ? .end : .through
-    }
+    private func spine(_ i: Int, of count: Int) -> TimelineSpine { i == 0 ? .start : .through }
 
     @ViewBuilder private func row(_ items: [TimelineItem], _ i: Int) -> some View {
         let item = items[i], s = spine(i, of: items.count)
         switch item.kind {
         case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
         case .leave(let leaveBy, let zone, let title, let detail, let arithmetic, let spoken):
-            // A leave and its drive are one element for VoiceOver (DESIGN 4.4).
             VStack(spacing: 0) {
-                LeaveRow(leaveBy: leaveBy, zone: zone, title: title, detail: detail, spine: s, action: arithmetic == nil ? nil : { openLeave = item.id })
-                    .popover(isPresented: Binding(get: { openLeave == item.id }, set: { if !$0 { openLeave = nil } })) {
-                        if let arithmetic { LeaveArithmetic(arithmetic).padding(16).frame(minWidth: 280).presentationCompactAdaptation(.popover) }
-                    }
-                if i + 1 < items.count, case .drive(let leave, let park, let meters, let basis) = items[i + 1].kind {
-                    DriveRow(leave: leave, park: park, meters: meters, basis: basis, spine: spine(i + 1, of: items.count))
+                leaveRow(item.id, leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic, spine: s)
+                if openLeave == item.id, presentation == .sheet, let arithmetic {
+                    TimelineDetailRow { LeaveArithmetic(arithmetic).padding(.vertical, 8) }
                 }
+                if i + 1 < items.count { driveRow(items[i + 1], spine: spine(i + 1, of: items.count)) }
             }
             .timelineLeg(spoken: spoken)
-        case .drive: EmptyView()
-        case .park(let park, let next, let zone, let hasWalkIn): ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s)
+        case .drive, .driveLoading: EmptyView()
+        case .park(let park, let next, let zone, let hasWalkIn):
+            if let park { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
+            else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
         case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
         case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
-        case .stop(let stop): stopRow(stop, spine: s)
+        case .stop(let stop, let arriveBy): stopRow(stop, arriveBy: arriveBy, spine: s)
         }
     }
 
-    @ViewBuilder private func stopRow(_ s: BuildStop, spine: TimelineSpine) -> some View {
+    /// Leave: the arithmetic opens as a disclosure under the row in the sheet (iPhone) and as a popover in a sidebar or inspector (Mac, iPad).
+    @ViewBuilder private func leaveRow(_ id: String, leaveBy: Date?, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spine: TimelineSpine) -> some View {
+        let toggle: (() -> Void)? = arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
+        Group {
+            if let leaveBy { LeaveRow(leaveBy: leaveBy, zone: zone, title: title, detail: detail, spine: spine, action: toggle) }
+            else { LeaveRow(time: TimelineTime("–:––"), title: title, detail: detail, spine: spine) }
+        }
+        .popover(isPresented: Binding(get: { openLeave == id && presentation != .sheet }, set: { if !$0 { openLeave = nil } })) {
+            if let arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
+        }
+    }
+
+    @ViewBuilder private func driveRow(_ next: TimelineItem, spine: TimelineSpine) -> some View {
+        switch next.kind {
+        case .drive(let leave, let park, let meters, let basis): DriveRow(leave: leave, park: park, meters: meters, basis: basis, spine: spine)
+        case .driveLoading: DriveRow(spine: spine)
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func stopRow(_ s: BuildStop, arriveBy: Date?, spine: TimelineSpine) -> some View {
         if s.kind == .light, let start = s.windowStart, let end = s.lightEndsAt {
             StopRow(window: s.session, start: start, end: end, zone: s.timeZone, number: s.number, name: s.name, chip: chip(s, start: start),
                     terrainNote: s.terrainNote.map { RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: locale) },
                     spine: spine, action: { models.navigator.showStop(trip: tripID, stop: s.id) })
         } else {
-            PlaceStopRow(time: placeTime(s), symbol: symbol(s), title: s.name, subtitle: placeLine(s), spine: spine)
+            PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
         }
     }
 
-    /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, a dash for a quick one.
+    /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, dashed while it is a quick one.
     private func chip(_ s: BuildStop, start: Date) -> PlaceRowView.Chip {
         var state: ScoreChip.State = []
-        if s.score == nil { state.insert(.loading) } else if s.scoreIsImproving { state.insert(.lowConfidence) }
+        if s.score == nil { state.insert(.loading) } else if PanelMapping.isDashed(isLowConfidence: false, isProvisional: s.scoreIsImproving) { state.insert(.lowConfidence) }
         return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
-                                 band: s.score.flatMap { ScoreBand(rawValue: LightBand(score: $0).rawValue) })
+                                 band: s.score.flatMap { PanelMapping.band(LightBand(score: $0)) })
     }
 
     private func symbol(_ s: BuildStop) -> String {
@@ -253,19 +271,21 @@ public struct TripView: View {
         }
     }
 
-    /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; a light stop without a window has none.
-    private func placeTime(_ s: BuildStop) -> TimelineTime {
+    /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward
+    /// shows its arrive-by like a planned stop, no "about"; a stop without a time has none.
+    private func placeTime(_ s: BuildStop, arriveBy: Date?) -> TimelineTime {
+        if let arriveBy { return TimelineTime(arriveBy, zone: s.timeZone, locale: locale) }
         if let about = s.arriveAbout { return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale)) }
         if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale) }
         return TimelineTime("–:––")
     }
 
-    private func placeLine(_ s: BuildStop) -> String? {
+    private func placeLine(_ s: BuildStop, planned: Bool) -> String? {
         if s.kind == .light { return s.issues.first?.message(locale: locale) }
         var parts: [String] = []
         if s.fixedArrival != nil, let t = s.time { parts.append(String(localized: "by \(TimeText.time(t, in: s.timeZone, locale: locale))", locale: locale)) }
-        else { parts.append(String(localized: "no fixed time", locale: locale)) }
+        else if !planned { parts.append(String(localized: "no fixed time", locale: locale)) }
         if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

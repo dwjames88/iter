@@ -75,12 +75,9 @@ struct PanelSearchRow: View {
             }
             if !find.text.isEmpty {
                 Button(action: onClear) {
-                    Image(systemName: "xmark.circle.fill").font(IterFont.body).foregroundStyle(IterText.secondary)
-                        .frame(minWidth: PanelMetrics.target, minHeight: PanelMetrics.target)
-                        .contentShape(.rect)
+                    Image(systemName: "xmark.circle.fill").font(IterFont.body).foregroundStyle(IterText.secondary).panelHitArea()
                 }
                 .buttonStyle(.plain)
-                .padding(.trailing, -12)
                 .accessibilityLabel(String(localized: "Clear search", locale: locale, comment: "VoiceOver: the clear button in the search field"))
             }
         }
@@ -165,7 +162,7 @@ struct PanelBar<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, PanelMetrics.margin)
-        .frame(minHeight: PanelMetrics.circle + 4)
+        .frame(minHeight: PanelMetrics.barHeight)
     }
 }
 
@@ -201,7 +198,8 @@ struct PanelCircleMenu<Content: View>: View {
 /// A symbol in a 44 pt circle (28 on the Mac) on the control fill.
 struct PanelCircleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
+        // The circle is a fixed 44 pt target, so its symbol stops growing with the text where it would outgrow it.
+        configuration.label.font(IterFont.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(IterText.primary)
             .frame(width: PanelMetrics.circle, height: PanelMetrics.circle)
             .background(ModuleFill(), in: .circle)
             .contentShape(.circle)
@@ -220,7 +218,7 @@ struct PanelCapsuleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(isProminent ? AnyShapeStyle(IterTone.onAccent) : AnyShapeStyle(IterText.primary))
-            .padding(.horizontal, fills ? 8 : 16)
+            .padding(.horizontal, fills ? 8 : 12)
             .frame(minWidth: width, maxWidth: fills ? .infinity : nil, minHeight: PanelMetrics.target)
             .background(isProminent ? AnyShapeStyle(IterTone.accentEmphasis) : AnyShapeStyle(ModuleFill()), in: .capsule)
             .contentShape(.capsule)
@@ -255,83 +253,61 @@ struct PanelChipStyle: ButtonStyle {
 
 // MARK: - Lines
 
-/// "Sample data · scores are made up": one flask row per panel root, 26 high (DESIGN 2.1, 2.11). The same words everywhere sample data shows.
-struct SampleRow: View {
-    @Environment(\.locale) private var locale
+/// One footnote line of state: the flask and "Sample data · scores are made up", the wifi-slash and "Offline. Showing saved data.", or a
+/// model's notice word for word ("Offline. Suggestions come from your library."). 26 high; the caller supplies the margins.
+struct PanelNote: View {
+    var text: Text
+    var systemImage: String?
 
     var body: some View {
-        Label {
-            Text("Sample data · scores are made up")
-        } icon: {
-            Image(systemName: PanelSymbol.flask)
+        Group {
+            if let systemImage { Label { text } icon: { Image(systemName: systemImage) } } else { text }
         }
         .font(IterFont.footnote)
         .foregroundStyle(IterText.secondary)
-        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-        .padding(.horizontal, PanelMetrics.margin)
+        .frame(maxWidth: .infinity, minHeight: PanelMetrics.noteHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// "Offline. Showing saved data.": one inline row under the top row (DESIGN 2.11).
-struct OfflineRow: View {
+/// The notes that belong to the whole panel (DESIGN 2.1, 2.11): sample data, offline. A pushed card or trip carries no sample note.
+struct PanelStateNotes: View {
+    var models: PanelModels
+    var showsSample = true
+
     var body: some View {
-        Label {
-            Text("Offline. Showing saved data.")
-        } icon: {
-            Image(systemName: "wifi.slash")
-        }
-        .font(IterFont.footnote)
-        .foregroundStyle(IterText.secondary)
-        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-        .padding(.horizontal, PanelMetrics.margin)
-        .accessibilityElement(children: .combine)
+        if showsSample, models.isSample { PanelNote(text: Text("Sample data · scores are made up"), systemImage: PanelSymbol.flask) }
+        if models.isOffline { PanelNote(text: Text("Offline. Showing saved data."), systemImage: "wifi.slash") }
     }
 }
 
-/// A section's header: its title in `headline`, and trailing a text button ("See All", "Clear") in `subheadline`. The button's touch area
-/// is the full 44 pt; the header's own height is that of its text.
+/// A section's header with an optional text button trailing ("See All", "Clear"). On the iPhone Home it is `headline` over `subheadline`
+/// (`.section`); in a list (the sidebar, Suggestions) it is `footnote` semibold in secondary, 28 high (`.list`). The button's touch area
+/// is the full target whatever the line's height.
 struct PanelSectionHeader: View {
+    enum Style { case section, list }
+
     var title: String
+    var style: Style = .section
     var trailing: String?
     var trailingLabel: String?
     var action: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
+            Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
+                .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let trailing {
                 Button(action: action) {
-                    Text(trailing).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
-                        .frame(minHeight: PanelMetrics.target)
-                        .padding(.horizontal, 4)
-                        .contentShape(.rect)
+                    Text(trailing).font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary).panelHitArea()
                 }
                 .buttonStyle(.plain)
-                .padding(.vertical, -(PanelMetrics.target - 20) / 2)
-                .padding(.trailing, -4)
                 .accessibilityLabel(trailingLabel ?? trailing)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: style == .list ? PanelMetrics.listHeaderHeight : nil, alignment: .leading)
         .padding(.horizontal, PanelMetrics.margin)
-    }
-}
-
-/// One footnote line of a state ("Offline. Suggestions come from your library."), word for word from the model.
-struct PanelNoticeLine: View {
-    var text: String
-    var systemImage: String?
-
-    var body: some View {
-        Group {
-            if let systemImage { Label(text, systemImage: systemImage) } else { Text(text) }
-        }
-        .font(IterFont.footnote)
-        .foregroundStyle(IterText.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PanelMetrics.margin)
-        .padding(.vertical, 8)
     }
 }
 
@@ -339,12 +315,11 @@ struct PanelNoticeLine: View {
 
 /// The hairline between two rows on the iPhone, from the text column's leading edge (36 pt circle, 12, then the text) to the margin.
 struct RowDivider: View {
-    var inset: CGFloat = 48
-    @ScaledMetric(relativeTo: .headline) private var circle: CGFloat = 36
+    @ScaledMetric(relativeTo: .headline) private var circle = PanelMetrics.symbolCircle
 
     var body: some View {
         Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline)
-            .padding(.leading, PanelMetrics.margin + (inset == 48 ? circle + 12 : inset))
+            .padding(.leading, PanelMetrics.margin + circle + PanelMetrics.symbolGap)
             .padding(.trailing, PanelMetrics.margin)
             .accessibilityHidden(true)
     }
@@ -353,4 +328,10 @@ struct RowDivider: View {
 /// A row full-bleed to the margins: the rows of the kit draw their own content edge to edge, so the screen supplies the margins.
 extension View {
     func panelRowMargins() -> some View { padding(.horizontal, PanelMetrics.margin) }
+}
+
+extension View {
+    /// Lets a small control (a text button, the field's clear button) be tapped over `PanelMetrics.target`, without taking any room: the
+    /// drawing stays where it is and its tappable area reaches `hitSlop` past it on every side.
+    func panelHitArea() -> some View { contentShape(.rect.inset(by: -PanelMetrics.hitSlop)) }
 }

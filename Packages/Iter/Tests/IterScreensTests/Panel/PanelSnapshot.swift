@@ -74,6 +74,17 @@ enum PanelSnapshot {
     }
 }
 
+private final class HeightBox: @unchecked Sendable { var value: CGFloat = 0 }
+
+extension PanelSnapshot {
+    /// The height the Go tray reports at `width` (`GoTrayHeightKey`, capped at 280): the screen is drawn once, tall, and its measurement read.
+    static func goTrayHeight(_ view: some View, width: CGFloat) async throws -> CGFloat {
+        let box = HeightBox()
+        _ = try await Snapshot.image(view.onPreferenceChange(GoTrayHeightKey.self) { box.value = $0 }, appearance: .light, size: CGSize(width: width, height: 700))
+        return box.value
+    }
+}
+
 /// The sizes a screen is drawn at: on a phone the sheet's width and the height each detent gives it (the sheet's own surface is the shell's,
 /// so the canvas holds the panel's content only); on the Mac the sidebar column, the inspector and the floating card.
 enum PanelSize {
@@ -98,8 +109,6 @@ enum PanelSize {
     }
     static let presentation = PanelPresentation.sidebar
     #endif
-    /// The Go tray at the small detent: 204 pt (DESIGN 7.1) and the 26 pt sample line a sample run carries above the status.
-    static let goSmall: CGFloat = 230
     /// The trip inspector: 400 on an iPad, 440 on the Mac.
     static var inspector: CGFloat {
         #if os(iOS)

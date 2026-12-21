@@ -72,9 +72,12 @@ struct TimelineTap<Content: View>: View {
 }
 
 /// Leave: the leave-by time (it includes the margin), a 10 pt ink dot, "Leave Mesa Arch" in `headline`, and under it one line.
+/// While the drive is still being worked out the lane reads "–:––" (a `TimelineTime` of that text): a leave-by on an unrouted drive
+/// would be a guess shown as a fact (DESIGN 2.5 States).
 public struct LeaveRow: View {
-    public let leaveBy: Date
-    public let zone: TimeZone
+    private let lane: TimelineTime?
+    private let leaveBy: Date?
+    private let zone: TimeZone?
     public let title: String
     public let detail: LeaveDetail?
     /// The day word, when the day differs from the row above.
@@ -87,6 +90,7 @@ public struct LeaveRow: View {
 
     public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, dayWord: String? = nil, spine: TimelineSpine = .through,
                 action: (() -> Void)? = nil) {
+        self.lane = nil
         self.leaveBy = leaveBy
         self.zone = zone
         self.title = title
@@ -96,9 +100,20 @@ public struct LeaveRow: View {
         self.action = action
     }
 
+    /// A leave whose lane is given as it is to be drawn (`TimelineTime("–:––")` while the drive loads).
+    public init(time: TimelineTime, title: String, detail: LeaveDetail? = nil, spine: TimelineSpine = .through, action: (() -> Void)? = nil) {
+        self.lane = time
+        self.leaveBy = nil
+        self.zone = nil
+        self.title = title
+        self.detail = detail
+        self.dayWord = nil
+        self.spine = spine
+        self.action = action
+    }
+
     public var body: some View {
-        TimelineRowFrame(time: TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord), node: .dot, spine: spine, dash: .below,
-                         minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
+        TimelineRowFrame(time: laneTime, node: .dot, spine: spine, dash: .below, minHeight: TimelineMetrics.leaveHeight, firstLine: .headline) {
             TimelineTap(corner: 8, action: action) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(IterFont.headline).foregroundStyle(IterText.primary)
@@ -107,14 +122,19 @@ public struct LeaveRow: View {
             }
         }
     }
+
+    private var laneTime: TimelineTime {
+        if let lane { return lane }
+        guard let leaveBy, let zone else { return TimelineTime("–:––") }
+        return TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord)
+    }
 }
 
 /// Drive: no time, a dashed spine with a 22 [18] pt circle and the car, "57 min · 41 mi" in `subheadline` medium secondary, and
-/// the basis trailing in `footnote`. The duration is the Park time minus the Leave time as displayed.
+/// the basis trailing in `footnote`. The duration is the Park time minus the Leave time as displayed. While the drive is being worked
+/// out the line reads "Working out the drive…" and the row keeps its height (DESIGN 2.5 States).
 public struct DriveRow: View {
-    public let leave: Date
-    public let park: Date
-    public let meters: Double
+    private let figures: (leave: Date, park: Date, meters: Double)?
     /// "With traffic", "Typical traffic", "Estimated" or "Sample".
     public var basis: String?
     public var spine: TimelineSpine
@@ -122,17 +142,21 @@ public struct DriveRow: View {
     @Environment(\.locale) private var locale
 
     public init(leave: Date, park: Date, meters: Double, basis: String? = nil, spine: TimelineSpine = .through) {
-        self.leave = leave
-        self.park = park
-        self.meters = meters
+        self.figures = (leave, park, meters)
         self.basis = basis
+        self.spine = spine
+    }
+
+    /// The drive is still being worked out.
+    public init(spine: TimelineSpine = .through) {
+        self.figures = nil
+        self.basis = nil
         self.spine = spine
     }
 
     public var body: some View {
         TimelineRowFrame(time: nil, node: .car, spine: spine, dash: .both, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
-            let line = Text(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: locale))
-                .font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
+            let line = Text(lineText).font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
             // The basis sits trailing on the same line when both fit, else under the drive: a word is never broken to fit.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -147,16 +171,23 @@ public struct DriveRow: View {
             }
         }
     }
+
+    private var lineText: String {
+        guard let figures else { return String(localized: "Working out the drive…", bundle: .module, locale: locale, comment: "Drive row: the drive time has not come back yet") }
+        return TimeText.driveLine(seconds: TripText.shownSeconds(from: figures.leave, to: figures.park), meters: figures.meters, locale: locale)
+    }
 }
 
 /// Park: the time you park if you leave at leave-by, a 7 pt ring, and "Park · 10 min margin" in `subheadline`; the margin is
 /// the time between this row and the next. Into a stop with no deadline it reads "Arrive about" and has no margin. With no
-/// walk-in recorded, a second line says so.
+/// walk-in recorded, a second line says so. While the drive is being worked out the lane reads "–:––" and the line is "Park" alone:
+/// the margin is a share of a drive that is not known yet.
 public struct ParkRow: View {
-    public let park: Date
+    private let lane: TimelineTime?
+    private let park: Date?
     /// The next row's time: the margin is shown between the two.
-    public let next: Date?
-    public let zone: TimeZone
+    private let next: Date?
+    private let zone: TimeZone?
     public var hasWalkIn: Bool
     public var spine: TimelineSpine
 
@@ -164,6 +195,7 @@ public struct ParkRow: View {
 
     /// `next` is nil for a stop with no deadline: the row reads "Arrive about" and shows no margin.
     public init(park: Date, next: Date?, zone: TimeZone, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
+        self.lane = nil
         self.park = park
         self.next = next
         self.zone = zone
@@ -171,9 +203,18 @@ public struct ParkRow: View {
         self.spine = spine
     }
 
+    /// A park row whose drive is still being worked out: `time` is `TimelineTime("–:––", weight: .quiet)`.
+    public init(time: TimelineTime, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
+        self.lane = time
+        self.park = nil
+        self.next = nil
+        self.zone = nil
+        self.hasWalkIn = hasWalkIn
+        self.spine = spine
+    }
+
     public var body: some View {
-        TimelineRowFrame(time: TimelineTime(park, zone: zone, locale: locale, weight: .quiet), node: .ring, spine: spine, dash: .above,
-                         minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
+        TimelineRowFrame(time: laneTime, node: .ring, spine: spine, dash: .above, minHeight: TimelineMetrics.stepHeight, firstLine: .subheadline) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(line).font(IterFont.subheadline).foregroundStyle(IterText.primary)
                 if !hasWalkIn {
@@ -183,8 +224,15 @@ public struct ParkRow: View {
         }
     }
 
+    private var laneTime: TimelineTime {
+        if let lane { return lane }
+        guard let park, let zone else { return TimelineTime("–:––", weight: .quiet) }
+        return TimelineTime(park, zone: zone, locale: locale, weight: .quiet)
+    }
+
     private var line: String {
-        guard let next else { return String(localized: "Arrive about", bundle: .module, locale: locale, comment: "Park row into a stop with no deadline") }
+        if lane != nil { return String(localized: "Park", bundle: .module, locale: locale, comment: "Park row while the drive is being worked out") }
+        guard let park, let next else { return String(localized: "Arrive about", bundle: .module, locale: locale, comment: "Park row into a stop with no deadline") }
         let m = TimeText.shortDuration(TripText.shownSeconds(from: park, to: next), locale: locale)
         return String(localized: "Park · \(m) margin", bundle: .module, locale: locale, comment: "Park row: the margin before the walk, e.g. Park · 10 min margin")
     }
@@ -526,6 +574,47 @@ public struct TransferRow: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(title). \(parts.lead)\(parts.detail.map { ", " + $0 } ?? "")")
+        }
+    }
+}
+
+/// What a row opens under itself on the iPhone (DESIGN 4.4: the leave-by arithmetic is a disclosure under the row there, a popover on the Mac
+/// and iPad): content on the row's content edge with the spine running through it, dashed while it sits inside a drive.
+public struct TimelineDetailRow<Content: View>: View {
+    public var spine: TimelineSpine
+    public var isDashed: Bool
+    @ViewBuilder var content: Content
+
+    public init(spine: TimelineSpine = .through, isDashed: Bool = true, @ViewBuilder content: () -> Content) {
+        self.spine = spine
+        self.isDashed = isDashed
+        self.content = content()
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: nil, node: .none, spine: spine, dash: isDashed ? .both : [], minHeight: 0, firstLine: .subheadline) { content }
+    }
+}
+
+/// Add Stop: the row that ends a day, on the spine: a dashed plus on the spine's centre and the label on the content edge, 44 [32] pt
+/// high (DESIGN 2.5, wireframe 10). The spine ends at the plus, so the row takes `.end` in a column and `.alone` after nothing.
+public struct AddStopRow: View {
+    public var spine: TimelineSpine
+    public var action: () -> Void
+
+    @Environment(\.locale) private var locale
+
+    public init(spine: TimelineSpine = .end, action: @escaping () -> Void = {}) {
+        self.spine = spine
+        self.action = action
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: nil, node: .addStop, alignment: .centre, spine: spine, minHeight: IterSize.hitTargetPlatform, firstLine: .body) {
+            TimelineTap(corner: 8, action: action) {
+                Text("Add Stop", bundle: .module).font(IterFont.body).foregroundStyle(IterText.primary)
+                    .frame(minHeight: IterSize.hitTargetPlatform - 8, alignment: .leading)
+            }
         }
     }
 }

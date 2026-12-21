@@ -61,6 +61,10 @@ enum TimelineNode: Hashable {
     case car
     /// A 26 [20] pt `accent/emphasis` plate with a number or a symbol.
     case plate(number: Int?, symbol: String?)
+    /// A dashed ring with a plus: the Add Stop row's mark, the size of a drive's circle.
+    case addStop
+    /// Nothing: the spine runs through (a detail opened under a row).
+    case none
 }
 
 /// Whether the spine continues above and below a row.
@@ -128,6 +132,8 @@ struct TimelineRowFrame<Content: View>: View {
         case .ring: ringSize
         case .car: carSize
         case .plate: plateSize
+        case .addStop: carSize
+        case .none: 0
         }
     }
 
@@ -220,7 +226,7 @@ struct TimelineRowFrame<Content: View>: View {
             Circle().fill(ink).frame(width: dotSize, height: dotSize)
         case .ring:
             Circle().fill(card).overlay(Circle().strokeBorder(ink, lineWidth: IterStroke.regular))
-                .frame(width: ringSize + 2, height: ringSize + 2)
+                .frame(width: ringSize, height: ringSize)
         case .car:
             Circle().fill(card)
                 .overlay(Circle().strokeBorder(IterColor.resolve("separator/default", in: env), lineWidth: IterStroke.thin))
@@ -236,6 +242,13 @@ struct TimelineRowFrame<Content: View>: View {
                     }
                 }
                 .frame(width: plateSize, height: plateSize)
+        case .none:
+            EmptyView()
+        case .addStop:
+            Circle().fill(card)
+                .overlay(Circle().strokeBorder(IterText.secondary, style: StrokeStyle(lineWidth: IterStroke.regular, dash: [3, 2])))
+                .overlay(Image(systemName: "plus").font(IterFont.caption2.weight(.semibold)).foregroundStyle(IterText.secondary))
+                .frame(width: carSize, height: carSize)
         }
     }
 

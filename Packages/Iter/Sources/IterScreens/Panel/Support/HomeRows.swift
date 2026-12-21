@@ -20,14 +20,14 @@ struct FolderRowView: View {
     var action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var circle: CGFloat = 36
+    @ScaledMetric(relativeTo: .headline) private var circle = PanelMetrics.symbolCircle
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
                 Image(systemName: "folder").font(IterFont.subheadline).foregroundStyle(IterText.primary)
                     .frame(width: circle, height: circle).background(ModuleFill(), in: .circle)
-                    .padding(.trailing, 12).accessibilityHidden(true)
+                    .padding(.trailing, PanelMetrics.symbolGap).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
                     Text(detail).font(IterFont.subheadline).foregroundStyle(IterText.secondary).lineLimit(typeSize >= .accessibility1 ? 3 : 1)
@@ -85,14 +85,18 @@ struct RecentRow: View {
     var action: () -> Void
 
     @Environment(\.panelPresentation) private var presentation
-    @ScaledMetric(relativeTo: .body) private var symbol: CGFloat = 36
+    @ScaledMetric(relativeTo: .body) private var circle = PanelMetrics.symbolCircle
 
     var body: some View {
         let sheet = presentation == .sheet
         Button(action: action) {
-            HStack(spacing: sheet ? 12 : 8) {
-                Image(systemName: "clock").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
-                    .frame(width: sheet ? symbol : 16, height: sheet ? symbol : 16).background(sheet ? AnyShapeStyle(ModuleFill()) : AnyShapeStyle(.clear), in: .circle)
+            HStack(spacing: 0) {
+                let image = Image(systemName: "clock").font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
+                if sheet {
+                    image.frame(width: circle, height: circle).background(ModuleFill(), in: .circle).padding(.trailing, PanelMetrics.symbolGap)
+                } else {
+                    image.frame(width: PanelMetrics.sidebarSymbol).padding(.trailing, PanelMetrics.sidebarGap)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(IterFont.body).foregroundStyle(IterText.primary).lineLimit(1).truncationMode(.tail)
                     if sheet, let detail { Text(detail).font(IterFont.footnote).foregroundStyle(IterText.secondary).lineLimit(1) }
@@ -100,7 +104,7 @@ struct RecentRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, sheet ? 6 : 0)
-            .frame(maxWidth: .infinity, minHeight: sheet ? 48 : IterGrid.sidebarRowSingle, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: sheet ? PanelMetrics.recentRowHeight : IterGrid.sidebarRowSingle, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -126,23 +130,15 @@ struct CategoryChips: View {
             HStack(spacing: 8) {
                 ForEach(Self.kinds, id: \.self) { kind in
                     Button { onChoose(kind) } label: {
-                        Label { Text(Self.word(kind)) } icon: { CategorySymbolImage(CategorySymbol.symbol(kind)) }
-                            .font(IterFont.subheadline.weight(.medium))
-                            .foregroundStyle(IterText.primary)
-                            .labelStyle(.titleAndIcon)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
-                            .background(ModuleFill(), in: .capsule)
-                            .contentShape(.capsule)
+                        Label { Text(Self.word(kind)) } icon: { CategorySymbolImage(CategorySymbol.symbol(kind)) }.labelStyle(.titleAndIcon)
                     }
-                    .buttonStyle(.plain)
-                    .frame(minHeight: PanelMetrics.target)
+                    .buttonStyle(PanelChipStyle())
                     .accessibilityLabel(String(localized: "Search \(Self.word(kind).lowercased())"))
                 }
             }
             .padding(.horizontal, PanelMetrics.margin)
         }
         .scrollClipDisabled()
-        .frame(minHeight: 44)
+        .frame(minHeight: PanelMetrics.target)
     }
 }

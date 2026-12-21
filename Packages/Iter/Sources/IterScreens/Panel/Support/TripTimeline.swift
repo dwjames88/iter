@@ -8,15 +8,19 @@ import IterUI
 /// One row of a day's timeline, as the kit's rows take it (DESIGN 4.4): plain values, in time order. Built from the trip's `BuildRow`s by
 /// `TripTimeline.items`, which decides nothing about times: every time and duration is the model's (the leave-by with its margin, the drive
 /// as the difference of the two times shown, the spare as `leaveBy − freeAt`), so each row is the one above plus the duration between.
+/// While a leg's drive is being worked out its Leave and Park rows have no time (`nil`: the lane reads "–:––", DESIGN 2.5) and its Drive row
+/// has no figures.
 struct TimelineItem: Identifiable {
     enum Kind {
         case spare(freeAt: Date, leaveBy: Date, zone: TimeZone)
-        case leave(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spoken: String)
+        case leave(leaveBy: Date?, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spoken: String)
         case drive(leave: Date, park: Date, meters: Double, basis: String?)
-        case park(Date, next: Date?, zone: TimeZone, hasWalkIn: Bool)
+        case driveLoading
+        case park(Date?, next: Date?, zone: TimeZone, hasWalkIn: Bool)
         case walkIn(arriveBy: Date, setUpBy: Date, zone: TimeZone)
         case setUp(setUpBy: Date, windowStart: Date, zone: TimeZone)
-        case stop(BuildStop)
+        /// `arriveBy` is the lane time of a flexible stop that opens a day and is timed backward, with its margin (D3).
+        case stop(BuildStop, arriveBy: Date?)
     }
 
     var id: String
@@ -62,42 +66,53 @@ enum TripTimeline {
     private static func stopItems(_ s: BuildStop, arriving d: BuildDrive?, after previous: BuildStop?, locale: Locale) -> [TimelineItem] {
         var out = d.map { legItems($0, to: s, after: previous, locale: locale) } ?? []
         guard let start = s.windowStart, let setUpBy = s.setUpBy, s.kind == .light else {
-            return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s))]
+            return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s, arriveBy: d.flatMap { plansBackward($0) ? $0.parkBy : nil }))]
         }
         if d != nil {
             if let arriveBy = s.parkAt, (s.walkInMinutes ?? 0) > 0 { out.append(TimelineItem(id: "\(s.id)-walk", kind: .walkIn(arriveBy: arriveBy, setUpBy: setUpBy, zone: s.timeZone))) }
             out.append(TimelineItem(id: "\(s.id)-setup", kind: .setUp(setUpBy: setUpBy, windowStart: start, zone: s.timeZone)))
         }
-        return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s))]
+        return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s, arriveBy: nil))]
     }
 
-    /// Spare, Leave, Drive and Park: the leg into `stop` (DESIGN 4.4). A leg with no leave-by has no rows.
+    /// A flexible stop that opens a day is timed backward from the next bound stop, with the margin, so it is drawn as a planned stop: its
+    /// lane shows its arrive-by with no "about", and the Park row into it carries the margin (DESIGN 4.4, D3). A flexible stop timed forward
+    /// has no margin and keeps "about".
+    private static func plansBackward(_ d: BuildDrive) -> Bool { d.rule == .flexible && d.shownMarginMinutes != nil }
+
+    /// Spare, Leave, Drive and Park: the leg into `stop` (DESIGN 4.4). A leg whose drive is still being worked out has the three rows with
+    /// no times; a leg with no leave-by otherwise has none.
     private static func legItems(_ d: BuildDrive, to stop: BuildStop?, after previous: BuildStop?, locale: Locale) -> [TimelineItem] {
-        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return [] }
         let zone = d.leaveZone
+        let title = String(localized: "Leave \(d.fromName)", locale: locale, comment: "Timeline: a leave row's title, e.g. Leave Mesa Arch")
+        let hasWalkIn = stop.map { $0.kind != .light || $0.walkInMinutes != nil } ?? true
+        if case .loading = d.state {
+            return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title)),
+                    TimelineItem(id: "\(d.id)-drive", kind: .driveLoading),
+                    TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
+        }
+        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return [] }
         var out: [TimelineItem] = []
         if d.rule == .deadline, let free = d.freeAt, (d.shownSpareMinutes ?? 0) >= 10 {
             out.append(TimelineItem(id: "\(d.id)-spare", kind: .spare(freeAt: free, leaveBy: leaveBy, zone: zone)))
         }
-        let title = String(localized: "Leave \(d.fromName)", locale: locale, comment: "Timeline: a leave row's title, e.g. Leave Mesa Arch")
         let detail = leaveDetail(d, locale: locale)
         let spoken = TimelineSpeech.leg(leaveTitle: title, leaveBy: leaveBy, zone: zone, destination: stop?.name ?? "", driveSeconds: TripText.shownSeconds(from: leaveBy, to: arrive),
                                         marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, locale: locale)
         out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail,
                                                                  arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale), spoken: spoken)))
         if let meters = d.meters { out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(leave: leaveBy, park: arrive, meters: meters, basis: basis(d, locale: locale)))) }
-        let hasWalkIn = stop.map { $0.kind != .light || $0.walkInMinutes != nil } ?? true
         out.append(TimelineItem(id: "\(d.id)-park", kind: .park(arrive, next: d.shownMarginMinutes == nil ? nil : d.parkBy, zone: zone, hasWalkIn: hasWalkIn)))
         return out
     }
 
     // MARK: Words
 
-    /// What the Leave row says under its title: the drive's state first (loading, failed, no road route), then the leg's rule (E7): a fit word
-    /// only where the scheduler checked a deadline, otherwise plain secondary text.
+    /// What the Leave row says under its title: the drive's state first (failed, no road route), then the leg's rule (E7): a fit word only
+    /// where the scheduler checked a deadline, otherwise plain secondary text. A leg that is still loading says nothing here: its Drive row says so.
     static func leaveDetail(_ d: BuildDrive, locale: Locale) -> LeaveDetail? {
         switch d.state {
-        case .loading: return .text(String(localized: "Working out the drive…", locale: locale))
+        case .loading: return nil
         case .failed(let retryAt):
             let t = TimeText.time(retryAt, in: d.leaveZone, locale: locale)
             return .text(String(localized: "No drive time. Retrying at \(t).", locale: locale))
@@ -113,7 +128,7 @@ enum TripTimeline {
         }
         switch d.rule {
         case .afterOvernight?: return .latestTimeToLeave
-        case .flexible?: return .noFixedArrival
+        case .flexible?: return plansBackward(d) ? .latestTimeToLeave : .noFixedArrival
         case .eveningBefore?: return .eveningBefore
         case .deadline?, nil: return nil
         }

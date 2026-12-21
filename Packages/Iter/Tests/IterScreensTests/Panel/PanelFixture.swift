@@ -5,6 +5,7 @@ import Testing
 import IterConditions
 import IterGoActivity
 import IterModel
+import IterSources
 @testable import IterScreens
 
 /// The sample the panel screens are drawn from: sample mode at the fixed clock of docs/redesign/wireframes/SAMPLE-DATA.md (Mon 7 Dec 2026,
@@ -23,13 +24,24 @@ struct PanelFixture {
     var navigator: AppNavigator { models.navigator }
     var find: FindModel { models.find }
 
-    /// `empty` leaves the library with nothing in it (no seeded trip, no sample places).
-    init(empty: Bool = false, goSample: GoSample? = nil) throws {
+    /// `empty` leaves the library with nothing in it (no seeded trip, no sample places). `scoresNeverAnswer` gives Home a score source that
+    /// never answers, so its chips are really loading (DESIGN 2.1 States).
+    init(empty: Bool = false, goSample: GoSample? = nil, scoresNeverAnswer: Bool = false) throws {
         let arguments = empty ? ["-IterInMemoryStore", "YES", "-IterLocation", "38.5733,-109.5498", "-IterNow", "2026-12-07T18:20:00-07:00"] : Self.args
             + (goSample.map { ["-IterGoSample", $0.rawValue] } ?? [])
         container = try AppContainer.live(options: LaunchOptions(arguments: arguments), bundleID: "com.dwjames.iter.render", environment: [:])
-        let navigator = AppNavigator()
-        models = PanelModels(container: container, navigator: navigator, find: container.makeFindModel(configuration: Self.fast), deviceZone: Self.denver)
+        let library: LibraryModel? = scoresNeverAnswer
+            ? LibraryModel(library: container.library, now: container.now, timeZone: Self.denver, scores: SilentScores(), routing: nil, location: nil) : nil
+        models = PanelModels(container: container, navigator: AppNavigator(), find: container.makeFindModel(configuration: Self.fast), library: library, deviceZone: Self.denver)
+    }
+
+    /// Canyon Country's build model with a router that never answers: every leg's drive is being worked out (DESIGN 2.5 States).
+    func stallDrives() -> BuildModel? {
+        guard let trip = canyonCountry else { return nil }
+        let model = BuildModel(tripID: trip.id, library: container.library, conditions: StoreConditions(container.conditions), packs: container.conditionsService,
+                               routing: SilentRouting(), now: container.now, legStore: nil, isSampleData: true)
+        models.builds[trip.id] = model
+        return model
     }
 
     var canyonCountry: TripRow? { models.library.trips.first { $0.name == "Canyon Country" } }
@@ -81,7 +93,7 @@ struct PanelFixture {
         find.text = "viewpoints near Canyonlands"
         find.submit()
         return await Self.wait(.seconds(60)) {
-            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive != nil } && find.sortPhase == .sorted
+            find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.drive != nil && $0.score?.isQuick == false } && find.sortPhase == .sorted
                 && scoresAreComplete(find.rows.map { row in (find.scoreTargets[row.id]?.place.id ?? UUID(), row.score?.day) })
         }
     }
@@ -140,4 +152,20 @@ final class NearTermFeed: ConditionsFeed {
     func refresh(_ place: Place, day: LocalDay, priority: ConditionsPriority) { base.refresh(place, day: day, priority: priority) }
     func cancel(_ placeID: UUID, day: LocalDay) { base.cancel(placeID, day: day) }
     func live(for place: Place) async -> LiveConditions { await base.live(for: place) }
+}
+
+/// A score source that never answers: every slot stays loading.
+@MainActor
+final class SilentScores: FindScoreSource {
+    func state(for placeID: UUID, day: LocalDay) -> ConditionsLoadState { .loading(previous: nil) }
+    func request(_ place: Place, day: LocalDay, priority: ConditionsPriority) {}
+    func setVisible(_ placeIDs: Set<UUID>) {}
+    func cancel(_ placeID: UUID, day: LocalDay) {}
+}
+
+/// A router that never answers: a drive stays "being worked out".
+struct SilentRouting: RoutingProvider {
+    var descriptor: SourceDescriptor { SampleRouting().descriptor }
+    func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }
+    func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA { try await Task.sleep(for: .seconds(3600)); throw CancellationError() }
 }

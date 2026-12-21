@@ -46,6 +46,8 @@ public struct LightBar: View {
         /// "12 AM", the sunrise symbol and time under the sunrise, "12 PM", the sunset symbol and time under the sunset, "12 AM".
         /// The times are the events of the stop the label sits above, which need not be the bar's own.
         case sun(sunrise: Date?, sunset: Date?)
+        /// A narrow panel: only the sunrise and sunset labels (DESIGN 4.5).
+        case sunOnly(sunrise: Date?, sunset: Date?)
         /// Where the sun times are stated elsewhere: "12 AM", "6 AM", "12 PM", "6 PM", "12 AM" ("00", "06", "12", "18", "24").
         case hours
         /// Go, where the tray carries the times.
@@ -73,6 +75,8 @@ public struct LightBar: View {
 
     private static let overhang: CGFloat = 5
     private static let labelGap: CGFloat = 4
+    /// The least space between two labels.
+    private static let labelClearance: CGFloat = 6
 
     private var barHeight: CGFloat { IterLightBarMetrics.height }
 
@@ -153,8 +157,12 @@ public struct LightBar: View {
             if right > left { inner.fill(Path(CGRect(x: left, y: top, width: right - left, height: barHeight)), with: .color(seg.color)) }
             left = max(left, right)
         }
-        // The night segment is nearly the dark window's own colour: a hairline keeps the capsule a shape there.
-        if !c.high { context.stroke(capsule, with: .color(c.hairline), lineWidth: IterStroke.hairline) }
+        // The night segment is nearly the dark window's own colour (1.1 : 1): in dark the capsule gets a 1 pt casing in the secondary text
+        // colour, so the night reads as a shape and the bar as running the whole day; in light a hairline is enough.
+        if !c.high {
+            if env.colorScheme == .dark { context.stroke(capsule, with: .color(c.secondary), lineWidth: 1) }
+            else { context.stroke(capsule, with: .color(c.hairline), lineWidth: IterStroke.hairline) }
+        }
         if c.high {
             // Increase Contrast: a casing-colour divider at each segment boundary, and a 1 pt ink outline.
             for seg in segs.dropLast() {
@@ -189,29 +197,50 @@ public struct LightBar: View {
     private func drawLabels(_ context: inout GraphicsContext, size: CGSize, top: CGFloat, colors c: Palette) {
         let y = top + barHeight + Self.overhang + Self.labelGap
         var placed: [CGRect] = []
-        func place(_ text: Text, centre cx: CGFloat, anchor: UnitPoint = .center) {
+        func measure(_ text: Text) -> (resolved: GraphicsContext.ResolvedText, size: CGSize) {
             let resolved = context.resolve(text)
-            let s = resolved.measure(in: CGSize(width: size.width, height: .infinity))
-            var x0 = cx - s.width / 2
-            if anchor == .leading { x0 = 0 } else if anchor == .trailing { x0 = size.width - s.width }
-            x0 = min(max(x0, 0), max(size.width - s.width, 0))
-            let rect = CGRect(x: x0, y: y, width: s.width, height: s.height)
-            if placed.contains(where: { $0.insetBy(dx: -6, dy: 0).intersects(rect) }) { return }
-            context.draw(resolved, at: CGPoint(x: rect.minX, y: rect.minY), anchor: .topLeading)
+            return (resolved, resolved.measure(in: CGSize(width: size.width, height: .infinity)))
+        }
+        /// Draws a label with its left edge at `x0` (kept inside the bar), unless it would touch one already placed.
+        func draw(_ m: (resolved: GraphicsContext.ResolvedText, size: CGSize), at x0: CGFloat) {
+            let x0 = min(max(x0, 0), max(size.width - m.size.width, 0))
+            let rect = CGRect(x: x0, y: y, width: m.size.width, height: m.size.height)
+            if placed.contains(where: { $0.insetBy(dx: -Self.labelClearance, dy: 0).intersects(rect) }) { return }
+            context.draw(m.resolved, at: CGPoint(x: rect.minX, y: rect.minY), anchor: .topLeading)
             placed.append(rect)
+        }
+        func place(_ text: Text, centre cx: CGFloat, anchor: UnitPoint = .center) {
+            let m = measure(text)
+            draw(m, at: anchor == .leading ? 0 : anchor == .trailing ? size.width - m.size.width : cx - m.size.width / 2)
         }
         let hourFont = IterFont.caption2
         let hourStyle = c.secondary
         let sunFont = IterFont.caption2.weight(.semibold).monospacedDigit()
 
+        /// The sun labels first: they are the facts. At a large text size they are wide enough to meet, and the pair moves apart about
+        /// the middle of the two events rather than lose the sunset.
+        func placeSun(_ sunrise: Date?, _ sunset: Date?) {
+            let r = sunrise.map { (time: $0, label: measure(sunLabel(kind: .goldenMorning, time: $0, font: sunFont, color: c.ink))) }
+            let s = sunset.map { (time: $0, label: measure(sunLabel(kind: .goldenEvening, time: $0, font: sunFont, color: c.ink))) }
+            var rx = r.map { x($0.time, size.width) - $0.label.size.width / 2 }
+            var sx = s.map { x($0.time, size.width) - $0.label.size.width / 2 }
+            if let r, let s, let a = rx, let b = sx {
+                let overlap = a + r.label.size.width + Self.labelClearance - b
+                if overlap > 0 { rx = a - overlap / 2; sx = b + overlap / 2 }
+                // A label pushed against an edge gives its share to the other, so the pair keeps its gap while the two fit side by side.
+                if let a = rx, a < 0 { rx = 0; sx = (sx ?? 0) - a }
+                if let b = sx, b + s.label.size.width > size.width { let over = b + s.label.size.width - size.width; sx = size.width - s.label.size.width; rx = (rx ?? 0) - over }
+            }
+            if let r, let rx { draw(r.label, at: rx) }
+            if let s, let sx { draw(s.label, at: sx) }
+        }
+
         switch labels {
         case .none: break
+        case .sunOnly(let sunrise, let sunset): placeSun(sunrise, sunset)
         case .sun(let sunrise, let sunset):
-            // The sun labels first: they are the facts. The hour labels then fill what room is left.
-            let r = sunrise.map { sunLabel(kind: .goldenMorning, time: $0, font: sunFont, color: c.ink) }
-            let s = sunset.map { sunLabel(kind: .goldenEvening, time: $0, font: sunFont, color: c.ink) }
-            if let r, let sunrise { place(r, centre: x(sunrise, size.width)) }
-            if let s, let sunset { place(s, centre: x(sunset, size.width)) }
+            placeSun(sunrise, sunset)
+            // The hour labels fill what room is left, and go first.
             for (i, label) in hourLabels(step: 12).enumerated() {
                 let t = Text(label).font(hourFont).foregroundStyle(hourStyle)
                 place(t, centre: size.width * CGFloat(i) / 2, anchor: i == 0 ? .leading : (i == 2 ? .trailing : .center))
