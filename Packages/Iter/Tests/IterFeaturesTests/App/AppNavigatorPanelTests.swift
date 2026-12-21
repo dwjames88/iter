@@ -104,6 +104,92 @@ import Testing
         #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "on Results it ends the search")
     }
 
+    // MARK: Two stacks (R11): a search made while a trip is open is the sidebar's, and each Back pops its own stack
+
+    @Test func aSearchMadeWithATripOpenStaysInTheSidebarsStack() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.beginSearch()
+        #expect(n.path == [.trip(trip), .suggestions] && n.isSearching && n.split.sidebar == [.suggestions] && n.split.trip == trip)
+        n.showResults()
+        #expect(n.path == [.trip(trip), .results] && n.split.sidebar == [.results] && n.split.inspector.isEmpty)
+        n.showPlace(place)
+        #expect(n.split.sidebar == [.results, .place(place)] && n.split.trip == trip)
+        n.showPlace(place)
+        #expect(n.path == [.trip(trip), .results, .place(place)], "the same card again is not stacked twice")
+    }
+
+    @Test func aStopOpenedOverASearchReplacesTheStopBeforeItAndLeavesTheSearch() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.beginSearch()
+        let second = UUID()
+        n.showStop(trip: trip, stop: second)
+        #expect(n.path == [.trip(trip), .suggestions, .stop(trip: trip, stop: second)], "one stop at a time in the inspector's stack")
+        #expect(n.isSearching, "and the sidebar is still searching")
+        n.showStop(trip: trip, stop: second)
+        #expect(n.path == [.trip(trip), .suggestions, .stop(trip: trip, stop: second)])
+        n.showResults()
+        #expect(n.split.sidebar == [.results] && n.split.inspector == [.stop(trip: trip, stop: second)])
+    }
+
+    @Test func clearingTheSearchLeavesTheOpenTripAndItsStops() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.beginSearch(); n.showResults()
+        n.clearSearchField(rig.model)
+        #expect(n.path == [.trip(trip), .stop(trip: trip, stop: stop)], "the clear on Results ends the search, not the trip")
+        n.beginSearch(); n.showResults(); n.showPlace(place)
+        n.clearSearch()
+        #expect(n.path == [.trip(trip), .stop(trip: trip, stop: stop)], "and so does Cancel, whatever is over the results")
+    }
+
+    @Test func eachBackPopsItsOwnStack() {
+        let n = AppNavigator()
+        let level = PanelRoute.stop(trip: trip, stop: stop)
+        n.path = [.trip(trip), level, .results]
+        n.back(from: level)
+        #expect(n.path == [.trip(trip), .results], "the inspector's Back on the stop leaves the search in the sidebar")
+        n.path = [.trip(trip), level, .results]
+        n.back(from: .results)
+        #expect(n.path == [.trip(trip), level], "the sidebar's Back on Results leaves the stop in the inspector")
+        n.path = [.results, .trip(trip), level]
+        n.back(from: .trip(trip))
+        #expect(n.path == [.results], "closing the trip removes it and its stops and leaves the sidebar's levels")
+    }
+
+    @Test func theSinglePhoneStackBacksAsItDid() {
+        let n = AppNavigator()
+        n.path = [.results, .place(place)]
+        n.back(from: nil)
+        #expect(n.path == [.results], "nil is back()")
+        n.back(from: .results)
+        #expect(n.path.isEmpty, "the top level's own Back is back()")
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.back(from: .stop(trip: trip, stop: stop))
+        #expect(n.path == [.trip(trip)])
+        n.back(from: .trip(trip))
+        #expect(n.path.isEmpty)
+        n.back(from: .allTrips)
+        n.back(from: nil)
+        #expect(n.path.isEmpty, "nothing to remove at the root")
+    }
+
+    @Test func withTheSidebarHiddenACardOpensInTheInspectorsStack() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.cardsInInspector = true
+        n.showPlace(place)
+        #expect(n.split.inspector == [.place(place)] && n.split.sidebar.isEmpty)
+        n.showPlace(place)
+        #expect(n.path == [.trip(trip), .place(place)])
+        n.back(from: .place(place))
+        #expect(n.path == [.trip(trip)])
+    }
+
     @Test func tripThenStopThenBackOneLevelAtATime() {
         let n = AppNavigator()
         n.detent = .small

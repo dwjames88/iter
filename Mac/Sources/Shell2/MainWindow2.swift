@@ -49,6 +49,9 @@ struct MainWindow2: View {
             if windowWidth > 0 { visibility = Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth) }
         }
         .onChange(of: shell.navigator.split.trip) { _, trip in if trip != nil { inspectorHidden = false } }
+        // With the sidebar hidden, a card that cannot float (the free map is under 620 pt) is pushed in the inspector's stack, never in the
+        // hidden sidebar's (R11).
+        .onChange(of: visibility == .detailOnly && docked, initial: true) { _, inInspector in shell.navigator.cardsInInspector = inInspector }
         .task { await shell.announceReady(app: app) }
         #if DEBUG || ITER_RIG
         .onAppear { LaunchTimer.contentAppeared() }   // the rig's first-frame line (Rig/)

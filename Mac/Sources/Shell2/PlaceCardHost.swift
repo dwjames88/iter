@@ -39,13 +39,11 @@ struct PlaceCardHost: View {
         .focusSection()
     }
 
-    /// Close steps back exactly one level, to the list the card was opened from (2.4): the card is the sidebar's last level, whatever a
-    /// trip open in the inspector has pushed after it.
+    /// Close steps back exactly one level, to the list the card was opened from (2.4): the card and what is over it in the sidebar's stack,
+    /// whatever a trip open in the inspector has pushed after it.
     private func close() {
         shell.models.find.deselect()
-        var split = shell.navigator.split
-        if case .place? = split.sidebar.last { split.sidebar.removeLast() }
-        shell.navigator.path = split.path
+        shell.navigator.back(from: .place(placeID))
     }
 }
 

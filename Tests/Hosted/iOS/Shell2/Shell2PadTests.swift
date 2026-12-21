@@ -49,11 +49,55 @@ import IterShell
                 "Results is the sidebar's root page and the card is pushed over it")
     }
 
+    @Test func aSearchMadeWithATripOpenIsTheSidebarsAndTheTripStaysTheInspectors() throws {
+        let shell = try shell(["-IterPanel", "trip"])
+        let trip = try #require(shell.navigator.split.trip)
+        shell.navigator.beginSearch()
+        shell.navigator.showResults()
+        let place = UUID()
+        shell.navigator.showPlace(place)
+        let split = shell.navigator.split
+        #expect(split.sidebar == [.results, .place(place)] && split.trip == trip && split.inspector.isEmpty)
+        #expect(PanelStackPath.rootLevel(split.sidebar) == .results && PanelStackPath.inPlace(split.sidebar) == 1)
+    }
+
+    @Test func withTheSidebarHiddenACardIsTheInspectorsAndNotTheHiddenSidebars() throws {
+        let shell = try shell(["-IterPanel", "trip"])
+        shell.navigator.cardsInInspector = true   // what PadShell2 sets while its sidebar is `.detailOnly`
+        let place = UUID()
+        shell.navigator.showPlace(place)
+        let split = shell.navigator.split
+        #expect(split.inspector == [.place(place)] && split.sidebar.isEmpty)
+    }
+
     @Test func underElevenEightyTheSidebarStepsAsideWhileATripIsOpen() {
         #expect(PadShell2.sidebarVisibility(hasTrip: true, windowWidth: 1032) == .detailOnly, "the 13-inch iPad in portrait")
         #expect(PadShell2.sidebarVisibility(hasTrip: true, windowWidth: 1179) == .detailOnly)
         #expect(PadShell2.sidebarVisibility(hasTrip: true, windowWidth: 1180) == .all)
         #expect(PadShell2.sidebarVisibility(hasTrip: true, windowWidth: 1376) == .all, "landscape: sidebar and inspector together")
         #expect(PadShell2.sidebarVisibility(hasTrip: false, windowWidth: 1032) == .all, "with no trip the sidebar is the panel")
+    }
+}
+
+/// The iPad's sidebar stack on its own, in the window (the split view is not laid out offscreen, a navigation stack is): the stack draws
+/// the sidebar's part of the path, so a search over an open trip is there and the trip is not.
+@MainActor
+@Suite(.serialized) struct Shell2PadSidebarTests {
+    typealias Harness = Shell2Harness<PanelStack<IterScreens.PanelRoot>>
+
+    @Test func aSearchAndACardOverAnOpenTripArePagesOfTheSidebarsStackAndTheTripIsNot() async throws {
+        let h = try Harness(CGSize(width: 402, height: 874), switches: ["-IterPanel", "trip"]) { shell in
+            PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page }
+        }
+        #expect(await h.wait { h.pages.count == 1 }, "the trip is the inspector's: the sidebar's stack is Home alone")
+        h.navigator.beginSearch()
+        h.navigator.showResults()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(h.pages.count == 1, "Results are the root page drawn in place")
+        h.navigator.showPlace(try #require(h.shell.models.library.homePlaces.first?.id))
+        #expect(await h.wait { h.pages.count == 2 }, "a card over them is pushed in the sidebar's stack")
+        #expect(h.navigator.split.trip != nil && h.navigator.path.first == .trip(try #require(h.navigator.split.trip)))
+        h.navigation?.popViewController(animated: false)
+        #expect(await h.wait { h.navigator.path.count == 2 && h.navigator.split.sidebar == [.results] }, "the sidebar's Back pops its card and leaves the trip")
     }
 }

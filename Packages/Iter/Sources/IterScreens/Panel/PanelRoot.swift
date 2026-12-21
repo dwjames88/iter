@@ -104,7 +104,7 @@ public struct PanelRoot: View {
     /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
     private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back() }, trailing: trailing) }
+            if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) }, trailing: trailing) }
             content()
         }
     }

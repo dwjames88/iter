@@ -6,9 +6,10 @@ import IterShell
 import IterUI
 
 /// iPad at regular width, as DESIGN.md 1.3 draws it: a split view whose sidebar is the panel and whose detail is the one map, full
-/// bleed under the sidebar, with a trip in the trailing inspector. The navigator's path divides once (`PanelPathSplit`): the sidebar's
-/// stack takes the levels before the trip, the inspector's takes the stops over it. Where the sidebar and the inspector would leave
-/// under 420 pt of map (a window under 1180 pt), opening a trip hides the sidebar.
+/// bleed under the sidebar, with a trip in the trailing inspector. The navigator's path divides by kind (`PanelPathSplit`, R11): the
+/// sidebar's stack takes Suggestions, Results and the place cards, the inspector's takes the trip and its stops. Where the sidebar and
+/// the inspector would leave under 420 pt of map (a window under 1180 pt), opening a trip hides the sidebar, and a place card is then
+/// pushed in the inspector's stack.
 struct PadShell2: View {
     let shell: Shell2
 
@@ -19,7 +20,7 @@ struct PadShell2: View {
     private var navigator: AppNavigator { shell.navigator }
 
     private var inspectorShows: Binding<Bool> {
-        Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.trip = nil; navigator.path = split.path } })
+        Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.closeTrip(); navigator.path = split.path } })
     }
 
     /// A sidebar of 360 and an inspector of 400 leave under 420 pt of map below 1180 pt: the sidebar steps aside while a trip is open (1.3).
@@ -34,6 +35,8 @@ struct PadShell2: View {
             map
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        // With the sidebar hidden a place card is pushed in the inspector's stack, never in the sidebar's (R11).
+        .onChange(of: visibility == .detailOnly, initial: true) { _, hidden in navigator.cardsInInspector = hidden }
         .task(id: Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)) {
             visibility = Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)
         }
