@@ -14,6 +14,8 @@ enum Window2Layout {
     static let cardInset: CGFloat = 12
     /// The wireframe's 18 pt, which is also the sidebar panel's.
     static let cardCorner: CGFloat = 18
+    /// The card's Share and Close: a symbol in a circle this wide.
+    static let cardCircle: CGFloat = 28
 
     /// The free map a floating card needs: below this the card docks into the sidebar.
     static let freeMapMin: CGFloat = 620

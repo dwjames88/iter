@@ -16,7 +16,7 @@ struct PlaceCardHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: IterSpace.sm) {
                 Spacer(minLength: 0)
                 Button { } label: { Image(systemName: "square.and.arrow.up") }
                     .buttonStyle(CardCircleStyle())
@@ -51,7 +51,7 @@ struct PlaceCardHost: View {
 private struct CardCircleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
-            .frame(width: 28, height: 28)
+            .frame(width: Window2Layout.cardCircle, height: Window2Layout.cardCircle)
             .background(ModuleFill(), in: .circle)
             .contentShape(.circle)
             .opacity(configuration.isPressed ? 0.8 : 1)
