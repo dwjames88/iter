@@ -5,10 +5,10 @@ import IterModel
 /// The camera rules of DESIGN.md 3.6, one method per event. Each says which row it is. None of them reads a clock: the one rule
 /// with a time in it (13) takes `now`.
 ///
-/// **Visible means the whole picture.** Wherever a rule asks whether a pin is visible or inside the framing area (2, 3, 4, 5, 7), it
-/// asks about the pin's picture, its `MapPicture` footprint around the coordinate, with `MapPicture.spare` to spare: a coordinate on
-/// screen is not a pin on screen. And a fit (6, 7, 8, 9, 13) asks the host to keep the same room free at the edges, so the pictures
-/// end where the rules say they are visible.
+/// **Visible means the whole picture.** A fit (2, 6, 7, 8, 9, 13) is a `CameraFit`: the coordinates and the pictures to bring inside the
+/// framing area, which the host solves against the pictures as they are drawn at the zoom it ends on, with `MapPicture.spare` to spare
+/// (a coordinate on screen is not a pin on screen). A rule that pans to reveal the selected pin (3, 4, 5) asks the same of its
+/// picture, `selectedFootprint`.
 extension MapSession {
     /// Over this span (metres), choosing a row zooms to `rowZoomMeters` instead of panning (rule 3).
     static let farSpanMeters = 200_000.0
@@ -27,33 +27,31 @@ extension MapSession {
         }
     }
 
-    /// Rule 2. Frame all results inside the framing insets, skipped if every result's picture is already visible. `coordinates`
+    /// Rule 2. Frame all results inside the framing area, skipped if every result's picture is already visible. `coordinates`
     /// defaults to the results layer.
     public func searchSubmitted(framing coordinates: [Coordinate]? = nil) {
-        let points = coordinates ?? layers.results.map(\.coordinate)
-        fitUnlessVisible(points, reason: .searchSubmitted, footprint: MapPicture.result)
+        frame(CameraFit(pictures: coordinates ?? layers.results.map(\.coordinate), onlyIfNeeded: true), reason: .searchSubmitted)
     }
 
     /// Rule 6. Fit the whole trip once: every stop, its picture included, and every leg's path.
     public func tripOpened() {
         guard let trip = layers.trip else { return }
-        let points = trip.stops.map(\.coordinate) + trip.legs.flatMap(\.path)
-        fit(points, reason: .tripOpened, footprint: MapPicture.stop)
+        frame(CameraFit(points: trip.legs.flatMap(\.path), pictures: trip.stops.map(\.coordinate)), reason: .tripOpened)
     }
 
     /// Rule 7. Fit that day, unless the pictures of all of its stops are already visible.
     public func tripDayChosen(_ day: Int) {
         guard let trip = layers.trip else { return }
-        let stops = trip.stops.filter { $0.day == day }.map(\.coordinate)
-        let paths = trip.legs.filter { $0.day == day }.flatMap(\.path)
-        fitUnlessVisible(stops + paths, reason: .tripDayChosen, visibleCheck: stops, footprint: MapPicture.stop)
+        frame(CameraFit(points: trip.legs.filter { $0.day == day }.flatMap(\.path), pictures: trip.stops.filter { $0.day == day }.map(\.coordinate),
+                        onlyIfNeeded: true), reason: .tripDayChosen)
     }
 
     /// Rule 8. Fit the leg, with the stops at its ends.
     public func legChosen(_ legID: String) {
-        guard let leg = layers.trip?.legs.first(where: { $0.id == legID }) else { return }
+        guard let trip = layers.trip, let leg = trip.legs.first(where: { $0.id == legID }) else { return }
         layers.trip?.selectedLegID = legID
-        fit(leg.path, reason: .legChosen, footprint: MapPicture.stop)
+        let ends = trip.endStops(of: leg).map { [$0.from.coordinate, $0.to.coordinate] } ?? []
+        frame(CameraFit(points: leg.path, pictures: ends), reason: .legChosen)
     }
 
     /// Rule 9. Zoom to the cluster's members; if they would still collide at the closest zoom (within about 30 m of each other),
@@ -68,7 +66,7 @@ extension MapSession {
             return
         }
         setPlacesHere(nil)
-        fit(points, reason: .clusterTapped, padding: 0.2, footprint: MapPicture.anyPlace)
+        frame(CameraFit(pictures: points), reason: .clusterTapped)
     }
 
     /// Rule 10. The location button or ⌘L: Off → Follow → Follow with Heading (Mac: Off → Follow). Tapping it also brings Go's
@@ -122,7 +120,7 @@ extension MapSession {
             if let span = visibleRegion?.spanMeters, you.distance(to: last.you) < 0.05 * span { return false }
         }
         recordGoFrame(at: now, you: you)
-        fit([you] + (nextStop.map { [$0] } ?? []), reason: .goFollowing, footprint: MapPicture.stop)
+        frame(CameraFit(points: [you], pictures: nextStop.map { [$0] } ?? []), reason: .goFollowing)
         return true
     }
 
@@ -142,7 +140,7 @@ extension MapSession {
         let footprint = MapPicture.withSpare(named)
         if projection.contains([coordinate], in: rect, footprint: footprint) { return }
         if mayZoomIn, let region = visibleRegion, region.spanMeters > Self.farSpanMeters {
-            issue(reason, .fit(.square(around: coordinate, meters: Self.rowZoomMeters)))
+            frame(CameraFit(pictures: [coordinate], minimumSpanMeters: Self.rowZoomMeters), reason: reason)
             return
         }
         if let centre = projection.centerAfterSmallestPan(revealing: coordinate, footprint: footprint, in: rect) {
@@ -150,21 +148,9 @@ extension MapSession {
         }
     }
 
-    /// Fits the box round `points`, and asks the host to keep `footprint` and the room to spare free beyond the framing insets, so
-    /// the pictures at the edges end inside the framing area.
-    func fit(_ points: [Coordinate], reason: CameraReason, padding: Double = 0.1, footprint: MapEdgeInsets = .zero) {
-        guard let region = GeoRegion.enclosing(points, padding: padding, minimumDelta: 0.01) else { return }
-        issue(reason, .fit(region), margin: MapPicture.withSpare(footprint))
-    }
-
-    /// Fits unless the pictures of every one of `visibleCheck` (default `points`) are already inside the framing area.
-    func fitUnlessVisible(_ points: [Coordinate], reason: CameraReason, visibleCheck: [Coordinate]? = nil, footprint: MapEdgeInsets) {
-        guard !points.isEmpty else { return }
-        if let projection {
-            let rect = projection.framingRect(insets.framing)
-            let check = visibleCheck ?? points
-            if !check.isEmpty, projection.contains(check, in: rect, footprint: MapPicture.withSpare(footprint)) { return }
-        }
-        fit(points, reason: reason, footprint: footprint)
+    /// Sends a framing command: the host brings `fit` inside the framing area (`CameraFit`). Nothing to frame, nothing sent.
+    func frame(_ fit: CameraFit, reason: CameraReason) {
+        guard !fit.coordinates.isEmpty else { return }
+        issue(reason, .fit(fit))
     }
 }
