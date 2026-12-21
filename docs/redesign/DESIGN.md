@@ -117,7 +117,7 @@ One full-screen map. One system sheet, always presented, never dismissed (`inter
 
 | Detent | API | Height | Shows |
 |---|---|---|---|
-| Small | `.height(smallDetent)` | 104 (EST: grabber zone 20, top row 48, gap 8, home-indicator clearance 28). Scales with Dynamic Type: `@ScaledMetric(relativeTo: .body)`, capped at 148 | The top row only: the search field on Home and Results; the title and one fact line on a card |
+| Small | `.height(smallDetent)` | 76 at the default text size (the first estimate, 104, less its 28 pt home-indicator clearance). Scales with Dynamic Type: `@ScaledMetric(relativeTo: .body)`, at most 120. A detent this low (under about 100 pt) is drawn by the system as the **inset pill**: a capsule floating inside the screen's edges, holding the top row and nothing under it. Not the 104 pt card first drawn in wireframe 01: that card left a dead lower half and pushed the Apple Maps mark onto the map's labels | The top row only: the search field on Home and Results; the title and one fact line on a card |
 | Small, Go running | `.height(goDetent)` | Measured from the tray's content (about 217 as built at the default text size; the first estimate, 204, was low), capped at 280 | The Go tray (section 7.1) |
 | Medium | `.medium` | system, about half | Top row plus the first screenful |
 | Large | `.large` | system | Everything; the sheet goes edge to edge and near-opaque by itself |
@@ -726,7 +726,7 @@ The map view always fills the window. Its insets are set from the surfaces over 
 
 | Platform | Inset for the mark and Legal | Framing area for the camera |
 |---|---|---|
-| iPhone | `directionalLayoutMargins.bottom` = the **lowest resting detent of the panel's current root** + sheet inset + 10: 104 on Home, the Go tray's measured height (about 217, up to 280) while Go is the root. It changes only when the root changes or the text size changes, and it does not follow the sheet upward, so the mark sits 10 pt above the sheet's lowest resting position and is covered only while the sheet is raised, as the HIG allows. Wireframes 01 and 07 | The map above the sheet's current top when the detent is small or medium, less 16 on every side, less the control stack's column on the trailing side. At large the last medium area is kept |
+| iPhone | `directionalLayoutMargins.bottom` = the sheet's top at the **lowest resting detent of the panel's current root**, read from the sheet's frame at rest, + 10: on Home the top of the inset pill (1.2), while Go is the root the top of the tray (its measured height, about 217, up to 280). It changes only when the root changes or the text size changes, and it does not follow the sheet upward, so the mark sits 10 pt above the sheet's lowest resting position and is covered only while the sheet is raised, as the HIG allows. Wireframes 01 and 07 | The map above the sheet's current top when the detent is small or medium, less 16 on every side, less the control stack's column on the trailing side. At large the last medium area is kept |
 | iPad, regular | leading = sidebar width when the sidebar is shown; trailing = inspector width when shown | The map between them, less 16, less the control column |
 | Mac | `additionalSafeAreaInsets` on the `MKMapView`: top = toolbar height; left = sidebar width, plus card width + 12 while the floating card shows; right = inspector width | The same rectangle, less 16, less the control column |
 

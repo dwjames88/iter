@@ -525,10 +525,18 @@ def place_header(s, x, y, w, mac=False, narrow=False, facts="Desert · about 38 
 
 def iphone_home(detent):
     s = phone(f"iPhone · Home · {detent} detent")
-    top = {"small": 762, "medium": 415, "large": 62}[detent]
+    top = {"small": 780, "medium": 415, "large": 62}[detent]
     home_map(s)
+    if detent == "small":
+        # Small is the system's inset pill (DESIGN 1.2): a capsule inside the screen's edges holding the search row and nothing under it.
+        s.legal(36, top - 10)              # 10 pt above the pill; covered only while the sheet is raised
+        s.rect(28, top, 346, 66, fill=PANEL, r=33, stroke=LINE)
+        s.rect(183, top + 5, 36, 5, fill=LINE, r=2.5)
+        search_row(s, 40, top + 15, 322)
+        phone_chrome(s, time="6:20")
+        return s
     if detent != "large":
-        s.legal(20, 752)                   # 10 pt above the sheet's lowest resting position; covered only while the sheet is raised
+        s.legal(20, 752)                   # where it sat over the first small sheet; covered while the sheet is raised
     sheet(s, top, large=(detent == "large"))
     x = 24 if detent != "large" else 16
     w = 402 - 2 * x
