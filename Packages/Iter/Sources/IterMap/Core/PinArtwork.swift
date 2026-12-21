@@ -235,7 +235,8 @@ private struct ClusterPin: View {
 }
 
 /// A cluster of trip stops: a capsule 32 high in the stop's style (the same fill, `footnote` bold white) that names the stops in it,
-/// "3–5" or "2, 7" or "2, 5 +2", never how many, and after the numbers the symbol of a lodging or a start place in it.
+/// "3–5" or "2, 7" or "2, 5 +2", never how many, and after the numbers the symbol of a lodging or a start place in it. Its width is
+/// `StopClusterLabel.capsuleWidth`, the same function the clusterer's footprint is made from.
 private struct StopClusterPin: View {
     let label: StopClusterLabel
     let otherDay: Bool
@@ -243,14 +244,13 @@ private struct StopClusterPin: View {
 
     var body: some View {
         let ink: Color = otherDay ? .white : palette.onAccent
-        HStack(spacing: 4) {
+        HStack(spacing: PinMetrics.stopClusterGap) {
             if !label.text.isEmpty { Text(verbatim: label.text).font(.footnote.bold()).monospacedDigit() }
             ForEach(label.symbols, id: \.self) { Image(systemName: $0).font(.footnote.bold()) }
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, PinMetrics.stopClusterPadding)
-        .fixedSize(horizontal: true, vertical: true)   // never "4, 6…": the numbers are the point
-        .frame(minWidth: PinMetrics.stopClusterHeight, minHeight: PinMetrics.stopClusterHeight)
+        .fixedSize()   // never "4, 6…": the numbers are the point
+        .frame(width: label.capsuleWidth, height: PinMetrics.stopClusterHeight)
         .background(Capsule().fill(otherDay ? palette.inactive : palette.accent))
         .overlay { if palette.increasedContrast { Capsule().strokeBorder(palette.ink, lineWidth: 1) } }
         .background(Capsule().fill(palette.casing).padding(-PinMetrics.selectedRing))

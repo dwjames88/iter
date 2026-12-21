@@ -8,10 +8,12 @@ import MapKit
 import UIKit
 typealias PlatformImage = UIImage
 typealias PlatformEdgeInsets = UIEdgeInsets
+typealias PlatformFont = UIFont
 #elseif canImport(AppKit)
 import AppKit
 typealias PlatformImage = NSImage
 typealias PlatformEdgeInsets = NSEdgeInsets
+typealias PlatformFont = NSFont
 #endif
 
 extension PlatformImage {
