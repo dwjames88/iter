@@ -1,9 +1,13 @@
 import Foundation
+import Observation
 import SwiftUI
 import Testing
 import IterFeatures
 import IterScreens
 @testable import IterShell
+
+/// Set from an observation's `onChange`, which is `@Sendable`.
+private final class Flag: @unchecked Sendable { var value = false }
 
 /// What every window owns: the models, the one session, the launch states, the open trip and the parts of the path a stack draws.
 @MainActor
@@ -54,5 +58,23 @@ import IterScreens
         #expect(ShellFixture.options(["-IterClock", "12"]).clockLocale.identifier == "en_US")
         #expect(ShellFixture.options(["-IterClock", "24"]).clockLocale.identifier == "en_US@hours=h23")
         #expect(ShellFixture.options().clockLocale == .autoupdatingCurrent)
+    }
+
+    // MARK: A part of the path as a stack's binding
+
+    @Test func aPartOfThePathIsWrittenBackIntoTheWholeAndAnUnchangedPartWritesNothing() throws {
+        let shell = try ShellFixture.shell(["-IterPanel", "home"])
+        let sidebar = shell.levels(\.sidebar)
+        #expect(sidebar.wrappedValue.isEmpty)
+        sidebar.wrappedValue = [.results]
+        #expect(shell.navigator.path == [.results] && sidebar.wrappedValue == [.results])
+        sidebar.wrappedValue = [.results, .allTrips]
+        #expect(shell.navigator.path == [.results, .allTrips])
+        let written = Flag()
+        withObservationTracking { _ = shell.navigator.path } onChange: { written.value = true }
+        sidebar.wrappedValue = [.results, .allTrips]
+        #expect(!written.value, "the same levels written again do not touch the navigator's path")
+        sidebar.wrappedValue = []
+        #expect(shell.navigator.path.isEmpty)
     }
 }

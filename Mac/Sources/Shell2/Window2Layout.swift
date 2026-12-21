@@ -38,9 +38,4 @@ enum Window2Layout {
     static func sidebarVisibility(hasInspector: Bool, windowWidth: CGFloat) -> NavigationSplitViewVisibility {
         hasInspector && windowWidth < inspectorCollapsesSidebarBelow ? .detailOnly : .all
     }
-
-    /// How many levels at the foot of the stack are the root page drawn in place (Suggestions and Results replace Home in the same list, as
-    /// 2.2 says), and which level that page is for. Every level above them is a push.
-    static func inPlace(_ levels: [PanelRoute]) -> Int { levels.prefix { $0 == .suggestions || $0 == .results }.count }
-    static func rootLevel(_ levels: [PanelRoute]) -> PanelRoute? { levels.prefix(inPlace(levels)).last }
 }

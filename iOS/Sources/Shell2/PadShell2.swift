@@ -18,11 +18,6 @@ struct PadShell2: View {
 
     private var navigator: AppNavigator { shell.navigator }
 
-    /// A part of the path, written back into the whole.
-    private func part(_ keyPath: WritableKeyPath<PanelPathSplit, [PanelRoute]>) -> Binding<[PanelRoute]> {
-        Binding(get: { navigator.split[keyPath: keyPath] }, set: { var split = navigator.split; split[keyPath: keyPath] = $0; navigator.path = split.path })
-    }
-
     private var inspectorShows: Binding<Bool> {
         Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.trip = nil; navigator.path = split.path } })
     }
@@ -54,7 +49,7 @@ struct PadShell2: View {
     // MARK: Sidebar: the panel
 
     private var sidebar: some View {
-        PanelStack(shell: shell, path: part(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
+        PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
             .environment(\.isOnGlass, true)
             .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)
     }
@@ -79,7 +74,7 @@ struct PadShell2: View {
     }
 
     private var inspector: some View {
-        NavigationStack(path: part(\.inspector)) {
+        NavigationStack(path: shell.levels(\.inspector)) {
             if let id = navigator.split.trip {
                 TripView(models: shell.models, tripID: id)
                     .toolbar {

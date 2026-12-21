@@ -13,23 +13,19 @@ struct SidebarPanel: View {
     let docksCard: Bool
 
     private var models: PanelModels { shell.models }
-    private var navigator: AppNavigator { shell.navigator }
-    private var levels: [PanelRoute] { Window2Layout.stackLevels(of: navigator.split.sidebar, docked: docksCard) }
-
-    /// The pushed levels; a push or a pop is written back into the navigator's whole path, with a card that floats staying where it is.
-    private var pushed: Binding<[PanelRoute]> {
-        Binding(get: { Array(levels.dropFirst(Window2Layout.inPlace(levels))) },
-                set: { new in
-                    var split = navigator.split
-                    let floating = Window2Layout.floatingCard(in: split.sidebar, docked: docksCard)
-                    split.sidebar = Array(levels.prefix(Window2Layout.inPlace(levels))) + new + (floating.map { [PanelRoute.place($0)] } ?? [])
-                    if split.path != navigator.path { navigator.path = split.path }
-                })
+    /// The levels the stack draws: the sidebar's, less a card that floats over the map, which stays where it is when the stack writes back.
+    private var levels: Binding<[PanelRoute]> {
+        let sidebar = shell.levels(\.sidebar)
+        return Binding(get: { Window2Layout.stackLevels(of: sidebar.wrappedValue, docked: docksCard) },
+                       set: { new in
+                           let floating = Window2Layout.floatingCard(in: sidebar.wrappedValue, docked: docksCard)
+                           sidebar.wrappedValue = new + (floating.map { [PanelRoute.place($0)] } ?? [])
+                       })
     }
 
     var body: some View {
-        NavigationStack(path: pushed) {
-            PanelRoot(models: models, level: Window2Layout.rootLevel(levels), showsSearchRow: false, showsBars: false)
+        NavigationStack(path: PanelStackPath.pushed(levels)) {
+            PanelRoot(models: models, level: PanelStackPath.rootLevel(levels.wrappedValue), showsSearchRow: false, showsBars: false)
                 .modifier(SidebarSearch(shell: shell))
                 .navigationDestination(for: PanelRoute.self) { PanelRoot(models: models, level: $0, showsSearchRow: false, showsBars: true) }
         }

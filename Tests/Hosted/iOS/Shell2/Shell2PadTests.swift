@@ -24,7 +24,7 @@ import IterShell
         let split = shell.navigator.split
         #expect(split.trip != nil && split.sidebar.isEmpty, "the trip is the inspector's, and none of it is the sidebar's")
         // The sidebar's stack draws its part of the path: the root page is Home, and the Library marks the open trip as selected.
-        let level = PanelStack<EmptyView>.rootLevel(split.sidebar)
+        let level = PanelStackPath.rootLevel(split.sidebar)
         #expect(level == nil && IterScreens.PanelRoot(models: shell.models, level: level).screen == .home)
         #expect(split.path == shell.navigator.path, "the two stacks together are the navigator's path, with nothing drawn twice")
     }
@@ -36,7 +36,7 @@ import IterShell
         shell.navigator.showStop(trip: trip, stop: stop)
         let split = shell.navigator.split
         #expect(split.sidebar.isEmpty && split.inspector == [.stop(trip: trip, stop: stop)])
-        #expect(PanelStack<EmptyView>.rootLevel(split.sidebar) == nil, "the sidebar still shows the Library")
+        #expect(PanelStackPath.rootLevel(split.sidebar) == nil, "the sidebar still shows the Library")
     }
 
     @Test func aCardOverResultsIsPushedInTheSidebarWhileATripIsOpen() throws {
@@ -45,7 +45,7 @@ import IterShell
         shell.navigator.path = [.results, .place(place), .trip(try #require(shell.navigator.split.trip))]
         let split = shell.navigator.split
         #expect(split.sidebar == [.results, .place(place)] && split.inspector.isEmpty)
-        #expect(PanelStack<EmptyView>.rootLevel(split.sidebar) == .results && PanelStack<EmptyView>.inPlace(split.sidebar) == 1,
+        #expect(PanelStackPath.rootLevel(split.sidebar) == .results && PanelStackPath.inPlace(split.sidebar) == 1,
                 "Results is the sidebar's root page and the card is pushed over it")
     }
 

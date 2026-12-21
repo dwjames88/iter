@@ -45,6 +45,17 @@ public final class Shell2 {
         }
         return nil
     }
+
+    /// One part of the navigator's path (`PanelPathSplit`) as a binding for a stack: a push or a pop is written back into the whole path,
+    /// and nothing is written when the part did not change.
+    public func levels(_ part: WritableKeyPath<PanelPathSplit, [PanelRoute]>) -> Binding<[PanelRoute]> {
+        Binding(get: { self.navigator.split[keyPath: part] },
+                set: { new in
+                    var split = self.navigator.split
+                    split[keyPath: part] = new
+                    if split.path != self.navigator.path { self.navigator.path = split.path }
+                })
+    }
 }
 
 public extension LaunchOptions {

@@ -185,7 +185,7 @@ final class Window2Harness {
         #expect(await h.wait { h.inspectorWidth == Window2Layout.inspector.ideal }, "the inspector is open at its ideal width")
         #expect(h.navigator.path == [.trip(trip)] && split.sidebar.isEmpty, "one trip on the path, none of it the sidebar's")
         let levels = Window2Layout.stackLevels(of: split.sidebar, docked: false)
-        #expect(levels.isEmpty && PanelScreen(root: h.navigator.root, top: Window2Layout.rootLevel(levels)) == .home,
+        #expect(levels.isEmpty && PanelScreen(root: h.navigator.root, top: PanelStackPath.rootLevel(levels)) == .home,
                 "the sidebar's stack draws the Library, and the Library marks this trip as the open one by the path")
         #expect(Window2Layout.floatingCard(in: split.sidebar, docked: false) == nil)
         #expect(h.window.title == h.shell.models.library.trips.first { $0.id == trip }?.name, "the window is titled by the trip")

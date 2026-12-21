@@ -13,17 +13,10 @@ struct PanelStack<Root: View>: View {
     @Binding var path: [PanelRoute]
     @ViewBuilder var rootChrome: (IterScreens.PanelRoot, PanelRoute?) -> Root
 
-    /// How many levels at the foot of `path` are drawn in place on the root page, and which one the root page draws (nil: Home, or the Go tray).
-    static func inPlace(_ path: [PanelRoute]) -> Int { path.prefix { $0 == .suggestions || $0 == .results }.count }
-    static func rootLevel(_ path: [PanelRoute]) -> PanelRoute? { path.prefix(inPlace(path)).last }
-
-    private var rootLevel: PanelRoute? { Self.rootLevel(path) }
-    private var pushed: Binding<[PanelRoute]> {
-        Binding(get: { Array(path.dropFirst(Self.inPlace(path))) }, set: { path = Array(path.prefix(Self.inPlace(path))) + $0 })
-    }
+    private var rootLevel: PanelRoute? { PanelStackPath.rootLevel(path) }
 
     var body: some View {
-        NavigationStack(path: pushed) {
+        NavigationStack(path: PanelStackPath.pushed($path)) {
             rootChrome(IterScreens.PanelRoot(models: shell.models, level: rootLevel, showsSearchRow: false, showsBars: false), rootLevel)
                 .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
         }
