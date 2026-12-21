@@ -468,7 +468,7 @@ proved by package tests that ran on macOS; none of the Simulator proofs could be
 | | Fault | What changed | Proof (package tests, macOS) |
 |---|---|---|---|
 | F1 | **(C3 sized it, C4 made a lodging bridge its range: see below.)** A cluster of trip stops looked like a stop: "7", "3", "2" were numbers and counts alike | A stop cluster, active day or other day, is a capsule 32 high in the stop's style naming its members' numbers, never a count: a range ("3–5"), a list ("2, 7"), at most three numbers, else the first two and "+N" ("2, 5 +2"); a lodging or start place adds its symbol once, and a cluster of only those is the symbol alone. Saved and result clusters keep their count. VoiceOver "Stops 3 to 5", "Stops 2 and 7". `StopClusterLabel`, `PinContent.Kind.stopCluster`, drawn by `StopClusterPin` | `StopClusterLabelTests` (ranges, lists, +N, symbols, symbols alone, spoken), `StopClusterTests.aClusterOfStopsNamesItsStopsAndNeverCountsThem`, `anOtherDaysClusterIsTheSameCapsuleInItsDimStyle`, `aStopClustersPictureIsACapsule32HighWithoutACount`, `theFootprintHoldsTheWidestLabelTheCapsuleMakes`, `MapPictureTests.aStopAndTheWidestStopClusterFitTheirFootprint` |
-| F2 | Legs dangled: an absorbed stop's leg ended in empty map | **What I chose:** the cluster stays at its seed (the clusterer's guarantee that no two groups overlap is computed there, and a centroid would break it), and a leg's end at a stop that is in a cluster is re-ended at the cluster's coordinate: the cluster's coordinate is added to that end of the path and the picture, which is above the line, hides the join. A routed polyline keeps every point it has; only its ends are added to, so the rule holds for road paths in phase 2 unchanged. A leg whose two stops are in one cluster has no path, and its label and direction mark are dropped. The ends of a leg are its `fromStopID`/`toStopID` when it has them (`LegValue`, additive, default nil) else the stops nearest the ends of its path within 300 m (`TripLayer.endStops(of:)`) | `StopClusterTests.noDrawnLegEndsInEmptyMap` (the sample trip, seven cameras from 3° to 0.1°, a phone and a Mac window: every end of every route line that is in view lies under a stop's or a cluster's picture; it fails without the re-ending, checked), `aLegInsideOneClusterIsNotDrawnAndNeitherAreItsLabelAndMark`, `aLegFromAClusterEndsAtTheClustersPictureNotAtItsOwnStop`, `theEndsOfALegAreFoundByIdOrByTheNearestStop` |
+| F2 | Legs dangled: an absorbed stop's leg ended in empty map | **What I chose:** the cluster stays at its seed (the clusterer's guarantee that no two groups overlap is computed there, and a centroid would break it), and a leg's end at a stop that is in a cluster is re-ended at the cluster's coordinate: the cluster's coordinate is added to that end of the path and the picture, which is above the line, hides the join. A routed polyline keeps every point it has; only its ends are added to, so the rule holds for road paths in phase 2 unchanged. **(Corrected on 21 December, C8: the end is replaced, not added to; added, it left a corner in empty map.)** A leg whose two stops are in one cluster has no path, and its label and direction mark are dropped. The ends of a leg are its `fromStopID`/`toStopID` when it has them (`LegValue`, additive, default nil) else the stops nearest the ends of its path within 300 m (`TripLayer.endStops(of:)`) | `StopClusterTests.noDrawnLegEndsInEmptyMap` (the sample trip, seven cameras from 3° to 0.1°, a phone and a Mac window: every end of every route line that is in view lies under a stop's or a cluster's picture; it fails without the re-ending, checked), `aLegInsideOneClusterIsNotDrawnAndNeitherAreItsLabelAndMark`, `aLegFromAClusterEndsAtTheClustersPictureNotAtItsOwnStop`, `theEndsOfALegAreFoundByIdOrByTheNearestStop` |
 | F3 | **(Superseded on 21 December: `pictureMargin` and the table of `MapPicture` footprints are gone; see C1 and C2 below.)** Results not framed: a coordinate on screen was taken for a pin on screen | In rules 2, 3, 4, 5 and 7 a pin is visible when the whole picture (`MapPicture` footprint around the coordinate) lies inside the framing area with 8 pt to spare. The session knows no clusters, and needs none: a cluster is drawn at its seed, a member, the framing area is convex, and every footprint is the widest the pin or its cluster can be, so a cluster clears the area when its members do. Every fit (6, 7, 8, 9, 13) now carries `CameraCommand.pictureMargin` (footprint plus 8) which the host adds to the framing insets as edge padding (it yields where it would leave under a third of the view), so the pictures end where the rules say they are visible | `MapSessionFramingTests` (a result 30 pt inside the edge is not visible, 45 is; under the sheet's inset; under the control cluster; the top and the tail differ; a selected pin needs the 8 pt; a stop picture cut at the edge refits), `CameraFramingHostTests.resultsAtTheEdgeAreFramedBecauseTheirPicturesAreCutNotOnlyTheirCoordinates` (a real `MKMapView`: the pictures cut by the edge before, inside the framing area with 8 pt after, and asked again it does not move), `MapPictureTests` (each footprint holds the drawn picture; found the selected footprint 4 pt short and without room for a name above) |
 | F5 | The mark sat about 22 pt above the sheet, not 10 | **Measured, not applied** (below) | none: needs a Simulator |
 | F6 | A command sent before the map had a size and its insets fitted the wrong region | `MapSession` holds a command until the map can run it (`isMapReady`: a size, and the shell's insets declared, `setInsets(.zero)` if nothing covers the map), then releases the latest of each reason in order (`releasedCommands`; a later region or fit drops the earlier relative commands). No shell has to wait: PhoneShell2's own wait for both is no longer needed. The host runs the batch | `MapSessionFramingTests.aFitSentBeforeTheFirstLayoutLandsAfterIt`, `theInsetsFirstAndThenTheSizeAlsoReleases`, `noInsetsAtAllIsDeclaredWithZeroInsets`, `aSecondCommandOfTheSameReasonSentMeanwhileReplacesTheFirst`, `zoomsSentMeanwhileCollapseToTheLatest`, `commandsOfDifferentReasonsAreReleasedInOrderAndAWholeCameraCommandUndoesTheEarlierOnes`; `CameraFramingHostTests.aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt` (a real map: nothing runs with no size, nothing with a size and no insets, one command after both), `aSecondCommandSentMeanwhileReplacesTheFirstAndRunsOnce` |
@@ -554,7 +554,7 @@ observations, not causes: `Mac/Sources/Shell2/MainWindow2.swift:74` (`onChange(o
 session three insets in the first 150 ms (framing (16,16,16,64) before the layout, then (48,296,16,504), then (68,296,16,504)), and
 `Shell2Map` (both shells, `keepLayersCurrent`) sends `searchSubmitted()` for every change of the result set, so a search whose results
 arrive one at a time makes two fits 160 ms apart, the first zooming to a kilometre around the one result (the card trace: span 0.014
-degrees, then 0.166). The session now absorbs the first (below); the second is a shell or model question for the lead.
+degrees, then 0.166). The session absorbs the first (below); the second is answered in C7 (the session makes one move, after the results hold still).
 
 ### What changed, by fault
 
@@ -613,10 +613,10 @@ column (48 pt on the Mac, 56 on the phone) and the 16 pt, so the framing area's 
 | Mac stop in the inspector (same free map) | no pin in the free map: it shows Colorado, the stops are under the sidebar | the same frame as the trip: 457 x 521; 27 / 123 / 76 / 124 |
 | Mac card floating (x 652 to 1280) | the selected pin alone, 62 x 26 at 499 / 459 / 67 / 283, the scale bar 3 mi over 214 pt gone to 7.5 mi over 184 pt, the other result off the screen | both results, pins **523 x 406**, margins **29 / 178 / 76 / 184**, scale bar 3 mi over 214 pt as before the card |
 | Mac 761 wide, card docked (x 280 to 761, y 52 to 652) | both results merged into a "2" cluster at 37.5 mi over 160 pt | two plates, **374 x 282**, **28 / 156 / 79 / 162** |
-| Mac Results (x 280 to 1280) | 569 x 443, 334 / 179 / 97 / 146 | 209 x 147, 104 / 490 / 687 / 131: **the fit is skipped** (rule 2: every result is visible at the first camera); see "Open" |
+| Mac Results (x 280 to 1280) | 569 x 443, 334 / 179 / 97 / 146 | 209 x 147, 104 / 490 / 687 / 131: **the fit is skipped** (rule 2: every result is visible at the first camera). **Superseded by C7: 887 x 705, 32 / 28 / 81 / 35** |
 | iPhone trip, small sheet (y 59 to 780.6) | pins 221 x 194; 57.7 / 258.7 / 123 / 268.9 | pins **289 x 291**; margins **28.3 / 215.7 / 84.7 / 215.3**; vertically 0.2 off the middle; the Salt Lake City to Flagstaff view is gone, the trip is Page to Moab and "4–9" is one capsule with a bed |
 | iPhone trip, medium sheet (y 59 to 437) | not shot | 289 x 291; 28.3 / 34 / 84.7 / 53.3; 0.1 off the middle of the framing area above the sheet |
-| iPhone Results, small sheet | the plates 58 and 55 apart (the fit ran, because "visible" was judged in the double-counted area) | the two results are one "2" cluster, whole, at x 61 to 118: the fit is **skipped** (rule 2: the cluster that holds them is visible at the first camera), as on the Mac. **Looks worse than before; see the question under "Open"** |
+| iPhone Results, small sheet | the plates 58 and 55 apart (the fit ran, because "visible" was judged in the double-counted area) | the two results are one "2" cluster, whole, at x 61 to 118: the fit is **skipped** (rule 2: the cluster that holds them is visible at the first camera), as on the Mac. **Looks worse than before. Superseded by C7: two plates, 290 x 213, 27 / 252 / 85 / 256** |
 | iPhone Go, small sheet | the leg framed (the sample's 35 km leg) | the same: the trace says the next stop's name block and the leg's far end fill the 298 pt room (pictures 298 x 212.7) |
 | iPhone Go, medium sheet | the view about 300 km wide for the 35 km leg | **about 53 km wide** (132 m a point); the stop and the leg's far end inside the framing area above the sheet |
 | iPad trip, inspector open (x 0 to 632, y 86 to 1356) | pins 411 x 465; 76 / 403.5 / 145 / 401.5 | pins **520.5 x 592.5**; **27.5 / 338.5 / 84 / 339**. (With the host change alone the first re-shot had the trip framed across the whole view and stops 3 to 7 under the inspector: the iPad shell passes no inset for it, `PadShell2.swift:49`, `inspectorWidth: 0`; the old padding put the trip in MapKit's area by accident. `MapViewport.free` is the fix, below.) |
@@ -648,6 +648,82 @@ and iOS 26.5 (iPhone 17 Pro), `scripts/test-ios-package.sh` with `-jobs 2`: Iter
 (`StorePlacementTests` pass on iOS now). The property test `manyTripsAreFramedTightAndInside` (eight random trips of 3 to 11 stops, on a phone and a Mac, both
 sizes) found 14 of 16 within 2.1 pt of the room in the deciding dimension; the other two, on the phone, were 59.6 and 104.4 pt short of it, **at a
 bucket's upper edge: the next zoom bucket up does not fit**, which is the stopping rule's tightest answer. The test says so (`nextBucketFits`).
+
+### C7 to C9: a search frames once, a leg's corner in empty map, Go with you drawn (21 December, afternoon)
+
+The first look at the shots of C1 to C6 (`build/camera/after`) left three things. Each was measured first (the trace, the dump of
+what the map draws) and is fixed in the package, on `redesign-camera2`. The shots are in `build/camera2/` (not tracked): the switches
+of the evidence (`SAMPLE`, `-IterPanel results -IterFindQuery "viewpoints near Canyonlands"`), `-IterMapCameraTrace YES`, the Mac
+render copy at 1280 x 820 (1:1) and `scripts/shot-ios.sh` on iPhone 17 Pro and iPad Pro 13-inch, iOS 26.5, light.
+
+| | Fault | What changed (file) | The test | The shot |
+|---|---|---|---|---|
+| C7 | A submitted search did not frame its results: rule 2 skipped the move when every result was visible (at the first camera both are), and the shells call `searchSubmitted()` for every change of the result set, so results arriving one at a time made two commands 160 ms apart | Rule 2 always frames: `searchSubmitted` no longer sets `CameraFit.onlyIfNeeded`. The framing is asked for (`MapSession.askForResultsFraming`) and sent when the results have held still for `framingSettleInterval`, **the timer the area changes use** (`settleThenReframe`, now shared by both): every call or change inside the interval restarts it, so one command frames all of them. Rules below | `MapSessionFramingTests` (C7 section: 160 ms apart gives one move framing both; a third result after the move gives a second move framing three; an area change while the results wait is one move; the same results again send nothing; a result after the user's gesture moves nothing; another search or a narrower filter after a gesture frames; no results forget; a gesture during the wait drops the move), `MapSessionTests.searchFramesTheResults`, `CameraFramingHostTests.aSearchWhoseResultsAreVisibleAlreadyStillFramesThemTight` (phone and Mac, a real map: the camera moves though every result was visible, two plates and not one cluster) | below |
+| C8 | A short dotted piece beside the capsule "4–6", ending in empty map | `RouteOverlayProvider.path(of:in:clusters:)`: the end of a leg's path that is at a stop in a cluster is **replaced** by the cluster's coordinate, not added to | `StopClusterTests.noDrawnLegEndsInEmptyMap` now runs the app's trip (`Fixtures.appTrip`, straight legs) as well as the sample trip and holds every point of its lines, not only the ends, under a picture; `noDrawnLegHasAPointInEmptyMapAtTheCamerasTheTripFitMakes` (Mac with the inspector, phone: the cameras of the shots); `aLegFromAClusterEndsAtTheClustersPictureNotAtItsOwnStop` | below |
+| C9 | Go not seen with you drawn | Nothing: you are whole and clear of the controls and the sheet at both detents (below) | none | below |
+
+**C7, the rules the session follows** (the lead's, with one default taken on the lead's word): a newly submitted search always frames,
+tightly, as a trip does. A results framing is the camera's framing like any fit: it is held until the user moves the map or another
+command does, and the area changes apply it again. Whether a call frames:
+- *a results framing holds* (sent, or waiting for its settle): the same results again (a return to a list that is framed: no new
+  command) change nothing; any other results frame again, after the same settle, as one move;
+- *it does not* (nothing framed yet, or the user's gesture or another command ended it): with nothing remembered, or results that
+  do not contain the ones last framed (another search, a filter that narrowed them) they are framed; results that only add to those
+  last framed (a late result) move nothing, so the map does not fight the user who has panned;
+- no results frames nothing and forgets what was framed.
+
+The trace (`-IterMapCameraTrace YES`), Mac results, the same switches:
+
+| | Commands | What the camera did |
+|---|---|---|
+| before (`build/camera/after`) | `#2 searchSubmitted` (the first result) and `#3 searchSubmitted` (both), 180 ms apart on the Mac, 107 ms on the phone | both ended `fit skipped: the pictures are inside (304, 76, 904 x 720) already`: the camera stayed at the first-launch span, 0.54 x 0.88 degrees, the scale bar at 7.5 miles |
+| after (`build/camera2`) | one, `#2 searchSubmitted` with both coordinates, 1.04 s after the first-launch command | `fit 2 items, 1 buckets from -28`, settled at 0.093 x 0.154 degrees (the scale bar 1.5 miles); the same one command on the iPhone at both detents and on the iPad (`grep 'run #' build/camera2/*results*.log`) |
+
+The shots, margins from the box round the plates (`pictures.py`) to the free map, in points, left / top / right / bottom; the right
+includes the control column; "centred" is in the framing area:
+
+| Shot (the free map, in points) | Before | After |
+|---|---|---|
+| Mac Results (x 280 to 1280, y 52 to 820) | plates 209 x 147 in the lower left, 104 / 490 / 687 / 131 | **887 x 705**, 32 / 28 / 81 / 35; 24.5 left of the free map's middle (the control column) and 3.5 high: in the framing area, centred |
+| iPhone Results, small sheet (y 59 to 780.6) | one "2" cluster (the first camera) | **two plates**, 290.0 x 213.3; 27.3 / 252.0 / 84.7 / 256.3; 2.1 off vertically |
+| iPhone Results, medium sheet (y 59 to 417: the sheet's top is at 417 in this shot) | the same | two plates, 290.3 x 212.7; 27.3 / 69.3 / 84.3 / 76.0; 3.3 off vertically (the plates' tips are not in the measure) |
+| iPad Results (x 370 to 1032, y 86 to 1356) | not shot | two plates, 548.0 x 425.0; 28.5 / 420.0 / 85.5 / 425.0; 2.5 off vertically |
+
+**C8, what the piece was.** The leg from Mesa Arch (stop 6) to Delicate Arch (stop 7). Stops 4, 5 and 6 (Dead Horse Point, the
+lodging in Moab, Mesa Arch) are the capsule "4–6", drawn at its seed, Dead Horse Point. The leg ends at Mesa Arch, which is in the
+cluster, so the re-ending (F2) put the cluster's coordinate in front of the path: `[cluster, Mesa Arch, Delicate Arch]`. Mesa
+Arch's own coordinate is 26 pt left of and 22 pt below the capsule's middle, outside the capsule's body (60 x 32): the line went
+from the capsule to that point, turned, and came back past the capsule to Delicate Arch. A corner in empty map, seen as a stub
+because the second arm runs under the capsule. The dump (`print` lines of `noDrawnLegHasAPointInEmptyMapAtTheCamerasTheTripFitMakes`,
+the Mac at the trip fit's camera, each route line's points in the view's points; the casing is drawn twice, lines 2 and 7):
+
+```
+before   2:699,261  2:673,283  2:750,189        (the capsule, Mesa Arch's own coordinate, Delicate Arch)
+after    2:699,261  2:750,189
+```
+
+`StopClusterTests.noDrawnLegEndsInEmptyMap` missed it because its trip is the sample trip of road paths (40 points whose corners are
+not stops) and it looked at ends only; it now also runs the app's trip, whose legs are straight so that every point of a line is a
+stop's or a cluster's, and holds every point under a picture, at its seven cameras (red before the fix: ten failures) and at the
+trip fit's cameras on the phone and the Mac. A routed path (phase 2) keeps every point but the end that was at the stop, which
+moves to the cluster: the line starts at the picture, at most a picture's width from where the stop is, and has no spur. What is
+left: the direction mark and the label of such a leg stay at the middle of the leg's own path, which for a straight leg whose end
+moved is up to about half the move off the drawn line (4 pt for this leg at the Mac's camera, computed from the pictures' points).
+
+**C9, Go with you drawn.** `xcrun simctl privacy <udid> grant location com.dwjames.iter.ios`, `xcrun simctl location <udid> set
+38.5742,-109.5486`, then `scripts/shot-ios.sh iphone light <out> -IterShell new -IterClock 12 -IterPanel go -IterGoSample leaveSoon
+-IterSheetDetent small|medium` (iPhone 17 Pro, iOS 26.5; `build/camera2/k6-go-small.png`, `k6-go-medium.png`). MapKit's puck is
+drawn in the map's tint (the accent) with a white ring about 22 pt across. Small sheet: the fit is `room (24, 86, 298 x 513)`; you
+are at the room's right edge, x 322, y 236 (the pan that follows, rule 5 for the selected stop when the sheet settles, moves you to
+x 324); the ring's right edge is at 335, **12 pt from the control column** (x 347), the leg runs whole to Mesa Arch (x 112, y 394)
+and its name stands under it, ending at y 430; nothing is under the sheet (its top is at 661). Medium sheet: `room (24, 86, 298 x 305)`;
+you at x 322, y 132, the ring's right edge at 333, 14 pt from the controls; the stop is at y 291 and its name at y 318, 99 pt above
+the sheet (its top is at 417). So you are neither cut nor covered, and the fit is unchanged: you are a point with no extent, and the framing area is 16 pt
+from everything that covers the map and the room another 8 inside it, so a puck of radius 11 at the room's edge reaches 3 pt past
+the framing area and stays 13 pt clear of the controls and of the sheet. Making you one of the pictures the fit measures (8 pt of
+spare round a 22 pt ring) would zoom Go out by about 4 % and move the puck 11 pt in from the controls; not built, because nothing was
+cut. What was not looked at: the sheet dragged up from small to medium while Go runs, where the next stop is selected and so
+rule 5 pans to uncover it and the framing is not applied again (`framingAreaChanged`): the puck could go under the sheet there (see "Open").
 
 ## Not verified: needs a logged-in Mac
 
@@ -699,7 +775,7 @@ show MapKit's own layout of the views (a test process does not move a view for a
     pictures as they are drawn at the zoom it ends on (a pin, or the cluster that holds it, 3.3). Afterwards the union of those
     pictures lies wholly inside the framing area with 8 pt to spare; in the dimension that decides the zoom no more than about 24 pt
     remain beyond that (more only where the next finer zoom would change what is drawn so that it no longer fits); and the union is
-    centred in the framing area. The skip in rules 2 and 7 is judged on the pictures as drawn now."
+    centred in the framing area. The skip in rule 7 is judged on the pictures as drawn now (rule 2 has none)."
   - **3.6, a new paragraph after the table, "A framing holds":** "A fit is the camera's framing until the user pans, zooms or rotates
     the map or another command moves it; a new fit replaces it. While it holds, when the framing area changes (a sheet's detent, the
     Mac card floating or docking, an inspector opening or closing, the window resized) the framing is applied again to the new area,
@@ -717,13 +793,25 @@ show MapKit's own layout of the views (a test process does not move a view for a
     both symbols); at most 120 with its halo" goes. Add: "A member with no number shown (the lodging, the start place) that is in
     the cluster bridges the range: stops 4, 6, 7, 8 and 9 with the lodging that is stop 5 read '4–9' and a bed; a gap whose stop is
     not in the cluster breaks it ('4, 7'). VoiceOver: 'Stops 4 to 9, with lodging'."
-  - **A question for the lead, not decided here:** rule 2 skips the fit when every result is already visible, as written. At the Mac's
-    first camera (60 km round the location) both sample results are visible, so Results does not move the map and the two plates
-    stand small in the lower left (`build/camera/after/mac-results.png`); before this change the fit ran because "visible" was
-    judged in the wrong area, so Results looked framed. If Results should always frame, `searchSubmitted` sends `onlyIfNeeded: false`:
-    one flag, and 3.6 rule 2 loses "Skipped if every result is already visible".
-  - **A question for the lead, not decided here:** `Shell2Map` (both shells) sends `searchSubmitted()` for every change of the set of
-    results, so results arriving one at a time move the camera twice (to a kilometre round the first, then out to both).
+  - **3.6 rule 2, decided by the lead on 21 December and built (C7).** The table row becomes: "2 | A search is submitted | Frame all
+    results inside the framing insets, always, whether or not they are on screen already. One move: it is made once the results have
+    held still for 250 ms (the settle of 'A framing holds'), however many results arrive in that time. While the framing holds, a
+    later change to the results frames again after the same settle; the same results again move nothing. After the user has moved the
+    map, results that only add to the ones last framed (a late result) move nothing; results that do not contain them (another search,
+    a narrower filter) frame." In 'A framing holds' add: "(d) A framing of results is applied once its content, as well as its area,
+    has held still for that interval." In "Visible means the whole picture", the last sentence ends "The skip in rule 7 is judged on
+    the pictures as drawn now" (rule 2 has none). 3.3 point 7 gains: "The end of the leg's path that is at a stop in a cluster is
+    replaced by the cluster's coordinate, so the line never turns at the member's own place."
+  - **For the shell pass: the search's identity.** The session infers "another search" from the pins: after the user has moved the
+    map a call frames only when its results do not contain the set last framed, because `Shell2Map` (both shells) calls
+    `searchSubmitted()` for every change of the result set and gives it nothing better. A new query whose results happen to contain
+    the whole previous set is therefore not framed after a gesture. The shell should pass the search's identity (the Find model's
+    query or generation) with `searchSubmitted`, and the superset inference goes when it does. Not built: nobody would pass it.
+    Two edges of the same inference, also left: the remembered set is cleared only by a call with no results, which the shells never
+    make (they skip an empty set), and a framing of something else (a trip) does not clear it.
+  - **Go and the sheet.** While Go runs the next stop is selected, so a change of the sheet's detent applies rule 5 (the smallest
+    pan that uncovers the stop) and not the framing again (`framingAreaChanged`): raising the sheet from small to medium could
+    leave you, the puck, under it. The shots at each detent from launch are fine (C9); the drag was not tried.
 - **The gate on a quiet machine.** Not measured (status at the top). Run `scripts/bench-pins.sh --gate`, `--ios --gate` and
   `ITER_IOS_RUNTIME="iOS 26.5" scripts/bench-pins.sh --ios --gate` with nothing else compiling or running a simulator and the Mac
   session unlocked; each prints its load and says DISTURBED if it was above 8. Two of the Simulator gates aborted on a row ("the
@@ -772,7 +860,7 @@ show MapKit's own layout of the views (a test process does not move a view for a
   - **F2**, 3.3, a new point 7: "No drawn leg ends in empty map. At every zoom each end of a drawn leg lies under the picture of a
     stop or of a stop cluster. A leg whose end is a stop in a cluster runs to the cluster's coordinate (the cluster is drawn at its
     first member), and a leg whose two stops are in one cluster is not drawn, nor are its direction mark and its label."
-  - **F3**, 3.6, after the table: "**Visible means the whole picture.** In rules 2, 3, 4, 5 and 7 a pin is visible when its whole
+  - **F3**, 3.6, after the table: "**Visible means the whole picture.** In rules 3, 4, 5 and 7 a pin is visible when its whole
     picture, or the picture of the cluster that holds it, lies inside the framing area with at least 8 pt to spare: a coordinate on
     screen is not a pin on screen. Every fit (rules 6, 7, 8, 9 and 13) keeps the same room free at the edges, so the pictures end
     inside the framing area." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
