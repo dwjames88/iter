@@ -71,10 +71,31 @@ public final class AppNavigator {
         detent = .medium
     }
 
-    /// Cancel on Suggestions, or the clear (x) on Results: back to Home with the typing and results gone, whatever was pushed
-    /// on top of them. Over the Go tray this is the Home level; otherwise the empty stack. The detent stays where it is.
+    /// Back to Home with the typing and results gone, whatever was pushed on top of them. Over the Go tray this is the Home level;
+    /// otherwise the empty stack. The detent stays where it is.
     public func clearSearch() {
         path = Array(path.prefix { $0 != .suggestions && $0 != .results })
+    }
+
+    // MARK: The search field's actions: one rule for the Panel's own row, the iPhone sheet's field and the Mac sidebar's
+
+    /// Return in the field: the model searches and Results replace Suggestions.
+    public func submitSearch(_ find: FindModel) {
+        find.submit()
+        showResults()
+    }
+
+    /// Cancel, or the field left empty-handed: the search ends. The model forgets the text, the results and the selection, and the panel
+    /// goes back as `clearSearch()` does.
+    public func clearSearch(_ find: FindModel) {
+        find.clear()
+        clearSearch()
+    }
+
+    /// The field's clear button, Esc, or the text emptied: on Results that ends the search; anywhere else (Suggestions) only the text goes
+    /// and the list stays up for the next try.
+    public func clearSearchField(_ find: FindModel) {
+        if top == .results { clearSearch(find) } else { find.text = "" }
     }
 
     /// A place card from a row (medium) or from a pin (the detent does not change: small stays small and shows the name).

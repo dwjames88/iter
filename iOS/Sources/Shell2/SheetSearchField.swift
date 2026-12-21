@@ -28,11 +28,10 @@ struct SheetSearchField: ViewModifier {
         if !navigator.isSearching { detentBeforeSearch = navigator.detent }
         navigator.beginSearch()
     }
-    private func submit() { find.submit(); navigator.showResults() }
-    private func clear() { if navigator.top == .results { find.clear(); navigator.clearSearch() } else { find.text = "" } }
+    private func submit() { navigator.submitSearch(find) }
+    private func clear() { navigator.clearSearchField(find) }
     private func cancel() {
-        find.clear()
-        navigator.clearSearch()
+        navigator.clearSearch(find)
         if let detentBeforeSearch { navigator.detent = detentBeforeSearch }   // Cancel puts the sheet back where it was (overrule 5)
     }
 

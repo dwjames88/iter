@@ -91,9 +91,9 @@ public struct PanelRoot: View {
         if showsSearchRow {
             PanelSearchRow(find: find, trailing: trailing,
                            onFocus: { navigator.beginSearch() },
-                           onSubmit: { find.submit(); navigator.showResults() },
-                           onClear: { if navigator.top == .results { find.clear(); navigator.clearSearch() } else { find.text = "" } },
-                           onCancel: { find.clear(); navigator.clearSearch() })
+                           onSubmit: { navigator.submitSearch(find) },
+                           onClear: { navigator.clearSearchField(find) },
+                           onCancel: { navigator.clearSearch(find) })
         }
     }
 

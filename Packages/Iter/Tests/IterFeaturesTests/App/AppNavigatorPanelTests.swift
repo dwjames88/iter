@@ -71,6 +71,39 @@ import Testing
         #expect(n.path == [.trip(trip)], "nothing to clear: the trip stays")
     }
 
+    // The field's actions: one rule for the Panel's row, the iPhone sheet's field and the Mac sidebar's.
+
+    @Test func returnInTheFieldSearchesAndShowsResults() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "viewpoints near Canyonlands"
+        n.submitSearch(rig.model)
+        #expect(n.path == [.results] && n.detent == .medium && rig.model.phase != .idle)
+    }
+
+    @Test func cancelEndsTheSearchFromSuggestionsAndFromAnythingOverResults() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "arch"
+        n.clearSearch(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "the model forgets the text as the panel goes Home")
+        n.beginSearch(); rig.model.text = "arch"; n.submitSearch(rig.model); n.showPlace(place)
+        n.clearSearch(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.card == nil, "and the card over the results goes with them")
+    }
+
+    @Test func theClearButtonEndsResultsButOnSuggestionsOnlyEmptiesTheText() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "arch"
+        n.clearSearchField(rig.model)
+        #expect(n.path == [.suggestions] && rig.model.text.isEmpty, "Suggestions stay up for the next try")
+        rig.model.text = "arch"
+        n.submitSearch(rig.model)
+        n.clearSearchField(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "on Results it ends the search")
+    }
+
     @Test func tripThenStopThenBackOneLevelAtATime() {
         let n = AppNavigator()
         n.detent = .small

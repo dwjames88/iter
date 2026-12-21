@@ -54,14 +54,14 @@ struct SidebarSearch: ViewModifier {
         content
             .searchable(text: $find.text, placement: .sidebar, prompt: "Places, spots or a request")
             .searchFocused($focused)
-            .onSubmit(of: .search) { find.submit(); navigator.showResults() }
+            .onSubmit(of: .search) { navigator.submitSearch(find) }
             // Focusing the field brings Suggestions up over what is showing; leaving it empty-handed puts Home back.
             .onChange(of: focused) { _, isFocused in
-                if isFocused { navigator.beginSearch() } else if navigator.top == .suggestions, find.text.isEmpty { navigator.clearSearch() }
+                if isFocused { navigator.beginSearch() } else if navigator.top == .suggestions, find.text.isEmpty { navigator.clearSearch(find) }
             }
             // The clear button (and Esc in the field) on Results ends the search.
             .onChange(of: find.text) { old, new in
-                if new.isEmpty, !old.isEmpty, navigator.top == .results { find.clear(); navigator.clearSearch() }
+                if new.isEmpty, !old.isEmpty { navigator.clearSearchField(find) }
             }
             .onChange(of: navigator.searchFocusRequest) { focused = true }
     }
