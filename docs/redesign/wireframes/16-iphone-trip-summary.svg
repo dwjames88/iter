@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="402" height="874" viewBox="0 0 402 874">
+<title>iPhone · Summary · the Montana sample</title>
+<defs><clipPath id="c1"><rect x="0" y="0" width="402" height="874" rx="0"/></clipPath><clipPath id="c2"><rect x="0" y="0" width="402" height="874" rx="0"/></clipPath><clipPath id="c3"><rect x="0" y="132" width="402" height="720" rx="0"/></clipPath></defs>
+<g clip-path="url(#c1)">
+<rect x="0" y="0" width="402" height="874" rx="0" fill="#e3e3e3"/>
+<path d="M-20.1,65.55 C120.6,-10.925 261.3,152.95 422.1,54.625" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,191.188 C120.6,114.713 261.3,278.588 422.1,180.263" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,316.825 C120.6,240.35 261.3,404.225 422.1,305.9" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,442.463 C120.6,365.988 261.3,529.863 422.1,431.538" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,568.1 C120.6,491.625 261.3,655.5 422.1,557.175" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,693.738 C120.6,617.263 261.3,781.138 422.1,682.812" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,819.375 C120.6,742.9 261.3,906.775 422.1,808.45" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60.3,-10.925 C201,196.65 40.2,415.15 211.05,568.1 S331.65,764.75 251.25,895.85" fill="none" stroke="#cfcfcf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-10.05,327.75 C140.7,273.125 251.25,458.85 412.05,360.525" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M301.5,-10.925 C261.3,218.5 341.7,469.775 281.4,884.925" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g clip-path="url(#c2)">
+<rect x="0" y="0" width="402" height="874" rx="0" fill="#e3e3e3"/>
+<path d="M-20.1,117.99 C120.6,41.515 261.3,205.39 422.1,107.065" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,243.627 C120.6,167.153 261.3,331.028 422.1,232.703" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,369.265 C120.6,292.79 261.3,456.665 422.1,358.34" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,494.903 C120.6,418.428 261.3,582.303 422.1,483.978" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,620.54 C120.6,544.065 261.3,707.94 422.1,609.615" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,746.178 C120.6,669.702 261.3,833.577 422.1,735.253" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,871.815 C120.6,795.34 261.3,959.215 422.1,860.89" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60.3,-10.925 C201,196.65 40.2,415.15 211.05,568.1 S331.65,764.75 251.25,895.85" fill="none" stroke="#cfcfcf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-10.05,327.75 C140.7,273.125 251.25,458.85 412.05,360.525" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M301.5,-10.925 C261.3,218.5 341.7,469.775 281.4,884.925" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M0,876 L0,100 Q0,62 38,62 L364,62 Q402,62 402,100 L402,876 Z" fill="#fafafa" stroke="#c9c9c9" stroke-width="1"/>
+<rect x="183" y="68" width="36" height="5" rx="2.5" fill="#c9c9c9"/>
+<circle cx="38" cy="104" r="22" fill="#ededed"/>
+<path d="M39.7,97.7 L33.4,104 L39.7,110.3" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="201" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Summary</text>
+<g clip-path="url(#c3)">
+<text x="16" y="156" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle and Price</text>
+<rect x="16" y="166" width="370" height="194" rx="14" fill="#ededed"/>
+<text x="28" y="193.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle</text>
+<text x="360" y="193.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry · 32 mpg combined</text>
+<path d="M372.2,184.4 L375.8,188.0 L372.2,191.6" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="28" y1="210" x2="386" y2="210" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<rect x="28" y="217" width="346" height="30" rx="9" fill="#e2e2e2"/>
+<rect x="30" y="219" width="111.333" height="26" rx="8" fill="#ffffff"/>
+<text x="85.6667" y="237.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Combined 32</text>
+<text x="201" y="237.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Highway 39</text>
+<text x="316.333" y="237.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Custom</text>
+<line x1="28" y1="254" x2="386" y2="254" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="28" y="281.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Your price</text>
+<rect x="120" y="260.25" width="88" height="30" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1"/>
+<text x="128" y="279.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Add</text>
+<line x1="28" y1="298" x2="386" y2="298" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="28" y="319.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">EIA Rocky Mountain average · $3.098</text>
+<text x="28" y="337.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">week of Jun 7 · legs 1–5</text>
+<text x="16" y="390" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Days</text>
+<rect x="16" y="400" width="370" height="164" rx="14" fill="#ededed"/>
+<text x="22" y="424" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Day 1 · Sat, Jun 12</text>
+<text x="22" y="445" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Great Falls → Lodge at Whitefish Lake</text>
+<text x="22" y="465" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Leave</text>
+<text x="22" y="485" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">8:00 AM</text>
+<text x="111.5" y="465" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arrive about</text>
+<text x="111.5" y="485" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">3:14 PM</text>
+<text x="201" y="465" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Driving</text>
+<text x="201" y="485" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">5 h 14 min</text>
+<text x="290.5" y="465" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Distance</text>
+<text x="290.5" y="485" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">233.4 mi</text>
+<text x="22" y="502" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Stops</text>
+<text x="22" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">2</text>
+<text x="111.5" y="502" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel</text>
+<text x="111.5" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">$22.62</text>
+<text x="201" y="502" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodging</text>
+<text x="201" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">$189.00</text>
+<text x="290.5" y="502" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Day total</text>
+<text x="290.5" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">$211.62</text>
+<text x="111.5" y="537" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">7.3 gal</text>
+<text x="22" y="556" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Gas price</text>
+<text x="88" y="556" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">EIA Rocky Mountain average, week of Jun 7</text>
+<rect x="16" y="574" width="370" height="183" rx="14" fill="#ededed"/>
+<text x="22" y="598" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Day 2 · Sun, Jun 13</text>
+<text x="22" y="619" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodge at Whitefish Lake → Spokane</text>
+<text x="22" y="639" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Leave</text>
+<text x="22" y="659" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">8:00 AM</text>
+<text x="111.5" y="639" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arrive about</text>
+<text x="111.5" y="659" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">12:18 PM</text>
+<text x="201" y="639" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Driving</text>
+<text x="201" y="659" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">5 h 3 min</text>
+<text x="290.5" y="639" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Distance</text>
+<text x="290.5" y="659" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">267.8 mi</text>
+<text x="111.5" y="674" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">PDT</text>
+<text x="22" y="695" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Stops</text>
+<text x="22" y="715" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">3</text>
+<text x="111.5" y="695" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel</text>
+<text x="111.5" y="715" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">$26.02</text>
+<text x="201" y="695" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodging</text>
+<text x="201" y="715" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">–</text>
+<text x="290.5" y="695" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Day total</text>
+<text x="290.5" y="715" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">$26.02</text>
+<text x="22" y="730" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">1 skipped</text>
+<text x="111.5" y="730" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">8.4 gal</text>
+<text x="22" y="749" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Gas price</text>
+<text x="88" y="749" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">EIA Rocky Mountain average, week of Jun 7</text>
+<text x="16" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;"></text>
+<text x="146" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Distance</text>
+<text x="226" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Fuel</text>
+<text x="306" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Lodging</text>
+<text x="386" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Total</text>
+<line x1="16" y1="792" x2="386" y2="792" stroke="#c9c9c9" stroke-width="1" stroke-linecap="butt"/>
+<text x="16" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Trip</text>
+<text x="146" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">501.2 mi</text>
+<text x="226" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">$48.64</text>
+<text x="306" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">$189.00</text>
+<text x="386" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">$237.64</text>
+</g>
+<text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:30</text>
+<rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>
+<rect x="322" y="30" width="3.5" height="4" rx="1" fill="#111111"/>
+<rect x="327" y="27.5" width="3.5" height="6.5" rx="1" fill="#111111"/>
+<rect x="332" y="25" width="3.5" height="9" rx="1" fill="#111111"/>
+<rect x="337" y="22.5" width="3.5" height="11.5" rx="1" fill="#111111"/>
+<rect x="350" y="21.5" width="26" height="12.5" rx="4" fill="none" stroke="#111111" stroke-width="1"/>
+<rect x="352" y="23.5" width="20" height="8.5" rx="2" fill="#111111"/>
+<rect x="134" y="861" width="134" height="5" rx="2.5" fill="#111111"/>
+</svg>

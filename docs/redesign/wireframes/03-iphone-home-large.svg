@@ -37,7 +37,7 @@
 <rect x="16" y="82" width="318" height="44" rx="22" fill="#ededed"/>
 <circle cx="34.725" cy="102.725" r="4.675" fill="none" stroke="#5c5c5c" stroke-width="1.54545"/>
 <path d="M38.38,106.38 L42.8,110.8" fill="none" stroke="#5c5c5c" stroke-width="1.54545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="54" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Places, spots or a request</text>
+<text x="54" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Search places, or plan a trip</text>
 <rect x="311.875" y="97.2" width="4.25" height="8.075" rx="2.125" fill="none" stroke="#5c5c5c" stroke-width="1.54545"/>
 <path d="M309.325,103.575 A4.675000000000001,4.675000000000001 0 0 0 318.675,103.575 M314,108.25 L314,111.225" fill="none" stroke="#5c5c5c" stroke-width="1.54545" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="364" cy="104" r="22" fill="#ededed"/>
@@ -47,23 +47,28 @@
 <g clip-path="url(#c2)">
 <path d="M21.05,138.8 L24.95,138.8 M21.7,138.8 L21.7,143.025 L18.45,149.2 L27.55,149.2 L24.3,143.025 L24.3,138.8" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="36" y="148" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sample data · scores are made up</text>
-<rect x="16" y="160" width="124" height="36" rx="18" fill="#ededed"/>
-<circle cx="30.0075" cy="179.781" r="2.7075" fill="none" stroke="#111111" stroke-width="1.29545"/>
-<circle cx="35.9925" cy="179.781" r="2.7075" fill="none" stroke="#111111" stroke-width="1.29545"/>
-<path d="M28.725,177.2875 L30.50625,172.3 M37.275,177.2875 L35.49375,172.3 M32.2875,178.7125 L33.7125,178.7125" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="46" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Viewpoints</text>
-<rect x="148" y="160" width="90.4" height="36" rx="18" fill="#ededed"/>
-<path d="M159.3,182.9875 L159.3,178.0 A5.7,5.7 0 0 1 170.7,178.0 L170.7,182.9875 M162.50625,182.9875 L162.50625,178.7125 A2.49375,2.49375 0 0 1 167.49375,178.7125 L167.49375,182.9875" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="178" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arches</text>
-<rect x="246.4" y="160" width="82" height="36" rx="18" fill="#ededed"/>
-<path d="M257.7,175.15 Q260.54999999999995,172.65625 263.4,175.15 T269.09999999999997,175.15" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M257.7,178.7125 Q260.54999999999995,176.21875 263.4,178.7125 T269.09999999999997,178.7125" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M257.7,182.275 Q260.54999999999995,179.78125 263.4,182.275 T269.09999999999997,182.275" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="276.4" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lakes</text>
-<rect x="336.4" y="160" width="124" height="36" rx="18" fill="#ededed"/>
-<path d="M353.4,171.94375 C359.8125,178.7125 357.31874999999997,184.05625 353.4,184.05625 C349.48125,184.05625 346.98749999999995,178.7125 353.4,171.94375 Z" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="366.4" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Waterfalls</text>
-<rect x="16" y="208" width="370" height="128" rx="16" fill="#ededed"/>
+<rect x="16" y="160" width="73.6" height="36" rx="18" fill="#ededed"/>
+<rect x="27.6562" y="172.3" width="6.76875" height="11.4" rx="1.06875" fill="none" stroke="#111111" stroke-width="1.29545"/>
+<rect x="29.0813" y="174.081" width="3.91875" height="3.20625" rx="0" fill="#111111"/>
+<path d="M34.425,176.575 L36.91875,176.575 L36.91875,181.20625 A1.0687499999999999,1.0687499999999999 0 0 0 39.05625,181.20625 L39.05625,175.50625 L37.275,173.36875" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="46" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel</text>
+<rect x="97.6" y="160" width="73.6" height="36" rx="18" fill="#ededed"/>
+<path d="M111.39375,171.94375 L111.39375,184.05625 M109.25625,171.94375 L109.25625,176.21875 A2.1374999999999997,2.1374999999999997 0 0 0 113.53125,176.21875 L113.53125,171.94375" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M118.1625,184.05625 L118.1625,171.94375 A3.2062500000000003,6.4125000000000005 0 0 1 118.1625,178.7125" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="127.6" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Food</text>
+<rect x="179.2" y="160" width="98.8" height="36" rx="18" fill="#ededed"/>
+<path d="M190.5,174.4375 L190.5,182.275 M190.5,179.425 L201.89999999999998,179.425 L201.89999999999998,182.275 M193.35,179.425 L193.35,176.93125 L201.89999999999998,176.93125 L201.89999999999998,179.425" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="209.2" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodging</text>
+<rect x="286" y="160" width="90.4" height="36" rx="18" fill="#ededed"/>
+<path d="M296.5875,174.08125 L309.4125,174.08125 L309.4125,176.575 A1.425,1.425 0 0 0 309.4125,179.425 L309.4125,181.91875 L296.5875,181.91875 L296.5875,179.425 A1.425,1.425 0 0 0 296.5875,176.575 Z" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M305.1375,174.79375 L305.1375,181.20625" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1.5 1.5"/>
+<text x="316" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Sights</text>
+<rect x="384.4" y="160" width="124" height="36" rx="18" fill="#ededed"/>
+<circle cx="398.407" cy="179.781" r="2.7075" fill="none" stroke="#111111" stroke-width="1.29545"/>
+<circle cx="404.392" cy="179.781" r="2.7075" fill="none" stroke="#111111" stroke-width="1.29545"/>
+<path d="M397.125,177.2875 L398.90625,172.3 M405.67499999999995,177.2875 L403.89374999999995,172.3 M400.6875,178.7125 L402.11249999999995,178.7125" fill="none" stroke="#111111" stroke-width="1.29545" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="414.4" y="183.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Viewpoints</text>
+<rect x="16" y="208" width="370" height="210" rx="16" fill="#ededed"/>
 <text x="32" y="234" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Next Trip</text>
 <text x="370" y="234" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">First stop in</text>
 <text x="32" y="262" font-family="'New York', 'Iowan Old Style', Georgia, serif" font-size="22" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyon Country</text>
@@ -75,73 +80,71 @@
 <text x="126.64" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">9</text>
 <text x="173.96" y="294" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="12" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">First stop · 3:44 PM tomorrow</text>
 <text x="173.96" y="314" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Horseshoe Bend</text>
-<text x="16" y="364" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Saved Places</text>
-<text x="386" y="364" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">See All</text>
-<circle cx="34" cy="414" r="18" fill="#ededed"/>
-<path d="M26.8,419.2 L29.6,419.2 L30.8,410.0 L37.2,410.0 L38.4,419.2 L41.2,419.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="402" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mesa Arch</text>
-<text x="64" y="422" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 38 min drive</text>
-<text x="64" y="441" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyonlands National Park, UT</text>
-<rect x="267" y="387" width="119" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M292.06,402.725 L305.06,402.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M295.31,402.725 A3.25,3.25 0 0 1 301.81,402.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M298.56,397.525 L298.56,393.95 M296.935,395.575 L298.56,393.95 L300.185,395.575" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="298.56" y="420.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
-<text x="375" y="414" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
-<text x="386" y="441" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
-<line x1="64" y1="452" x2="386" y2="452" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
-<circle cx="34" cy="490" r="18" fill="#ededed"/>
-<path d="M26.8,495.2 L29.6,495.2 L30.8,486.0 L37.2,486.0 L38.4,495.2 L41.2,495.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="478" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Delicate Arch</text>
-<text x="64" y="498" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 22 min drive</text>
-<text x="64" y="517" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arches National Park, UT</text>
-<rect x="267" y="463" width="119" height="40" rx="12" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M292.06,478.725 L305.06,478.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M295.31,478.725 A3.25,3.25 0 0 1 301.81,478.725" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M298.56,469.95 L298.56,473.525 M296.935,471.9 L298.56,473.525 L300.185,471.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="298.56" y="496.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
-<text x="375" y="490" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
-<text x="386" y="517" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
-<line x1="64" y1="528" x2="386" y2="528" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
-<circle cx="34" cy="566" r="18" fill="#ededed"/>
-<path d="M26.8,571.2 L29.6,571.2 L30.8,562.0 L37.2,562.0 L38.4,571.2 L41.2,571.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="554" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Goblin Valley</text>
-<text x="64" y="574" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 1 h 52 min drive</text>
-<text x="64" y="593" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Goblin Valley State Park, UT</text>
-<rect x="267" y="539" width="119" height="40" rx="12" fill="#b5b5b5" stroke="#c9c9c9" stroke-width="1"/>
-<path d="M292.06,554.7249999999999 L305.06,554.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M295.31,554.7249999999999 A3.25,3.25 0 0 1 301.81,554.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M298.56,545.9499999999999 L298.56,549.525 M296.935,547.9 L298.56,549.525 L300.185,547.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="298.56" y="572.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:20 PM</text>
-<text x="375" y="566" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">46</text>
-<text x="386" y="593" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
-<line x1="64" y1="604" x2="386" y2="604" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
-<text x="16" y="638" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Trips</text>
-<text x="386" y="638" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">See All</text>
-<circle cx="34" cy="678" r="18" fill="#ededed"/>
-<circle cx="30" cy="682.4" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
-<circle cx="38" cy="673.6" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
-<path d="M31.6,682.0 C38.8,681.2 29.2,674.8 36.4,674.0" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="674" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyon Country</text>
-<text x="64" y="694" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Dec 8 – 11 · 9 stops</text>
-<text x="386" y="674" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
-<line x1="64" y1="710" x2="386" y2="710" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
-<circle cx="34" cy="738" r="18" fill="#ededed"/>
-<path d="M27.6,734.0 L32.4,734.0 L34,736.0 L40.4,736.0 L40.4,742.8 L27.6,742.8 Z" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="734" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Scouting</text>
-<text x="64" y="754" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Folder · 1 trip</text>
-<path d="M378.2,734.4 L381.8,738 L378.2,741.6" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<line x1="64" y1="770" x2="386" y2="770" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<line x1="32" y1="330" x2="370" y2="330" stroke="#c9c9c9" stroke-width="1" stroke-linecap="butt"/>
+<text x="32" y="350" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Tomorrow's drive</text>
+<text x="160.64" y="350" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">7 min · 5.1 mi · leave 8:47 PM</text>
+<text x="32" y="370" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Tomorrow night</text>
+<text x="145.56" y="370" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodging in Page</text>
+<text x="32" y="394" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Light here</text>
+<text x="115.4" y="394" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Night 6:31 PM · in 11 min</text>
+<rect x="306" y="374" width="64" height="28" rx="9" fill="#c1c1c1" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M323.775,382.8 A5.5249999999999995,5.5249999999999995 0 1 0 326.7,390.275 A4.2250000000000005,4.2250000000000005 0 0 1 323.775,382.8 Z" fill="#111111"/>
+<text x="361" y="393.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">38</text>
+<text x="16" y="446" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Trips</text>
+<text x="386" y="446" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">See All</text>
+<rect x="210" y="425" width="102" height="28" rx="14" fill="#ededed"/>
+<path d="M215.85,439.0 L224.95000000000002,439.0 M220.4,434.45 L220.4,443.55" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="269" y="443.55" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">New Trip</text>
+<circle cx="34" cy="486" r="18" fill="#ededed"/>
+<circle cx="30" cy="490.4" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
+<circle cx="38" cy="481.6" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
+<path d="M31.6,490.0 C38.8,489.2 29.2,482.8 36.4,482.0" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="482" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyon Country</text>
+<text x="64" y="502" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Dec 8 – 11 · 9 stops</text>
+<text x="386" y="482" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
+<line x1="64" y1="518" x2="386" y2="518" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<circle cx="34" cy="546" r="18" fill="#ededed"/>
+<path d="M27.6,542.0 L32.4,542.0 L34,544.0 L40.4,544.0 L40.4,550.8 L27.6,550.8 Z" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="542" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Scouting</text>
+<text x="64" y="562" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Folder · 1 trip</text>
+<path d="M378.2,542.4 L381.8,546 L378.2,549.6" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="64" y1="578" x2="386" y2="578" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<circle cx="34" cy="606" r="18" fill="#ededed"/>
+<circle cx="30" cy="610.4" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
+<circle cx="38" cy="601.6" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
+<path d="M31.6,610.0 C38.8,609.2 29.2,602.8 36.4,602.0" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="602" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Eastern Sierra Autumn</text>
+<text x="64" y="622" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Jan 22 – 24, 2027 · 6 stops</text>
+<text x="386" y="602" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Jan 22, 2027</text>
+<line x1="64" y1="638" x2="386" y2="638" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="16" y="672" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Saved Places</text>
+<text x="386" y="672" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">See All</text>
+<circle cx="34" cy="722" r="18" fill="#ededed"/>
+<path d="M26.8,727.2 L29.6,727.2 L30.8,718.0 L37.2,718.0 L38.4,727.2 L41.2,727.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="710" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mesa Arch</text>
+<text x="64" y="730" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 38 min drive</text>
+<text x="64" y="749" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyonlands National Park, UT</text>
+<rect x="267" y="695" width="119" height="40" rx="12" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M292.06,710.7249999999999 L305.06,710.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M295.31,710.7249999999999 A3.25,3.25 0 0 1 301.81,710.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M298.56,705.525 L298.56,701.9499999999999 M296.935,703.5749999999999 L298.56,701.9499999999999 L300.185,703.5749999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="298.56" y="728.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:24 AM</text>
+<text x="375" y="722" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">58</text>
+<text x="386" y="749" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
+<line x1="64" y1="760" x2="386" y2="760" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <circle cx="34" cy="798" r="18" fill="#ededed"/>
-<circle cx="30" cy="802.4" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
-<circle cx="38" cy="793.6" r="1.77778" fill="none" stroke="#111111" stroke-width="1.45455"/>
-<path d="M31.6,802.0 C38.8,801.2 29.2,794.8 36.4,794.0" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64" y="794" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Eastern Sierra Autumn</text>
-<text x="64" y="814" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Jan 22 – 24, 2027 · 6 stops</text>
-<text x="386" y="794" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Jan 22, 2027</text>
-<line x1="64" y1="830" x2="386" y2="830" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
-<text x="16" y="864" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Recents</text>
-<text x="386" y="864" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Clear</text>
+<path d="M26.8,803.2 L29.6,803.2 L30.8,794.0 L37.2,794.0 L38.4,803.2 L41.2,803.2" fill="none" stroke="#111111" stroke-width="1.45455" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="786" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Delicate Arch</text>
+<text x="64" y="806" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">about 22 min drive</text>
+<text x="64" y="825" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Arches National Park, UT</text>
+<rect x="267" y="771" width="119" height="40" rx="12" fill="#cbcbcb" stroke="#c9c9c9" stroke-width="1"/>
+<path d="M292.06,786.7249999999999 L305.06,786.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M295.31,786.7249999999999 A3.25,3.25 0 0 1 301.81,786.7249999999999" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M298.56,777.9499999999999 L298.56,781.525 M296.935,779.9 L298.56,781.525 L300.185,779.9" fill="none" stroke="#111111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="298.56" y="804.2" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
+<text x="375" y="798" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="20" font-weight="700" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">31</text>
+<text x="386" y="825" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">tomorrow</text>
+<line x1="64" y1="836" x2="386" y2="836" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 </g>
 <text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">6:20</text>
 <rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>

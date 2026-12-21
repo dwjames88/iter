@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="828" height="874" viewBox="0 0 828 874">
+<title>iPhone · Garage, and the vehicle form</title>
+<defs><clipPath id="c1"><rect x="0" y="0" width="402" height="874" rx="0"/></clipPath><clipPath id="c2"><rect x="426" y="0" width="402" height="874" rx="0"/></clipPath></defs>
+<rect x="0" y="0" width="828" height="874" rx="0" fill="#ffffff"/>
+<g clip-path="url(#c1)">
+<rect x="0" y="0" width="402" height="874" rx="0" fill="#e3e3e3"/>
+<path d="M-20.1,103.788 C120.6,27.3125 261.3,191.188 422.1,92.8625" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,229.425 C120.6,152.95 261.3,316.825 422.1,218.5" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,355.062 C120.6,278.588 261.3,442.463 422.1,344.137" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,480.7 C120.6,404.225 261.3,568.1 422.1,469.775" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,606.337 C120.6,529.863 261.3,693.738 422.1,595.413" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,731.975 C120.6,655.5 261.3,819.375 422.1,721.05" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-20.1,857.613 C120.6,781.138 261.3,945.013 422.1,846.688" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M60.3,-10.925 C201,196.65 40.2,415.15 211.05,568.1 S331.65,764.75 251.25,895.85" fill="none" stroke="#cfcfcf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M-10.05,327.75 C140.7,273.125 251.25,458.85 412.05,360.525" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M301.5,-10.925 C261.3,218.5 341.7,469.775 281.4,884.925" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<path d="M0,876 L0,100 Q0,62 38,62 L364,62 Q402,62 402,100 L402,876 Z" fill="#fafafa" stroke="#c9c9c9" stroke-width="1"/>
+<rect x="183" y="68" width="36" height="5" rx="2.5" fill="#c9c9c9"/>
+<circle cx="38" cy="104" r="22" fill="#ededed"/>
+<path d="M39.7,97.7 L33.4,104 L39.7,110.3" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="201" y="110" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Garage</text>
+<rect x="16" y="160" width="370" height="72" rx="14" fill="#ededed"/>
+<circle cx="46" cy="196" r="16" fill="#ffffff"/>
+<path d="M40.05,199.15 A5.95,5.95 0 1 1 51.95,199.15 M46,197.4 L49.15,193.55" fill="none" stroke="#111111" stroke-width="1.27273" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="72" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry</text>
+<text x="72" y="212" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">32 mpg combined · 28 city · 39 highway · Regular</text>
+<circle cx="364" cy="185" r="5.95" fill="none" stroke="#111111" stroke-width="1.27273"/>
+<path d="M361.2,185 L363.3,187.24 L366.94,182.76" fill="none" stroke="#111111" stroke-width="1.27273" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16" y="252" width="150" height="44" rx="22" fill="#ededed"/>
+<path d="M28.374999999999993,274.0 L38.87499999999999,274.0 M33.62499999999999,268.75 L33.62499999999999,279.25" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="99" y="279.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Add Vehicle</text>
+<text x="16" y="324" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.</text>
+<text x="16" y="342" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">EPA file of Nov 20, 2026.</text>
+<text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:30</text>
+<rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>
+<rect x="322" y="30" width="3.5" height="4" rx="1" fill="#111111"/>
+<rect x="327" y="27.5" width="3.5" height="6.5" rx="1" fill="#111111"/>
+<rect x="332" y="25" width="3.5" height="9" rx="1" fill="#111111"/>
+<rect x="337" y="22.5" width="3.5" height="11.5" rx="1" fill="#111111"/>
+<rect x="350" y="21.5" width="26" height="12.5" rx="4" fill="none" stroke="#111111" stroke-width="1"/>
+<rect x="352" y="23.5" width="20" height="8.5" rx="2" fill="#111111"/>
+<rect x="134" y="861" width="134" height="5" rx="2.5" fill="#111111"/>
+<g clip-path="url(#c2)">
+<rect x="426" y="0" width="402" height="874" rx="0" fill="#e3e3e3"/>
+<path d="M405.9,103.788 C546.6,27.3125 687.3,191.188 848.1,92.8625" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,229.425 C546.6,152.95 687.3,316.825 848.1,218.5" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,355.062 C546.6,278.588 687.3,442.463 848.1,344.137" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,480.7 C546.6,404.225 687.3,568.1 848.1,469.775" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,606.337 C546.6,529.863 687.3,693.738 848.1,595.413" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,731.975 C546.6,655.5 687.3,819.375 848.1,721.05" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M405.9,857.613 C546.6,781.138 687.3,945.013 848.1,846.688" fill="none" stroke="#d6d6d6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M486.3,-10.925 C627,196.65 466.2,415.15 637.05,568.1 S757.65,764.75 677.25,895.85" fill="none" stroke="#cfcfcf" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M415.95,327.75 C566.7,273.125 677.25,458.85 838.05,360.525" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M727.5,-10.925 C687.3,218.5 767.7,469.775 707.4,884.925" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="426" y="0" width="402" height="874" rx="0" fill="#000000" opacity="0.18"/>
+<path d="M426,876 L426,96 Q426,58 464,58 L790,58 Q828,58 828,96 L828,876 Z" fill="#f2f2f2" stroke="#c9c9c9" stroke-width="1"/>
+<rect x="609" y="64" width="36" height="5" rx="2.5" fill="#c9c9c9"/>
+<text x="450" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Cancel</text>
+<text x="627" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Vehicle</text>
+<text x="804" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">Save</text>
+<rect x="442" y="142" width="370" height="132" rx="12" fill="#ffffff"/>
+<text x="458" y="169" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Name</text>
+<text x="796" y="169" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry</text>
+<line x1="458" y1="186" x2="812" y2="186" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="458" y="213" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Kind</text>
+<path d="M790.2,204.4 L793.8,208 L790.2,211.6" fill="none" stroke="#8e8e8e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="776" y="213" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Gas</text>
+<line x1="458" y1="230" x2="812" y2="230" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="458" y="257" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel grade</text>
+<path d="M790.2,248.4 L793.8,252 L790.2,255.6" fill="none" stroke="#8e8e8e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="776" y="257" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Regular</text>
+<text x="458" y="304" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel economy</text>
+<rect x="442" y="312" width="370" height="132" rx="12" fill="#ffffff"/>
+<text x="458" y="339" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">City</text>
+<text x="796" y="339" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">28 mpg</text>
+<line x1="458" y1="356" x2="812" y2="356" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="458" y="383" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Highway</text>
+<text x="796" y="383" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">39 mpg</text>
+<line x1="458" y1="400" x2="812" y2="400" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="458" y="427" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Combined</text>
+<text x="796" y="427" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">32 mpg</text>
+<text x="458" y="462" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">From the EPA data. A figure you change shows Reset.</text>
+<rect x="442" y="492" width="370" height="88" rx="12" fill="#ffffff"/>
+<text x="458" y="519" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Tank</text>
+<rect x="704" y="499" width="92" height="30" rx="8" fill="#ededed" stroke="#c9c9c9" stroke-width="1"/>
+<text x="714" y="519" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#8e8e8e" text-anchor="start" style="font-variant-numeric: tabular-nums;">Optional</text>
+<line x1="458" y1="536" x2="812" y2="536" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
+<text x="458" y="563" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Default vehicle</text>
+<rect x="745" y="543" width="51" height="31" rx="15.5" fill="#2b2b2b"/>
+<circle cx="780.5" cy="558.5" r="13.5" fill="#ffffff"/>
+<g transform="translate(426,0)">
+<text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:30</text>
+<rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>
+<rect x="322" y="30" width="3.5" height="4" rx="1" fill="#111111"/>
+<rect x="327" y="27.5" width="3.5" height="6.5" rx="1" fill="#111111"/>
+<rect x="332" y="25" width="3.5" height="9" rx="1" fill="#111111"/>
+<rect x="337" y="22.5" width="3.5" height="11.5" rx="1" fill="#111111"/>
+<rect x="350" y="21.5" width="26" height="12.5" rx="4" fill="none" stroke="#111111" stroke-width="1"/>
+<rect x="352" y="23.5" width="20" height="8.5" rx="2" fill="#111111"/>
+<rect x="134" y="861" width="134" height="5" rx="2.5" fill="#111111"/>
+</g>
+</svg>
