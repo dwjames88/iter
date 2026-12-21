@@ -89,14 +89,18 @@ final class RouteOverlayProvider: MapOverlayProviding {
     }
 
     /// The path as drawn. A stop that is in a cluster is not drawn where it is, so the leg that ends at it ends at the cluster instead:
-    /// the cluster's coordinate is added to that end of the path (the picture is above the line and hides the join), and no end of a
-    /// drawn leg is left in empty map. A leg whose two ends are in one cluster has no path at all: it is not drawn. A routed path
-    /// keeps every point it has; only its ends are added to.
+    /// the end of the path that is at the stop is the cluster's coordinate (the picture is above the line and hides the join), and no
+    /// end of a drawn leg is left in empty map. The end is replaced and not added to: a line that went to the member's own coordinate
+    /// and on to the cluster would turn there, in empty map, short of the picture (a stub beside the capsule). A leg whose two ends are
+    /// in one cluster has no path at all: it is not drawn. A routed path keeps every other point it has.
     static func path(of leg: LegValue, in trip: TripLayer, clusters: [UUID: ClusterEngine.StopCluster]) -> [Coordinate] {
-        guard !clusters.isEmpty, let ends = trip.endStops(of: leg) else { return leg.path }
+        guard !clusters.isEmpty, leg.path.count > 1, let ends = trip.endStops(of: leg) else { return leg.path }
         let from = clusters[ends.from.stopID], to = clusters[ends.to.stopID]
         if let from, let to, from.id == to.id { return [] }
-        return (from.map { [$0.coordinate] } ?? []) + leg.path + (to.map { [$0.coordinate] } ?? [])
+        var path = leg.path
+        if let from { path[0] = from.coordinate }
+        if let to { path[path.count - 1] = to.coordinate }
+        return path
     }
 
     func renderer(for overlay: any MKOverlay) -> MKOverlayRenderer? {

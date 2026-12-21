@@ -69,9 +69,12 @@ public final class MapSession {
     public static let minimumFramingExtent = 120.0
 
     @ObservationIgnored private var nextSerial = 1
-    /// The framing command the camera is still where it put it for: the latest fit, until the user pans, zooms or rotates the map or
-    /// another command moves it. Applied again when the framing area changes (`reframe`).
-    @ObservationIgnored private var framed: CameraCommand?
+    /// The framing the camera is still where it put it for: the latest fit, until the user pans, zooms or rotates the map or another
+    /// command moves it. Applied again when the framing area changes (`reframe`). A results framing is set here when it is asked for
+    /// and sent when the settle is over (`searchSubmitted`).
+    @ObservationIgnored private var framed: (reason: CameraReason, action: CameraAction)?
+    /// The results the latest results framing was for, pending or sent, kept when the user's gesture ends it (`searchSubmitted`).
+    @ObservationIgnored private var framedResults: Set<Coordinate> = []
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     /// Commands sent before the map could run them, the latest of each reason.
     @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
@@ -192,6 +195,33 @@ public final class MapSession {
             reveal(coordinate, reason: .panelChanged, mayZoomIn: false)
             return
         }
+        settleThenReframe()
+    }
+
+    /// Rule 2: asks for the framing of these results. It is sent when the settle is over (`settleThenReframe`), so results that arrive
+    /// one at a time, each with its call, give one move that frames them all. What a call does depends on whether a results framing holds
+    /// (the camera is where it put it, or is about to be):
+    /// - it holds: the same results again (a return to a list that is framed) change nothing, any other results frame again;
+    /// - it does not (nothing framed yet, or the user or another command moved the map): with nothing remembered, or results that do not
+    ///   contain the ones last framed (another search, a filter that narrowed them) they are framed; results that only add to those
+    ///   last framed (a late result) move nothing.
+    /// No results frames nothing and forgets what was framed.
+    func askForResultsFraming(_ pictures: [Coordinate]) {
+        let results = Set(pictures)
+        guard !results.isEmpty else {
+            framedResults = []
+            return
+        }
+        let holds = framed?.reason == .searchSubmitted
+        if holds ? results == framedResults : !framedResults.isEmpty && results.isSuperset(of: framedResults) { return }
+        framedResults = results
+        framed = (.searchSubmitted, .fit(CameraFit(pictures: pictures)))
+        settleThenReframe()
+    }
+
+    /// Applies the latest framing, once nothing that bears on it (the framing area, the results) has changed for `framingSettleInterval`:
+    /// one move however many changes came in that time. The one timer, for the area and for the content.
+    private func settleThenReframe() {
         guard framed != nil else { return }
         settleTask?.cancel()
         if framingSettleInterval <= .zero {
@@ -243,7 +273,7 @@ public final class MapSession {
         if isMapReady && (isFramingAreaUsable || !new.isFit) {
             command = new
             releasedCommands = [new]
-            framed = new.isFit ? new : nil
+            framed = new.isFit ? (new.reason, new.action) : nil
         } else {
             held[reason] = new
         }
@@ -268,7 +298,7 @@ public final class MapSession {
         let batch = ready.filter { $0.serial >= lastWhole }
         command = batch.last
         releasedCommands = batch
-        framed = batch.last.flatMap { $0.isFit ? $0 : nil }
+        framed = batch.last.flatMap { $0.isFit ? ($0.reason, $0.action) : nil }
     }
 
     var projection: MapProjection? {

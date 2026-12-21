@@ -27,10 +27,12 @@ extension MapSession {
         }
     }
 
-    /// Rule 2. Frame all results inside the framing area, skipped if every result's picture is already visible. `coordinates`
-    /// defaults to the results layer.
+    /// Rule 2. Frame all results inside the framing area, always: what the user searched for is what they are shown, whether or not it
+    /// happened to be on screen. The shells call this for every change of the results, which arrive one at a time, so the move is
+    /// made once the results have held still for `framingSettleInterval`, one move for all of them (`askForResultsFraming`).
+    /// `coordinates` defaults to the results layer.
     public func searchSubmitted(framing coordinates: [Coordinate]? = nil) {
-        frame(CameraFit(pictures: coordinates ?? layers.results.map(\.coordinate), onlyIfNeeded: true), reason: .searchSubmitted)
+        askForResultsFraming(coordinates ?? layers.results.map(\.coordinate))
     }
 
     /// Rule 6. Fit the whole trip once: every stop, its picture included, and every leg's path.

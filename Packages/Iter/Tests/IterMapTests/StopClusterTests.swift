@@ -108,8 +108,11 @@ import Testing
         let c = t.layer.legs[2]   // from stop 2, in the cluster, to stop 3, on its own
         let path = RouteOverlayProvider.path(of: c, in: t.layer, clusters: e.stopClusters)
         let anchor = e.stopClusters[t.two.stopID]!.coordinate
-        #expect(path.first == anchor, "the start of the leg is the cluster's anchor")
-        #expect(path.last == t.three.coordinate && path.dropFirst().first == t.two.coordinate, "its own points are kept")
+        #expect(path == [anchor, t.three.coordinate], "the start of the leg is the cluster's anchor, in place of its own stop's point")
+        // A routed path keeps every point but the end that is at the stop.
+        var routed = c
+        routed.path = [t.two.coordinate, Camera.coordinate(150, 40), Camera.coordinate(300, 10), t.three.coordinate]
+        #expect(RouteOverlayProvider.path(of: routed, in: t.layer, clusters: e.stopClusters) == [anchor] + routed.path.dropFirst())
         #expect(RouteOverlayProvider.path(of: t.layer.legs[1], in: t.layer, clusters: e.stopClusters).isEmpty)
         #expect(RouteOverlayProvider.path(of: c, in: t.layer, clusters: [:]) == c.path)
     }
@@ -128,37 +131,65 @@ import Testing
 
     // MARK: F2 on a map: no end in empty map
 
-    /// The sample trip's route, at cameras from the whole trip to a few stops, on a phone and in a Mac window: every end of every
-    /// route line that is in view lies under the picture of a stop or of a cluster of stops. Before this, a stop absorbed into a
-    /// cluster left its leg ending in empty map up to 46 pt from the picture.
+    /// The sample trip's route and the app's, at cameras from the whole trip to a few stops, on a phone and in a Mac window: every end of
+    /// every route line that is in view lies under the picture of a stop or of a cluster of stops. Before this, a stop absorbed into a
+    /// cluster left its leg ending in empty map up to 46 pt from the picture. The app's legs are straight, so every point of them is a
+    /// stop's or a cluster's and every point, not only the ends, must lie under a picture (a road's own corners do not).
     @Test func noDrawnLegEndsInEmptyMap() throws {
         var sawClusterOfStops = false, sawAHiddenLeg = false
-        for size in [CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
-            let session = MapSession()
-            let c = MapController(session: session, showsUserLocation: false)
-            c.mapView.frame = CGRect(origin: .zero, size: size)
-            defer { c.tearDown() }
-            for e in IterMapStandard.extensions() { c.install(e) }
-            session.layers.trip = Fixtures.sampleTrip()
-            let allLegs = session.layers.trip!.legs.count
-            for span in [3.0, 1.5, 0.8, 0.5, 0.35, 0.25, 0.1] {
-                let centre = Coordinate(latitude: 38.48, longitude: -109.6)
-                c.mapView.setRegion(MapKitBridge.region(GeoRegion(center: centre, latitudeDelta: span, longitudeDelta: span)), animated: false)
-                c.sync()
-                c.cameraMoved()
-                let frames = c.stopFrames()
-                let clusters = c.drawnFrames().filter { $0.id.hasSuffix(":stop") || $0.id.hasSuffix(":stopOtherDay") }
-                sawClusterOfStops = sawClusterOfStops || !clusters.isEmpty
-                // Each leg is a casing and a line, or a line: count the legs by lines of the active day's width.
-                sawAHiddenLeg = sawAHiddenLeg || c.routeLineCount < 2 * allLegs - 2
-                let view = c.mapView.bounds
-                for end in c.routeEnds() where view.insetBy(dx: 1, dy: 1).contains(end.point) {
-                    #expect(frames.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(end.point) },
-                            "\(Int(size.width)) pt wide, span \(span): a route line ends at \(end.point) with no stop or cluster picture there; frames \(frames)")
+        for (trip, straight) in [(Fixtures.sampleTrip(), false), (Fixtures.appTrip(), true)] {
+            for size in [CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
+                let session = MapSession()
+                let c = MapController(session: session, showsUserLocation: false)
+                c.mapView.frame = CGRect(origin: .zero, size: size)
+                defer { c.tearDown() }
+                for e in IterMapStandard.extensions() { c.install(e) }
+                session.layers.trip = trip
+                let allLegs = trip.legs.count
+                for span in [3.0, 1.5, 0.8, 0.5, 0.35, 0.25, 0.1] {
+                    let centre = Coordinate(latitude: 38.48, longitude: -109.6)
+                    c.mapView.setRegion(MapKitBridge.region(GeoRegion(center: centre, latitudeDelta: span, longitudeDelta: span)), animated: false)
+                    c.sync()
+                    c.cameraMoved()
+                    let frames = c.stopFrames()
+                    let clusters = c.drawnFrames().filter { $0.id.hasSuffix(":stop") || $0.id.hasSuffix(":stopOtherDay") }
+                    sawClusterOfStops = sawClusterOfStops || !clusters.isEmpty
+                    // Each leg is a casing and a line, or a line: count the legs by lines of the active day's width.
+                    sawAHiddenLeg = sawAHiddenLeg || c.routeLineCount < 2 * allLegs - 2
+                    let view = c.mapView.bounds
+                    for end in (straight ? c.routeVertices() : c.routeEnds()) where view.insetBy(dx: 1, dy: 1).contains(end.point) {
+                        #expect(frames.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(end.point) },
+                                "\(Int(size.width)) pt wide, span \(span): a route line has a point at \(end.point) with no stop or cluster picture there; frames \(frames)")
+                    }
                 }
             }
         }
         #expect(sawClusterOfStops, "the cameras never clustered the stops: the test proves nothing")
         #expect(sawAHiddenLeg, "no camera hid a leg inside a cluster")
+    }
+
+    /// The evidence of 21 December (`build/camera/after/mac-trip.png`, 1280 x 820, the inspector open): the app's trip at the camera the
+    /// trip fit gives it, on the Mac and on the phone. Stops 4, 5 and 6 (Dead Horse Point, the lodging in Moab, Mesa Arch) are the capsule
+    /// "4–6". The leg from Mesa Arch to Delicate Arch was drawn from the capsule to Mesa Arch's own coordinate, 28 pt left and 22 below
+    /// the capsule's middle, and on to Delicate Arch: a corner in empty map, seen as a short dotted stub that stops beside the capsule.
+    @Test func noDrawnLegHasAPointInEmptyMapAtTheCamerasTheTripFitMakes() {
+        let hosting = CameraFramingHostTests()
+        for (name, size, insets, safe) in [("phone", hosting.phone, hosting.phoneInsets(), CameraFramingHostTests.phoneSafeArea),
+                                           ("Mac", hosting.mac, hosting.macInsets(inspector: 440), MapEdgeInsets.zero)] {
+            let h = CameraFramingHostTests.Host(size: size, insets: insets, systemSafeArea: safe)
+            defer { h.close() }
+            h.session.layers.trip = Fixtures.appTrip()
+            h.session.tripOpened()
+            h.run()
+            let frames = h.controller.stopFrames()
+            let clusters = h.controller.drawnFrames().filter { $0.id.hasPrefix("cluster:") }
+            print("overlay dump \(name): stop frames \(frames.map { "\($0.midX.rounded()),\($0.midY.rounded())" }) clusters \(clusters.map(\.id)); route points \(h.controller.routeVertices().map { "\($0.line):\(Int($0.point.x)),\(Int($0.point.y))" })")
+            #expect(!clusters.isEmpty, "\(name): the trip fit's camera clusters stops, or this proves nothing")
+            let view = h.controller.mapView.bounds
+            for v in h.controller.routeVertices() where view.insetBy(dx: 1, dy: 1).contains(v.point) {
+                #expect(frames.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(v.point) },
+                        "\(name): a route line has a point at \(v.point) with no stop or cluster picture there; frames \(frames)")
+            }
+        }
     }
 }

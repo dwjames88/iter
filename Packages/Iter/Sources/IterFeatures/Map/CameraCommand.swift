@@ -51,7 +51,7 @@ public struct CameraFit: Equatable, Sendable {
     /// is grown to it around its centre.
     public var minimumSpanMeters: Double
     /// Frame only when a picture of `pictures` (the `points`, if there are none) is not wholly inside the framing area already, with
-    /// the room to spare (rules 2 and 7).
+    /// the room to spare (rule 7).
     public var onlyIfNeeded: Bool
 
     public init(points: [Coordinate] = [], pictures: [Coordinate] = [], minimumSpanMeters: Double = CameraFit.defaultMinimumSpanMeters,
