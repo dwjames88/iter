@@ -33,13 +33,49 @@ public enum CameraReason: Int, CaseIterable, Sendable {
     case goFollowing
 }
 
-/// What the host does. Every `fit` runs with the framing insets as its edge padding.
+/// What a framing command asks the host to bring into the framing area (the map less the framing insets, 3.7): "the camera frames what
+/// is shown, in the part of the map nothing covers". The host works out the camera itself, because only it knows what is drawn: the
+/// pictures as they are at the zoom it ends on (a pin, or the stop cluster or result cluster that holds it, 3.3), and the part of
+/// the map MapKit itself measures the camera in (`MapController.visibleArea`).
+///
+/// After the fit the union of those pictures lies inside the framing area with `MapPicture.spare` to spare, wholly, with no more
+/// than about 24 pt to spare beyond that in the dimension that decides the zoom, and centred in the framing area.
+public struct CameraFit: Equatable, Sendable {
+    /// Coordinates that must lie inside the framing area with the room to spare and have no picture of their own to frame: the
+    /// road path of a leg, where you are.
+    public var points: [Coordinate]
+    /// The coordinates of the places whose pictures must lie wholly inside it: each is the picture of the pin at that coordinate, or
+    /// of the cluster the pin is in at the zoom the fit ends on. A coordinate is also a point.
+    public var pictures: [Coordinate]
+    /// The least ground, in metres across, the fit may zoom in to (a lone place is not the ground under it): a box smaller than this
+    /// is grown to it around its centre.
+    public var minimumSpanMeters: Double
+    /// Frame only when a picture of `pictures` (the `points`, if there are none) is not wholly inside the framing area already, with
+    /// the room to spare (rules 2 and 7).
+    public var onlyIfNeeded: Bool
+
+    public init(points: [Coordinate] = [], pictures: [Coordinate] = [], minimumSpanMeters: Double = CameraFit.defaultMinimumSpanMeters,
+                onlyIfNeeded: Bool = false) {
+        self.points = points
+        self.pictures = pictures
+        self.minimumSpanMeters = minimumSpanMeters
+        self.onlyIfNeeded = onlyIfNeeded
+    }
+
+    /// 0.01 degrees of latitude, about a kilometre.
+    public static let defaultMinimumSpanMeters = 1_100.0
+
+    /// Every coordinate the fit frames.
+    public var coordinates: [Coordinate] { points + pictures }
+}
+
+/// What the host does.
 public enum CameraAction: Equatable, Sendable {
     /// Set exactly this region, ignoring the framing insets (rule 1).
     case setRegion(GeoRegion)
-    /// Frame this box inside the framing insets: `setVisibleMapRect(_:edgePadding:animated:)`.
-    case fit(GeoRegion)
-    /// Pan so this coordinate is the map's centre, keeping the zoom (and heading and pitch).
+    /// Frame this (`CameraFit`) inside the framing area.
+    case fit(CameraFit)
+    /// Pan so this coordinate is the centre of the view, keeping the zoom (and heading and pitch).
     case setCenter(Coordinate)
     /// `setUserTrackingMode`.
     case follow(TrackingMode)
@@ -58,15 +94,17 @@ public struct CameraCommand: Equatable, Sendable {
     public var serial: Int
     public var reason: CameraReason
     public var action: CameraAction
-    /// For a `fit`: the room the pictures at its edges need beyond the framing insets, with the room to spare (`MapPicture`), so the
-    /// pictures end inside the framing area and not only their coordinates. The host adds it to the edge padding.
-    public var pictureMargin: MapEdgeInsets
 
-    public init(serial: Int, reason: CameraReason, action: CameraAction, pictureMargin: MapEdgeInsets = .zero) {
+    public init(serial: Int, reason: CameraReason, action: CameraAction) {
         self.serial = serial
         self.reason = reason
         self.action = action
-        self.pictureMargin = pictureMargin
+    }
+
+    /// A framing command (`CameraFit`): the camera is kept to it until the user moves the map.
+    var isFit: Bool {
+        if case .fit = action { return true }
+        return false
     }
 }
 

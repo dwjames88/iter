@@ -37,16 +37,23 @@ public struct MapInsets: Equatable, Sendable {
     }
 }
 
-/// The map view's size in points, as the host last reported it.
+/// The map view's size in points, as the host last reported it, and the part of it MapKit leaves out of its own visible area.
 public struct MapViewport: Equatable, Sendable {
     public var width: Double
     public var height: Double
+    /// How far in from each edge the camera must frame, whatever the shell said: the system's safe area (the status bar and home
+    /// indicator, a sidebar, an inspector column) and the layout margins the shell gave MapKit, which MapKit leaves out of the area it
+    /// measures its camera in, plus the 16 pt margin and, trailing, the control column (3.7). The shell's framing insets can only add
+    /// to it: what the system has put over the map is covered whatever the shell passed (the iPad's inspector is such a column and its
+    /// shell passes none for it). Written by the host from the area MapKit reports (`MapController.visibleArea`).
+    public var free: MapEdgeInsets
 
     public static let zero = MapViewport(width: 0, height: 0)
 
-    public init(width: Double, height: Double) {
+    public init(width: Double, height: Double, free: MapEdgeInsets = .zero) {
         self.width = width
         self.height = height
+        self.free = free
     }
 
     public var isEmpty: Bool { width <= 0 || height <= 0 }

@@ -65,8 +65,8 @@ struct PinContent: Hashable, Sendable {
             return CGSize(width: d, height: d)
         case .cluster(let family, _, _):
             return family == .result ? PinMetrics.clusterCapsule : CGSize(width: PinMetrics.clusterCircle, height: PinMetrics.clusterCircle)
-        case .stopCluster:
-            return CGSize(width: 0, height: PinMetrics.stopClusterHeight)   // the width comes from the numbers
+        case .stopCluster(let label, _):
+            return CGSize(width: label.capsuleWidth, height: PinMetrics.stopClusterHeight)
         case .legDirection:
             return CGSize(width: PinMetrics.legDirection, height: PinMetrics.legDirection)
         case .legLabel, .lightLabel:
@@ -90,11 +90,10 @@ struct PinContent: Hashable, Sendable {
         }
     }
 
-    /// The whole bitmap, in points at the standard size bucket; nil for the labels and the stop clusters, whose width the text decides.
+    /// The whole bitmap, in points at the standard size bucket; nil for the labels, whose width the text decides.
     var canvas: CGSize? {
         if case .legLabel = kind { return nil }
         if case .lightLabel = kind { return nil }
-        if case .stopCluster = kind { return nil }
         let body = bodySize
         let width = max(body.width, hasName ? Self.nameBlock.width : 0) + padding * 2
         let height = body.height + padding * 2 + (hasName ? Self.nameBlock.height : 0)

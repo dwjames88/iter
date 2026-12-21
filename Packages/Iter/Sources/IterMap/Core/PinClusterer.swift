@@ -447,12 +447,11 @@ enum ClusterFootprints {
         looks.compactMap { box(of: $0, factor: factor) }.reduce(PinClusterer.Box(minX: 0, maxX: 0, minY: 0, maxY: 0)) { $0.union($1) }
     }
 
-    /// A trip stop and its cluster, a capsule 32 high that is as wide as its numbers: at most `stopClusterMaxWidth` (120 with the halo:
-    /// "10, 12, 14" and both symbols), so the footprint is that.
+    /// A trip stop and its cluster, a capsule 32 high that is as wide as its numbers: the widest label's (`StopClusterLabel.widest`),
+    /// through the same `PinContent` the artwork is sized from, so the footprint is never narrower than a capsule that is drawn.
     private static func stopFootprint(otherDay: Bool, factor: Double) -> PinClusterer.Footprint {
-        let single = footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: otherDay))], factor: factor)
-        let half = Double(PinMetrics.stopClusterMaxWidth) / 2 * factor, high = (Double(PinMetrics.stopClusterHeight) / 2 + 4) * factor
-        return single.union(PinClusterer.Box(minX: -half, maxX: half, minY: -high, maxY: high))
+        footprint(of: [PinContent(kind: .stop(number: 1, role: .stop, otherDay: otherDay)),
+                       PinContent(kind: .stopCluster(StopClusterLabel.widest, otherDay: otherDay))], factor: factor)
     }
 
     /// What a lone place of each family covers (its own picture, not its cluster's): the circle of a stop, the plate of a result.
