@@ -62,6 +62,14 @@ enum GoTrayText {
     /// The next stop's zone (its clock is the one the tray's times are read on), else the stop it is at, else the device's.
     static func zone(_ s: GoSnapshot, device: TimeZone) -> TimeZone { (s.next ?? s.current).flatMap { TimeZone(identifier: $0.timeZoneIdentifier) } ?? device }
 
+    /// The word beside the sky chip: "Live sky" while there is a live score and "Forecast" while the number is a forecast; in a sample run the live
+    /// word is "Sample sky", which shortens to "Sample", the tray's only sample mark, before the chip stands alone (DESIGN 7.1 States, D14).
+    static func skyWord(_ sky: GoSkyInfo?, isSample: Bool, locale: Locale) -> (full: String, short: String?) {
+        if sky?.liveScore == nil { return (String(localized: "Forecast", locale: locale), nil) }
+        if isSample { return (String(localized: "Sample sky", locale: locale), String(localized: "Sample", locale: locale)) }
+        return (String(localized: "Live sky", locale: locale), nil)
+    }
+
     /// A station's id. The snapshot names a station "KCNY Canyonlands Field" and has no field for the id (phase 2), so it is the first word when
     /// that is four capitals, an airport code; a name that does not begin with one has no id to show.
     static func stationID(_ name: String?) -> String? {

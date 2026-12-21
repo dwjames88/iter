@@ -60,7 +60,7 @@ public struct GoTrayView: View {
         VStack(alignment: .leading, spacing: 4) {
             // The status is the one word that says whether to move, so it keeps its line: the sky word goes first ("sky" before "Sample", which is
             // the only sample mark the tray has), then the status may wrap.
-            let word = skyWord(s)
+            let word = GoTrayText.skyWord(s.sky, isSample: models.isSample || s.isSampleData == true, locale: locale)
             ViewThatFits(in: .horizontal) {
                 statusRow(l, s, skyWord: word.full, wraps: false)
                 if let short = word.short { statusRow(l, s, skyWord: short, wraps: false) }
@@ -124,15 +124,6 @@ public struct GoTrayView: View {
             if action == .navigate { Label(title, systemImage: "location.fill").font(IterFont.headline) } else { Text(title).font(IterFont.headline) }
         }
         .buttonStyle(PanelCapsuleStyle(isProminent: action != .doneHere, width: PanelMetrics.trayButtonWidth))
-    }
-
-    /// The word beside the sky chip: "Live sky" ("Sample sky" in a sample run, which can shorten to "Sample"), and "Forecast" while the number
-    /// is a forecast.
-    private func skyWord(_ s: GoSnapshot) -> (full: String, short: String?) {
-        guard let sky = s.sky else { return ("", nil) }
-        if sky.liveScore == nil { return (String(localized: "Forecast", locale: locale), nil) }
-        if models.isSample || s.isSampleData == true { return (String(localized: "Sample sky", locale: locale), String(localized: "Sample", locale: locale)) }
-        return (String(localized: "Live sky", locale: locale), nil)
     }
 
     private func liveSky(_ sky: GoSkyInfo, _ s: GoSnapshot, word: String?) -> some View {
