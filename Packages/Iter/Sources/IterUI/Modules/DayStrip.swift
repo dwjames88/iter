@@ -73,22 +73,28 @@ public struct DayStrip: View {
     private var visibleCount: Int { min(days.count, typeSize >= .accessibility1 ? 2 : 4) }
 
     public var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                    if i > 0 {
-                        // The gap between two cells, sized from the strip's width like the cells.
-                        Color.clear.frame(height: 0)
-                            .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).gap }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
+                        if i > 0 {
+                            // The gap between two cells, sized from the strip's width like the cells.
+                            Color.clear.frame(height: 0)
+                                .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).gap }
+                        }
+                        cell(day)
+                            .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).cell }
+                            .iterProbe("day.cell.\(i)")
+                            .id(day.id)
                     }
-                    cell(day)
-                        .containerRelativeFrame(.horizontal) { length, _ in Self.geometry(containerWidth: length, visibleCount: visibleCount).cell }
-                        .iterProbe("day.cell.\(i)")
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.viewAligned)
+            // The selected day is always in view, at every text size: scrolled to on open and on a change of day, by the least that shows it.
+            .onAppear { if let selection { proxy.scrollTo(selection) } }
+            .onChange(of: selection) { _, day in if let day { withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(day) } } }
         }
-        .scrollTargetBehavior(.viewAligned)
         .accessibilityElement(children: .contain)
     }
 

@@ -131,8 +131,9 @@ public struct WeekGrid: View {
     private static let scoreToken = TypographyToken("week/score", .subheadline, .bold, .standard, monoDigits: true, mac: .init(.subheadline, .bold), "A cell's score.")
 
     /// A cell's narrowest width: its hit width, or what "100" needs at this text size with 2 pt each side of the score in the tile, and the
-    /// tile's own 2 pt each side in the cell.
-    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + 8) }
+    /// tile's own 2 pt each side in the cell. A narrow panel keeps the tile's 2 and takes the score's out (4 in all), so the symbol column
+    /// and seven columns fit the docked card's 232 pt (26 + 4 + 7 × 28).
+    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + (isNarrow ? 4 : 8)) }
 
     private var symbolsOnly: Bool { isNarrow || typeSize >= .accessibility1 }
     private var labelColumnWidth: CGFloat { symbolsOnly ? narrowLabel : Self.labelWidth }
