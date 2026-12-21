@@ -46,7 +46,7 @@ import IterCosts
         #expect([summary.totals.lodgingCents, summary.totals.nights] == [18900, 1])
     }
 
-    @Test func noVehicleKeepsDistanceAndTimeAndDropsEverythingElse() throws {
+    @Test func noVehicleKeepsDistanceAndDropsEverythingElse() throws {
         let summary = try montana(vehicle: nil)
         #expect(summary.unit == nil && !summary.plugInHybridGasOnly)
         #expect(summary.legs.allSatisfy { $0.energyTenths == nil && $0.fuelCents == nil && $0.priceMilli == nil })

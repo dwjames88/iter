@@ -1,9 +1,11 @@
-/// Limits on what the arithmetic will take, far above anything a trip has. Beyond them a figure counts as unknown or is clamped, so no
-/// input, however absurd, can overflow an `Int` and trap (the web planner's forms bound the same things: MPG 1 to 200, $0.01 to $20).
+/// Limits on what the arithmetic will take, far above anything a trip has (the web planner's forms bound the same things: MPG 1 to 200,
+/// $0.01 to $20). A figure beyond them is unknown, never replaced by a plausible number, and none can overflow an `Int` and trap: no
+/// single leg, price or division does. (Only a sum of about 150,000 maximal legs could.)
 let maxMeters = 1_000_000_000
 let maxDayIndex = 9_999
 let maxMilli = 10_000_000
 let maxCents = 1_000_000_000_000
+let maxNights = 10_000
 
 /// One drive between two stops. A leg whose route is not known yet (`hasResult` false) makes every day and trip figure that
 /// includes it unknown, never a partial sum. Only the distance is needed: Iter owns driving time.
@@ -16,21 +18,23 @@ public struct CostLeg: Hashable, Sendable {
     public let priceMilli: Int?
     public let hasResult: Bool
 
-    /// Whole meters, as the web planner's routes give them. A negative distance counts as 0, and one above a million kilometres is
-    /// clamped to it.
+    /// Whole meters, as the web planner's routes give them. A distance below 0 or beyond a million kilometres, or a day outside
+    /// 0...9,999, is no result (unknown), never a clamped figure: a negative distance is an upstream bug, and a dash shows it. Such a
+    /// leg is still kept on the nearest valid day so that that day, and with it the trip, reads unknown.
     public init(dayIndex: Int, distanceMeters: Int, priceMilli: Int? = nil, hasResult: Bool = true) {
+        let usable = hasResult && (0...maxDayIndex).contains(dayIndex) && (0...maxMeters).contains(distanceMeters)
         self.dayIndex = min(max(0, dayIndex), maxDayIndex)
-        self.distanceMeters = min(max(0, distanceMeters), maxMeters)
+        self.distanceMeters = usable ? distanceMeters : 0
         self.priceMilli = priceMilli
-        self.hasResult = hasResult
+        self.hasResult = usable
     }
 
-    /// Iter's `Leg.meters` as it comes. It is rounded to whole meters first (the web's routes are whole meters), and a value that is
-    /// not finite, or is beyond a million kilometres, is no result at all.
+    /// Iter's `Leg.meters` as it comes, rounded to whole meters first (the web's routes are whole meters). The rules of the other
+    /// initialiser apply; NaN and infinity are out of range.
     public init(dayIndex: Int, meters: Double, priceMilli: Int? = nil, hasResult: Bool = true) {
         let whole = meters.rounded()
-        let usable = hasResult && whole.isFinite && whole <= Double(maxMeters)
-        self.init(dayIndex: dayIndex, distanceMeters: usable ? Int(max(0, whole)) : 0, priceMilli: priceMilli, hasResult: usable)
+        self.init(dayIndex: dayIndex, distanceMeters: whole.isFinite && whole.magnitude <= Double(maxMeters) ? Int(whole) : -1,
+                  priceMilli: priceMilli, hasResult: hasResult)
     }
 }
 
@@ -39,13 +43,15 @@ public struct LodgingCost: Hashable, Sendable {
     /// The day whose drive ends at the lodging. Iter: `OvernightBoundary.afterDay`.
     public let dayIndex: Int
     public let nights: Int
-    /// The price of all the nights. nil means not priced yet, which is not the same as a price of 0; so is a price beyond ten billion dollars.
+    /// The price of all the nights. nil means not priced yet, which is not the same as a price of 0. A price beyond ten billion dollars,
+    /// or a stay on a day outside 0...9,999 or of more than 10,000 nights or fewer than 0, is out of range and counts as unpriced.
     public let cents: Int?
 
     public init(dayIndex: Int, nights: Int, cents: Int?) {
+        let usable = (0...maxDayIndex).contains(dayIndex) && (0...maxNights).contains(nights)
         self.dayIndex = min(max(0, dayIndex), maxDayIndex)
-        self.nights = min(max(0, nights), 10_000)
-        self.cents = cents.flatMap { (0...maxCents).contains($0) ? $0 : nil }
+        self.nights = min(max(0, nights), maxNights)
+        self.cents = usable ? cents.flatMap { (0...maxCents).contains($0) ? $0 : nil } : nil
     }
 }
 

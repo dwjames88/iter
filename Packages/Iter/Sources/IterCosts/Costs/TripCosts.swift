@@ -12,13 +12,13 @@ public enum TripCosts {
         let days = min(maxDayIndex + 1, max(dayCount, (legs.map(\.dayIndex) + lodging.map(\.dayIndex)).max().map { $0 + 1 } ?? 1))
         // A day's fuel adds up from 0 once the energy is known, since a leg may bring its own price. Only a trip with no legs at all
         // needs the trip's price to say 0 (web index.js:101, `zero`).
-        let zeroCents = legs.isEmpty ? energy.zeroCents : energy.zeroEnergy
+        let emptyDayCents = legs.isEmpty ? energy.zeroCents : energy.zeroEnergy
         let dayCosts = (0..<days).map { index -> DayCosts in
             let own = zip(legs, legCosts).filter { $0.0.dayIndex == index }.map { $0.1 }
             let stays = lodging.filter { $0.dayIndex == index }, prices = stays.compactMap(\.cents)
             return DayCosts(
                 tenthsOfMiles: sum(own.map(\.tenthsOfMiles), from: 0), energyTenths: sum(own.map(\.energyTenths), from: energy.zeroEnergy),
-                fuelCents: sum(own.map(\.fuelCents), from: zeroCents),
+                fuelCents: sum(own.map(\.fuelCents), from: emptyDayCents),
                 nights: stays.reduce(0) { $0 + $1.nights }, lodgingCents: prices.isEmpty ? nil : prices.reduce(0, +))
         }
         let fuelCents = sum(dayCosts.map(\.fuelCents), from: 0)
@@ -93,7 +93,8 @@ private struct Energy {
         // of a mile; the gallons and cents below are computed from that rounded figure (RP21).
         let miles10 = roundDiv(leg.distanceMeters * 10_000, 1_609_344)
         let energy10: Int? = hundredths.map { unit == .gallons ? roundDiv(miles10 * 100, $0) : roundDiv(miles10 * $0, 10_000) }
-        let price = unit == .gallons ? plausible(leg.priceMilli) ?? priceMilli : priceMilli
+        // Only a leg with no price of its own takes the trip's; one with an out-of-range price has no price at all.
+        let price = unit == .gallons ? (leg.priceMilli == nil ? priceMilli : plausible(leg.priceMilli)) : priceMilli
         return LegCosts(tenthsOfMiles: miles10, energyTenths: energy10,
                         fuelCents: energy10.flatMap { energy in price.map { roundDiv(energy * $0, 100) } }, priceMilli: price)
     }

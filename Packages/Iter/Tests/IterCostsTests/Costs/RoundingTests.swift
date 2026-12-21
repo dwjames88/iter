@@ -82,29 +82,70 @@ import IterCosts
         #expect(oneLeg(meters: 281_635, vehicle: flat, fuel: FuelSettings(electricityPriceMilli: 160)).energyTenths == nil)
     }
 
-    @Test func negativeInputsCountAsZero() {
-        let leg = CostLeg(dayIndex: -3, distanceMeters: -10)
-        #expect([leg.dayIndex, leg.distanceMeters] == [0, 0])
-        #expect(LodgingCost(dayIndex: -1, nights: -2, cents: 5).nights == 0)
-        #expect(LodgingCost(dayIndex: -1, nights: -2, cents: -5).cents == nil)
+    @Test func outOfRangeLegsAreNoResultNotAClampedFigure() {
+        // Zero is a distance and a day; one below it, or one past the limit, is not.
+        #expect(CostLeg(dayIndex: 0, distanceMeters: 0).hasResult)
+        #expect(CostLeg(dayIndex: 9_999, distanceMeters: 1_000_000_000).hasResult)
+        for (day, meters) in [(0, -1), (-1, 5_000), (10_000, 5_000), (0, 1_000_000_001), (Int.min, Int.min), (Int.max, Int.max), (0, Int.max)] {
+            let leg = CostLeg(dayIndex: day, distanceMeters: meters)
+            #expect(!leg.hasResult && leg.distanceMeters == 0, "day \(day), \(meters) m")
+            #expect((0...9_999).contains(leg.dayIndex), "day \(day) is kept inside the array, as an unknown leg")
+        }
+        #expect(!CostLeg(dayIndex: 0, distanceMeters: 5_000, hasResult: false).hasResult)
     }
 
-    @Test func absurdFiguresAreUnknownOrClampedInsteadOfTrapping() {
+    @Test func aLegOutsideTheDaysMakesItsDayAndTheTripUnknown() {
+        // A leg on day -1 or day 10,000 is not moved to day 0 or day 9,999 as a known 3.1 miles: that day and the trip are dashes.
+        let good = CostLeg(dayIndex: 0, distanceMeters: 5_000)
+        for bad in [CostLeg(dayIndex: -1, distanceMeters: 5_000), CostLeg(dayIndex: 10_000, distanceMeters: 5_000), CostLeg(dayIndex: 1, distanceMeters: -5_000)] {
+            let summary = compute([good, bad])
+            #expect(summary.legs[1].tenthsOfMiles == nil && summary.legs[1].fuelCents == nil)
+            #expect(summary.totals.tenthsOfMiles == nil && summary.totals.energyTenths == nil && summary.totals.fuelCents == nil && summary.totals.totalCents == nil)
+            #expect(summary.days.contains { $0.tenthsOfMiles == nil })
+        }
+        // Day 0 is only unknown when the stray leg lands on it; a valid day stays known.
+        let onTop = compute([good, CostLeg(dayIndex: 10_000, distanceMeters: 5_000)])
+        #expect(onTop.days[0].tenthsOfMiles == 31 && onTop.days[9_999].tenthsOfMiles == nil && onTop.days.count == 10_000)
+    }
+
+    @Test func outOfRangeStaysAreUnpricedNotClamped() {
+        #expect(LodgingCost(dayIndex: 0, nights: 1, cents: 1_000_000_000_000).cents == 1_000_000_000_000)
+        #expect(LodgingCost(dayIndex: 0, nights: 1, cents: 1_000_000_000_001).cents == nil)
+        #expect(LodgingCost(dayIndex: 0, nights: 1, cents: -1).cents == nil)
+        #expect(LodgingCost(dayIndex: 0, nights: 10_000, cents: 5).cents == 5)
+        for stay in [LodgingCost(dayIndex: 0, nights: 10_001, cents: 5), LodgingCost(dayIndex: 0, nights: -2, cents: 5),
+                     LodgingCost(dayIndex: -1, nights: 1, cents: 5), LodgingCost(dayIndex: 10_000, nights: 1, cents: 5)] {
+            #expect(stay.cents == nil && (0...10_000).contains(stay.nights) && (0...9_999).contains(stay.dayIndex))
+        }
+        #expect(LodgingCost(dayIndex: 0, nights: 10_001, cents: 5).nights == 10_000 && LodgingCost(dayIndex: 0, nights: -2, cents: 5).nights == 0)
+        // A priced stay on a bad day cannot add its price to a known total: it is unpriced, and says so.
+        let trip = compute([CostLeg(dayIndex: 0, distanceMeters: 5_000)], lodging: [LodgingCost(dayIndex: -1, nights: 1, cents: 90_000)])
+        #expect(trip.totals.lodgingCents == 0 && trip.totals.unpricedNights == 1)
+    }
+
+    @Test func absurdFiguresAreUnknownInsteadOfTrapping() {
         // Each of these overflowed an Int in the arithmetic before the bounds: 2 x the divisor in roundDiv, miles x the rate,
         // meters x 10,000, a price x the gallons, a sum of cents.
         let hugeMPG = oneLeg(meters: 281_635, vehicle: Vehicle(name: "5e16 mpg", kind: .gas, combinedMPG: 5e16))
         #expect([hugeMPG.energyTenths, hugeMPG.fuelCents] == [nil, nil] && hugeMPG.tenthsOfMiles == 1750)
         let hugeKWh = Vehicle(name: "1e15 kWh", kind: .electric, kWhPer100Miles: 1e15)
         #expect(oneLeg(meters: 281_635, vehicle: hugeKWh, fuel: FuelSettings(electricityPriceMilli: 160)).energyTenths == nil)
-        #expect(oneLeg(meters: Int.max).tenthsOfMiles == oneLeg(meters: 1_000_000_000).tenthsOfMiles)
+        // A million kilometres is 6,213,711.9 tenths of a mile; one meter more is no result.
+        #expect(oneLeg(meters: 1_000_000_000).tenthsOfMiles == 6_213_712)
+        #expect(oneLeg(meters: 1_000_000_001).tenthsOfMiles == nil && oneLeg(meters: Int.max).tenthsOfMiles == nil)
         #expect(oneLeg(meters: 281_635, fuel: FuelSettings(gasPriceMilli: Int.max)).fuelCents == nil)
         #expect(oneLeg(meters: 281_635, fuel: FuelSettings(gasPriceMilli: -1)).fuelCents == nil)
-        // A leg's own absurd price is no price of its own: the trip's applies.
-        #expect(oneLeg(meters: 281_635, price: Int.max).fuelCents == 1704)
+        // A leg's own absurd price makes that leg's cost unknown: it does not fall back to the trip's price (1704). Only no price does.
+        for price in [Int.max, -1, 10_000_001] {
+            let leg = oneLeg(meters: 281_635, price: price)
+            #expect(leg.fuelCents == nil && leg.priceMilli == nil && leg.energyTenths == 55, "\(price)")
+        }
+        #expect(oneLeg(meters: 281_635, price: 10_000_000).priceMilli == 10_000_000)
+        #expect(oneLeg(meters: 281_635, price: nil).fuelCents == 1704)
         let lodging = LodgingCost(dayIndex: Int.max, nights: Int.max, cents: Int.max)
         #expect(lodging.cents == nil && lodging.nights == 10_000 && lodging.dayIndex == 9_999)
         let huge = compute([CostLeg(dayIndex: Int.max, distanceMeters: 1)], lodging: [lodging], dayCount: Int.max)
-        #expect(huge.days.count == 10_000)
+        #expect(huge.days.count == 10_000 && huge.totals.fuelCents == nil)
     }
 
     @Test func metersFromIterAreRoundedToWholeMetersOrNoResult() {
@@ -112,9 +153,10 @@ import IterCosts
         #expect(leg(281_634.6).distanceMeters == 281_635 && leg(281_634.6).hasResult)
         #expect(leg(0.4).distanceMeters == 0 && leg(0.4).hasResult)
         #expect(leg(1_000_000_000).hasResult)
-        // Negative counts as 0, as for the Int initialiser; not finite or beyond a million kilometres is no result.
-        #expect(leg(-12.7).distanceMeters == 0 && leg(-12.7).hasResult)
-        for bad in [Double.nan, .infinity, -.infinity, 1e12, 1_000_000_001] {
+        // The Int initialiser's rules apply: below 0 after rounding, beyond a million kilometres, NaN and infinity are no result; noise
+        // that rounds to 0 is still 0.
+        #expect(leg(-0.4).hasResult && leg(-0.4).distanceMeters == 0)
+        for bad in [-12.7, -0.6, Double.nan, .infinity, -.infinity, 1e12, 1_000_000_000.6, 1_000_000_001] {
             #expect(!leg(bad).hasResult && leg(bad).distanceMeters == 0, "\(bad)")
         }
         #expect(!CostLeg(dayIndex: 0, meters: 5_000, hasResult: false).hasResult)

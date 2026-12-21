@@ -56,8 +56,10 @@ Not ported: the schedule and day grouping (Iter has `TripDays`), station medians
 because Iter owns them: driving time (`drivingShownMinutes`), the trip's number of days (`Trip.dayCount`), and how a vehicle is stored
 (touch point T2, a record mapped to and from `Vehicle`; the types here are not `Codable`).
 
-An implausible figure (an MPG or kWh above 10,000, a price above $10,000 a unit, more than a million
-kilometres, more than 9,999 days) counts as unknown or is clamped, so no input can overflow.
+An out-of-range input is unknown, never replaced by a plausible number: an MPG or kWh above 10,000, a price (the trip's or a leg's own)
+below 0 or above $10,000 a unit, or a leg with a distance below 0 or beyond a million kilometres or a day outside 0...9,999 is nil, and
+so is every day and trip figure that sums it. A stay out of range (a day outside 0...9,999, nights outside 0...10,000, a price beyond
+ten billion dollars) is unpriced. The one clamp left is `dayCount`, at 10,000. So no single figure can overflow an `Int`.
 
 ## Tests
 
