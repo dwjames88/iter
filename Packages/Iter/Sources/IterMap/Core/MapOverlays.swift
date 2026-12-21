@@ -26,6 +26,9 @@ struct MapDrawContext {
     /// The camera as it last settled. Light lines and imagery timestamps are worked out from it when it settles, never during a
     /// gesture (DESIGN.md section 10, "rules that keep the numbers").
     var visibleRegion: GeoRegion?
+    /// The clusters of trip stops at the camera's zoom, by the stop in them: a leg ends under the cluster's picture, and a leg whose
+    /// two ends are in one cluster is not drawn (DESIGN.md 3.3).
+    var stopClusters: [UUID: ClusterEngine.StopCluster] = [:]
 }
 
 /// One overlay, as a value: its identity, where it sits, and a revision that changes exactly when its drawing must.

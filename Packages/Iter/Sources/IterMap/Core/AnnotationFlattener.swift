@@ -129,19 +129,20 @@ struct AnnotationFlattener {
             let inActiveDay = trip.activeDay.map { $0 == leg.day } ?? true
             let isSelectedLeg = trip.selectedLegID == leg.id
             guard inActiveDay || isSelectedLeg, let mid = PathGeometry.midpoint(of: leg.path) else { continue }
+            let ends = trip.endStops(of: leg).map { [$0.from.stopID, $0.to.stopID] }
             if isSelectedLeg || (inActiveDay && leg.flag != nil) {
                 out.append(AnnotationSpec(
                     id: "leg-label:\(leg.id)", coordinate: mid.coordinate,
                     content: PinContent(kind: .legLabel(text: leg.durationText, flag: leg.flag, flagText: leg.flagText)),
                     title: [leg.durationText, leg.flagText].compactMap { $0 }.joined(separator: ", "), selection: nil,
-                    clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false, slidesAlong: leg.path))
+                    clusterFamily: nil, priority: .required, raisesToFront: false, isDraggable: false, slidesAlong: leg.path, legStops: ends))
             }
             if inActiveDay {
                 let bucket = Int((mid.bearing / 5).rounded()) * 5 % 360
                 out.append(AnnotationSpec(
                     id: "leg-direction:\(leg.id)", coordinate: mid.coordinate,
                     content: PinContent(kind: .legDirection(bearing: bucket)), title: "", selection: nil,
-                    clusterFamily: nil, priority: .high, raisesToFront: false, isDraggable: false))
+                    clusterFamily: nil, priority: .high, raisesToFront: false, isDraggable: false, legStops: ends))
             }
         }
         return out

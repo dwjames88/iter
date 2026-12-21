@@ -8,11 +8,10 @@ import IterModel
 /// contrast, size bucket"). Nothing here is per-place except a selected pin's name, so the cache fills with the few hundred
 /// looks a result set needs, not with one image per place.
 struct PinContent: Hashable, Sendable {
+    /// The families that show a count. A cluster of trip stops shows its stops' numbers instead (`stopCluster`).
     enum ClusterFamily: Hashable, Sendable {
         case result
         case saved
-        case stop
-        case stopOtherDay
     }
 
     struct Result: Hashable, Sendable {
@@ -30,6 +29,8 @@ struct PinContent: Hashable, Sendable {
         case dropped
         case stop(number: Int, role: StopPin.Role, otherDay: Bool)
         case cluster(ClusterFamily, count: Int, bestScore: Int?)
+        /// A cluster of trip stops: a capsule 32 high in the stop's style that names the stops in it, never how many (3.3).
+        case stopCluster(StopClusterLabel, otherDay: Bool)
         case legLabel(text: String, flag: LegValue.Flag?, flagText: String?)
         /// The bearing in degrees, rounded to a multiple of 5, so a leg's mark is one of 72 images.
         case legDirection(bearing: Int)
@@ -64,6 +65,8 @@ struct PinContent: Hashable, Sendable {
             return CGSize(width: d, height: d)
         case .cluster(let family, _, _):
             return family == .result ? PinMetrics.clusterCapsule : CGSize(width: PinMetrics.clusterCircle, height: PinMetrics.clusterCircle)
+        case .stopCluster:
+            return CGSize(width: 0, height: PinMetrics.stopClusterHeight)   // the width comes from the numbers
         case .legDirection:
             return CGSize(width: PinMetrics.legDirection, height: PinMetrics.legDirection)
         case .legLabel, .lightLabel:
@@ -80,14 +83,18 @@ struct PinContent: Hashable, Sendable {
 
     /// For a cluster, the family it stands for ("result", "saved", "stop", "stopOtherDay"); empty for anything else.
     var clusterFamilyName: String {
-        if case .cluster(let family, _, _) = kind { return String(describing: family) }
-        return ""
+        switch kind {
+        case .cluster(let family, _, _): String(describing: family)
+        case .stopCluster(_, let otherDay): otherDay ? "stopOtherDay" : "stop"
+        default: ""
+        }
     }
 
-    /// The whole bitmap, in points at the standard size bucket; nil for the labels, whose width the text decides.
+    /// The whole bitmap, in points at the standard size bucket; nil for the labels and the stop clusters, whose width the text decides.
     var canvas: CGSize? {
         if case .legLabel = kind { return nil }
         if case .lightLabel = kind { return nil }
+        if case .stopCluster = kind { return nil }
         let body = bodySize
         let width = max(body.width, hasName ? Self.nameBlock.width : 0) + padding * 2
         let height = body.height + padding * 2 + (hasName ? Self.nameBlock.height : 0)
@@ -113,7 +120,7 @@ struct PinContent: Hashable, Sendable {
         case .saved: "saved"
         case .dropped: "dropped"
         case .stop(_, _, let otherDay): otherDay ? "stop-dim" : "stop"
-        case .cluster: "cluster"
+        case .cluster, .stopCluster: "cluster"
         case .legLabel: "leg-label"
         case .legDirection: "leg-direction"
         case .lightLabel: "light-label"

@@ -31,17 +31,8 @@ import Testing
         return (session, c)
     }
 
-    /// The frames, in the view's points, of the `.required` annotations whose pictures touch the view: where the map's own
-    /// projection puts each coordinate, less its bitmap's anchor.
-    func frames(_ c: MapController) -> [(id: String, frame: CGRect)] {
-        let view = c.mapView.bounds
-        return c.mapView.annotations.compactMap { $0 as? IterAnnotation }.filter { $0.spec.priority == .required }.compactMap { a in
-            let pin = c.renderedPin(for: a.spec.content)
-            let p = c.mapView.convert(a.coordinate, toPointTo: c.mapView)
-            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
-            return frame.intersects(view) ? (a.spec.clusterMembers.map { "cluster:\($0.count):\(a.spec.content.clusterFamilyName)" } ?? a.annotationID, frame) : nil
-        }
-    }
+    /// The frames, in the view's points, of the `.required` annotations whose pictures touch the view.
+    func frames(_ c: MapController) -> [(id: String, frame: CGRect)] { c.drawnFrames() }
 
     /// The pairs of drawn annotations that overlap by more than `tolerance` points both ways.
     func overlaps(_ c: MapController, tolerance: Double = 2) -> [String] {
@@ -63,6 +54,7 @@ import Testing
     @Test func noTwoDrawnAnnotationsOverlapByMoreThanTwoPointsAtFiveCameraPositions() {
         let (session, c) = controller(phone)
         _ = session
+        defer { c.tearDown() }
         let handle = MapDebugHandle(controller: c)
         handle.seedPins(count: 2000, center: Fixtures.moab, span: 0.5, mix: .mixed)
         for (centre, span) in fiveCameras() {
@@ -81,6 +73,7 @@ import Testing
     @Test func theSampleTripsLabelsAndStopsDoNotOverlapAtFiveCameraPositions() {
         for size in [phone, CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
             let (session, c) = controller(size)
+            defer { c.tearDown() }
             session.layers.trip = Fixtures.sampleTrip()
             MapDebugHandle(controller: c).seedPins(count: 2000, center: Fixtures.moab, span: 0.5, mix: .mixed)
             for (centre, span) in fiveCameras() {
@@ -104,6 +97,7 @@ import Testing
         for size in [CGSize(width: 466, height: 678), CGSize(width: 1280, height: 820)] {
             let (session, c) = controller(size)
             _ = session
+            defer { c.tearDown() }
             let handle = MapDebugHandle(controller: c)
             // 2.5 km up over a 4 km square, at 0, 55 and 60 degrees (the phone's view takes 35 at most from there), and 250 m up
             // over a 500 m square at 65 and 70 degrees and the most the map takes, 75: 2,000 pins either way.

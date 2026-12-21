@@ -88,7 +88,7 @@ final class IterAnnotationView: MKAnnotationView {
         if centerOffset != rendered.centerOffset { centerOffset = rendered.centerOffset }
         let mode: MKAnnotationView.CollisionMode
         switch content.kind {
-        case .saved, .dropped, .stop, .legDirection, .cluster(.saved, _, _), .cluster(.stop, _, _), .cluster(.stopOtherDay, _, _):
+        case .saved, .dropped, .stop, .legDirection, .cluster(.saved, _, _):
             mode = .circle
         default:
             mode = .rectangle

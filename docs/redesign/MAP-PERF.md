@@ -453,6 +453,91 @@ not move them (stops are placed first and never kept clear of labels, so that no
 trip geometry, an overlap P7 counts and this layer cannot fix. At the same camera 84 % of the results are in clusters whose seed is
 off the visible rect (`their-count=252` against `covered=1585`): see "Open", saved places packing the phone's screen.
 
+## The map in the running shell: F1 to F6 (20 December, evening)
+
+The lead saw the map in the iPhone shell on the Simulator and found five faults that are the map's. Each is fixed in the package and
+proved by package tests that ran on macOS; none of the Simulator proofs could be taken, because the Mac's console session ended at
+11:17 (see "Not verified"). The camera rules still run in `MapSession`, which has no MapKit; the picture sizes are `MapPicture`.
+
+| | Fault | What changed | Proof (package tests, macOS) |
+|---|---|---|---|
+| F1 | A cluster of trip stops looked like a stop: "7", "3", "2" were numbers and counts alike | A stop cluster, active day or other day, is a capsule 32 high in the stop's style naming its members' numbers, never a count: a range ("3–5"), a list ("2, 7"), at most three numbers, else the first two and "+N" ("2, 5 +2"); a lodging or start place adds its symbol once, and a cluster of only those is the symbol alone. Saved and result clusters keep their count. VoiceOver "Stops 3 to 5", "Stops 2 and 7". `StopClusterLabel`, `PinContent.Kind.stopCluster`, drawn by `StopClusterPin` | `StopClusterLabelTests` (ranges, lists, +N, symbols, symbols alone, spoken), `StopClusterTests.aClusterOfStopsNamesItsStopsAndNeverCountsThem`, `anOtherDaysClusterIsTheSameCapsuleInItsDimStyle`, `aStopClustersPictureIsACapsule32HighWithoutACount`, `theFootprintHoldsTheWidestLabelTheCapsuleMakes`, `MapPictureTests.aStopAndTheWidestStopClusterFitTheirFootprint` |
+| F2 | Legs dangled: an absorbed stop's leg ended in empty map | **What I chose:** the cluster stays at its seed (the clusterer's guarantee that no two groups overlap is computed there, and a centroid would break it), and a leg's end at a stop that is in a cluster is re-ended at the cluster's coordinate: the cluster's coordinate is added to that end of the path and the picture, which is above the line, hides the join. A routed polyline keeps every point it has; only its ends are added to, so the rule holds for road paths in phase 2 unchanged. A leg whose two stops are in one cluster has no path, and its label and direction mark are dropped. The ends of a leg are its `fromStopID`/`toStopID` when it has them (`LegValue`, additive, default nil) else the stops nearest the ends of its path within 300 m (`TripLayer.endStops(of:)`) | `StopClusterTests.noDrawnLegEndsInEmptyMap` (the sample trip, seven cameras from 3° to 0.1°, a phone and a Mac window: every end of every route line that is in view lies under a stop's or a cluster's picture; it fails without the re-ending, checked), `aLegInsideOneClusterIsNotDrawnAndNeitherAreItsLabelAndMark`, `aLegFromAClusterEndsAtTheClustersPictureNotAtItsOwnStop`, `theEndsOfALegAreFoundByIdOrByTheNearestStop` |
+| F3 | Results not framed: a coordinate on screen was taken for a pin on screen | In rules 2, 3, 4, 5 and 7 a pin is visible when the whole picture (`MapPicture` footprint around the coordinate) lies inside the framing area with 8 pt to spare. The session knows no clusters, and needs none: a cluster is drawn at its seed, a member, the framing area is convex, and every footprint is the widest the pin or its cluster can be, so a cluster clears the area when its members do. Every fit (6, 7, 8, 9, 13) now carries `CameraCommand.pictureMargin` (footprint plus 8) which the host adds to the framing insets as edge padding (it yields where it would leave under a third of the view), so the pictures end where the rules say they are visible | `MapSessionFramingTests` (a result 30 pt inside the edge is not visible, 45 is; under the sheet's inset; under the control cluster; the top and the tail differ; a selected pin needs the 8 pt; a stop picture cut at the edge refits), `CameraFramingHostTests.resultsAtTheEdgeAreFramedBecauseTheirPicturesAreCutNotOnlyTheirCoordinates` (a real `MKMapView`: the pictures cut by the edge before, inside the framing area with 8 pt after, and asked again it does not move), `MapPictureTests` (each footprint holds the drawn picture; found the selected footprint 4 pt short and without room for a name above) |
+| F5 | The mark sat about 22 pt above the sheet, not 10 | **Measured, not applied** (below) | none: needs a Simulator |
+| F6 | A command sent before the map had a size and its insets fitted the wrong region | `MapSession` holds a command until the map can run it (`isMapReady`: a size, and the shell's insets declared, `setInsets(.zero)` if nothing covers the map), then releases the latest of each reason in order (`releasedCommands`; a later region or fit drops the earlier relative commands). No shell has to wait: PhoneShell2's own wait for both is no longer needed. The host runs the batch | `MapSessionFramingTests.aFitSentBeforeTheFirstLayoutLandsAfterIt`, `theInsetsFirstAndThenTheSizeAlsoReleases`, `noInsetsAtAllIsDeclaredWithZeroInsets`, `aSecondCommandOfTheSameReasonSentMeanwhileReplacesTheFirst`, `zoomsSentMeanwhileCollapseToTheLatest`, `commandsOfDifferentReasonsAreReleasedInOrderAndAWholeCameraCommandUndoesTheEarlierOnes`; `CameraFramingHostTests.aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt` (a real map: nothing runs with no size, nothing with a size and no insets, one command after both), `aSecondCommandSentMeanwhileReplacesTheFirstAndRunsOnce` |
+| Rule 6 | Does opening a trip frame every stop's picture? | Yes now, and tested: it did not before (the fit asked for the coordinates only) | `CameraFramingHostTests.aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt`: every drawn stop and stop cluster frame is inside the framing area with 8 pt to spare, and every stop is that far inside that its widest cluster fits; `MapSessionFramingTests.openingATripAsksTheHostForRoomForEveryStopsPicture` |
+
+Rule 1 (first launch at 60 km) does not frame saved places, as the lead said, and is left.
+
+**F5, measured on one runtime.** Probe `-IterMapProbeMark YES` (no pins, no route, the sheet stand-in 84 high and 10 in from the edge,
+so its top is 94 above the bottom; iPhone 17 Pro, iOS 26.5, 402 x 874, `directionalLayoutMargins.bottom` read back 104): the mark's
+ink (the lowest dark pixel of the logo and the Legal link; `docs/redesign/map-perf/ink.py` reads it from the screenshot, with `png.py` beside it, no libraries needed) ends **112.0 pt above the
+screen's bottom edge, 8.0 pt above the margin**, so the gap to the sheet is **18.0 pt**, not 10 (the real shell's trip shot reads
+18.7 by the sheet's luminance step; the lead's 22 was read off the picture). MapKit's views for it: `MKAppleLogoLabel`, frame
+(10, 733.9, 50.2 x 39.1), whose bottom is 101 above the screen's bottom (3 pt inside the margin), and `MKAttributionLabel`, the Legal
+link, frame (70.2, 749.3, 28.6 x 10.7), whose bottom is 114 above it (10 pt above the margin): neither frame is the ink, so a reading
+of the frames would itself be a constant. **iOS 27.2: not measured. iPad: not measured.** With 8 pt the policy would give a margin of
+96 on Home and 196 in Go (`markGapAboveSheet - 8`). It is not applied: the figure is from one runtime, and MapKit's public API does
+not say where the mark's ink is, so a run-time reading would have to find the logo's and the link's views in the map's view tree.
+The tree on 26.5 is two direct subviews of the map view; whether it is on 27.2 is what the other measurements decide. The code
+(`MapInsetsPolicy.phone`) is as it was: margin 104 on Home, 204 in Go.
+
+**Pictures.** All on the iPhone 17 Pro, iOS 26.5, light, the small sheet, `build/mapperf/shots2/`: the trip with `-IterShell new -IterPanel trip`
+(before: `before-trip-small.png`) and Results with `-IterPanel results -IterFindQuery "viewpoints near Canyonlands"` (before:
+`before-results-small.png`), the tree at ec0f0f88.
+- *Trip, before:* five red circles "7", "3", "2", "3", "2" that are numbers and counts alike, a dotted stub standing in empty map
+  above the west "2" and another beside the "3" by Moab, and the Apple Maps mark 18.7 pt above the sheet.
+- *Trip, after* (`after-trip-small.png`, the tree at 44aaebe9, before the capsule-width fix): capsules "1 🛏" (lodging and stop 1) and "4, 6…" with
+  a bed, and a plain stop "3"; every leg runs into a picture and none stands in empty map; the trip is framed wider than before, to
+  keep each picture inside the area with 8 pt (the whole trip with Salt Lake City in view). The second capsule is cut to "4, 6…":
+  the capsule was capped at 84 wide and truncated its text, found in this shot and fixed in 1fc5e71e (never truncates, up to 120),
+  which the Simulator has not seen. The mark is where it was (F5 not applied).
+- *Results, before:* the "2" cluster is cut in half by the left edge, and the camera did not move.
+- *Results, after:* not taken (the session ended first).
+
+## Not verified: needs a logged-in Mac
+
+The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
+`xcrun simctl` answers "Unable to lookup com.apple.CoreSimulatorService in the bootstrap". Nothing below needs more than a login;
+nothing needs the real app. In order, from `~/Developer/Active/Iter-wt-c1` on branch `redesign-mapperf`:
+
+1. `ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios-package.sh IterMapTests` and `scripts/test-ios-package.sh IterMapTests` (iOS 27.2):
+   the whole `IterMapTests` target on both runtimes (Swift Testing runs the whole target). The new tests are in it.
+2. `ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios-package.sh IterFeaturesTests` and `scripts/test-ios-package.sh IterFeaturesTests`:
+   the Map tests (`MapSessionTests`, `MapSessionFramingTests`, `ModelLayersTests`) on both runtimes; the whole target runs.
+3. The mark on iOS 27.2 and on the iPad, one command each, then the ink and the gap from the screenshot (the figures are the
+   `directionalLayoutMargins.bottom` the probe prints, the ink's height above the bottom, and the difference):
+   `ITER_SHOT_RUNTIME="iOS 27.2" scripts/shot-ios.sh --wait-for "mark map bounds" --settle 6 iphone light /tmp/mark-272.png -IterMapProbe YES -IterMapProbeMark YES -IterMapProbeSample NO -IterMapProbeRoute NO -IterMapProbeControls NO -IterMapCamera 38.57,-109.55,0.5`
+   and the same with `ipad dark` for the iPad (kind `ipad`, its own runtime, 26.5), then
+   `python3 -I docs/redesign/map-perf/ink.py /tmp/mark-272.png 3 94` (the scale and the sheet stand-in's top, 94, as on the iPhone; on the
+   iPad read the scale from the screenshot's width over the logged `bounds`). The iPhone 26.5 figures to compare are 104 and 112.0.
+   If the three padding figures agree within 1 pt a constant is defensible; if they do not, the run-time reading is needed first.
+4. The "after" shots, the final build (the trip, then Results), each opened and compared with the "before" pictures above:
+   `ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/mapperf/shots2/after-trip-small.png -IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterPanel trip -IterSheetDetent small`
+   `ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh --no-build iphone light build/mapperf/shots2/after-results-small.png -IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterShell new -IterPanel results -IterFindQuery "viewpoints near Canyonlands" -IterSheetDetent small`
+   (`scripts/shot-ios.sh` shares one simulator per runtime with the iOS shell worker; run it when that worker is not.) What to look
+   for: capsules that name stops and are never cut; no leg ending in empty map; Results framed with the pair of results inside the
+   area; the trip's stops' pictures 8 pt or more from the edges.
+5. The Mac, once the screen is unlocked and the machine idle: the overlap counts and the gate that were already waiting
+   (`scripts/bench-pins.sh --gate`, `scripts/bench-pins.sh --probe -n 3 0` with `-IterMapProbeBare mapkit|iter|swiftui`, the live Mac
+   P7 dump: `build/mapperf/p7.sh mac` is in a worker's scratch, the five cameras are in "Leg labels") and
+   `scripts/bench-pins.sh --ios --gate` on both runtimes.
+
+**A separate finding: `IterMapTests` cannot run whole on this Mac now, and it is not this branch's change.** Since the console session
+ended, a whole-target run of `IterMapTests` dies with SIGTRAP: `MKAnnotationManager dequeueReusableAnnotationRepresentationWithIdentifier:` makes
+an `MKMarkerAnnotationView`, whose `-[NSView setFrameSize:]` fails AppKit's geometry validation (`_NSViewValidateGeometry`), on a map that a
+finished test left behind, when a later test lets the run loop turn. **The untouched tree (`ec0f0f88`, checked in a scratch worktree) dies
+the same way**, so it is the session, not the change. Run one process per suite, 20 of the 23 suites pass that way (summary lines in the
+report; `MacHostTests` too), and three older suites (`MapControllerTests`, `MapDebugHandleTests`, `MapPerformanceTests`) still crash for
+12 of their 33 tests even one test at a time: the tests that put annotations on a map and finish, which in a logged-in session are
+fine (the whole target was 182 green on the Mac, iOS 27.2 and iOS 26.5 before). My own host tests end with `MapController.tearDown()`
+(empty the map), which is enough for them. The command to confirm, on a logged-in Mac: `swift test -j 2 --filter IterMapTests`.
+
+What each fix has and lacks: **F1, F2, F3, F6 and rule 6 have package tests on macOS (the real `MKMapView`, no window, the map's own
+projection) and lack iOS runs of the same tests and the Simulator pictures; F5 has one measurement and no fix.** The macOS tests do not
+show MapKit's own layout of the views (a test process does not move a view for a later camera), which is the picture's job.
+
 ## Open, and not done
 
 - **The gate on a quiet machine.** Not measured (status at the top). Run `scripts/bench-pins.sh --gate`, `--ios --gate` and
@@ -493,6 +578,25 @@ off the visible rect (`their-count=252` against `covered=1585`): see "Open", sav
     and not in `IterFeatures`.
   - Section 10, P7's test column: "a package test puts each annotation where the map's own projection puts its coordinate and
     finds overlaps (in a test process MapKit does not move a view for a later camera), and the probe's dump reads the live frames".
+  - **F1**, 3.2, the table. Replace the row "Saved or stop cluster" by two: "**Saved cluster** | circle 32 | the saved place's style
+    with the count | tap zooms | made by the model-side clusterer" and "**Stop cluster** (active day and other days) | capsule 32 high |
+    the stop's style (the same fill, `footnote` bold white), naming the stops in it and never how many: consecutive numbers as a range
+    ("3–5", en dash), otherwise listed ("2, 7"), at most three numbers, then the first two and "+N" ("2, 5 +2"); a member with no
+    number (the lodging, the start place) adds its symbol once after the numbers, and a cluster of only such members is that symbol
+    alone | tap zooms; VoiceOver "Stops 3 to 5", "Stops 2 and 7" | made by the model-side clusterer". The Result cluster row's
+    last column: "made by the model-side clusterer". The reason, for 3.3: a count on a stop cluster reads as a stop's number.
+  - **F2**, 3.3, a new point 7: "No drawn leg ends in empty map. At every zoom each end of a drawn leg lies under the picture of a
+    stop or of a stop cluster. A leg whose end is a stop in a cluster runs to the cluster's coordinate (the cluster is drawn at its
+    first member), and a leg whose two stops are in one cluster is not drawn, nor are its direction mark and its label."
+  - **F3**, 3.6, after the table: "**Visible means the whole picture.** In rules 2, 3, 4, 5 and 7 a pin is visible when its whole
+    picture, or the picture of the cluster that holds it, lies inside the framing area with at least 8 pt to spare: a coordinate on
+    screen is not a pin on screen. Every fit (rules 6, 7, 8, 9 and 13) keeps the same room free at the edges, so the pictures end
+    inside the framing area." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
+  - **F6**, 3.6, the first paragraph: "A command sent before the map has a size and the shell has said what covers it is held, and the
+    latest command of each reason is sent when it has both. A shell with nothing over the map says so with zero insets."
+  - **F5**, 3.7, the iPhone row, once the figures are in: "the mark's ink sits 10 pt above the sheet's lowest resting position;
+    MapKit pads the mark inside its margin (8 pt on iOS 26.5, measured), so the margin is given less that padding, read from the map at
+    run time". Not to be written before 27.2 and the iPad are measured and the run-time reading exists.
 
 ## The three leads the previous worker left
 

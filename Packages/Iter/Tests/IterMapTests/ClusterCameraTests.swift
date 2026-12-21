@@ -89,6 +89,7 @@ import Testing
     @Test func aClustersIdentityIsItsSeedsAndSurvivesTurningTheMap() throws {
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
+        defer { c.tearDown() }
         c.mapView.frame = CGRect(origin: .zero, size: phone)
         c.mapView.setCamera(MKMapCamera(lookingAtCenter: MapKitBridge.coordinate(Fixtures.moab), fromDistance: 20_000, pitch: 55, heading: 0), animated: false)
         MapDebugHandle(controller: c).seedPins(count: 2000, center: Fixtures.moab, span: 0.4, mix: .results)

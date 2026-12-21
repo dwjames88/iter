@@ -5,6 +5,13 @@ import IterMap
 import IterModel
 import MapKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+typealias PlatformView = NSView
+#else
+import UIKit
+typealias PlatformView = UIView
+#endif
 
 /// `-IterMapProbe YES` (render copy, Debug and `ITER_RIG` builds): the app's one window shows only the new map layer, `IterMapView`
 /// over a `MapSession`, with the control cluster, sample pins, a sample route and a searched area, so the map can be seen and
@@ -30,6 +37,7 @@ import SwiftUI
 /// | `-IterMapProbeRoute NO` | no route and no area (to measure what they cost); `lines`, `stops` or `area` draws only that part |
 /// | `-IterMapProbeControls NO` | no control cluster (to measure what the glass costs) |
 /// | `-IterMapProbeSample YES\|NO` | the sample pins (default: yes unless pins are seeded or the pan is measured) |
+/// | `-IterMapProbeMark YES` | logs where the Apple Maps mark and the Legal link are: the map view's subviews in its bottom 260 pt (class names for the log only), the margins it was given, and the sheet stand-in's top, to measure the gap above the sheet (3.7, G36) |
 /// | `-IterMapProbeBare mapkit\|iter\|swiftui` | not our map: a bare `MKMapView` in an `NSViewRepresentable`/`UIViewRepresentable` with nothing of ours on it (`mapkit`: MapKit's defaults; `iter`: the explore mode's configuration, `MapConfigurations`), or SwiftUI's `Map` (`swiftui`, what the current app draws). Panned by `PanBench`, the driver the current app is panned by. The reference for what a hosted `MKMapView` can do on this display |
 ///
 /// Sample pins and the seeded ones never mix: seeding replaces the sample pins. The route and the area stay at every pin count, so
@@ -88,6 +96,35 @@ enum MapProbe {
     }
 
     static let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+
+    /// Where the mark and the Legal link are: every view of the map's own, near its bottom edge, in the map view's coordinates, with
+    /// the margins it was given. The class names are for reading the log, nothing here calls or reads anything private.
+    @MainActor static func logMark(_ map: MKMapView) {
+        #if os(macOS)
+        let given = "additionalSafeAreaInsets=\(map.additionalSafeAreaInsets) safeAreaInsets=\(map.safeAreaInsets)"
+        #else
+        let given = "directionalLayoutMargins=\(map.directionalLayoutMargins) layoutMargins=\(map.layoutMargins) safeAreaInsets=\(map.safeAreaInsets)"
+        #endif
+        log("mark map bounds=\(map.bounds.size) \(given)")
+        func walk(_ view: MKMapView, _ v: PlatformView, _ depth: Int) {
+            for sub in v.subviews {
+                #if os(macOS)
+                let frame = map.convert(sub.bounds, from: sub)
+                let hidden = sub.isHidden
+                let label = sub.accessibilityLabel() ?? ""
+                #else
+                let frame = map.convert(sub.bounds, from: sub)
+                let hidden = sub.isHidden || sub.alpha < 0.01
+                let label = sub.accessibilityLabel ?? ""
+                #endif
+                if frame.maxY > map.bounds.height - 260, frame.width < 320, frame.height < 90, frame.width > 1 {
+                    log("mark view \(String(describing: type(of: sub))) frame=\(frame) bottom-gap-to-view=\(map.bounds.height - frame.maxY)\(hidden ? " hidden" : "") label=\"\(label)\" depth=\(depth)")
+                }
+                if depth < 4 { walk(view, sub, depth + 1) }
+            }
+        }
+        walk(map, map, 0)
+    }
 
     /// The explore mode's `MKMapConfiguration`, as `IterMap` makes it (`MapConfigurations` is internal to the package: rebuilt here
     /// from the same public MapKit calls, so the bare map can be given exactly what ours has).
@@ -368,6 +405,10 @@ struct MapProbeView: View {
             handle.setCamera(center: c, span: zoom)
         }
         if let heading = config.heading { session.rotate(to: heading) }
+        if MapProbe.value("-IterMapProbeMark")?.lowercased() == "yes" {
+            try? await Task.sleep(for: .seconds(2))   // the mark lays itself out after the first tiles
+            MapProbe.logMark(handle.mapView)
+        }
         detail += " pins=\(handle.annotationCount) route=\(config.route) controls=\(config.controls) mode=\(config.mode.rawValue)"
         let m = session.insets.mark
         #if os(macOS)

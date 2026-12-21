@@ -64,6 +64,8 @@ import AppKit
     @Test func theControlsReachTheMapOnlyThroughTheSession() {
         // A tap on each control is a call on the session; the cluster has no map view to call.
         let session = MapSession()
+        session.viewportChanged(MapViewport(width: 400, height: 800))
+        session.setInsets(.zero)
         session.locationButtonTapped()
         #expect(session.command?.reason == .locationButton && session.tracking == .follow)
         session.zoomIn()

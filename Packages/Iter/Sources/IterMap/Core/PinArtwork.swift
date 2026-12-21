@@ -40,6 +40,7 @@ struct PinArtwork: View {
             stopGlyph(number: number, role: role, color: otherDay ? .white : palette.onAccent)
         }
         case .cluster(let family, let count, let best): ClusterPin(family: family, count: count, best: best, palette: palette)
+        case .stopCluster(let label, let otherDay): StopClusterPin(label: label, otherDay: otherDay, palette: palette)
         case .legLabel(let text, let flag, let flagText): LabelCapsule(palette: palette) {
             if let flag {
                 Image(systemName: flag == .tight ? "exclamationmark.triangle" : "xmark.circle")
@@ -224,13 +225,35 @@ private struct ClusterPin: View {
             .background(Capsule().fill(palette.plate))
             .overlay(Capsule().strokeBorder(palette.ink, lineWidth: PinMetrics.clusterOutline))
             .background(Capsule().fill(palette.casing).padding(-PinMetrics.halo))
-        case .saved, .stop, .stopOtherDay:
-            Circle().fill(family == .stopOtherDay ? palette.inactive : palette.accent)
+        case .saved:
+            Circle().fill(palette.accent)
                 .frame(width: PinMetrics.clusterCircle, height: PinMetrics.clusterCircle)
-                .overlay(Text(count, format: .number).font(.footnote.bold()).monospacedDigit()
-                    .foregroundStyle(family == .stopOtherDay ? Color.white : palette.onAccent))
+                .overlay(Text(count, format: .number).font(.footnote.bold()).monospacedDigit().foregroundStyle(palette.onAccent))
                 .background(Circle().fill(palette.casing).padding(-PinMetrics.selectedRing))
         }
+    }
+}
+
+/// A cluster of trip stops: a capsule 32 high in the stop's style (the same fill, `footnote` bold white) that names the stops in it,
+/// "3–5" or "2, 7" or "2, 5 +2", never how many, and after the numbers the symbol of a lodging or a start place in it.
+private struct StopClusterPin: View {
+    let label: StopClusterLabel
+    let otherDay: Bool
+    let palette: PinPalette
+
+    var body: some View {
+        let ink: Color = otherDay ? .white : palette.onAccent
+        HStack(spacing: 4) {
+            if !label.text.isEmpty { Text(verbatim: label.text).font(.footnote.bold()).monospacedDigit() }
+            ForEach(label.symbols, id: \.self) { Image(systemName: $0).font(.footnote.bold()) }
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, PinMetrics.stopClusterPadding)
+        .fixedSize(horizontal: true, vertical: true)   // never "4, 6…": the numbers are the point
+        .frame(minWidth: PinMetrics.stopClusterHeight, minHeight: PinMetrics.stopClusterHeight)
+        .background(Capsule().fill(otherDay ? palette.inactive : palette.accent))
+        .overlay { if palette.increasedContrast { Capsule().strokeBorder(palette.ink, lineWidth: 1) } }
+        .background(Capsule().fill(palette.casing).padding(-PinMetrics.selectedRing))
     }
 }
 

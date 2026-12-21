@@ -29,8 +29,11 @@ public final class MapSession {
 
     // MARK: Camera
 
-    /// The latest command. The host runs a command once, by `serial`.
+    /// The latest command released to the host. The host runs a command once, by `serial`.
     public private(set) var command: CameraCommand?
+    /// The commands the host has not seen yet, oldest first: one, or, when the map first became ready, the latest of each reason that
+    /// was sent before. `command` is the last of them. The host runs those with a serial it has not run.
+    public private(set) var releasedCommands: [CameraCommand] = []
     /// Written by the host when the camera settles. Read it for "has the map moved off the searched area"; do not read it from a
     /// representable's update pass, or the write-back will re-run it.
     public private(set) var visibleRegion: GeoRegion?
@@ -46,15 +49,21 @@ public final class MapSession {
     public private(set) var isFollowingGo = false
 
     /// What a selected pin and its name occupy around its coordinate, so "inside the framing area" means the whole of it (3.7,
-    /// acceptance 2). The defaults cover the widest selected plate with a two-line name under it.
+    /// acceptance 2). The defaults cover the widest selected plate with a two-line name under it (`IterMapTests` hold them to the
+    /// drawn picture), and over it while light direction is drawn.
     public var selectedFootprint = MapSession.defaultSelectedFootprint
-    public static let defaultSelectedFootprint = MapEdgeInsets(top: 42, leading: 80, bottom: 50, trailing: 80)
+    public static let defaultSelectedFootprint = MapEdgeInsets(top: 46, leading: 88, bottom: 50, trailing: 88)
+    /// The same while the light-direction rays are drawn: the name is above the plate then, so the room is above.
+    public static let nameAboveSelectedFootprint = MapEdgeInsets(top: 78, leading: 88, bottom: 50, trailing: 88)
 
     /// Where the map host keeps its one map for this session, so that however often SwiftUI rebuilds the representable the window
     /// still has exactly one `MKMapView` (DESIGN.md 3.7 acceptance 1). Opaque here: this type imports no MapKit.
     @ObservationIgnored public var hostStorage: AnyObject?
 
     @ObservationIgnored private var nextSerial = 1
+    /// Commands sent before the map could run them, the latest of each reason.
+    @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
+    @ObservationIgnored private var insetsDeclared = false
     @ObservationIgnored private var goLastFrame: (at: Date, you: Coordinate)?
 
     public init(mode: MapMode = .explore) {
@@ -101,6 +110,7 @@ public final class MapSession {
     /// The map view's size changed.
     public func viewportChanged(_ new: MapViewport) {
         if viewport != new { viewport = new }
+        releaseHeldCommands()
     }
 
     /// The camera settled (the end of a gesture or of an animation). A user's gesture stops Go following.
@@ -126,6 +136,8 @@ public final class MapSession {
     /// The surfaces over the map changed. If the framing area changed and a pin is selected, runs rule 5: the smallest pan that
     /// uncovers it. Nothing moves when nothing is selected, or when the pin is still inside.
     public func setInsets(_ new: MapInsets) {
+        insetsDeclared = true
+        defer { releaseHeldCommands() }
         guard new != insets else { return }
         let framingChanged = new.framing != insets.framing
         insets = new
@@ -135,9 +147,39 @@ public final class MapSession {
 
     // MARK: Internals shared with the rules
 
-    func issue(_ reason: CameraReason, _ action: CameraAction) {
-        command = CameraCommand(serial: nextSerial, reason: reason, action: action)
+    /// Whether the map can run a command: it has a size, and its shell has said what covers it (`setInsets`, with zero insets if
+    /// nothing does). A fit run before either lands on the wrong region, so until then commands are held.
+    public var isMapReady: Bool { !viewport.isEmpty && insetsDeclared }
+
+    /// Sends a command: to the host at once when the map is ready, else held, and a command of the same reason sent meanwhile
+    /// replaces it.
+    func issue(_ reason: CameraReason, _ action: CameraAction, margin: MapEdgeInsets = .zero) {
+        let new = CameraCommand(serial: nextSerial, reason: reason, action: action, pictureMargin: margin)
         nextSerial += 1
+        if isMapReady {
+            command = new
+            releasedCommands = [new]
+        } else {
+            held[reason] = new
+        }
+    }
+
+    /// The map became ready: the latest command of each reason goes to the host, oldest first. One that a later whole-camera command
+    /// (a region or a fit) would undo is dropped: the camera it left is the camera the later one sets.
+    private func releaseHeldCommands() {
+        guard isMapReady, !held.isEmpty else { return }
+        let all = held.values.sorted { $0.serial < $1.serial }
+        held = [:]
+        func setsWholeCamera(_ c: CameraCommand) -> Bool {
+            switch c.action {
+            case .setRegion, .fit: true
+            default: false
+            }
+        }
+        let lastWhole = all.last(where: setsWholeCamera)?.serial ?? 0
+        let batch = all.filter { $0.serial >= lastWhole }
+        command = batch.last
+        releasedCommands = batch
     }
 
     var projection: MapProjection? {

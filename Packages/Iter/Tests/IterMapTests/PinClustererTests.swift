@@ -23,12 +23,12 @@ import Testing
     }
 
     func clusterer(_ items: [PinClusterer.Item], obstacles: [PinClusterer.Obstacle] = []) -> PinClusterer {
-        PinClusterer(items: items, footprints: footprints, obstacles: obstacles)
+        PinClusterer(items: items, footprints: footprints, obstacles: obstacles, singles: ClusterFootprints.singles(factor: 1))
     }
 
-    /// Where a group's picture is, in points from the tests' origin: its family's footprint around the seed.
+    /// Where a group's picture is, in points from the tests' origin: its family's footprint around the seed (a lone place's own picture).
     func rect(_ g: PinClusterer.Group) -> CGRect {
-        let f = footprints[g.family]!
+        let f = (g.count == 1 ? ClusterFootprints.singles(factor: 1)[g.family] : nil) ?? footprints[g.family]!
         return CGRect(x: (g.x - Camera.centre.x) / Camera.mapPointsPerPoint + f.minX, y: (g.y - Camera.centre.y) / Camera.mapPointsPerPoint + f.minY,
                       width: f.width, height: f.height)
     }
@@ -137,7 +137,8 @@ import Testing
     }
 
     func placed(_ labels: [PinClusterer.Label], items: [PinClusterer.Item] = [], obstacles: [PinClusterer.Obstacle] = []) -> PinClusterer.Level {
-        PinClusterer(items: items, footprints: footprints, obstacles: obstacles, labels: labels).level(bucket: Camera.bucket)
+        PinClusterer(items: items, footprints: footprints, obstacles: obstacles, labels: labels, singles: ClusterFootprints.singles(factor: 1))
+            .level(bucket: Camera.bucket)
     }
 
     @Test func aLabelStaysAtTheMiddleOfItsLegWhenNothingIsInTheWay() {
@@ -151,7 +152,7 @@ import Testing
         let leg = label(100, from: -200, 0, length: 400)
         let level = placed([leg], items: [item(0, 10, 0, family: "stop")])
         let at = try! #require(level.labels.first)
-        let stop = CGRect(x: 10 - 20, y: -20, width: 40, height: 40)
+        let stop = CGRect(x: 10 - 18, y: -18, width: 36, height: 36)   // a lone stop is a circle 28 and its halo
         #expect(!rect(at).intersects(stop), "the label at \(rect(at)) covers the stop at \(stop)")
         #expect(abs(at.y - leg.preferred.y) < 1, "it stays on the leg")
         #expect(abs(at.x - leg.preferred.x) / Camera.mapPointsPerPoint < 80, "and does not go farther than it must")
@@ -163,7 +164,7 @@ import Testing
         let stops = [item(0, -30, 0, family: "stop"), item(1, 30, 0, family: "stop")]
         let level = placed([leg], items: stops)
         let at = try! #require(level.labels.first)
-        let covered = [(-30.0, 0.0), (30.0, 0.0)].map { CGRect(x: $0.0 - 20, y: $0.1 - 20, width: 40, height: 40) }
+        let covered = [(-30.0, 0.0), (30.0, 0.0)].map { CGRect(x: $0.0 - 18, y: $0.1 - 18, width: 36, height: 36) }
         #expect(covered.allSatisfy { !rect(at).intersects($0) }, "the label at \(rect(at)) covers a stop")
         #expect(abs(at.y - leg.preferred.y) / Camera.mapPointsPerPoint > 20, "it is beside the leg, not on it")
         #expect(abs(at.y - leg.preferred.y) / Camera.mapPointsPerPoint < 120, "and near it")
@@ -177,7 +178,7 @@ import Testing
         let at = level.labels.map { rect($0) }
         #expect(at.count == 2 && !at[0].intersects(at[1]))
         #expect(at.allSatisfy { !$0.intersects(CGRect(x: -64, y: 14, width: 128, height: 52)) })
-        #expect(at.allSatisfy { !$0.intersects(CGRect(x: -20, y: -20, width: 40, height: 40)) })
+        #expect(at.allSatisfy { !$0.intersects(CGRect(x: -18, y: -18, width: 36, height: 36)) })
     }
 
     @Test func aLabelMayCoverADirectionMarkAndResultsKeepClearOfTheLabel() {
@@ -185,7 +186,8 @@ import Testing
         var mark = obstacle(0, 0, width: 28, height: 28)   // a direction mark yields: the label stays where it prefers
         mark.yieldsToLabels = true
         let results = scatter(600, width: 500, height: 300)
-        let level = PinClusterer(items: results, footprints: footprints, obstacles: [mark], labels: [leg]).level(bucket: Camera.bucket)
+        let level = PinClusterer(items: results, footprints: footprints, obstacles: [mark], labels: [leg], singles: ClusterFootprints.singles(factor: 1))
+            .level(bucket: Camera.bucket)
         #expect(level.labels.first.map { $0.x == leg.preferred.x && $0.y == leg.preferred.y } == true)
         let at = rect(level.labels[0])
         for g in level.groups { #expect(!rect(g).intersects(at), "a result group at \(rect(g)) covers the label") }

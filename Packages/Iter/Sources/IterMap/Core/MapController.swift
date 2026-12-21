@@ -113,6 +113,7 @@ public final class MapController: NSObject {
         var environment: PinEnvironment
         var region: GeoRegion?
         var providerRevision: Int
+        var stopClusters: [UUID: ClusterEngine.StopCluster]
     }
 
     private var providerRevision = 0
@@ -228,7 +229,7 @@ public final class MapController: NSObject {
         applyAnnotations(layers: layers, selection: selection, region: region)
         applyOverlays(layers: layers, selection: selection, mode: session.mode,
                       region: overlayProviders.contains { $0.dependsOnSettledCamera } ? session.visibleRegion : nil)
-        if let command = session.command { run(command, in: session) }
+        for command in session.releasedCommands { run(command, in: session) }
     }
 
     // MARK: Configuration and insets
@@ -303,6 +304,11 @@ public final class MapController: NSObject {
             statistics.annotationsUpdated += changes.updated.count
         }
         specs = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        // The legs end under the clusters' pictures: when the clusters of stops changed, the route is drawn again.
+        if let session, clustering.stopClusters != lastOverlayInput?.stopClusters, !overlayProviders.isEmpty {
+            applyOverlays(layers: session.layers, selection: session.selection, mode: session.mode,
+                          region: overlayProviders.contains { $0.dependsOnSettledCamera } ? session.visibleRegion : nil)
+        }
     }
 
     /// The camera moved (every frame of a gesture or an animation, and when it settles): hand over again only if it went far
@@ -366,10 +372,11 @@ public final class MapController: NSObject {
     private func applyOverlays(layers: MapLayers, selection: MapSelection?, mode: MapMode, region: GeoRegion?) {
         guard !overlayProviders.isEmpty else { return }
         let input = OverlayInput(layers: layers, selection: selection, mode: mode, environment: environment, region: region,
-                                 providerRevision: providerRevision)
+                                 providerRevision: providerRevision, stopClusters: clustering.stopClusters)
         guard input != lastOverlayInput else { return }
         lastOverlayInput = input
-        let context = MapDrawContext(layers: layers, selection: selection, mode: mode, environment: environment, visibleRegion: region)
+        let context = MapDrawContext(layers: layers, selection: selection, mode: mode, environment: environment, visibleRegion: region,
+                                     stopClusters: clustering.stopClusters)
         let all = overlayProviders.flatMap { $0.overlaySpecs(for: context) }
         MapSignposts.measure("map.overlays.apply") { overlays.apply(all, to: mapView) }
         statistics.overlayApplies += 1

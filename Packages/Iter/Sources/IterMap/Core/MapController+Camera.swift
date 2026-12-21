@@ -19,7 +19,7 @@ extension MapController {
         case .setRegion(let region):
             mapView.setRegion(MapKitBridge.region(region), animated: animated)
         case .fit(let region):
-            mapView.setVisibleMapRect(MapKitBridge.mapRect(region), edgePadding: framingInsets(session), animated: animated)
+            mapView.setVisibleMapRect(MapKitBridge.mapRect(region), edgePadding: framingInsets(session, margin: command.pictureMargin), animated: animated)
         case .setCenter(let coordinate):
             mapView.setCenter(MapKitBridge.coordinate(coordinate), animated: animated)
         case .follow(let mode):
@@ -33,9 +33,16 @@ extension MapController {
         }
     }
 
-    /// The framing insets as the platform's edge padding, mirrored for right-to-left layouts (MapKit's padding is physical).
-    private func framingInsets(_ session: MapSession) -> PlatformEdgeInsets {
-        MapKitBridge.edgeInsets(session.insets.framing, rightToLeft: isRightToLeft)
+    /// The framing insets, and `margin` beyond them for the pictures at the edges, as the platform's edge padding, mirrored for
+    /// right-to-left layouts (MapKit's padding is physical). The margin yields where it would leave the box under a third of the view.
+    private func framingInsets(_ session: MapSession, margin: MapEdgeInsets) -> PlatformEdgeInsets {
+        let framing = session.insets.framing
+        var padded = MapEdgeInsets(top: framing.top + margin.top, leading: framing.leading + margin.leading,
+                                   bottom: framing.bottom + margin.bottom, trailing: framing.trailing + margin.trailing)
+        let size = mapView.bounds.size
+        if Double(size.width) - padded.leading - padded.trailing < Double(size.width) / 3 { padded.leading = framing.leading; padded.trailing = framing.trailing }
+        if Double(size.height) - padded.top - padded.bottom < Double(size.height) / 3 { padded.top = framing.top; padded.bottom = framing.bottom }
+        return MapKitBridge.edgeInsets(padded, rightToLeft: isRightToLeft)
     }
 
     private var isRightToLeft: Bool {
