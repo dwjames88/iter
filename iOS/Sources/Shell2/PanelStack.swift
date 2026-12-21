@@ -42,10 +42,21 @@ struct PanelPage: View {
 
     @ViewBuilder private var trailing: some View {
         if isCard {
-            Button("Share", systemImage: "square.and.arrow.up") {}
+            PageBarItems.share
         } else if case .trip = route {
-            Button("Share", systemImage: "square.and.arrow.up") {}
-            Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
+            PageBarItems.trip
         }
+    }
+}
+
+/// The trailing buttons of a pushed page as the system's toolbar draws them, once for the phone's page and the iPad's inspector (the
+/// Panel's own bar draws circles of its own). Group content, so each button stays its own toolbar item.
+enum PageBarItems {
+    @ViewBuilder static var share: some View { Button("Share", systemImage: "square.and.arrow.up") {} }
+
+    /// A trip's Share and More, the menu being the Panel's.
+    @ViewBuilder static var trip: some View {
+        share
+        Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
     }
 }

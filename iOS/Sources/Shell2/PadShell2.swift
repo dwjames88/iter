@@ -79,8 +79,7 @@ struct PadShell2: View {
                 TripView(models: shell.models, tripID: id)
                     .toolbar {
                         ToolbarItemGroup(placement: .topBarTrailing) {
-                            Button("Share", systemImage: "square.and.arrow.up") {}
-                            Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
+                            PageBarItems.trip
                             Button("Hide Inspector", systemImage: "sidebar.trailing") { inspectorShows.wrappedValue = false }
                         }
                     }

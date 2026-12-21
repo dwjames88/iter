@@ -13,6 +13,7 @@ struct SheetSearchField: ViewModifier {
 
     @Bindable private var find: FindModel
     @State private var detentBeforeSearch: PanelDetent?
+    @Environment(\.locale) private var locale
 
     init(models: PanelModels, isShown: Bool) {
         self.models = models
@@ -48,9 +49,10 @@ struct SheetSearchField: ViewModifier {
                                         onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
                             .frame(maxWidth: .infinity)
                         if !navigator.isSearching {
-                            Menu { PanelMoreMenuItems() } label: { Image(systemName: "ellipsis") }
-                                .font(.body.weight(.semibold)).foregroundStyle(.primary).frame(width: 44, height: 44)
-                                .background(ControlFill(), in: .circle).padding(.trailing, 16).accessibilityLabel("More")
+                            PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
+                                PanelMoreMenuItems()
+                            }
+                            .padding(.trailing, 16)
                         }
                     }
                     .padding(.top, 10)
