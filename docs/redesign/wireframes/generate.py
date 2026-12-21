@@ -599,8 +599,8 @@ def iphone_search():
     return s
 
 
-def sheet_nav(s, top, title=None, trailing=("share", "close")):
-    """Navigation bar of a pushed screen inside the sheet: back, optional inline title, trailing items."""
+def sheet_nav(s, top, title=None, trailing=("share",)):
+    """Navigation bar of a pushed screen inside the sheet: back, optional inline title, trailing items (no Close in a stack: DESIGN 2.4)."""
     s.circle(38, top + 42, 22, fill=FILL)
     s.icon("back", 37, top + 42, 18)
     if title:

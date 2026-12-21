@@ -37,10 +37,8 @@
 <circle cx="38" cy="104" r="22" fill="#ededed"/>
 <path d="M39.7,97.7 L33.4,104 L39.7,110.3" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="364" cy="104" r="22" fill="#ededed"/>
-<path d="M359.05,99.05 L368.95,108.95 M368.95,99.05 L359.05,108.95" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="312" cy="104" r="22" fill="#ededed"/>
-<path d="M306.6,103.1 L306.6,111.2 L317.4,111.2 L317.4,103.1" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M312,106.7 L312,95.9 M308.85,99.05 L312,95.9 L315.15,99.05" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M358.6,103.1 L358.6,111.2 L369.4,111.2 L369.4,103.1" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M364,106.7 L364,95.9 M360.85,99.05 L364,95.9 L367.15,99.05" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="216" y="134" width="170" height="56" rx="16" fill="#a3a3a3" stroke="#c9c9c9" stroke-width="1"/>
 <path d="M246.48000000000002,155.97000000000003 L264.48,155.97000000000003" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M250.98000000000002,155.97000000000003 A4.5,4.5 0 0 1 259.98,155.97000000000003" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
