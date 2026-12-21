@@ -1487,6 +1487,7 @@ Every toolbar command is here (G16). Shortcuts that Maps has keep Maps' keys. St
 | **Iter** | About Iter | | | |
 | | Check for Updates… | | | kept |
 | | Settings… | ⌘, | yes | |
+| | Garage… | | | opens Settings at its Garage pane (2.14), with or without a trip open |
 | **File** | New Trip… | ⌘N | | |
 | | New Folder | ⇧⌘N | | in Trips or Saved Places, by focus |
 | | Import… | ⌘O | | `.iter` files |
@@ -1529,8 +1530,10 @@ Every toolbar command is here (G16). Shortcuts that Maps has keep Maps' keys. St
 | | What's Here? | | | also in the map's context menu |
 | **Trip** | Add Stop… | ⌘T | | |
 | | Previous Stop, Next Stop | ↑, ↓ | | when the timeline has focus |
-| | Change Dates… | | | kept |
-| | Set Start Place… | | | |
+| | Trip Settings… | | | no key: ⌥⌘T is the system's Show Toolbar. It replaces Change Dates… and Set Start Place… (2.13) |
+| | Summary | | | pushes Summary (2.12) in the inspector |
+| | Open Day in Apple Maps | | | the selected day's stops in order; phase 3, with E9 |
+| | Find Stops Along the Way… | | | Results along the selected day's route; phase 3 |
 | | Send to iPhone | | | kept |
 | | Duplicate Trip | | | no key: ⌘D is Show 3D Map, as in Maps |
 | | Delete Trip | ⌘⌫ | | with the trip selected in the sidebar |
@@ -1560,12 +1563,15 @@ Applies everywhere: system text styles (T1); 11 pt minimum on iOS and 10 pt on M
 | **Suggestions** | Each row reads title, subtitle and kind ("Apple Maps suggestion"). Bold highlights are not announced | Subtitles wrap to two lines | as panel | as panel | | arrows and Return from the field |
 | **Place card** | Header reads name, locality, then the chip sentence. Module 3: "Sunrise tomorrow, Tuesday, December 8, 7:24 AM, in 13 hours 4 minutes. Score 58, Good, high confidence. NOAA HRRR, 42 minutes old." The week grid is a table with row and column headers; each cell reads "Wednesday, golden hour, 78, medium confidence" ("quick forecast" in place of the confidence while its score is quick). The LightBar has a summary. The action tiles read their word | The large chip moves under the name at `accessibility1`. The actions are four across while the widest label fits its tile (the default size on every phone), two rows of two from `xxLarge`, and from `accessibility3` one column of full-width rows with the word beside the symbol. The week grid scrolls sideways with the label column pinned and the selected day in view. Module heights follow their content | as panel; the Mac card's glass frosts by itself | chips outlined; dashed low-confidence outline stays distinct from the solid outline | numeric transitions off | Tab order follows the reading order; ⌘S, ⌘R, ⌘K act on it |
 | **Timeline** | A leave and its drive are one element (4.4). A stop reads "Stop 6, Mesa Arch. Sunrise window starts 7:25 AM, until 8:07 AM. Score 82, Great." Custom actions: Move Up, Move Down, Remove. Status is spoken as its word | The time lane is as wide as the widest time in the current clock format and text size; from `accessibility2` the time moves above the row content and the lane collapses. The day strip's score dot becomes text ("best 82") from `accessibility1`, and the selected day stays in view in the strip at every size | as panel | spine and nodes use `text/primary` | struck-through old values appear without motion | ↑ and ↓ move through stops; ⌥⌘↑ and ⌥⌘↓ reorder; Delete removes, with undo |
-| **Go tray** | The tray is one summary element first ("Nearly time. Leave in 11 minutes, by 4:28 PM today, for Mesa Arch. Drive 1 hour 20 minutes, arrive 5:48 PM. Blue hour 6:29 PM."), then the button. The countdown is not announced every minute; a change of status is, as an announcement | The small detent grows to 280 at most; beyond that the facts row moves to the medium detent. The status stays the first line at every size | as panel | as panel | | not on Mac |
+| **Costs bar, Day pane, Summary** | Each pair reads label then value ("Fuel, 48 dollars 64 cents, 15.7 gallons at 3.098 dollars a gallon"); a flag is spoken as its word; a StatTable is a table with row and column headers, its totals row read as "Total"; By Leg is a disclosure. Each Day pane in Summary is one button: "Day 2, Sunday, June 13. Selects the day." | FactPairs stack as rows and StatTable rows stack as FactPairs from `accessibility1`; the Day pane's zone moves under its time; no figure is ever shortened | as panel | as panel | figures change in place without motion | every pair that pushes Summary is focusable; ↑ and ↓ move through Summary's rows |
+| **InlineValueField** | "Gas price, 3 dollars 9 point 8 cents per gallon, text field"; an invalid entry announces its StatusLabel | grows with the text; at least 44 pt high | its fill becomes `background/module`, opaque | a hairline around the field | | Tab reaches it; Return commits, Esc restores (Mac) |
+| **Trip Settings, Vehicle, Garage** | Standard forms and lists; each row's label is its field's; a picker row reads its level ("Year, 2023") | Standard | Standard | Standard | Standard | Return confirms, Esc cancels; the Mac picker's four pop-up buttons are in Tab order |
+| **Go tray** | The tray is one summary element first ("Nearly time. Leave in 11 minutes, by 4:28 PM today, for Mesa Arch. Drive 1 hour 20 minutes, arrive 5:48 PM. Blue hour 6:29 PM."), then the button. Light here, Tonight and Fuel follow as three elements, and the stay question as one with its two buttons. The countdown is not announced every minute; a change of status is, as an announcement | The small detent grows to 280 at most; beyond that the facts row moves to the medium detent. The status stays the first line at every size | as panel | as panel | | not on Mac |
 | **Live Activity, widgets** | Each presentation has one label with the same sentence as the tray | System-managed sizes; text never under 11 pt | system | The chip falls back to outline plus number in tinted and clear | Animations are the system's, under 2 s | |
 | **Modal sheets** | Standard forms | Standard | Standard | Standard | Standard | Return confirms, Esc cancels |
 | **Menus, toolbar** | Standard; every toolbar item has a label | | | | | all commands reachable |
 
-Tests that go with this (run on renders in the build plan): one key screen (K5, the trip) with a 12-hour and with a 24-hour clock in phase 1; each of the six key screens in eight states (light, dark, Reduce Transparency, Increase Contrast, Reduce Motion, Differentiate Without Colour, glass fully tinted, glass clear); iOS at AX5; the Double-Length pseudo-language; one right-to-left language. Right-to-left mirrors the panel and the timeline (the time lane moves to the trailing side); the map, the LightBar (time still runs left to right) and clock digits do not mirror.
+Every new view of the road-trip premise (the Costs bar, the Day pane, Summary, Trip Settings, Garage, the vehicle sheet, the Stay module, Go's three modules) has an accessibility walk in its package tests: no button without a label (0.2 principle 12). Tests that go with this (run on renders in the build plan): one key screen (K5, the trip) with a 12-hour and with a 24-hour clock in phase 1; each of the six key screens in eight states (light, dark, Reduce Transparency, Increase Contrast, Reduce Motion, Differentiate Without Colour, glass fully tinted, glass clear); iOS at AX5; the Double-Length pseudo-language; one right-to-left language. Right-to-left mirrors the panel and the timeline (the time lane moves to the trailing side); the map, the LightBar (time still runs left to right) and clock digits do not mirror.
 
 ---
 
@@ -1590,6 +1596,7 @@ Each budget has a number, the build it applies to, and how it is measured. Relea
 | P13 | Memory | With 2,000 pins on the map, resident memory is at most 60 MB above the empty map (EST; recorded in phase 2 and then held) | `footprint` on the render copy |
 | P14 | Go | A new snapshot reaches the tray in the next frame; the Live Activity is updated at most once a minute | Existing Go tests; signpost `go.snapshot.shown` |
 | P15 | Glass | At most two custom glass clusters per screen; no glass view inside a scrolling list | Every custom glass surface is made through one of two wrapper views (`MapControlCluster`, `FloatingGlassPanel`); in Debug and rig builds each adds itself to a per-window counter on appear and removes itself on disappear, and the rig's content-ready line prints `glass=N`. A hosted test asserts N ≤ 2 for each key screen. Code review covers the scrolling-list rule |
+| P16 | Trip arithmetic | A trip of 200 stops recomputes every distance, duration, fuel and lodging figure, each day's and the trip's, in under 16 ms on this Mac in release (50 ms in a debug test) | A timed package test in `IterCostsTests` |
 
 Rules that keep the numbers:
 - No directions request for a row that is not on screen; at most two in flight (unchanged).
@@ -1636,6 +1643,17 @@ Each has the default the build uses until the owner says otherwise.
 | O28 | **The evening golden window's name** (first build) | "Golden hour" everywhere; "Sunset" only for the event | Calling the window "Sunset" matches the engine's own name and puts "Sunset 4:14 PM" on screen 42 min before the sun sets |
 | O29 | **A drive that is a guess** (first build) | "about 38 min drive", no distance, on every row and facts line; in sample mode that is every drive | Showing the straight-line distance too ("21 mi away") does not fit a phone row |
 | O30 | **Close on a pushed card** (after the shells were built, R3) | **No Close** on a card pushed in a stack (iPhone sheet, iPad sidebar and inspector, the Mac's docked card): the system Back and Share. Close only on the Mac's floating card. To be put to the owner at the structure gate | Apple Maps shows an X on its place cards; the owner may prefer it. It would sit beside Back and do the same thing |
+| O31 | **The premise** (21 Dec; the closing section) | **A road-trip planner through and through**, in the owner's words, with location saving for photographers. Plan and Go are the modes; Search and Light are capabilities used in both. The code keeps `FindModel`, `ConditionsModel`, `BuildModel` | Keeping the photo spot as the lead object keeps the four stages and puts the trip second on Home |
+| O32 | **Distance inside a trip** (RP21) | **Tenths** ("432.7 mi"), every derived figure computed from the figures shown; outside a trip whole miles above 10 (6.1) | Whole miles everywhere read cleaner and leave sums that miss by a mile |
+| O33 | **Trip Settings** (RP19) | **One sheet** that absorbs Rename, Change Dates and Set Start Place; More keeps Trip Settings…, Duplicate, Move to Folder, Delete (2.13) | Separate items keep each one tap nearer and scatter the settings he could not find |
+| O34 | **Stop kinds** (RP12) | **Photo, Sight, Food, Fuel, Rest, Waypoint, Lodging, and Skip**, stored as a `role` string beside `kind` (1.7), so the scheduler is unchanged and older builds still read newer files | New `StopKind` cases are tidier in code and break older builds reading newer files |
+| O35 | **The day start** (E25) | **8:00 AM**, per trip, with a different start per day; the driving limit (8 h) and the latest arrival (off) only flag a day and move nothing | Limits that move stops would re-plan a trip behind his back |
+| O36 | **Here and next** (RP5, RP7) | **Go and the Next Trip card**, with Light here, Tonight and Fuel; not a third mode | A separate next-move screen would repeat Go |
+| O37 | **Costs and all days** (the closing section, change 1) | **One level, Summary** (2.12) | Two levels show the same days twice, behind two taps |
+| O38 | **Apple Maps data** (changes 2 and 5) | **Nothing stored but a Place ID** (1.7); a stay's address and phone number are not stored; his own inputs are | Storing them breaks the licence agreement's map terms |
+| O39 | **Gas station prices** (RP20 and the station-price question) | **Open for the owner.** Default: none. No free per-station price source exists without Google, so fuel stops are places without prices and the price is his own figure, remembered per grade | He asked to "pull gas station prices for gas stations along the way, not just a fixed number"; that needs a paid or keyed source, against "I want everything free" and no Google |
+| O40 | **His Apple Developer Program membership** | **Open for the owner.** Default: unconfirmed; nothing in this spec depends on it (O16 assumes a free team) | Active: TestFlight to a second phone, installs that last a year, and the licence agreement's map terms bind beyond doubt. Not active: installs expire within days and the second phone waits |
+| O41 | **Planned drive legs on disk** (1.7) | **Open for the owner.** Default, being built (Y, BUILD-PLAN phase 1): memory only. Relaunched with no signal, trip mode shows straight-line estimates, labelled, until a route answers | A trip-scoped cache with a short expiry keeps routed legs offline; whether that is the "temporary and limited basis" Apple's terms allow is his call, under his agreement with Apple |
 
 ---
 
@@ -1750,6 +1768,7 @@ Answered against the spec. "Render" means the answer must be confirmed on a rend
 8. That many `.required` annotations (stops, saved places, leg labels) keep the P7 overlap under 2 pt; P7 now includes them.
 9. iPhone landscape. The system decides how a sheet is presented in compact height; the rule is in 1.2 (small and large detents only), no frame is drawn, and phase 1 renders it.
 10. Nothing here was seen on a device or with real glass; the wireframes show structure only.
+11. Whether "12:18 PM PDT" fits a quarter of the Day pane on a 375 pt phone at the default size (2.5 moves the zone under the time if not); whether App Intents declared in a package target are extracted for App Shortcuts on Xcode 27.3 (phase 3).
 
 ---
 
