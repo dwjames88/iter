@@ -132,8 +132,8 @@ public struct WeekGrid: View {
 
     /// A cell's narrowest width: its hit width, or what "100" needs at this text size with 2 pt each side of the score in the tile, and the
     /// tile's own 2 pt each side in the cell. A narrow panel keeps the tile's 2 and takes the score's out (4 in all), so the symbol column
-    /// and seven columns fit the docked card's 232 pt (26 + 4 + 7 × 28).
-    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + (isNarrow ? 4 : 8)) }
+    /// and seven columns fit the docked card's 232 pt (26 + 4 + 7 × 28); from `accessibility1` the grid scrolls and keeps the 8.
+    private var cellMin: CGFloat { max(Self.minimumHitSize, hundredWidth + (isNarrow && typeSize < .accessibility1 ? 4 : 8)) }
 
     private var symbolsOnly: Bool { isNarrow || typeSize >= .accessibility1 }
     private var labelColumnWidth: CGFloat { symbolsOnly ? narrowLabel : Self.labelWidth }
