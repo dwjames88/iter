@@ -1976,7 +1976,7 @@ After the value workers: 02, 03 ("about … drive"), 04 (the Ask row's second li
 | D3 | M5 | **Friday's fuel stop.** 4.4 and 6.4 gave a flexible stop "about", no margin and no fit word; E21 and E8 (a) time a flexible stop that opens a day backward, with the margin | **A flexible stop timed backward with the margin is drawn as a planned stop**: its lane shows its arrive-by with no "about", its drive's Park row carries the margin, and its drive carries no "No fixed arrival". The leave into it is the day's first and reads "Latest time to leave", with no fit word and no spare; the fuel stop's own leave stays as built. "about" and "No fixed arrival" remain only for a flexible stop timed forward, which has no margin. Friday: leave 12:44 PM, 2 h 6 min, park 2:50 PM · 18 min margin, Fuel in Hanksville 3:08 PM, 20 min, leave 3:28 PM | 4.4, 6.3, 6.4, E7, 2.5 acceptance 3 and new 9, SAMPLE-DATA 4 (a Friday table) |
 | D4 | M8 | **Go's Arrive once leave-by has passed** | **max(leave-by, now) + the drive**: once leave-by has passed, the arrival is what leaving now gives. `leaveNow` at 4:18 PM reads 4:18 PM + 1 h 30 min = 5:48 PM | 7.1 line 5, SAMPLE-DATA 5 |
 | D5 | M10 | **The Next Trip card at 375 pt** | The three pairs share **28 / 14 / 58** (was 30 / 16 / 54), which keeps one row at 375 and 402 pt. The name and the countdown are separated by one flexible gap of at least 8 pt | 2.1; frames 02, 03 |
-| D6 | ruling a | **"433 mi" or "about 433 mi"** | **"433 mi"**: the readiness line's "drives estimated" carries the estimate for Distance and Driving alike | 2.5 header |
+| D6 | ruling a | **"433 mi" or "about 433 mi"** | **No "about"**: the readiness line's "drives estimated" carries the estimate for Distance and Driving alike. The figure is "432.7 mi" since the road-trip premise put a trip's distances in tenths (RP21) | 2.5 header |
 | D7 | ruling b | **The first leave of a day** | **"Leave Lodging in Moab · Latest time to leave"**, with the time in the lane. 2.5 acceptance 4 is reworded to its intent: the transfer is dated on the shoot day, never the evening before. E8 (c)'s sentence, "Leave by 6:08 AM · Thu, Dec 10", stays for the one-line forms: VoiceOver and notifications | 2.5 acceptance 4, 4.4 (Leave and Transfer rows), 6.4, E8 |
 | D8 | ruling d | **Close on a place card** | **Steps back exactly one level** and returns to the list it was opened from, at the scroll position it had. **Open, to be decided by the lead on the running shell:** whether Back is dropped on a card where Close does the same. Closed after the shells were built (R3): a card in a stack has Back and no Close | 2.4 chrome |
 | D9 | ruling e | **"Does not fit" or "Nearly time" at a stop** | **Does not fit stays ahead of Nearly time.** From Nearly time on, the clock word replaces Fits and Tight | 7.1 |
@@ -1986,7 +1986,7 @@ After the value workers: 02, 03 ("about … drive"), 04 (the Ask row's second li
 | D13 | ruling i | **`status/warning` is violet** | **No change**: violet, as the tokens specify. Checked: 6.56:1 on white, 10.66:1 on black | |
 | D14 | ruling j, M6, N14 | **The small Go detent** | **Measured from the tray's content, capped at 280 pt**: 204 was an estimate and the built tray measures about 217 (after REVIEW-4, L4: the content plus 4 pt under the facts in the sheet, 16 on the Mac and iPad, rounded up to a whole point). Line 4, the leave-by line, stays on one line: it breaks only at " · " and drops its window part when it does not fit, since the facts' third column already states it. A sample run has no separate sample row: the status row reads "Sample sky" in place of "Live sky" | 1.2, 2.1, 3.7, 6.2, 7.1 (lines 1 and 4, the small detent, States, acceptance 1) |
 | D15 | ruling k | **The place card's default day** | A `ConditionsModel` given no day opens on the first day whose intent window has not ended (E15's rule for the week, E6's "next" for the chip). It lands in phase 2 with the deletion of the old screens, whose references it would otherwise move; until then the Panel's own `follow` selects the chip's day and window | BUILD-PLAN phase 2 (C) |
-| D16 | N9 | **Find Hotels** | The link at the end of a day with no lodging stop (4.4, unchanged) is built in phase 3 with the Maps functions | BUILD-PLAN phase 3 (Q, which takes `IterScreens/Panel/Trip*` for the link only) |
+| D16 | N9 | **Find Hotels** | The link at the end of a day with no lodging stop (4.4) is built in phase 3 with the Maps functions. Since the road-trip premise it is **Find a Place to Stay**, a search in the app, not a hand-off (RP15) | BUILD-PLAN phase 3 (Q, which takes `IterScreens/Panel/Trip*` for the link only) |
 | D17 | N11 | **Kind symbols on Home** | Home's place rows show the symbol of the place's kind (arch) where the library has it. The library's rows carry no kind yet, so this lands in phase 2 with live data | BUILD-PLAN phase 2 (F) |
 
 **For the kit worker:**
@@ -2138,3 +2138,88 @@ REVIEW-4's must-fix and should-fix items. Each is **fix to the spec as written**
 ### Frames not redrawn
 
 No decision of this round changes a frame. 05 and 09 draw module 3 and the Results rows in the final state (bars at high, the source line, "Arch · 1 source"); L1 to L3 change only the quick state, which no frame draws. 07 and 08 already put 44.5 pt between the facts' ink and the screen's bottom, against about 46 under L4 (REVIEW-4's arithmetic), so the tray's padding is drawn to within 1.5 pt. No frame draws drives loading, the Sources module, the finished tray, an accessibility size or the Mac in Go.
+
+---
+
+## Changes for the road-trip premise
+
+21 December 2026. The owner, that day:
+
+> "After further thought, Iter should be a roadtrip planner througha and through, while allowing for location saving for photographers. I want to be able to plan my nect move while checking on the light conditions at the local spot and have it accurate, beautiful to use *liquid glass*, and feature-rich."
+
+The trip-costs team, the second team building in this repository (BUILD-PLAN, "Two teams"), proposed what that changes in 31 rows, called RP1 to RP31 here (R1 to R14 are the round after the shells were built). The lead ruled on each on 21 December, and on eleven details the proposal and this spec left open. The decisions are final unless the owner overrules one, and every section named is corrected in place. Unchanged: one map and one panel, the shells, the map layer and its camera rules, the kit and tokens, sections 6 and 9 except where a row says, and the measured review.
+
+### Decisions
+
+| # | Change | Ruling | Phase | Where |
+|---|---|---|---|---|
+| RP1 | The premise: trip planning is the core; photography is saved places and the light at a place and on a stop's day | Accepted | this round | 0.1, 0.4; README; DESIGN-STANDARDS |
+| RP2 | Plan and Go are the modes; Search and Light are capabilities used in both | Accepted for the words the user reads and for these documents. Not a code rename: `FindModel`, `ConditionsModel`, `BuildModel` and their folders keep their names | this round | 0.1, 2.10 (the window title), DESIGN-STANDARDS 4.3 |
+| RP3 | Two principles: parts add up; every control says what it does | Accepted | this round | 0.2 (11, 12), 2.5, 2.8, section 9 |
+| RP4 | Home: the trip first, then Trips, Saved Places, Recents; a labelled New Trip; the prompt "Search places, or plan a trip" | Accepted. The re-order is the lead's, in the second shell pass ahead of phase 2, so the first showing to the owner has the trip first | 1 (the order); 2 (F: New Trip; X: the prompt) | 2.1 |
+| RP5 | The Next Trip card's three lines: the day's drive, the night's bed, Light here | Accepted | 2 (F: the values); 2R (the placement) | 2.1, E19 |
+| RP6 | Road chips first, then Photo Spots | Accepted in order and wording. Live categories in phase 3; in sample mode every chip gives a fixed, reviewable result | 2 (F), 3 (Q) | 2.1 |
+| RP7 | Go: Light here, Tonight and Fuel under the tray; "If you stay for golden hour here" | Accepted. The small detent is unchanged; Light here takes every figure from the conditions model the place card uses; staying changes the plan only through the scheduler, with Undo | 2 (G: the values); 2R (the placement) | 7.1, 4.6 (LightHere), section 9 |
+| RP8 | The header: Days in place of Stops; the Costs bar; a labelled Trip Settings button | Accepted. The name line is measured at 375 and 402 pt with the longest sample name; the name never shortens for a button | 2R | 2.5 |
+| RP9 | The Day pane in place of the day title | Accepted. A day reads: the pane (title, route line, two rows of four pairs, flags), the light bar, the timeline. A zone that does not fit its column moves under the time | 2R | 2.5, E7 |
+| RP10 | The drive row's second line | Accepted; the kit change is the lead's | 2R | 4.4 |
+| RP11 | E25, the day start | Accepted, and granted now to the trip-costs team (BUILD-PLAN G3) | now; 2R (`BuildModel` passes the settings) | 1.6 (E25), 2.5 acceptance 9, 4.4, SAMPLE-DATA |
+| RP12 | Stop kinds and Skip | Accepted | 2R | 2.4 (2a), 4.4, 1.7, O34 |
+| RP13 | The road place's card order | Accepted | 2 (C) | 2.4 |
+| RP14 | The Stay module | Accepted with change 2 | 2R | 2.4 (2b), 1.7 |
+| RP15 | Find a Place to Stay in the app, in place of the Find Hotels hand-off | Accepted | 3 (Q) | 2.4, 2.5, 4.4, D16 |
+| RP16, RP17 | A Costs level and an All Days level | Accepted as **one** level, Summary (change 1) | 2R | 1.1 to 1.4, 2.12, E13, O37 |
+| RP18 | The Garage, the vehicle picker and form | Accepted | 2R | 2.14, 1.5, section 8 |
+| RP19 | Trip Settings, which absorbs Rename, Change Dates and Set Start Place | Accepted | 2R | 2.13, 2.5 (More), 2.8, section 8, O33 |
+| RP20 | The EPA fuel-economy data, a new source | Accepted with change 4; manual entry only until its terms are read | 2R | 2.14; BUILD-PLAN rule 4 |
+| RP21 | Distance in tenths inside a trip; formats for money, price, gallons, kWh, mpg | Accepted as one rule of 6.1: inside a trip a distance shows tenths and every figure derived from shown figures is computed from them as shown; outside a trip whole miles above 10 stay. The trip header's "433 mi" is "432.7 mi" | this round | 6.1, 6.2, 2.5, 4.4, 7.1, E7, D6, SAMPLE-DATA, O32 |
+| RP22 | Two kit standards, StatTable and InlineValueField | Accepted with change 3 | 2R | 4.6 |
+| RP23 | Search serves a trip: stops along the way | Accepted | 3 (Q, with the trip-costs team's `IterTripAI`) | 2.5 (Find Stops Along the Way), section 8 |
+| RP24 | A trip from a sentence; the Draft Trip sheet | Accepted | 3 (Q; the sheet B's successor in `IterScreens/Sheets`, the views the trip-costs team's) | 2.8 |
+| RP25 | Ten App Shortcuts and two indexed entities | Accepted; registered in phase 3 (G5) | 3 | BUILD-PLAN phase 3 |
+| RP26 | Menu items | Accepted: Trip Settings… with no key (⌥⌘T is the system's Show Toolbar), Summary for Costs, Open Day in Apple Maps, Find Stops Along the Way…, Iter ▸ Garage… under Settings… | 3 (A) | section 8 |
+| RP27 | Save Current Location in the location control's menu | Accepted; the lead's | 3 (L) | BUILD-PLAN phase 3 |
+| RP28 | First-run copy for the premise | Accepted | 2 (X) | 2.8 |
+| RP29 | The Today widget | Accepted | 4 (W) | 7.4 |
+| RP30 | Owner decisions | Accepted | this round | section 11 (O31 to O41) |
+| RP31 | V6, the stored fields and `VehicleRecord` | Accepted in shape, with change 2 and the conditions of grant G4 | 2R, first | 1.7 |
+| Change 1 | Costs and All Days | **One level**, `.tripSummary(UUID)`, titled "Summary", pushed from the Days pair and the Costs bar alike: Vehicle and Price; Days (the Day panes stacked, each selecting its day and popping, with a totals row); By Leg (closed); Lodging. The levels added to the routes are two, `.tripSummary(UUID)` and `.garage`, both in the trip's stack. Reason: the two levels showed the same days twice behind two taps, which is the owner's complaint, "what control is hidden under which button" | 2R | 2.12, 1.1 to 1.4, E13 |
+| Change 2 | The stored stay | No `stayAddress` and no `stayPhone`: an address and a phone number of a place found through Apple Maps are Map Data, shown by the system place card through `stayMapItemID` and never stored; a stay not on Apple Maps keeps what he types in `stayNotes`. `stayName` only if the trip-costs team shows a case where it must differ from the stop's place. Everything else of the proposal's field table stands, `role` as a raw string beside `kind` and money as integers included | 2R | 1.7, 2.4 (2b) |
+| Change 3 | Where the two kit standards are built | In `IterScreens/Costs`, from kit tokens only; the lead moves them into `IterUI`, with gallery references, when the kit is next open. The trip-costs team does not edit `IterUI` | 2R | 4.6 |
+| Change 4 | The EPA registration | One commit touching exactly `SourceCatalogue.swift`, `Attribution.swift` and `docs/DATA-PROVIDERS.md`, after the fueleconomy.gov terms page has been read and is cited in it; if a new `DataKind` case breaks an exhaustive switch, an existing kind is used | 2R | 2.14; BUILD-PLAN rule 4 |
+| Change 5 | Apple Maps data | Nothing from Apple Maps is written to disk, the store, an export, the App Group or the search index except a Place ID (the Developer Program License Agreement of 2026-10-29, Attachment 6, 2.5 and 2.2). That covers distances, durations, route lines, search results, addresses, phone numbers, categories and anything derived from them. His own inputs are his data | now | 1.7, O38 |
+
+**The details, ruled by the lead on 21 December.**
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| X1 | Nights in the Days pair, when a night has no stay | The calendar's nights (days − 1): Canyon Country reads "4 · 3 nights". The Costs bar's Lodging caption counts the nights with a stay ("2 nights · 2 unpriced"); Thursday's Day pane flags "No place to stay" | 2.5 |
+| X2 | The sample trip has no vehicle and no prices | Sample mode gets none: frames 06, 10 and 11 show the true state (dashes, Choose Vehicle, drive rows with no second line), and the figures are drawn in one new Montana frame, 15. K5 and the sample tests do not move | 2.5; frames |
+| X3 | "Driving" or "Drive" | **Driving** is a total of driving time (the header, the Day pane, Summary's columns); **Drive** is one leg (the drive row, By Leg, Go's "Drive · live") | 6.3 |
+| X4 | The Next Trip card's three lines | Shown when the trip's first day is today or tomorrow, or on a day of a trip under way with Go not running. "Today's drive" or "Tomorrow's drive": that day's first Leave, its Driving total and its Distance total; "Tonight" or "Tomorrow night", the same night; Light here at your location now | 2.1 |
+| X5 | Keys and the Garage's menu item | No key for Trip Settings… or Summary; Iter ▸ Garage… under Settings…, opening Settings at its Garage pane with or without a trip open | section 8 |
+| X6 | Open Day in Maps | Arrives with E9 in phase 3 (H); no button on the Day pane before then | 2.5, E9 |
+| X7 | Metric | Distance follows the region (tenths of a kilometre); fuel figures are US units only, metric fuel open for a later round | 6.1 |
+| X8 | Phase 2's owners of `Panel/Support/` | Split by prefix: `Home*` to F, `Place*` to C, `GoTray*` to G, `TripTimeline.swift` to B; the rest, `PanelChrome.swift` (the prompt) included, stays X's | BUILD-PLAN phase 2 |
+| X9 | `Tools/epa/` | The trip-costs team's, now and in 2R (grant G6) | BUILD-PLAN |
+| X10 | Who stops storing planned legs | Worker Y, phase 1 wave D, branch `redesign-legs`; Y owns `docs/ARCHITECTURE.md` and `docs/DATA-PROVIDERS.md` for that round | BUILD-PLAN phase 1 |
+| X11 | E25 (c) and Canyon Country's Friday | E25 as accepted. Friday stays as built (D3) everywhere it appears; when wave 2R passes the day settings into the scheduler it is re-timed forward (leave Delicate Arch 8:00 AM, Fuel in Hanksville about 10:06 AM, leave about 10:26 AM), the exact figures confirmed then by the trip-costs tests and SAMPLE-DATA regenerated in that wave. A Leave row at the day start reads "Day start" | E25, 2.5 acceptance 9, 4.4, SAMPLE-DATA |
+
+**Where the proposal met an earlier closing section, the closing section was followed.** A flexible stop timed forward shows "about" (D3), so a forward-timed last arrival labels its Day pane pair **Arrive about**. Sight, Food, Fuel and Rest stops keep their numbers on the spine and the map, because a stop cluster names its stops by number and only the lodging and the start place go without one (R5); their kind's symbol leads their name instead. The Sight kind's symbol is `ticket`, because the proposal's `binoculars` is the viewpoint kind's (2.1).
+
+### Not to ship as built
+
+1. **Planned drive legs are saved to disk with no expiry**: `PlannedLegFileStore` writes each trip's legs, road lines included, to `<OfflinePacks>/<tripID>.legs` and never reads its `computedAt` (1.7, change 5). Decided: memory only; old `.legs` files swept at launch; Go's run state without the route line; abandoned run state swept; Go's snapshot cleared when a run ends. Worker Y, BUILD-PLAN phase 1 wave D, branch `redesign-legs`. O41 asks the owner whether he wants a short trip-scoped cache instead.
+2. Home's order (Saved Places before Trips), its prompt ("Places, spots or a request") and its chips (Viewpoints first): RP4 and RP6 (phase 1's second shell pass; phase 2 F and X).
+3. A trip's distances in whole miles ("433 mi", "38 min · 28 mi"): RP21 (phase 2, B, `TripText`).
+4. The trip's Stops pair, the day title with Moon as a pair, and the More menu's Rename, Change Dates and Set Start Place: RP8, RP9, RP19 (wave 2R).
+
+### Open, for the owner
+
+The lead is putting these to him; none blocks a worker. Section 11 has each with its default.
+
+| # | He chooses between |
+|---|---|
+| O39 | **Gas station prices.** His words: "you need to pull gas station prices for gas stations along the way, not just a fixed number." With "I want everything free" and no Google there is no per-station price source: fuel stops are places without prices and the price is his own figure (the default), or he names a paid or keyed source |
+| O40 | **Whether his Apple Developer Program membership is active.** It decides TestFlight and a second phone, installs that last a year, and whether the licence agreement's map terms bind beyond doubt |
+| O41 | **Planned drive legs.** Memory only (the default, being built: relaunched with no signal, trip mode shows labelled straight-line estimates until a route answers), or a trip-scoped cache with a short expiry, which is his call under his agreement with Apple |
