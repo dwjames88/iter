@@ -103,7 +103,7 @@ public final class AppNavigator {
     /// The field's clear button, Esc, or the text emptied: on Results that ends the search; anywhere else (Suggestions) only the text goes
     /// and the list stays up for the next try.
     public func clearSearchField(_ find: FindModel) {
-        if sidebarTop == .results { clearSearch(find) } else { find.text = "" }
+        if sidebarTop == .results { clearSearch(find) } else if !find.text.isEmpty { find.text = "" }
     }
 
     /// A place card from a row (medium) or from a pin (the detent does not change: small stays small and shows the name).

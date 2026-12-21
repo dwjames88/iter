@@ -1,6 +1,10 @@
 import Foundation
+import Observation
 import Testing
 @testable import IterFeatures
+
+/// Set from an observation's `onChange`, which is `@Sendable`.
+private final class Flag: @unchecked Sendable { var value = false }
 
 /// The panel's stack and detent rules (DESIGN.md 1.2, E13).
 @MainActor
@@ -102,6 +106,21 @@ import Testing
         n.submitSearch(rig.model)
         n.clearSearchField(rig.model)
         #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "on Results it ends the search")
+    }
+
+    @Test func askingForWhatIsAlreadySoWritesNothing() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        let written = Flag()
+        withObservationTracking { _ = n.path; _ = n.detent; _ = rig.model.text } onChange: { written.value = true }
+        n.beginSearch()
+        n.clearSearchField(rig.model)
+        #expect(!written.value, "a second focus, and a clear of an empty field on Suggestions, change nothing the screens observe")
+        n.showResults()
+        let again = Flag()
+        withObservationTracking { _ = n.path; _ = n.detent } onChange: { again.value = true }
+        n.showResults()
+        #expect(!again.value, "a second Return does not touch the path or the detent")
     }
 
     // MARK: Two stacks (R11): a search made while a trip is open is the sidebar's, and each Back pops its own stack

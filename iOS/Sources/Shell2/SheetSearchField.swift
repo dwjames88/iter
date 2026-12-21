@@ -33,7 +33,7 @@ struct SheetSearchField: ViewModifier {
     private func clear() { navigator.clearSearchField(find) }
     private func cancel() {
         navigator.clearSearch(find)
-        if let detentBeforeSearch { navigator.detent = detentBeforeSearch }   // Cancel puts the sheet back where it was (overrule 5)
+        if let detentBeforeSearch, navigator.detent != detentBeforeSearch { navigator.detent = detentBeforeSearch }   // Cancel puts the sheet back where it was (overrule 5)
     }
 
     func body(content: Content) -> some View {
@@ -84,7 +84,7 @@ struct HostedSearchBar: UIViewRepresentable {
         bar.returnKeyType = .search
         bar.delegate = context.coordinator
         context.coordinator.focusRequest = focusRequest
-        if isSearching { DispatchQueue.main.async { bar.becomeFirstResponder() } }
+        if isSearching { context.coordinator.focus(bar) }
         return bar
     }
 
@@ -94,7 +94,7 @@ struct HostedSearchBar: UIViewRepresentable {
         if bar.showsCancelButton != isSearching { bar.setShowsCancelButton(isSearching, animated: true) }
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
-            bar.becomeFirstResponder()
+            context.coordinator.focus(bar)
         }
     }
 
@@ -103,10 +103,17 @@ struct HostedSearchBar: UIViewRepresentable {
         var focusRequest = 0
         init(_ parent: HostedSearchBar) { self.parent = parent }
 
+        /// Asks UIKit for focus after the view update that asked for it, never inside it: on iOS 26.5 `becomeFirstResponder()` called from
+        /// `updateUIView` does not return (the update re-enters itself, "AttributeGraph: cycle detected" without end). The delegate then
+        /// runs outside any update, and writes nothing when the navigator is already in the state it asks for.
+        func focus(_ bar: UISearchBar) {
+            DispatchQueue.main.async { bar.becomeFirstResponder() }
+        }
+
         func searchBarTextDidBeginEditing(_ bar: UISearchBar) { parent.onFocus() }
 
         func searchBar(_ bar: UISearchBar, textDidChange text: String) {
-            parent.text = text
+            if parent.text != text { parent.text = text }
             if text.isEmpty { parent.onClear() }
         }
 
