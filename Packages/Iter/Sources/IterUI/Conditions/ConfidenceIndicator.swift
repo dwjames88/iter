@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// How far a Sky Index can be trusted (BLUEPRINT §8.1). A plain value so the UI kit does not depend on `IterSky`.
+/// How far a Sky Index can be trusted (BLUEPRINT §8.1). A plain value so the UI kit does not depend on `IterSky`. `none` claims nothing yet:
+/// a quick forecast's score, which the full forecast will replace (DESIGN 4.6, ConfidenceBars). Not the same as an absent level (`nil`),
+/// which draws no mark at all.
 public enum ConfidenceLevel: Int, CaseIterable, Sendable, Hashable, Comparable {
-    case low, medium, high
+    case none, low, medium, high
 
     public static func < (a: ConfidenceLevel, b: ConfidenceLevel) -> Bool { a.rawValue < b.rawValue }
 
-    /// "Low", "Medium", "High".
+    /// "None", "Low", "Medium", "High".
     public func name(locale: Locale = .current) -> String {
         switch self {
+        case .none: String(localized: "None", bundle: .module, locale: locale, comment: "Confidence level: not claimed yet")
         case .low: String(localized: "Low", bundle: .module, locale: locale, comment: "Confidence level")
         case .medium: String(localized: "Medium", bundle: .module, locale: locale, comment: "Confidence level")
         case .high: String(localized: "High", bundle: .module, locale: locale, comment: "Confidence level")
@@ -18,6 +21,7 @@ public enum ConfidenceLevel: Int, CaseIterable, Sendable, Hashable, Comparable {
     /// "Low Confidence", "Medium Confidence", "High Confidence": the VoiceOver and long label.
     public func phrase(locale: Locale = .current) -> String {
         switch self {
+        case .none: String(localized: "No Confidence Yet", bundle: .module, locale: locale, comment: "Confidence phrase: a quick forecast claims none")
         case .low: String(localized: "Low Confidence", bundle: .module, locale: locale, comment: "Confidence phrase")
         case .medium: String(localized: "Medium Confidence", bundle: .module, locale: locale, comment: "Confidence phrase")
         case .high: String(localized: "High Confidence", bundle: .module, locale: locale, comment: "Confidence phrase")
@@ -26,7 +30,7 @@ public enum ConfidenceLevel: Int, CaseIterable, Sendable, Hashable, Comparable {
 }
 
 /// A small mark for confidence plus an optional word. The level reads from the mark's shape, not its colour: three signal bars,
-/// one solid for low, two for medium, three for high, the rest drawn as outlines (ink on every level).
+/// one solid for low, two for medium, three for high, the rest drawn as outlines (ink on every level); none is all three outlined.
 /// Conditions component (new, not yet drawn in Figma); built to `size/confidenceMark`.
 public struct ConfidenceIndicator: View {
     public let level: ConfidenceLevel
@@ -53,7 +57,8 @@ public struct ConfidenceIndicator: View {
     }
 }
 
-/// The mark alone: three bars of rising height inside `size/confidenceMark`, as many solid as the level, the rest outlined.
+/// The mark alone: three bars of rising height inside `size/confidenceMark`, as many solid as the level (`rawValue`: none has none), the
+/// rest outlined.
 struct ConfidenceMark: View {
     let level: ConfidenceLevel
 
@@ -64,7 +69,7 @@ struct ConfidenceMark: View {
             ForEach(0..<3, id: \.self) { i in
                 let bar = RoundedRectangle(cornerRadius: width / 3, style: .continuous)
                 let height = d * (0.4 + 0.3 * CGFloat(i))
-                if i <= level.rawValue {
+                if i < level.rawValue {
                     bar.fill(IterColor.textSecondary).frame(width: width, height: height)
                 } else {
                     bar.strokeBorder(IterColor.textSecondary, lineWidth: IterStroke.thin).frame(width: width, height: height)

@@ -82,12 +82,17 @@ struct ConditionsTests {
         #expect(r.accessibilityText == "Cloud Cover, 30%, helps, +12")
         let m = FactorRow(name: "Wind", symbol: "wind", valueText: nil, contribution: nil, locale: F.locale)
         #expect(m.accessibilityText == "Wind, No data")
+        // Points but no reading of its own (the ridge, haze): nothing is said about a reading that is not missing.
+        let ridge = FactorRow(name: "Ridge on the horizon", symbol: "mountain.2", valueText: nil, contribution: .points(-6), locale: F.locale)
+        #expect(ridge.accessibilityText == "Ridge on the horizon, hurts, \u{2212}6")
     }
 
     @Test func confidenceNames() {
-        #expect(ConfidenceLevel.allCases.map { $0.name(locale: F.locale) } == ["Low", "Medium", "High"])
+        #expect(ConfidenceLevel.allCases.map { $0.name(locale: F.locale) } == ["None", "Low", "Medium", "High"])
         #expect(ConfidenceLevel.high.phrase(locale: F.locale) == "High Confidence")
         #expect(ConfidenceLevel.low < .high)
+        // None claims nothing yet (a quick forecast): three empty bars, below low.
+        #expect(ConfidenceLevel.none.phrase(locale: F.locale) == "No Confidence Yet" && ConfidenceLevel.none < .low && ConfidenceLevel.none.rawValue == 0)
     }
 
     // MARK: Go
