@@ -1,0 +1,23 @@
+{
+ "trip": {
+  "schema": 1, "name": "Montana loop", "startDate": "2027-06-12", "dayStart": "08:00", "maxDriveHours": 8, "carId": "car1", "fuel": {"mpgBasis": "comb", "customMpg": null, "usdPerKwh": null, "gas": {"usdPerGal": 3.098, "source": "eia", "grade": "regular", "state": "MT", "area": "Rocky Mountain (PADD 4)", "series": "EMM_EPMR_PTE_R40_DPG", "asOf": "2026-12-14"}},
+  "stops": [
+   {"id": "GF", "type": "stop", "skipped": false, "name": "Great Falls", "address": "Great Falls, MT, USA", "placeId": "PID_GF", "lat": 47.50024, "lng": -111.30081, "tz": "America/Denver", "state": "MT", "dwellMin": 30, "notes": "", "overnight": null},
+   {"id": "LP", "type": "tourism", "skipped": false, "name": "Logan Pass", "address": "Logan Pass, Montana, USA", "placeId": "PID_LP", "lat": 48.69627, "lng": -113.71811, "tz": "America/Denver", "state": "MT", "dwellMin": 120, "notes": "", "overnight": null},
+   {"id": "WF", "type": "overnight", "skipped": false, "name": "Whitefish", "address": "Whitefish, MT 59937, USA", "placeId": "PID_WF", "lat": 48.41107, "lng": -114.33763, "tz": "America/Denver", "state": "MT", "dwellMin": 0, "notes": "", "overnight": {"nights": 1, "departTime": null, "lodging": {"name": "Lodge at Whitefish Lake", "address": "1380 Wisconsin Ave", "placeId": null, "phone": "(406) 555-0100", "url": "https://example.com/booking", "confirmation": "WF-2231", "priceCents": 18900, "notes": ""}}},
+   {"id": "LB", "type": "fuel", "skipped": false, "name": "Libby", "address": "Libby, MT 59923, USA", "placeId": "PID_LB", "lat": 48.38829, "lng": -115.556, "tz": "America/Denver", "state": "MT", "dwellMin": 15, "notes": "", "overnight": null},
+   {"id": "KF", "type": "stop", "skipped": true, "name": "Kootenai Falls", "address": "Kootenai Falls, Libby, MT 59923, USA", "placeId": "PID_KF", "lat": 48.45556, "lng": -115.76472, "tz": "America/Denver", "state": "MT", "dwellMin": 45, "notes": "", "overnight": null},
+   {"id": "SA", "type": "waypoint", "skipped": false, "name": "Sandpoint", "address": "Sandpoint, ID 83864, USA", "placeId": "PID_SA", "lat": 48.27659, "lng": -116.55325, "tz": "America/Los_Angeles", "state": "ID", "dwellMin": 0, "notes": "", "overnight": null},
+   {"id": "SP", "type": "stop", "skipped": false, "name": "Spokane", "address": "Spokane, WA, USA", "placeId": "PID_SP", "lat": 47.65878, "lng": -117.42605, "tz": "America/Los_Angeles", "state": "WA", "dwellMin": 0, "notes": "", "overnight": null}
+  ]
+ },
+ "car": {"schema": 1, "name": "2023 Toyota Camry", "year": 2023, "make": "Toyota", "model": "Camry", "trim": "LE", "epaId": null, "kind": "gas", "fuel": "Regular Gasoline", "grade": "regular", "mpg": {"city": 28, "hwy": 39, "comb": 32}, "kwh100": null, "rangeMi": null, "tankGal": null, "epa": null},
+ "evCar": {"schema": 1, "name": "Test EV", "year": null, "make": null, "model": null, "trim": null, "epaId": null, "kind": "ev", "fuel": "Electricity", "grade": "electricity", "mpg": {"city": null, "hwy": null, "comb": null}, "kwh100": 25.0, "rangeMi": 300, "tankGal": null, "epa": null},
+ "legs": {
+  "47.50024,-111.30081;48.69627,-113.71811": {"key": "47.50024,-111.30081;48.69627,-113.71811", "status": "ok", "distanceMeters": 281635, "durationSec": 13500, "polyline": "poly-L1"},
+  "48.69627,-113.71811;48.41107,-114.33763": {"key": "48.69627,-113.71811;48.41107,-114.33763", "status": "ok", "distanceMeters": 93986, "durationSec": 5340, "polyline": "poly-L2"},
+  "48.41107,-114.33763;48.38829,-115.55600": {"key": "48.41107,-114.33763;48.38829,-115.55600", "status": "ok", "distanceMeters": 144197, "durationSec": 5820, "polyline": "poly-L3"},
+  "48.38829,-115.55600;48.27659,-116.55325": {"key": "48.38829,-115.55600;48.27659,-116.55325", "status": "ok", "distanceMeters": 169464, "durationSec": 7260, "polyline": "poly-L4"},
+  "48.27659,-116.55325;47.65878,-117.42605": {"key": "48.27659,-116.55325;47.65878,-117.42605", "status": "ok", "distanceMeters": 117321, "durationSec": 5100, "polyline": "poly-L5"}
+ }
+}
