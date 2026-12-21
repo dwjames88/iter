@@ -34,7 +34,8 @@ import Testing
         }
     }
 
-    /// The other rows: statuses, lodging, flexible and overnight stops, the transfer, a stop with a long window line.
+    /// The other rows: statuses, Friday's drive to a flexible stop timed backward (SAMPLE-DATA section 4, D3: 12:44 PM, 2 h 6 min, park 2:50 PM with
+    /// the 18 min margin, the fuel stop at 3:08 PM with no "about"), lodging, overnight stops, the transfer, a stop with a long window line.
     private struct Others: View {
         @Environment(\.locale) private var locale
 
@@ -43,11 +44,10 @@ import Testing
             PrefixedColumn(width: 370) {
                 LeaveRow(leaveBy: S.at(10, 5, 2), zone: z, title: "Leave Sunset Point", detail: .status(.tight(spare: 240)), spine: .start)
                 LeaveRow(leaveBy: S.at(10, 9, 30), zone: z, title: "Leave Goblin Valley", detail: .status(.doesNotFit(short: 540)))
-                LeaveRow(leaveBy: S.at(10, 12, 44), zone: z, title: "Leave Delicate Arch", detail: .noFixedArrival, dayWord: "Fri")
-                DriveRow(leave: S.at(10, 12, 44), park: S.at(10, 14, 50), meters: 121_000, basis: "Typical traffic")
-                ParkRow(park: S.at(10, 14, 50), next: nil, zone: z, hasWalkIn: false)
-                PlaceStopRow(time: TimelineTime(instant: S.at(10, 17, 19), zone: z, prefix: "about"), symbol: "fuelpump.fill", title: "Fuel in Hanksville",
-                             subtitle: "no fixed time · 20 min stop")
+                LeaveRow(leaveBy: S.at(11, 12, 44, 13), zone: z, title: "Leave Delicate Arch", detail: .latestTimeToLeave, dayWord: "Fri")
+                DriveRow(leave: S.at(11, 12, 44, 13), park: S.at(11, 14, 50, 26), meters: 147_300, basis: "Typical traffic")
+                ParkRow(park: S.at(11, 14, 50, 26), next: S.at(11, 15, 8, 3), zone: z, hasWalkIn: false)
+                PlaceStopRow(time: TimelineTime(instant: S.at(11, 15, 8, 3), zone: z), symbol: "fuelpump.fill", title: "Fuel in Hanksville", subtitle: "20 min stop")
                 PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 30), zone: z), title: "Lodging in Moab",
                              subtitle: "by \(TimeText.time(S.at(10, 21, 30), in: z, locale: locale))")
                 PlaceStopRow(time: TimelineTime(instant: S.at(10, 21, 22), zone: z), title: "Lodging in Moab", subtitle: "Overnight") {
