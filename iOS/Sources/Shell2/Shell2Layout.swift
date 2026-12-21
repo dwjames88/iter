@@ -25,4 +25,9 @@ enum Shell2Layout {
 
     /// How long a measurement settles (the sheet coming to rest, the sidebar's width) before the map is given insets from it.
     static let settle = Duration.milliseconds(150)
+
+    /// How far the inspector reaches over the map. The map is full-bleed to the window's edges under the sidebar and the inspector (1.3),
+    /// so everything from the inspector's leading edge to the window's trailing edge is covered. Measured on the 13-inch iPad, 1032 pt
+    /// wide: the map view's frame is 0 to 1032 and the inspector's 632 to 1032, so 400, with the sidebar hidden and with it shown.
+    static func inspectorOverlap(mapMaxX: CGFloat, inspectorMinX: CGFloat) -> CGFloat { max(0, mapMaxX - inspectorMinX) }
 }

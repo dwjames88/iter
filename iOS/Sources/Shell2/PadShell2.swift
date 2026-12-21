@@ -16,6 +16,8 @@ struct PadShell2: View {
     @State private var visibility = NavigationSplitViewVisibility.automatic
     @State private var windowWidth: CGFloat = 0
     @State private var sidebarWidth: CGFloat = 0
+    /// The open inspector's frame in the window: its overlap with the full-bleed map is the map's trailing inset (3.7).
+    @State private var inspectorFrame = CGRect.zero
 
     private var navigator: AppNavigator { shell.navigator }
 
@@ -40,13 +42,24 @@ struct PadShell2: View {
         .task(id: Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)) {
             visibility = Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)
         }
-        .task(id: sidebarWidth) {
-            // The inspector is a column that narrows the map, so only the sidebar, which floats over it, is an inset (3.7). The system's
-            // safe area already moves the mark and Legal past it, so the mark's inset is nothing; the camera frames between them.
+        .task(id: MapCover(sidebar: sidebarWidth, inspector: inspectorOverlap)) {
+            // The sidebar and the inspector both float over the full-bleed map (measured on the 13-inch iPad: the map's frame is the
+            // window's, the inspector's frame overlaps its trailing 400 pt, with the sidebar hidden or shown). The system's safe area moves
+            // the mark and Legal past them, so the mark's inset is nothing; the camera frames between them.
             try? await Task.sleep(for: Shell2Layout.settle)
             guard visibility == .detailOnly || sidebarWidth > 0 else { return }   // until the sidebar has a width the map is not framed
-            shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: 0).framing))
+            shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: inspectorOverlap).framing))
         }
+    }
+
+    private struct MapCover: Equatable {
+        var sidebar: CGFloat
+        var inspector: CGFloat
+    }
+
+    /// How far the open inspector reaches over the map; nothing while it is closed.
+    private var inspectorOverlap: CGFloat {
+        inspectorFrame == .zero ? 0 : Shell2Layout.inspectorOverlap(mapMaxX: windowWidth, inspectorMinX: inspectorFrame.minX)
     }
 
     // MARK: Sidebar: the panel
@@ -74,6 +87,7 @@ struct PadShell2: View {
                 }
             }
             .inspector(isPresented: inspectorShows) { inspector }
+            .onChange(of: inspectorShows.wrappedValue) { _, shows in if !shows { inspectorFrame = .zero } }
     }
 
     private var inspector: some View {
@@ -89,6 +103,7 @@ struct PadShell2: View {
                     .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { inspectorFrame = $0 }
         .environment(\.panelPresentation, .sidebar)
         .environment(\.isOnGlass, true)
         .inspectorColumnWidth(min: Shell2Layout.inspector.min, ideal: Shell2Layout.inspector.ideal, max: Shell2Layout.inspector.max)

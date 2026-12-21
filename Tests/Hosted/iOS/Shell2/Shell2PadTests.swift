@@ -2,6 +2,7 @@ import SwiftUI
 import Testing
 import UIKit
 import IterFeatures
+import IterMap
 import IterScreens
 import IterShell
 @testable import Iter
@@ -68,6 +69,18 @@ import IterShell
         shell.navigator.showPlace(place)
         let split = shell.navigator.split
         #expect(split.inspector == [.place(place)] && split.sidebar.isEmpty)
+    }
+
+    @Test func theInspectorsOverlapWithTheMapIsTheMapsTrailingFramingInset() {
+        // The measured layout: the 13-inch iPad in portrait, the map 0 to 1032 and the inspector 632 to 1032.
+        let overlap = Shell2Layout.inspectorOverlap(mapMaxX: 1032, inspectorMinX: 632)
+        #expect(overlap == 400)
+        let framing = MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: overlap).framing
+        #expect(framing.trailing == overlap + MapInsetsPolicy.framingMargin + MapInsetsPolicy.controlColumn(cell: MapInsetsPolicy.platformCell),
+                "the camera frames the free map, not what the inspector covers")
+        #expect(MapInsetsPolicy.pad(sidebarWidth: 370, inspectorWidth: overlap).framing.leading == 370 + MapInsetsPolicy.framingMargin)
+        #expect(Shell2Layout.inspectorOverlap(mapMaxX: 1032, inspectorMinX: 1032) == 0 && Shell2Layout.inspectorOverlap(mapMaxX: 1032, inspectorMinX: 1100) == 0,
+                "an inspector beside the map, or closed, covers nothing")
     }
 
     @Test func underElevenEightyTheSidebarStepsAsideWhileATripIsOpen() {
