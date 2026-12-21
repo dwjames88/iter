@@ -11,7 +11,7 @@ import IterGoActivity
     @Test func noSwitchesChangeNothing() {
         let o = parse()
         #expect(o.shell == .old && o.panel == nil && o.sheetDetent == nil && o.goSample == nil)
-        #expect(o.inspector == nil && o.clock == nil && o.searchField == nil && o.findQuery == nil && o.fixedNow == nil)
+        #expect(o.inspector == nil && o.clock == nil && o.findQuery == nil && o.fixedNow == nil)
         #expect(o == LaunchOptions(arguments: ["Iter"]))
     }
 
@@ -64,12 +64,6 @@ import IterGoActivity
         #expect(parse("-IterClock", "24h").clock == nil)
     }
 
-    @Test func theSearchFieldSwitch() {
-        #expect(parse("-IterSearchField", "system").searchField == .system)
-        #expect(parse("-IterSearchField", "hosted").searchField == .hosted)
-        #expect(parse("-IterSearchField", "custom").searchField == nil)
-    }
-
     @Test func theFindQuerySwitchKeepsTheWholeQuery() {
         #expect(parse("-IterFindQuery", "viewpoints near Canyonlands").findQuery == "viewpoints near Canyonlands")
         #expect(parse("-IterFindQuery", "").findQuery == nil)
@@ -87,11 +81,11 @@ import IterGoActivity
     @Test func theSampleLaunchOfBuildPlanParsesAsOne() {
         let o = LaunchOptions(arguments: ("Iter -IterInMemoryStore YES -IterSampleDataEnabled YES -IterNow 2026-12-07T18:20:00-07:00 "
             + "-IterLocation 38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterPanel place -IterFindSelect saved "
-            + "-IterSheetDetent large -IterInspector YES -IterClock 24 -IterSearchField hosted").split(separator: " ").map(String.init))
+            + "-IterSheetDetent large -IterInspector YES -IterClock 24").split(separator: " ").map(String.init))
         #expect(o.inMemoryStore && o.sampleData && o.seedTrip)
         #expect(o.fixedLocation == Coordinate(latitude: 38.5733, longitude: -109.5498))
         #expect(o.shell == .new && o.panel == .place && o.sheetDetent == .large && o.inspector == true)
-        #expect(o.clock == .twentyFourHour && o.searchField == .hosted && o.fixedNow != nil)
+        #expect(o.clock == .twentyFourHour && o.fixedNow != nil)
     }
 
     @Test func theRigsExistingSwitchesStillParseTheSameWay() {

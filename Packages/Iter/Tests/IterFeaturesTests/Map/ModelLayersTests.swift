@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import IterGoActivity
 import IterModel
 @testable import IterFeatures
 
@@ -90,5 +91,51 @@ import IterModel
         // A saved place that is a stop of the open trip is drawn as the stop only.
         let stopPlaces = Set(trip.stops.compactMap(\.placeID))
         #expect(layers.saved.allSatisfy { !stopPlaces.contains($0.placeID) })
+    }
+
+    // MARK: Go (wireframes 07 and 08)
+
+    func snapshot(_ sample: GoSample) -> GoSnapshot { sample.snapshot(now: sample.renderNow) }
+
+    @Test func goDrawsYouTheLegToTheNextStopAndThatStopAlone() throws {
+        let leaveSoon = snapshot(.leaveSoon)   // 4:17 PM Sat, Mesa Arch is next, you are in Moab
+        let next = try #require(leaveSoon.next), here = try #require(leaveSoon.here)
+        #expect(next.name == "Mesa Arch")
+        let layers = try #require(ModelLayers.go(leaveSoon))
+        let go = try #require(layers.go)
+        #expect(go.you == here && go.nextStop == next.coordinate)
+        #expect(go.remainingPath == [here, next.coordinate] && go.drivenPath.isEmpty, "the whole leg is still ahead of you")
+        let trip = try #require(layers.trip)
+        #expect(trip.tripID == leaveSoon.tripID && trip.activeDay == next.dayIndex)
+        let stop = try #require(trip.stops.first)
+        #expect(trip.stops.count == 1 && stop.stopID == next.id && stop.name == "Mesa Arch" && stop.number == next.number && stop.role == .stop)
+        #expect(layers.results.isEmpty && layers.saved.isEmpty, "nothing else competes with Go on the map")
+    }
+
+    @Test func aLodgingIsDrawnAsALodging() throws {
+        var lodging = snapshot(.betweenOvernight)
+        lodging.next = lodging.next.map { var stop = $0; stop.kind = .lodging; return stop }
+        #expect(ModelLayers.go(lodging)?.trip?.stops.first?.role == .lodging)
+    }
+
+    @Test func withNoPositionTheNextStopStandsAlone() throws {
+        var lost = snapshot(.leaveSoon)
+        lost.here = nil
+        let go = try #require(ModelLayers.go(lost)?.go)
+        #expect(go.you == nil && go.remainingPath.isEmpty && go.nextStop == lost.next?.coordinate)
+    }
+
+    @Test func idleAndFinishedRunsDrawNothingOfGo() {
+        #expect(ModelLayers.go(snapshot(.idle)) == nil && ModelLayers.go(snapshot(.finished)) == nil)
+        var noNext = snapshot(.leaveSoon)
+        noNext.next = nil
+        #expect(ModelLayers.go(noNext) == nil)
+    }
+
+    @Test func aRunningGoReplacesTheOtherLayersAndNoRunLeavesThemBe() throws {
+        let running = ModelLayers.layers(find: find, library: library, trip: nil, go: snapshot(.leaveSoon), symbol: { $0.rawValue }, time: { _, _ in "" })
+        #expect(running.go != nil && running.saved.isEmpty && running.trip?.stops.count == 1)
+        let idle = ModelLayers.layers(find: find, library: library, trip: nil, go: snapshot(.idle), symbol: { $0.rawValue }, time: { _, _ in "" })
+        #expect(idle.go == nil && idle.saved.count == 8, "an idle snapshot is no run: the saved places draw as before")
     }
 }
