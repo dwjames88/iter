@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 
 /// A `NavigationStack(path:)` of panel pages (DESIGN.md 1.2, 1.3): one `PanelRoot` per level, with the system's bar, back button and edge
 /// swipe on every pushed page. `path` is the part of the navigator's path this stack draws (all of it on the phone, the sidebar's part on

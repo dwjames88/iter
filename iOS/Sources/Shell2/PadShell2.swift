@@ -2,6 +2,7 @@ import SwiftUI
 import IterFeatures
 import IterMap
 import IterScreens
+import IterShell
 import IterUI
 
 /// iPad at regular width, as DESIGN.md 1.3 draws it: a split view whose sidebar is the panel and whose detail is the one map, full

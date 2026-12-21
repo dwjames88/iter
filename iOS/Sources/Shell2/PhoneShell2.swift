@@ -2,6 +2,7 @@ import SwiftUI
 import IterFeatures
 import IterMap
 import IterScreens
+import IterShell
 import IterUI
 
 /// iPhone (and an iPad at compact width), as DESIGN.md 1.2 draws it: the one map full screen, and one system sheet over it that is

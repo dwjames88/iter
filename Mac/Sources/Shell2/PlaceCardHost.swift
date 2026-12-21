@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 import IterUI
 
 /// The place card floating over the map (DESIGN.md 1.4, 2.4; wireframe 09): 360 wide, scrolling inside, on the system's glass, with Share

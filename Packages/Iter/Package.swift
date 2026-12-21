@@ -30,6 +30,7 @@ let package = Package(
         .library(name: "IterFeatures", targets: ["IterFeatures"]),
         .library(name: "IterScreens", targets: ["IterScreens"]),
         .library(name: "IterMap", targets: ["IterMap"]),
+        .library(name: "IterShell", targets: ["IterShell"]),
         .executable(name: "iter-tokens", targets: ["IterTokensTool"]),
     ],
     targets: [
@@ -76,6 +77,9 @@ let package = Package(
         // `Map`, no private API. Core/ compiles for both platforms; iOS/ and Mac/ are wrapped in `#if os(...)`.
         .target(name: "IterMap", dependencies: ["IterFeatures", "IterUI", "IterModel"],
                 exclude: ["Core/README.md"], swiftSettings: strict),
+        // What the iPhone, iPad and Mac shells both use: a window's models and its one map session, the loop that keeps the map's layers
+        // current, the clock locale and the rules of a stack's path. SwiftUI; the sheet, the split view and the window stay in the apps.
+        .target(name: "IterShell", dependencies: ["IterFeatures", "IterUI", "IterScreens", "IterMap", "IterModel"], swiftSettings: strict),
         // Exports and imports Design/tokens.json and the asset-catalogue colours.
         .executableTarget(name: "IterTokensTool", dependencies: ["IterUI"], swiftSettings: strict),
 
@@ -102,6 +106,7 @@ let package = Package(
         .testTarget(name: "IterUITests", dependencies: ["IterUI"], swiftSettings: strict),
         .testTarget(name: "IterFeaturesTests", dependencies: ["IterFeatures"], swiftSettings: strict),
         .testTarget(name: "IterMapTests", dependencies: ["IterMap", "IterFeatures", "IterUI", "IterModel"], swiftSettings: strict),
+        .testTarget(name: "IterShellTests", dependencies: ["IterShell", "IterFeatures", "IterScreens", "IterModel"], swiftSettings: strict),
         .testTarget(name: "IterScreensTests", dependencies: ["IterScreens", "IterFeatures", "IterGo", "IterGoActivity", "IterModel", "IterUI"], swiftSettings: strict),
     ]
 )

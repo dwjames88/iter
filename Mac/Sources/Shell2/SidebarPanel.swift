@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 import IterUI
 
 /// The sidebar column (DESIGN.md 1.4): the panel's stack over the part of the navigator's path before the open trip, one Panel level per

@@ -6,6 +6,7 @@ import IterFeatures
 import IterMap
 import IterModel
 import IterScreens
+import IterShell
 @testable import Iter
 
 /// `-IterShell new`, hosted in an offscreen window that is never made key (as the other hosted tests do). The shell is built from the

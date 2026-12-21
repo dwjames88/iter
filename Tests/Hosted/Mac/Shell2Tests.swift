@@ -6,6 +6,7 @@ import IterFeatures
 import IterMap
 import IterModel
 import IterScreens
+import IterShell
 @testable import Iter
 
 /// A window that is never constrained to a display, never key and never main (the snapshot harness's, which is private to it).

@@ -3,6 +3,7 @@ import Testing
 import UIKit
 import IterFeatures
 import IterScreens
+import IterShell
 @testable import Iter
 @testable import IterScreens
 

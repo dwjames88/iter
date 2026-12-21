@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 import IterUI
 
 /// The open trip in the inspector (DESIGN.md 1.4): the trip is the inspector's page, and a stop's card takes its place while one is open
