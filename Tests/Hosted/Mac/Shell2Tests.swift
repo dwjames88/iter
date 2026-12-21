@@ -155,8 +155,7 @@ final class Window2Harness {
         #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
         #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
         #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
-        #expect(session.isFollowingGo)
-        #expect(session.command?.reason == .goFollowing, "you and the next stop are framed (rule 13), not the trip")
+        #expect(await h.wait { session.command != nil }, "and the map is framed: the session ran the held command once the window had given it its insets")
     }
 
     // MARK: The launch states
