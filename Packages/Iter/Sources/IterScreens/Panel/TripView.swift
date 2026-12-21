@@ -26,6 +26,12 @@ public struct TripView: View {
         self.detent = detent
     }
 
+    /// The trip with the arithmetic of one Leave row open, as a tap on the row leaves it (the iPhone's disclosure under the row).
+    init(models: PanelModels, tripID: UUID, openLeave: String) {
+        self.init(models: models, tripID: tripID)
+        _openLeave = State(initialValue: openLeave)
+    }
+
     private var model: BuildModel { models.buildModel(for: tripID) }
     private var today: LocalDay { models.library.today }
 
@@ -34,7 +40,7 @@ public struct TripView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     PanelStateNotes(models: models, showsSample: false)
-                    if let header = model.header { content(header) } else { placeholder }
+                    if let header = model.header { content(header) } else { notFound }
                 }
                 .padding(.horizontal, PanelMetrics.margin)
                 .padding(.bottom, 24)
@@ -48,7 +54,7 @@ public struct TripView: View {
     // MARK: Content
 
     @ViewBuilder private func content(_ header: BuildHeader) -> some View {
-        headerView(header)
+        headerView(header, isLoadingDrives: model.rows.contains(where: TripTimeline.isLoadingDrive))
         readiness(header)
         if model.stops.isEmpty {
             ContentUnavailableView {
@@ -59,30 +65,31 @@ public struct TripView: View {
                 Button("Add Stop") {}.buttonStyle(PanelCapsuleStyle())
             }
         } else {
+            let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
             dayStrip
-            if let day = dayHeader { dayTitle(day) }
-            timeline
+            if let day = dayHeader { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
+            timeline(items)
         }
     }
 
-    /// The first three lines of the loading state: the header's shape, never numbers.
-    private var placeholder: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Trip name").font(IterFont.name)
-            FactPairs([.init("Dates", "––––––"), .init("Stops", "––"), .init("Driving", "––––––"), .init("Distance", "––––")], columns: 4)
+    /// A trip opens from the library at once, so a model with no header is a trip that is not there (deleted while its page was open).
+    private var notFound: some View {
+        ContentUnavailableView {
+            Label(String(localized: "Trip not found", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+        } description: {
+            Text("This trip is no longer in your library.")
         }
-        .redacted(reason: .placeholder)
-        .accessibilityHidden(true)
     }
 
     // MARK: Header
 
-    private func headerView(_ h: BuildHeader) -> some View {
+    /// While a drive of the trip is being worked out, the totals that depend on it are "–" (DESIGN 2.5 States).
+    private func headerView(_ h: BuildHeader, isLoadingDrives: Bool) -> some View {
         let facts: [FactPairs.Fact] = [
             .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
             .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), TimeText.roadDistance(meters: h.drivingMeters, locale: locale)),
+            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
+            .init(String(localized: "Distance", locale: locale), isLoadingDrives ? "–" : TimeText.roadDistance(meters: h.drivingMeters, locale: locale)),
         ]
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -148,10 +155,10 @@ public struct TripView: View {
         }.first
     }
 
-    private func dayTitle(_ d: BuildDayHeader) -> some View {
+    private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
         var facts: [FactPairs.Fact] = [
             .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), TimeText.shortDuration(d.drivingSeconds, locale: locale)),
+            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(d.drivingSeconds, locale: locale)),
         ]
         if let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
         return VStack(alignment: .leading, spacing: 8) {
@@ -190,9 +197,8 @@ public struct TripView: View {
     // MARK: Timeline
 
     /// The day's rows, then Add Stop on the spine at its end. A leg's Leave and Drive rows are one element for VoiceOver (DESIGN 4.4).
-    private var timeline: some View {
-        let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
-        return LazyVStack(alignment: .leading, spacing: 0) {
+    private func timeline(_ items: [TimelineItem]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { i in row(items, i) }
             AddStopRow(spine: .end)
         }
@@ -248,7 +254,7 @@ public struct TripView: View {
     @ViewBuilder private func stopRow(_ s: BuildStop, arriveBy: Date?, spine: TimelineSpine) -> some View {
         if s.kind == .light, let start = s.windowStart, let end = s.lightEndsAt {
             StopRow(window: s.session, start: start, end: end, zone: s.timeZone, number: s.number, name: s.name, chip: chip(s, start: start),
-                    terrainNote: s.terrainNote.map { RowText.terrainNote(lostSeconds: TimeInterval($0.minutes) * 60, isMorning: $0.side == .start, locale: locale) },
+                    terrainNote: s.terrainNote.map { RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: locale) },
                     spine: spine, action: { models.navigator.showStop(trip: tripID, stop: s.id) })
         } else {
             PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
@@ -258,7 +264,7 @@ public struct TripView: View {
     /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, dashed while it is a quick one.
     private func chip(_ s: BuildStop, start: Date) -> PlaceRowView.Chip {
         var state: ScoreChip.State = []
-        if s.score == nil { state.insert(.loading) } else if PanelMapping.isDashed(isLowConfidence: false, isProvisional: s.scoreIsImproving) { state.insert(.lowConfidence) }
+        if s.score == nil { state.insert(.loading) } else if s.isProvisional { state.insert(.lowConfidence) }
         return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
                                  band: s.score.flatMap { PanelMapping.band(LightBand(score: $0)) })
     }

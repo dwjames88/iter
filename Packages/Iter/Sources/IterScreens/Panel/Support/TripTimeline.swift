@@ -28,6 +28,15 @@ struct TimelineItem: Identifiable {
 }
 
 enum TripTimeline {
+    /// The row is a drive that is still being worked out (a leg's Drive row, or a transfer's).
+    static func isLoadingDrive(_ row: BuildRow) -> Bool {
+        switch row.kind {
+        case .drive(let d): if case .loading = d.state { true } else { false }
+        case .transfer(let t): if case .loading? = t.drive?.state { true } else { false }
+        case .dayHeader, .stop, .suggestion, .conflicts, .footer: false
+        }
+    }
+
     /// The rows of `day` (0-based), in time order. A transfer into the day opens it; a transfer into the next day that the plan makes the
     /// evening before closes it (that is where the day's driving total counts it).
     static func items(day: Int, rows: [BuildRow], locale: Locale) -> [TimelineItem] {
