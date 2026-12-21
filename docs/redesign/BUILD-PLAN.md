@@ -40,7 +40,6 @@ Written 6 December 2026, revised the same day after [REVIEW-1.md](REVIEW-1.md) a
 | `-IterGoSample` | a `GoSample` case, for example `leaveSoon` | Shows the Go tray from `GoSample.<case>.snapshot(now: renderNow)` (E20) |
 | `-IterInspector` | `YES`, `NO` | Mac and iPad: the trip inspector |
 | `-IterClock` | `12`, `24` | Overrides the clock format for a render |
-| `-IterSearchField` | `system`, `hosted` | Phase 1 only: which search field the iPhone sheet uses, for the trial. Removed when the phase closes |
 | `-IterState` | `loading`, `empty`, `offline`, `stale`, `nolocation` | Phase 2: puts the shown screen in that state, from the models' preview states |
 | `-IterMapMode`, `-IterLayer` | `explore`, `driving`, `satellite`; `radar`, `cloud`, `daylight`, `light` | Phase 3 |
 
@@ -115,7 +114,7 @@ ITER_BENCH=1 swift test -c release --filter EngineBenchmark # the five engine fi
 
 **Goal.** See the new structure in the simulator before anything else is built: one map, one panel, the six key screens, in sample mode at the fixed clock, so each can be laid beside its wireframe and compared number for number. That means the values the screens show must exist first: the view-model and engine items behind every number in the wireframes are built in wave A, the screens over them in wave B, the shells in wave C. Search runs through the sample catalogue; nothing can be edited yet; the camera only frames what is shown. The new shell runs only with `-IterShell new`; the app the owner has keeps its screens, but its trip times change, because E21 (the margin) and E23 (the Go sample) are engine changes and are meant to.
 
-It also takes the largest risks first: `MKMapView` under the system sheet, sidebar and inspector (DESIGN.md 3.7), 2,000 pins (P6, P7), the system search field in the sheet (overrule 5), and a 12-hour clock in every layout.
+It also takes the largest risks first: `MKMapView` under the system sheet, sidebar and inspector (DESIGN.md 3.7), 2,000 pins (P6, P7), the search field in the sheet (overrule 5, decided below), and a 12-hour clock in every layout.
 
 Three waves, because later workers build on earlier ones. Inside wave A one ordering matters: N lands `SearchCompleting.swift` (a protocol and one value type) first, and F1 and the sample completer build on it.
 
@@ -130,7 +129,7 @@ Three waves, because later workers build on earlier ones. Inside wave A one orde
 | A | **C1 (conditions values)** | `IterFeatures/Conditions/ConditionsModel.swift`, `ConditionsDerivation.swift`, `ConditionsTypes.swift`; `IterConditions/ReportAssembler.swift`; `Tests/IterFeaturesTests/Conditions/**`, `Tests/IterConditionsTests/**` | E15, E16 |
 | A | **T (rig)** | `scripts/**`, `Rig/**` | Re-points `-IterSeedPins` and `-IterPanBench` at M1's debug handle when `-IterShell new`; maps the rig's screen switches onto `-IterPanel`; adds the six K screens to `shot-set.sh` as a second list, named `key-…` |
 | B | **S (screens)** | new `IterScreens/Panel/**` (`HomeView`, `SuggestionsView`, `ResultsView`, `PlaceCardView`, `TripView`, `GoTrayView`, `PanelRoot`, `Panel/Support/**`), new `Packages/Iter/Tests/IterScreensTests/Panel/**` | The six screens as values-in views, laid out to section 2 and section 7.1, bound read-only to the models in sample mode with the wave A values. Buttons exist; most do nothing yet |
-| C | **I (iOS shell)** | new `iOS/Sources/Shell2/**` (`PhoneShell2`, `PadShell2`, `SheetSearchField`), `iOS/Sources/App/IterIOSApp.swift` (edit: the switch), `project-ios.yml` (edit: link `IterMap`), new `Tests/Hosted/iOS/Shell2/**` | The persistent sheet with the detents of 1.2; the iPad split view and inspector of 1.3 (the sidebar hides under 1180 pt); the map created once. **Both search routes**, switchable with `-IterSearchField system|hosted`, for the trial below |
+| C | **I (iOS shell)** | new `iOS/Sources/Shell2/**` (`PhoneShell2`, `PadShell2`, `SheetSearchField`), `iOS/Sources/App/IterIOSApp.swift` (edit: the switch), `project-ios.yml` (edit: link `IterMap`), new `Tests/Hosted/iOS/Shell2/**` | The persistent sheet with the detents of 1.2; the iPad split view and inspector of 1.3 (the sidebar hides under 1180 pt); the map created once. The search field of overrule 5: the trial below ran both routes, and the system route and its switch are deleted |
 | C | **A (Mac shell)** | new `Mac/Sources/Shell2/**` (`MainWindow2`, `SidebarPanel`, `PlaceCardHost`, `TripInspector`), `Mac/Sources/App/AppShell.swift` (edit: the switch), `project.yml` (edit: link `IterMap`), new `Tests/Hosted/Mac/Shell2Tests.swift` | The window of 1.4: sidebar panel, map detail, floating card with the docking rule, inspector, the toolbar of 2.10 |
 
 **Deletes:** nothing. This phase only adds screens. (The switch is the one temporary second path; phase 2 removes it.)
@@ -146,8 +145,6 @@ scripts/test-mac.sh --only Shell2Tests
 scripts/test-ios.sh                                         # 27.2;  ITER_IOS_RUNTIME="iOS 26.5" scripts/test-ios.sh  for the floor
 scripts/shot-set.sh build/phase1 all key-                   # the K screens (named key-…), Mac, iPhone (26.5 and 27.2) and iPad, light and dark
 ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k5-24h.png $SAMPLE -IterShell new -IterPanel trip -IterSheetDetent large -IterClock 24
-ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k1-hosted.png $SAMPLE -IterShell new -IterPanel home -IterSheetDetent small -IterSearchField hosted
-ITER_SHOT_RUNTIME="iOS 26.5" scripts/shot-ios.sh iphone light build/phase1/k2-hosted.png $SAMPLE -IterShell new -IterPanel suggest -IterFindQuery arch -IterSearchField hosted
 scripts/bench-pins.sh         # Mac render copy: current app and new shell, 0 / 40 / 500 / 2,000 pins, same run
 scripts/bench-pins.sh --ios   # the same on the simulator
 grep -rn "_variant\|NSSelectorFromString\|setValue(.*forKey: \"_" Packages/Iter/Sources/IterMap Packages/Iter/Sources/IterScreens/Panel Mac/Sources/Shell2 iOS/Sources/Shell2   # nothing
@@ -161,7 +158,7 @@ grep -rn "_variant\|NSSelectorFromString\|setValue(.*forKey: \"_" Packages/Iter/
 
 **Look at:** each K PNG beside its wireframe, and each number against SAMPLE-DATA.md. Check by eye: one map behind everything; the Apple Maps mark above the small sheet and above the Go tray; the mark right of the Mac card; nothing under the Dynamic Island; chip widths equal down a column; the timeline lane holding "10:40 AM"; no clipped text at the default size.
 
-**Decided in this phase, by trying both:** the search field. K1 and K2 are rendered with `.searchable(placement: .toolbarPrincipal)` and with the hosted `UISearchBar`. The system route is kept if it passes the four checks of DESIGN.md overrule 5; otherwise the hosted bar. The loser's code is deleted before the phase closes.
+**Decided in this phase, by trying both:** the search field. K1 and K2 were rendered with `.searchable(placement: .toolbarPrincipal)` and with the hosted `UISearchBar`, against the four checks of DESIGN.md overrule 5. The system route failed: on iOS 26.5 the field landed in the bottom bar with an empty bar row above it, and offscreen its focus and text never reached the search binding. The hosted bar is the field of the iPhone sheet and the iPad sidebar; the system route, its launch switch and `SearchFieldChoice` were deleted with their tests (4b963554). The Mac sidebar keeps the system `.searchable(placement: .sidebar)`, which works there.
 
 **Gates.**
 - **Map gate.** P7 at 2,000 pins. P6 as a **relative** gate from one run of `scripts/bench-pins.sh` (and `--ios`) on this Mac: the new map's p95 frame interval at 2,000 pins is no worse than the current app's at 40 pins in the same run, and no more than 1.5 × its own at 40 pins. The absolute budget (p95 ≤ 16.7 ms, hitches under 5 ms per second) is measured on a real iPhone when one can be installed on; that is blocked today on the owner signing in to Xcode, and it does not hold this phase. If P6 or P7 fails after one round of tuning, M1 switches to the model-side clusterer (DESIGN.md 3.3, point 6) in phase 2; no screen changes. If the Mac mark does not follow the insets, the Mac map ends at the sidebar's edge (3.7).
@@ -329,7 +326,7 @@ ITER_BENCH=1 swift test -c release --filter EngineBenchmark
 |---|---|---|---|
 | 1 | `MKMapView` in a representable does not sit cleanly under the system sheet, sidebar and inspector (safe areas, gestures passing through, the mark's position on either platform) | Phase 1 renders | It is the first thing built, by two workers (M1, M2). Fallbacks in DESIGN.md 3.7. If the sheet's background interaction does not reach a hosted `MKMapView` on 26.0, the map stays hosted but the sheet is presented from a UIKit container; the screens do not change |
 | 2 | MapKit clustering misses the relative frame gate or flickers at 2,000 pins; many `.required` annotations overlap | P6, P7 in phase 1 | Model-side clusterer, same annotation classes (3.3) |
-| 3 | The system search field misbehaves inside the sheet (it moves to the bottom toolbar on iOS 26, or shows a title row, or cannot report focus) | Phase 1 K1, K2, rendered both ways | First fallback: the hosted `UISearchBar` (already built for the trial). Second: `.searchable(placement: .navigationBarDrawer(displayMode: .always))` with an empty inline title; the small detent grows to fit |
+| 3 | The system search field misbehaves inside the sheet (it moves to the bottom toolbar on iOS 26, or shows a title row, or cannot report focus) | Phase 1 K1, K2, rendered both ways | **Happened** on iOS 26.5 (the bottom bar, an empty bar row, no focus offscreen). The hosted `UISearchBar` is the field (DESIGN.md overrule 5) |
 | 4 | Public regular glass on the Mac card is hard to read over bright imagery | `scripts/shot-mac.sh --dark` and light over Satellite in phase 3 | Explore is the default mode, which is the easy case. Fallback: opaque card. Decided at the owner's first look |
 | 5 | A 12-hour clock or a long locality breaks an alignment that held in the wireframes | Phase 1 K5 with both clocks; phase 5 matrix | Widths are measured from the widest time; second lines truncate at the tail; no fixed heights |
 | 6 | The 27.2 simulator offers only the "iPhone Duo" shape | Known | Phone layout is judged on iPhone 17 Pro on 26.5; both are rendered |

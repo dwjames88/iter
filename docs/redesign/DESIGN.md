@@ -64,7 +64,7 @@ Iter opens on a map and never leaves it. One panel holds everything you type and
 | 2 | Clustering "proven at 2,000" | **MapKit's own clustering**, not Iter's grid. `FindPinClusterer` is removed | The grid ignores real pin sizes, which is why chips overlap today. MapKit clusters on actual view collisions. A model-side quadtree is the named fallback if the 2,000-pin gate fails (section 10) |
 | 3 | Mac: "the place card as a card over the map" | Kept, with one rule added: when the free map would be under 620 pt wide, the card **docks into the sidebar** (same view, pushed over the list) | At 1280 pt with the inspector open, a 360 pt card leaves a 200 pt sliver of map. A sliver is worse than a docked card |
 | 4 | iPad "follows the same structure" | On iPad the place card lives **in the sidebar column**, never as a floating card | At 26.0 there is no system floating panel on iPad, and DESIGN-STANDARDS 2.3 forbids a hand-built one. The iPadOS 26 sidebar already floats as glass over the map (img: `ios/sim/p7-ipad-trip.png`) |
-| 5 | iPhone: "the search field at its top" | The field is the system's: `.searchable(text:isPresented:placement: .toolbarPrincipal)` on the panel's root, so it sits in the sheet's own navigation bar with no title row. A hosted `UISearchBar` is the fallback, **decided by trying both in phase 1** (screens K1 and K2) | Changed after REVIEW-1 S15. The first draft chose the hosted bar because the default `.searchable` placement puts a title row above the field; `.toolbarPrincipal` (iOS 15) avoids that with a system component (G31). The hosted bar is taken only if the system route fails one of four checks: the field shows at the small detent with no title row; it stays at the top of the sheet rather than moving to the bottom toolbar on iOS 26; focusing it lets Iter raise the detent and Cancel restores it; it is gone on a pushed card |
+| 5 | iPhone: "the search field at its top" | The field is a **hosted `UISearchBar`** (minimal style) at the top of the panel's root page, with the More button beside it, on the iPhone sheet and in the iPad sidebar. The system `.searchable` route is removed. The Mac sidebar uses the system `.searchable(placement: .sidebar)` on the root page of the sidebar's stack | **Decided by trying both in phase 1** (K1, K2), against four checks: the field shows at the small detent with no title row; it stays at the top of the sheet rather than moving to the bottom bar on iOS 26; focusing it lets Iter raise the detent and Cancel restores it; it is gone on a pushed card. The system route, `.searchable(placement: .toolbarPrincipal)`, failed: on iOS 26.5 the field landed in the bottom bar with an empty bar row above it, and offscreen its focus and text never reached the search binding. The hosted bar passes all four. On the Mac the system field works in the sidebar |
 | 6 | "Weather imagery on the map if the audit's adapters can feed it" | Two layers only: **radar** (IEM NEXRAD, United States, off until the owner approves the licence) and **yesterday's cloud** (NASA MODIS true colour, labelled with its date). No geostationary cloud, no smoke polygons | Those two are the only adapters that serve Web Mercator `{z}/{x}/{y}` tiles an `MKTileOverlay` can draw. GIBS geostationary layers are EPSG:4326 WMTS and EUMETSAT is WMS; `SmokeAnalysis` keeps a polygon count but no geometry. Saying "live cloud" for a day-old image would break principle 8 |
 | 7 | "Large tabular numerals" | The display size is the system `largeTitle` in bold, tabular (34 pt iPhone, 26 pt Mac). No fixed 56 pt numerals | T1: text scales with Dynamic Type. A bold `largeTitle` beside 15 pt secondary text carries the hierarchy |
 | 8 | "Completions on screen within a tenth of a second of the keystroke settling" | Split into what Iter controls: local rows in the next frame; Apple's completions on screen within 100 ms **of the completer delivering them** | The completer waits and calls the network on its own schedule (MAPS-PARITY 4.6). A budget Iter cannot control is not a budget |
@@ -124,6 +124,7 @@ One full-screen map. One system sheet, always presented, never dismissed (`inter
 
 - `presentationBackgroundInteraction(.enabled(upThrough: .medium))`, `presentationDragIndicator(.visible)`. No `presentationBackground` (G3).
 - The sheet's content is a `NavigationStack(path:)` bound to `AppNavigator.path`.
+- The search field is the hosted `UISearchBar` on the stack's root page (overrule 5); a pushed level has none.
 - **Which detent when.** Launch: medium. Focusing search: large. Submitting a search: medium. Tapping a list row: medium. Tapping a pin: the detent does not change (small stays small, and shows the name). Opening a trip: medium. Starting a trip: small (the tray). The user's own drag is never overridden afterwards.
 - **Modal work** (New Trip, Change Dates, Edit Place, Settings, Import, Apple's place detail) is a second, ordinary sheet over the panel. At most one at a time (G27). The panel is the app's main surface, not "a sheet" for that rule.
 - Landscape and compact height: `.medium` is unavailable there, so the detents are small and large. Nothing else changes.
@@ -149,7 +150,7 @@ Layout follows the size class.
 - **Regular width:** `NavigationSplitView` with two columns. The sidebar column is the panel (`navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)`). The detail is the map, full-bleed under the sidebar. A trip opens in `.inspector` on the trailing edge (`inspectorColumnWidth(min: 380, ideal: 400, max: 480)`).
 - The place card pushes inside the sidebar column.
 - When a trip opens and the window is under 1180 pt wide (sidebar 360 + inspector 400 would leave under 420 pt of map), `columnVisibility` becomes `.detailOnly`; the sidebar button brings it back over the map. That covers every iPad in portrait, the 13-inch included. Wireframe: `11-ipad-trip`.
-- Search is `.searchable(text:placement: .sidebar, prompt:)`. While the sidebar is hidden, the leading toolbar group shows the sidebar button and a Search button; Search shows the sidebar and focuses the field (⌘F does the same).
+- Search is the hosted `UISearchBar` at the top of the sidebar's root page, as on the iPhone (overrule 5). While the sidebar is hidden, the leading toolbar group shows the sidebar button and a Search button; Search shows the sidebar and focuses the field (⌘F does the same).
 - Go runs on iPad as it does today; its tray is the first section of the sidebar column.
 - [27+] Nothing in the layout needs 27. `presentationPlacement(.leading)` is not used (owner decision O1).
 
@@ -165,7 +166,7 @@ One window scene. `NavigationSplitView` (sidebar, detail) plus `.inspector`.
 | Place card | 360 fixed | | | `layout/placeCardWidth` (new) |
 | Free map for a floating card | 620 | | | `layout/placeCardFreeMapMin` (new) |
 
-- **Sidebar** = the panel: `.searchable(text:placement: .sidebar)`, then a `List` with `.listStyle(.sidebar)`. Search results replace the Library in the same list, as in Maps for Mac.
+- **Sidebar** = the panel: `.searchable(text:placement: .sidebar)` on the root page of the sidebar's stack (the system field works here; overrule 5), then a `List` with `.listStyle(.sidebar)`. Search results replace the Library in the same list, as in Maps for Mac.
 - **Detail** = the map, under the toolbar, the sidebar and the inspector (`.ignoresSafeArea()`), with the map's safe-area insets set from them (section 3.7).
 - **Place card** floats at the map's top-leading corner: 12 pt from the sidebar's trailing edge, 12 pt under the toolbar, 360 wide, as tall as its content up to 12 pt above the window bottom, scrolling inside. When `detailWidth − inspectorWidth < 620` it docks: the same view pushes into the sidebar list's place, with a back button. Wireframe: `09-mac-main-place-card`.
 - **Trip** = the inspector. The sidebar keeps showing the Library with the open trip selected. A stop's detail pushes inside the inspector (`NavigationStack` in the inspector), so the timeline and the map stay visible. Wireframe: `10-mac-trip-inspector`.
@@ -278,7 +279,7 @@ Wireframes: `01-iphone-home-small`, `02-iphone-home-medium`, `03-iphone-home-lar
 | Part | Geometry | Content and type | API |
 |---|---|---|---|
 | Grabber zone | 20 high | System grabber | `presentationDragIndicator(.visible)` |
-| Top row | 48 high; field fills, then 8, then a 44 circle | Search field, prompt "Places, spots or a request". More button (ellipsis): Settings, Sources & Credits, Score Legend, Import… | `.searchable(text:isPresented:placement: .toolbarPrincipal, prompt:)`; the More `Menu` is a trailing `ToolbarItem` (fallback: `SheetSearchField`, overrule 5) |
+| Top row | 48 high; field fills, then 8, then a 44 circle | Search field, prompt "Places, spots or a request". More button (ellipsis): Settings, Sources & Credits, Score Legend, Import… | `SheetSearchField`: a hosted `UISearchBar` (minimal style) with the More `Menu` beside it, on the panel's root page (overrule 5); the Mac's field is the sidebar's (1.4) |
 | Sample row | 26 high, only in sample mode | Flask symbol, "Sample data · scores are made up" (`footnote`, secondary). The same words everywhere sample data shows, except the Go tray, which has no sample row and says "Sample sky" in its status row (7.1) | `Label` |
 | Go banner | 56 high, only when a trip is armed or paused | "Canyon Country · leave in 28 min" and Resume | `Button`, `.borderedProminent` |
 | Category chips | 12 below the top row; chips 36 high in a 44 high scroll row, 8 apart | One chip per `FeatureKind` the search understands, in this order: Viewpoints, Arches, Lakes, Waterfalls, Peaks, Beaches, Canyons, Lighthouses. Symbol plus word, `subheadline` medium. Tapping one fills the field with its word and searches the visible map (`FindModel.searchHere()` with that kind) | Horizontal `ScrollView`; `Button`, `.bordered`, `.buttonBorderShape(.capsule)` |
@@ -866,7 +867,7 @@ A capsule 12 [10] high showing one local day, midnight to midnight, in the place
 | ModuleCard | fill `background/module` (on glass: `.fill.tertiary`); corner `radius/module`; padding 16 [12]; title `footnote` semibold secondary with no upper-casing | | `.background(.fill.tertiary, in: .rect(cornerRadius:))` when `isOnGlass` |
 | FreshnessLine | "NOAA HRRR · run 5:00 PM · 42 min ago" `footnote` secondary: source, the model run in the place's local time, age. A shield and the origin label lead it when the source is military (6.5). A warning symbol when stale | fresh, stale, offline, quick, sample (flask) | the kept `SourceLine`, fed by `FreshnessFact` (E16) |
 | ConfidenceBars | the kept `ConfidenceIndicator` | low, medium, high | |
-| SheetSearchField (iOS shell) | the fallback of overrule 5 only | idle, focused, with text | `UISearchBar` |
+| SheetSearchField (iOS shell) | the iPhone sheet's and the iPad sidebar's search field (overrule 5): a hosted `UISearchBar`, minimal style, with its own Cancel while typing, and the More button beside it, on the root page only | idle, focused, with text | `UISearchBar` in a `UIViewRepresentable` (`HostedSearchBar`) |
 | MapControlStack (`IterMap`) | section 3.5 | | |
 
 ### 4.7 What happens to today's `IterUI`
@@ -1569,7 +1570,7 @@ Answered against the spec. "Render" means the answer must be confirmed on a rend
 
 1. That `MKMapView` on macOS moves the Apple Maps mark with `additionalSafeAreaInsets` (3.7). Fallback stated.
 2. That MapKit's clustering holds the frame budget at 2,000 pins on the reference devices (P6). Fallback stated (3.3).
-3. Whether `.searchable(placement: .toolbarPrincipal)` behaves in the persistent sheet (overrule 5's four checks), and the height of its row, and so the small detent's height (1.2). Phase 1 tries it against the hosted `UISearchBar`; the detent is computed from the measured row, not from the 104 pt estimate.
+3. Whether `.searchable(placement: .toolbarPrincipal)` behaves in the persistent sheet (overrule 5's four checks), and the height of its row, and so the small detent's height (1.2). Settled in phase 1: it does not, and the hosted `UISearchBar` is the field (overrule 5); the small detent is the system's inset pill (1.2).
 4. The exact text `Text(.currentDate, format: .offset(…, sign: .never))` prints in a Live Activity (7.2). Fallback stated.
 5. That `mapItemDetailSheet` over the persistent sheet looks right on iPhone (2.8). Fallback: the row opens Apple Maps at `place?place-id=`.
 6. How the public regular glass of the Mac card reads over bright satellite imagery (checklist 7). Fallback: an opaque card in `background/content` with a shadow, which is a content-layer card and breaks no rule.
@@ -1610,7 +1611,7 @@ Every finding in [REVIEW-1.md](REVIEW-1.md), with what changed or why it was not
 | S12 | BUILD-PLAN: `project.yml` to the Mac shell worker and `project-ios.yml` to the iOS shell worker in phase 1; all switches to N, with the map workers as readers; `PanelRoot` and `Panel/Support` to X in phase 2; `IterUI/Text/TripText.swift` to B in phase 2 |
 | S13 | Taken as proposed: M1 (map core, iOS host, clustering, the bench handle, P6 and P7) and M2 (Mac host and insets, overlays, controls, the mark checks), with separate folders |
 | S14 | P6 is relative on the simulator and the render copy: against the current app at 40 pins and against the new map's own 40-pin figure, in one run of `scripts/bench-pins.sh`. The absolute 16.7 ms budget is for a real iPhone when one can be installed on |
-| S15 | The system route is now the default: `.searchable(placement: .toolbarPrincipal)`. The hosted `UISearchBar` is the fallback. Settled by trying both in phase 1 on K1 and K2 against four stated checks (overrule 5, BUILD-PLAN phase 1) |
+| S15 | The system route is now the default: `.searchable(placement: .toolbarPrincipal)`. The hosted `UISearchBar` is the fallback. Settled by trying both in phase 1 on K1 and K2 against four stated checks (overrule 5, BUILD-PLAN phase 1). Reversed after the shells were built: the system route failed and the hosted bar is the field ("Changes after the shells were built", R1) |
 
 #### Minor
 
