@@ -676,15 +676,14 @@ def go_head(s, top):
 
 
 def go_map(s, top):
-    """Moab to Mesa Arch on the road. The driver has not left yet, so the location dot is at the start."""
+    """Moab to Mesa Arch on the road (phase 2's routed leg; phase 1 draws it straight). The driver has not left yet, so the location dot
+    is at the start. Go draws only you, the leg and the next stop, selected (DESIGN 7.1): no other stop of the trip."""
     pts = [(292, 250), (254, 262), (230, 300), (224, 352), (192, 392), (164, 440), (124, 470)]
     if top < 600:
         pts = [(x - 20, 110 + (y - 250) * 0.95) for x, y in pts]
     go_route(s, pts)
     sx, sy = pts[0]
     ex, ey = pts[-1]
-    s.stop_plate(sx - 34, sy - 30, "", dim=True, icon="bed")           # Moab lodging, stop 3
-    s.stop_plate(ex + 118, ey - 62, "1", dim=True)                     # Dead Horse Point, done, off the route
     s.user_dot(sx, sy)
     s.stop_plate(ex, ey, "2", selected=True)
     halo_text(s, ex, ey + 36, "Mesa Arch")

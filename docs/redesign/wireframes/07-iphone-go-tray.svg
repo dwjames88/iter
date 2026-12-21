@@ -16,10 +16,6 @@
 </g>
 <path d="M292,250 L254,262 L230,300 L224,352 L192,392 L164,440 L124,470" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M292,250 L254,262 L230,300 L224,352 L192,392 L164,440 L124,470" fill="none" stroke="#2b2b2b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="258" cy="220" r="14" fill="#8e8e8e" stroke="#ffffff" stroke-width="1.5"/>
-<path d="M252.8,216.75 L252.8,223.9 M252.8,221.3 L263.2,221.3 L263.2,223.9 M255.4,221.3 L255.4,219.025 L263.2,219.025 L263.2,221.3" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="242" cy="408" r="14" fill="#8e8e8e" stroke="#ffffff" stroke-width="1.5"/>
-<text x="242" y="412.5" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">1</text>
 <circle cx="292" cy="250" r="11" fill="#ffffff" stroke="#c9c9c9" stroke-width="1"/>
 <circle cx="292" cy="250" r="7" fill="#5c5c5c"/>
 <circle cx="124" cy="470" r="21" fill="#ffffff"/>
