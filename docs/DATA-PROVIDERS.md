@@ -71,13 +71,15 @@ Why the two stubs exist: no commercial-safe light-pollution or seeing source was
 
 All five are MapKit. None needs a key or a paid team. Results are kept in memory only (`mayStore` is false); a place you save is your own data, not a cache.
 
+Place IDs are the exception: Apple's documentation (Identifying Unique Locations With Place IDs) exempts them from 2.5, so a saved place may keep its Place ID. The name, coordinate and time zone of a place you save are kept in your library as your own data.
+
 | Source | Provides | Operator | Origin tier | Credit text | Rates and limits | On by default |
 |---|---|---|---|---|---|---|
-| Apple Maps search (`apple.mapkit.search`) | Typed place search | Apple | Open data (as coded) | "Apple Maps" | Spacing 250 ms, 2 in flight, 50 per minute, timeout 20 s, 1 retry. Cache 1 day | Yes |
+| Apple Maps search (`apple.mapkit.search`) | Typed place search | Apple | Open data (as coded) | "Apple Maps" | Spacing 250 ms, 2 in flight, 50 per minute, timeout 20 s, 1 retry. Memory only, 1 day | Yes |
 | Apple Maps points of interest (`apple.mapkit.poi`) | Nearby points of interest by category | Apple | Open data (as coded) | "Apple Maps" | Same | Yes |
 | Apple Maps geocoder (`apple.mapkit.geocoder`) | Name to coordinate, coordinate to name | Apple | Open data (as coded) | "Apple Maps" | Same | Yes |
-| Apple Maps directions (`apple.mapkit.directions`) | Routes and travel times (drive legs, leave-by times, live ETA in Go) | Apple | Open data (as coded) | "Apple Maps" | Same. Cache 10 min | Yes |
-| Apple Look Around (`apple.lookaround`) | Street-level imagery where Apple has it | Apple | Open data (as coded) | "Apple Maps" | Same. Cache 7 days | Yes |
+| Apple Maps directions (`apple.mapkit.directions`) | Routes and travel times (drive legs, leave-by times, live ETA in Go) | Apple | Open data (as coded) | "Apple Maps" | Same. Memory only, 10 min | Yes |
+| Apple Look Around (`apple.lookaround`) | Street-level imagery where Apple has it | Apple | Open data (as coded) | "Apple Maps" | Same. Memory only, 7 days | Yes |
 
 Apple is a company, not an open-data project. The code puts it in the open-data tier because it is a free, keyless service and is not military or government. Treat that as a label for ordering, not a claim about Apple's licence.
 
