@@ -131,23 +131,8 @@ import AppKit
         MapInsetsPolicy.mac(.init(toolbarHeight: 52, sidebarWidth: 280, cardWidth: card, inspectorWidth: inspector))
     }
 
-    /// The sample trip of the app: nine stops from Page to Moab, a lodging in each, numbered 1, 3, 4, 6, 7, 8, 9 with beds at 2 and 5.
-    func appTrip() -> TripLayer {
-        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
-        let trip = id(7000)
-        let places: [(Double, Double, Int, StopPin.Role, Int)] = [
-            (36.8791, -111.5104, 1, .stop, 0), (36.9147, -111.4558, 2, .lodging, 0), (36.9804, -110.1128, 3, .stop, 1),
-            (38.4708, -109.7405, 4, .stop, 1), (38.5733, -109.5498, 5, .lodging, 1), (38.7436, -109.5195, 6, .stop, 2),
-            (38.6877, -109.5360, 7, .stop, 2), (38.2200, -109.7600, 8, .stop, 3), (38.4640, -109.8210, 9, .stop, 3),
-        ]
-        let stops = places.enumerated().map { i, p in
-            StopPin(tripID: trip, stopID: id(7001 + i), coordinate: Coordinate(latitude: p.0, longitude: p.1), name: "Stop \(p.2)", number: p.2, role: p.3, day: p.4)
-        }
-        let legs = zip(stops, stops.dropFirst()).enumerated().map { i, pair in
-            LegValue(id: "leg\(i)", day: pair.0.day, path: [pair.0.coordinate, pair.1.coordinate], isEstimated: true, durationText: "1 h")
-        }
-        return TripLayer(tripID: trip, activeDay: nil, stops: stops, legs: legs)
-    }
+    /// The sample trip of the app (`Fixtures.appTrip`).
+    func appTrip() -> TripLayer { Fixtures.appTrip() }
 
     /// The part of the framing area's room the pictures leave, and where their middle is against the area's.
     func report(_ h: Host, _ pictures: CGRect, _ what: String) -> (slack: Double, off: CGPoint) {

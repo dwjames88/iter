@@ -153,6 +153,26 @@ extension Fixtures {
         ]
         return TripLayer(tripID: tripID, activeDay: 0, stops: stops, legs: legs, selectedLegID: "d0-l1")
     }
+
+    /// The sample trip of the app (`-IterSeedTrip YES`, "Canyon Country"): nine stops, Horseshoe Bend, a lodging in Page, Monument
+    /// Valley, Dead Horse Point, a lodging in Moab, Mesa Arch, Delicate Arch, Goblin Valley and a last stop, numbered 1, 3, 4, 6, 7, 8,
+    /// 9 with beds at 2 and 5, and a straight leg between each two (the planner's estimate: every point of a leg is a stop's).
+    static func appTrip() -> TripLayer {
+        func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
+        let trip = id(7000)
+        let places: [(Double, Double, Int, StopPin.Role, Int)] = [
+            (36.8791, -111.5104, 1, .stop, 0), (36.9147, -111.4558, 2, .lodging, 0), (36.9804, -110.1128, 3, .stop, 1),
+            (38.4708, -109.7405, 4, .stop, 1), (38.5733, -109.5498, 5, .lodging, 1), (38.3890, -109.8677, 6, .stop, 2),
+            (38.7436, -109.4993, 7, .stop, 2), (38.3736, -110.7132, 8, .stop, 3), (38.5733, -110.7071, 9, .stop, 3),
+        ]
+        let stops = places.enumerated().map { i, p in
+            StopPin(tripID: trip, stopID: id(7001 + i), coordinate: Coordinate(latitude: p.0, longitude: p.1), name: "Stop \(p.2)", number: p.2, role: p.3, day: p.4)
+        }
+        let legs = zip(stops, stops.dropFirst()).enumerated().map { i, pair in
+            LegValue(id: "leg\(i)", day: pair.0.day, path: [pair.0.coordinate, pair.1.coordinate], isEstimated: true, durationText: "1 h")
+        }
+        return TripLayer(tripID: trip, activeDay: nil, stops: stops, legs: legs)
+    }
 }
 
 extension MapController {
@@ -181,6 +201,15 @@ extension MapController {
             for end in [line.points.first, line.points.last].compactMap({ $0 }) { ends.append((i, mapView.convert(end.coordinate, toPointTo: mapView))) }
         }
         return ends
+    }
+
+    /// Every point of every route line the map holds, the ends and the corners, in the view's points.
+    func routeVertices() -> [(line: Int, point: CGPoint)] {
+        var all: [(Int, CGPoint)] = []
+        for (i, line) in mapView.overlays.compactMap({ $0 as? LineOverlay }).filter({ $0.owner == RouteOverlayProvider.owner }).enumerated() {
+            for p in line.points { all.append((i, mapView.convert(p.coordinate, toPointTo: mapView))) }
+        }
+        return all
     }
 
     /// The route lines the map holds (a leg is a casing and a line, or one line).
