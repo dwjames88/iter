@@ -226,8 +226,8 @@ def trip_timeline(s, x, y, w, mac=False, bottom=10000):
     fs_head = 13 if mac else 17
     fs_sub = 11 if mac else 15
     fs_foot = 10 if mac else 13
-    lane = 60 if mac else 76                    # holds "10:40 AM"
-    spine = x + m + lane + (18 if mac else 22)        # 8 pt clear between the lane and the stop plate
+    lane = 62 if mac else 78                    # the measured advance width of "10:40 AM"
+    spine = x + m + lane + (18 if mac else 20)        # 114 [92] from the edge: the plate about 8 [9] pt clear of the times' ink
     cx = spine + (16 if mac else 20)
     right = x + w - m
     k = 0.72 if mac else 1.0
@@ -525,10 +525,18 @@ def place_header(s, x, y, w, mac=False, narrow=False, facts="Desert · about 38 
 
 def iphone_home(detent):
     s = phone(f"iPhone · Home · {detent} detent")
-    top = {"small": 762, "medium": 415, "large": 62}[detent]
+    top = {"small": 780, "medium": 415, "large": 62}[detent]
     home_map(s)
+    if detent == "small":
+        # Small is the system's inset pill (DESIGN 1.2): a capsule inside the screen's edges holding the search row and nothing under it.
+        s.legal(36, top - 10)              # 10 pt above the pill; covered only while the sheet is raised
+        s.rect(28, top, 346, 66, fill=PANEL, r=33, stroke=LINE)
+        s.rect(183, top + 5, 36, 5, fill=LINE, r=2.5)
+        search_row(s, 40, top + 15, 322)
+        phone_chrome(s, time="6:20")
+        return s
     if detent != "large":
-        s.legal(20, 752)                   # 10 pt above the sheet's lowest resting position; covered only while the sheet is raised
+        s.legal(20, 752)                   # where it sat over the first small sheet; covered while the sheet is raised
     sheet(s, top, large=(detent == "large"))
     x = 24 if detent != "large" else 16
     w = 402 - 2 * x
@@ -591,8 +599,8 @@ def iphone_search():
     return s
 
 
-def sheet_nav(s, top, title=None, trailing=("share", "close")):
-    """Navigation bar of a pushed screen inside the sheet: back, optional inline title, trailing items."""
+def sheet_nav(s, top, title=None, trailing=("share",)):
+    """Navigation bar of a pushed screen inside the sheet: back, optional inline title, trailing items (no Close in a stack: DESIGN 2.4)."""
     s.circle(38, top + 42, 22, fill=FILL)
     s.icon("back", 37, top + 42, 18)
     if title:
@@ -668,15 +676,14 @@ def go_head(s, top):
 
 
 def go_map(s, top):
-    """Moab to Mesa Arch on the road. The driver has not left yet, so the location dot is at the start."""
+    """Moab to Mesa Arch on the road (phase 2's routed leg; phase 1 draws it straight). The driver has not left yet, so the location dot
+    is at the start. Go draws only you, the leg and the next stop, selected (DESIGN 7.1): no other stop of the trip."""
     pts = [(292, 250), (254, 262), (230, 300), (224, 352), (192, 392), (164, 440), (124, 470)]
     if top < 600:
         pts = [(x - 20, 110 + (y - 250) * 0.95) for x, y in pts]
     go_route(s, pts)
     sx, sy = pts[0]
     ex, ey = pts[-1]
-    s.stop_plate(sx - 34, sy - 30, "", dim=True, icon="bed")           # Moab lodging, stop 3
-    s.stop_plate(ex + 118, ey - 62, "1", dim=True)                     # Dead Horse Point, done, off the route
     s.user_dot(sx, sy)
     s.stop_plate(ex, ey, "2", selected=True)
     halo_text(s, ex, ey + 36, "Mesa Arch")

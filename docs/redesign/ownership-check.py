@@ -40,6 +40,12 @@ p1={
 }
 new1=[S+'IterSources/Providers/SearchCompleting.swift',S+'IterFeatures/App/IterPerf.swift',S+'IterFeatures/Sample/SampleCompleter.swift',S+'IterFeatures/Find/RecentSearches.swift',S+'IterMap/Core/IterMapCoordinator.swift',S+'IterMap/iOS/IterMapView.swift',S+'IterMap/Mac/IterMapView.swift',S+'IterMap/Overlays/RouteOverlay.swift',S+'IterMap/Controls/MapControlCluster.swift',S+'IterFeatures/Map/MapSession.swift',S+'IterScreens/Panel/HomeView.swift',T+'IterGoTests/GoSampleLightTests.swift','iOS/Sources/Shell2/PhoneShell2.swift','Mac/Sources/Shell2/MainWindow2.swift','Tests/Hosted/Mac/Shell2Tests.swift',S+'IterUI/Status/StatusLabel.swift']
 check('PHASE 1', p1, new1, [])
+# Wave D starts once S's review fixes are merged: I, A, N and S have finished, and M1 hands Package.swift to V, which adds the IterShell target.
+p1d={k:v for k,v in p1.items() if k not in ('I','A','N','S')}
+p1d['M1']=([f for f in p1['M1'][0] if f!='Packages/Iter/Package.swift'],[])
+p1d['V']=([S+'IterShell/**',T+'IterShellTests/**','Packages/Iter/Package.swift','Mac/Sources/Shell2/**','iOS/Sources/Shell2/**',S+'IterFeatures/App/PanelPathSplit.swift',T+'IterFeaturesTests/App/PanelPathSplitTests.swift','Tests/Hosted/Mac/Shell2Tests.swift','Tests/Hosted/iOS/Shell2/**',S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelMetrics.swift',S+'IterFeatures/App/AppNavigator.swift',T+'IterFeaturesTests/App/AppNavigatorPanelTests.swift'],[])
+new1d=[S+'IterShell/ShellModels.swift',T+'IterShellTests/PanelPathSplitByKindTests.swift']
+check('PHASE 1, wave D', p1d, new1d, [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
  'C':([S+'IterFeatures/Conditions/**',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Conditions/**',T+'IterFeaturesTests/Conditions/**',T+'IterScreensTests/Conditions/**'],[]),

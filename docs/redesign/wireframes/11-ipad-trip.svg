@@ -135,7 +135,7 @@
 <text x="905.747" y="394" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">4:56 PM</text>
 <line x1="638" y1="406" x2="1006" y2="406" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <line x1="736" y1="428" x2="736" y2="973" stroke="#c9c9c9" stroke-width="2" stroke-linecap="butt"/>
-<text x="714" y="436" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:08 AM</text>
+<text x="716" y="436" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:08 AM</text>
 <circle cx="736" cy="430.9" r="5" fill="#111111"/>
 <text x="756" y="436" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Leave Lodging in Moab</text>
 <text x="756" y="456" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Latest time to leave</text>
@@ -147,17 +147,17 @@
 <circle cx="738.7" cy="484.7" r="1.2" fill="#5c5c5c"/>
 <text x="756" y="486.55" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">38 min · 28 mi</text>
 <text x="1006" y="486.55" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Estimated</text>
-<text x="714" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:46 AM</text>
+<text x="716" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:46 AM</text>
 <circle cx="736" cy="518" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="522" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Park · 9 min margin</text>
-<text x="714" y="556" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:55 AM</text>
+<text x="716" y="556" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">6:55 AM</text>
 <circle cx="736" cy="552" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="556" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Walk in · 10 min</text>
-<text x="714" y="590" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">7:05 AM</text>
+<text x="716" y="590" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">7:05 AM</text>
 <circle cx="736" cy="586" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="590" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Set up · 20 min</text>
 <rect x="757" y="606" width="249" height="90" rx="14" fill="#ededed"/>
-<text x="714" y="656.95" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">7:25 AM</text>
+<text x="716" y="656.95" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">7:25 AM</text>
 <circle cx="736" cy="651" r="13" fill="#2b2b2b" stroke="#fafafa" stroke-width="2"/>
 <text x="736" y="655.8" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">6</text>
 <text x="769" y="639" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Mesa Arch</text>
@@ -169,10 +169,10 @@
 <path d="M944.25,636.885 A3.25,3.25 0 0 1 950.75,636.885" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M947.5,631.6850000000001 L947.5,628.11 M945.875,629.735 L947.5,628.11 L949.125,629.735" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="987" y="639.21" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="end" style="font-variant-numeric: tabular-nums;">82</text>
-<text x="714" y="722" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">8:07 AM</text>
+<text x="716" y="722" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">8:07 AM</text>
 <circle cx="736" cy="718" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="722" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Spare 5 h 50 min</text>
-<text x="714" y="758" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">1:57 PM</text>
+<text x="716" y="758" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">1:57 PM</text>
 <circle cx="736" cy="752.9" r="5" fill="#111111"/>
 <text x="756" y="758" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Leave Mesa Arch</text>
 <circle cx="763.15" cy="773.84" r="5.80125" fill="none" stroke="#111111" stroke-width="1.24091"/>
@@ -186,17 +186,17 @@
 <circle cx="738.7" cy="806.7" r="1.2" fill="#5c5c5c"/>
 <text x="756" y="808.55" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="500" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">57 min · 41 mi</text>
 <text x="1006" y="808.55" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">Estimated</text>
-<text x="714" y="844" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2:54 PM</text>
+<text x="716" y="844" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2:54 PM</text>
 <circle cx="736" cy="840" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="844" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Park · 10 min margin</text>
-<text x="714" y="878" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">3:04 PM</text>
+<text x="716" y="878" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">3:04 PM</text>
 <circle cx="736" cy="874" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="878" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Walk in · 50 min</text>
-<text x="714" y="912" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">3:54 PM</text>
+<text x="716" y="912" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">3:54 PM</text>
 <circle cx="736" cy="908" r="3.5" fill="#fafafa" stroke="#5c5c5c" stroke-width="1.5"/>
 <text x="756" y="912" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Set up · 20 min</text>
 <rect x="757" y="928" width="249" height="90" rx="14" fill="#ededed"/>
-<text x="714" y="978.95" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
+<text x="716" y="978.95" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">4:14 PM</text>
 <circle cx="736" cy="973" r="13" fill="#2b2b2b" stroke="#fafafa" stroke-width="2"/>
 <text x="736" y="977.8" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7</text>
 <text x="769" y="961" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Delicate Arch</text>
