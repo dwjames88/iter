@@ -725,6 +725,17 @@ spare round a 22 pt ring) would zoom Go out by about 4 % and move the puck 11 pt
 cut. What was not looked at: the sheet dragged up from small to medium while Go runs, where the next stop is selected and so
 rule 5 pans to uncover it and the framing is not applied again (`framingAreaChanged`): the puck could go under the sheet there (see "Open").
 
+**Test runs, `redesign-camera2`** (before the change, on the merged tree 7e04c840: Mac IterMapTests 220 and IterFeaturesTests 634 passed):
+Mac, `swift test -j 2 --filter 'IterMapTests|IterFeaturesTests'`: IterMapTests **222 passed**, IterFeaturesTests **644 passed**; iOS 27.2
+and iOS 26.5, `scripts/test-ios-package.sh IterMapTests` and `IterFeaturesTests` (xcodebuild with `-jobs 2`): **222 and 644 passed on
+both** (the Mac's `MacHostTests` suite is the one fewer). The new session tests wait on `framingSettled()`, and the one that checks
+160 ms between two results runs on a 300 ms settle; the rest use settles of 20 to 60 ms. Checked red: with `searchSubmitted` back to
+`frame(CameraFit(…, onlyIfNeeded: true))` 18 of the new expectations fail (11 in `MapSessionFramingTests`, 7 in the host test); with the
+leg's end added to as before, `noDrawnLegEndsInEmptyMap` fails 10 and the trip fit's cameras 2. **Not verified:** the shots are on
+iOS 26.5 only (no iOS 27.2 picture), the Mac only at 1280 x 820 with the inspector or without (not the docked window or the card), Go
+only at the two launch detents (above), and the quiet-machine gate is still open (the Mac's load was 6 to 25 while another worker
+tested).
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
