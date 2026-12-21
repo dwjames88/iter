@@ -4,14 +4,16 @@ import IterMap
 import IterModel
 import IterUI
 
-/// The window's one map, full screen under everything (DESIGN.md 1.2, 3.1), and the loop that keeps its layers and first camera in step
-/// with the models. The map is made by the session's controller on first use and handed back after that, so the panel, the sheet and the
-/// detent never make another.
-struct Shell2Map: View {
+/// The window's one map, under everything (DESIGN.md 1.2 to 1.4, 3.1), and the loop that keeps its layers and first camera in step with
+/// the models. The map is made by the session's controller on first use and handed back after that, so the panel, the sheet, the card and
+/// the inspector never make another.
+public struct Shell2Map: View {
     let shell: Shell2
     @Environment(\.locale) private var locale
 
-    var body: some View {
+    public init(shell: Shell2) { self.shell = shell }
+
+    public var body: some View {
         IterMapView(session: shell.session, extensions: IterMapStandard.extensions())
             .ignoresSafeArea()
             .task { await keepLayersCurrent() }
@@ -19,7 +21,7 @@ struct Shell2Map: View {
 
     /// Writes `MapSession.layers` whenever a model the map draws changes, and runs the camera rules that frame what arrived: a search's
     /// results (3.6 rule 2), a trip that has opened (rule 6), and Go starting (rule 13: you and the next stop, with the next stop
-    /// selected). Selection both ways, Go's following and the rest of 3.6 are phase 2's.
+    /// selected; R4: on every platform). Selection both ways, Go's following and the rest of 3.6 are phase 2's.
     private func keepLayersCurrent() async {
         let session = shell.session, models = shell.models, navigator = shell.navigator, locale = locale
         session.firstLaunch(storedRegion: nil, userLocation: models.container.location.current)

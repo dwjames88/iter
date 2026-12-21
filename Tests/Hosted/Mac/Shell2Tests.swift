@@ -144,6 +144,21 @@ final class Window2Harness {
         h.window.setContentSize(NSSize(width: 800, height: 700)); try await check("a narrow window, card docked")
     }
 
+    // MARK: Go on the map
+
+    @Test func goDrawsYouTheLegAndTheSelectedNextStopOnTheMacsMapAsOnThePhones() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "go", "-IterGoSample", "leaveSoon"])
+        let session = h.shell.session
+        #expect(await h.wait { session.layers.go != nil }, "Go's layers are on the map")
+        let go = try #require(session.layers.go)
+        let stop = try #require(session.layers.trip?.stops.first)
+        #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
+        #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
+        #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
+        #expect(session.isFollowingGo)
+        #expect(session.command?.reason == .goFollowing, "you and the next stop are framed (rule 13), not the trip")
+    }
+
     // MARK: The launch states
 
     @Test func eachLaunchPanelReachesItsScreen() throws {
