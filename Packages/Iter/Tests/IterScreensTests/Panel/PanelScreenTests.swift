@@ -364,6 +364,28 @@ import IterUI
         ], "\(lines)")
     }
 
+    /// The arithmetic under a Leave row adds up as displayed: Mesa Arch to Delicate Arch is 4:14 PM − 20 − 50 − 10 − 57 min = 1:57 PM, with the margin
+    /// the Park row shows (10 min) and the drive the Drive row shows (57 min), not the engine's 10 min 40 s and 56 min 36 s rounded.
+    @Test func theLeaveArithmeticAddsUpAsDisplayed() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        var legs = 0
+        for day in 0..<4 {
+            for item in TripTimeline.items(day: day, rows: model.rows, locale: Self.us) {
+                guard case .leave(_, _, _, _, let arithmetic?, _) = item.kind else { continue }
+                legs += 1
+                let parts = arithmetic.setUp + arithmetic.walkIn + arithmetic.margin + arithmetic.drive
+                #expect(TripText.shown(arithmetic.windowStart).addingTimeInterval(-parts) == TripText.shown(arithmetic.leaveBy), "day \(day + 1): \(arithmetic)")
+            }
+        }
+        #expect(legs >= 2)
+        let thursday = TripTimeline.items(day: 2, rows: model.rows, locale: Self.us).compactMap { item -> LeaveArithmetic.Inputs? in
+            if case .leave(_, _, _, _, let a, _) = item.kind { a } else { nil }
+        }
+        #expect(thursday.first.map { $0.margin == 10 * 60 && $0.drive == 57 * 60 } == true, "\(thursday)")
+    }
+
     /// Acceptance 1 of 2.5: each row's time is the time above it plus the duration shown between them, to the minute.
     @Test func everyRowAddsUpToTheMinute() async throws {
         let f = try PanelFixture()
@@ -495,6 +517,17 @@ import IterUI
         let sheet = try await height(.sheet), sidebar = try await height(.sidebar)
         #expect(sheet > 0 && sheet == sheet.rounded(.up) && sidebar == sidebar.rounded(.up) && sheet <= PanelMetrics.goTrayCap)
         #expect(sidebar - sheet == 12, "the sidebar's 16 pt against the sheet's 4: \(sidebar) and \(sheet)")
+    }
+
+    /// N-S10: a sample run's sky word is "Sample sky" and shortens to "Sample" before it goes; a live run's "Live sky" has no short form, and a
+    /// forecast is "Forecast".
+    @Test func aSampleRunsSkyWordShortensToSample() {
+        func words(_ sample: GoSample, isSample: Bool) -> String {
+            let w = GoTrayText.skyWord(sample.snapshot(now: sample.renderNow).sky, isSample: isSample, locale: Self.us)
+            return "\(w.full) / \(w.short ?? "-")"
+        }
+        #expect(words(.drivingMissed, isSample: true) == "Sample sky / Sample" && words(.atStopStayCost, isSample: true) == "Sample sky / Sample")
+        #expect(words(.drivingMissed, isSample: false) == "Live sky / -" && words(.nextWindowForecast, isSample: true) == "Forecast / -")
     }
 
     /// L11: the station's id is its first word only when that is an airport code.
