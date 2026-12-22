@@ -154,7 +154,7 @@ import AppKit
     /// a cap of 0.000266).
     func nextBucketFits(_ h: Host, _ fit: CameraFit) -> Bool {
         let bucket = h.controller.clusterCamera()!.key.bucket + 1
-        let scale = PinClusterer.scale(ofBucket: bucket), cap = h.controller.fitCap(fit, room: h.room)
+        let scale = PinClusterer.scale(ofBucket: bucket), cap = MapController.fitCap(fit, room: h.room)
         let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: scale)
         let fits = scale <= cap && e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
         print("camera-fit: next bucket \(bucket): scale \(scale), the cap \(cap), extent \(e.maxX - e.minX) x \(e.maxY - e.minY) in \(h.room.size): fits \(fits)")
@@ -308,6 +308,42 @@ import AppKit
                 #expect(abs(p.midX - h.area.midX) <= 1.5 && abs(p.midY - h.area.midY) <= 1.5, "and centred in the framing area \(h.area): \(p)")
             }
         }
+    }
+
+    /// `fitCap` is the oracle of `nextBucketFits` and the ceiling of every fit, so its values are pinned here against numbers worked out
+    /// by hand, not against the function. Map points: the world is 2^28 = 268,435,456 map points wide for 360 degrees, so a degree of
+    /// longitude is 2^28 / 360 = 745,654.04 map points at every latitude (x is linear in longitude). The metre is the one input taken from
+    /// MapKit: `MKMapPointsPerMeterAtLatitude(38.5733)` (Moab) = 8.5920 map points to the metre, which is 0.28% above the 8.5677 of a
+    /// spherical earth (2^28 / (2 pi 6,378,137 m cos 38.5733 degrees), cos = 0.781811): MapKit does not use the spherical figure, so it is
+    /// asserted below, within 1e-4, and the caps follow from it. The 1,100 m minimum span is then 1,100 x 8.5920 = 9,451.2 map points,
+    /// and a cap is the room's size in points over the size in map points that must fill it, whichever dimension is the tighter.
+    /// - A lone coordinate (the box is a point, so the minimum decides in both dimensions), in the phone's 234 x 604.5 room at the small
+    ///   sheet: 234 / 9,451.2 = 0.0247586 (the height would allow 604.5 / 9,451.2 = 0.0639598). The ground in view is then 1,100 m
+    ///   across the room's 234 pt.
+    /// - Two coordinates 0.5 degrees of longitude apart at the same latitude (the box is 0.5 x 745,654.04 = 372,827.02 map points wide
+    ///   and has no height, so its own width decides and the height falls to the minimum), in the Mac's 840 x 656 room:
+    ///   840 / 372,827.02 = 0.00225306 (the height would allow 656 / 9,451.2 = 0.0694103). This one needs no metre at all.
+    /// - A box smaller than the minimum (two places 100 m apart) is grown to it about its middle, so it caps the same as the lone one.
+    /// - A minimum of 2,200 m halves the lone cap (0.0123793) and leaves the wide box alone.
+    @Test func theFitCapIsTheScaleAtWhichTheBoxOrTheMinimumSpanFillsTheRoom() {
+        func rel(_ a: Double, _ b: Double) -> Double { abs(a - b) / b }
+        #expect(rel(MKMapPointsPerMeterAtLatitude(38.5733), 8.5920) < 1e-4, "MapKit's metres to map points, the one input")
+        #expect(abs(MKMapPointsPerMeterAtLatitude(38.5733) / 8.5677 - 1) < 0.005, "and it is within half a percent of the spherical earth")
+        let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+        let phoneRoom = CGRect(x: 56, y: 118, width: 234, height: 604.5)
+        let lone = MapController.fitCap(CameraFit(pictures: [moab]), room: phoneRoom)
+        #expect(rel(lone, 0.0247586) < 1e-4, "the minimum span decides: \(lone)")
+        let neighbours = MapController.fitCap(CameraFit(pictures: [moab, Coordinate(latitude: 38.5733 + 100 / 111_195.0, longitude: -109.5498)]), room: phoneRoom)
+        #expect(rel(neighbours, 0.0247586) < 1e-3, "two places 100 m apart cap like one: \(neighbours)")
+        let macRoom = CGRect(x: 40, y: 40, width: 840, height: 656)
+        let edge = [Coordinate(latitude: 38.5733, longitude: -109.5), Coordinate(latitude: 38.5733, longitude: -109.0)]
+        let wide = MapController.fitCap(CameraFit(pictures: edge), room: macRoom)
+        #expect(rel(wide, 0.00225306) < 1e-5, "the box's own width decides: \(wide)")
+        // A different minimum moves only the cases it decides.
+        let twice = MapController.fitCap(CameraFit(pictures: [moab], minimumSpanMeters: 2_200), room: phoneRoom)
+        #expect(rel(twice, 0.0123793) < 1e-4)
+        let wideTwice = MapController.fitCap(CameraFit(pictures: edge, minimumSpanMeters: 2_200), room: macRoom)
+        #expect(rel(wideTwice, 0.00225306) < 1e-5)
     }
 
     // MARK: C2: where a fit lands

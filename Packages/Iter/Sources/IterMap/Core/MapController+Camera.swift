@@ -186,7 +186,7 @@ extension MapController {
 
     /// The scale (points per map point) a fit may not exceed: the one at which the box round its coordinates, grown to at least
     /// `minimumSpanMeters` across about its middle, fills `room`.
-    func fitCap(_ fit: CameraFit, room: CGRect) -> Double {
+    static func fitCap(_ fit: CameraFit, room: CGRect) -> Double {
         let points = fit.coordinates.map { MKMapPoint(MapKitBridge.coordinate($0)) }
         let box = points.dropFirst().reduce(MKMapRect(origin: points[0], size: MKMapSize(width: 0, height: 0))) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) }
         let minimum = fit.minimumSpanMeters * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: box.midX, y: box.midY).coordinate.latitude)
@@ -223,7 +223,7 @@ extension MapController {
             CameraTrace.log("fit skipped: the pictures are inside \(CameraTrace.text(visibleRoom)) already")
             return nil
         }
-        let cap = fitCap(fit, room: room)
+        let cap = Self.fitCap(fit, room: room)
         let top = PinClusterer.bucket(pointsPerMapPoint: cap)
 
         var chosen: (scale: Double, items: [FitItem])?
