@@ -142,8 +142,8 @@ enum TripTimeline {
     /// A stop left out of the plan, in its place and unnumbered (E25 g).
     private static func skippedItem(_ s: BuildStop) -> TimelineItem { TimelineItem(id: "\(s.id)-skipped", kind: .skipped(name: s.name)) }
 
-    /// Spare, Leave, Skipped, Drive and Park: the leg into `stop`, with the skipped stops it bridges after its Leave row (DESIGN 4.4). A leg whose drive is still being worked out has the three rows with
-    /// no times; a leg with no leave-by otherwise has none.
+    /// Spare, Leave, Skipped, Drive and Park: the leg into `stop`, with the skipped stops it bridges after its Leave row (DESIGN 4.4). A leg whose
+    /// drive is still being worked out has the three rows with no times; a leg with no leave-by otherwise has none.
     private static func legItems(_ d: BuildDrive, to stop: BuildStop?, bridging: [BuildStop], after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
         let skipped = bridging.map(skippedItem)
         let locale = m.locale
