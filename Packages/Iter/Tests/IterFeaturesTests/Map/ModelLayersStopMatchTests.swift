@@ -28,28 +28,53 @@ import IterModel
         })
     }
 
-    /// Waits for `condition` by turns of the main actor and not by a deadline on the clock (BUILD-PLAN rule 16): on a loaded machine a
-    /// 60 s deadline ran out (REVIEW: a resize test and the clusterer's timing tests failed in the same run). A turn is 5 ms of sleep, so
-    /// the cap is a hang detector of well over an hour, not a pace.
-    func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        var turns = 0
-        while !condition(), turns < 1_000_000 {
-            turns += 1
-            try? await Task.sleep(for: .milliseconds(5))
+    /// A test's budget of turns of the main actor, shared by all its waits. It is a hang detector and not a pace (BUILD-PLAN rule 16: no
+    /// wall clock): a test that waits for models to load by a 60 s deadline failed at load 23, and one that waits without an end
+    /// held a builder slot for as long as it was left. The turn is a 5 ms `Task.sleep`; measured TURN_MS ms here, so the default ends at about 3.5 minutes.
+    /// The test also has `.timeLimit(.minutes(5))`, which the budget ends before, so that a thing that never arrives fails at the
+    /// test's own `#require` with its own message and not as "Time limit was exceeded". `ITER_TEST_WAIT_TURNS` replaces the budget
+    /// (a mutation run that wants to see the failure in seconds); nothing in Sources reads it.
+    @MainActor final class StopMatchTurnBudget {
+        static let defaultTurns = 25_000
+        private(set) var left = ProcessInfo.processInfo.environment["ITER_TEST_WAIT_TURNS"].flatMap { Int($0) } ?? defaultTurns
+        private(set) var spent = 0
+        private var started: ContinuousClock.Instant?
+        private var ended: ContinuousClock.Instant?
+
+        /// Waits for `condition`; false when the budget ran out first.
+        func wait(_ condition: @MainActor () -> Bool) async -> Bool {
+            started = started ?? .now
+            while !condition(), left > 0 {
+                left -= 1
+                spent += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let done = condition()
+            if !done { ended = .now }
+            return done
         }
-        return condition()
+
+        /// What a failed wait says: the turns spent and what they measured (for the message only: nothing waits on it).
+        var report: String {
+            guard let started, let ended else { return "the wait is still within its budget" }
+            let seconds = Double((ended - started).components.seconds) + Double((ended - started).components.attoseconds) / 1e18
+            return "gave up after \(spent) turns, \(String(format: "%.1f", seconds)) s (\(String(format: "%.2f", seconds * 1000 / Double(max(spent, 1)))) ms a turn)"
+        }
     }
+    let turns = StopMatchTurnBudget()
 
     // MARK: The sample: "viewpoints near Canyonlands" over Canyon Country
 
-    @Test func theSampleSearchOverTheSampleTripDrawsDeadHorsePointAndMesaArchOnlyAsTheirStops() async throws {
+    @Test(.timeLimit(.minutes(5))) func theSampleSearchOverTheSampleTripDrawsDeadHorsePointAndMesaArchOnlyAsTheirStops() async throws {
         let canyon = try #require(library.trips.first { $0.name == "Canyon Country" })
         let build = container.makeBuildModel(tripID: canyon.id)
         build.open()
-        #expect(await wait { !build.rows.isEmpty && !build.isLoadingDrives && !build.mapContent.waypoints.isEmpty })
+        try #require(await turns.wait { !build.rows.isEmpty && !build.isLoadingDrives && !build.mapContent.waypoints.isEmpty },
+                     "the sample trip never finished loading its rows and drives: \(turns.report)")
         find.text = "viewpoints near Canyonlands"
         find.submit()
-        #expect(await wait { find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.score?.value != nil } })
+        try #require(await turns.wait { find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.score?.value != nil } },
+                     "the sample search never finished with two scored rows: \(turns.report)")
 
         let layers = mapLayers(trip: build)
         let trip = try #require(layers.trip)
