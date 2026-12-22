@@ -980,7 +980,7 @@ Switches: `-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -I
 
 | | the name "Mesa Arch" (ink) | you (the puck's centre) | middle of the two | off the framing area's middle | with the puck's ring (to 301.0) |
 |---|---|---|---|---|---|
-| before (`build/legs2/k6-go-small.png`, taken on the merge at 4094b81c) | 114.0 to 169.7 pt | 290.7 | 202.3 | **+29.3 pt** | +34.5 |
+| before (`build/legs2/k6-go-small.png`, taken on the tree merged with `rebuild` at 37776c6f) | 114.0 to 169.7 pt | 290.7 | 202.3 | **+29.3 pt** | +34.5 |
 | after (`build/camera3/go-small.png`) | 58.0 to 113.7 | 290.7 | 174.3 | **+1.3 pt** | +6.5 |
 
 The fit's own trace says the same: `fit 2 items, 2 buckets from -40, scale 0.000853, room (56, 118, 234 x 483.5) pictures (56, 256.3, 234 x 206.9)`, the
