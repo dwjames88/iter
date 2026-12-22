@@ -47,6 +47,7 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
             "about 9:37 AM · 3 Libby",
             "9:52 AM Leave Libby · No fixed arrival",
             "2 h 1 min · 105.3 mi · Sample",
+            "Enters PDT (\u{2212}1 h)",
             "about 10:53 AM · 4 Sandpoint",
             "1 h 25 min · 72.9 mi · Sample",
             "about 12:18 PM · 5 Spokane",
@@ -191,6 +192,75 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
     }
 }
 
+// MARK: A drive into another clock offset (DESIGN 1029, 1246: "Enters PDT (−1 h)")
+
+/// The line under a drive that crosses into another clock offset: "Enters" and the new zone's abbreviation, with the change in hours, from the offsets
+/// of the two places at the arrival instant (at noon of the day, in the zone it leaves, for a drive with no time). Offsets are compared, not zone names.
+@Suite("Timeline: a drive into another clock offset (R20-E)") struct TripTimelineClockChangeTests {
+    private static let minus = "\u{2212}"
+
+    private func lines(_ items: [TimelineItem]) -> [[String]] {
+        items.compactMap { if case .drive(let d) = $0.kind { d.lines.map(TimelineLines.plain) } else { nil } }
+    }
+
+    /// A trip of flexible waypoints: Home in the first zone, then one stop in each of the others, an hour apart, all on day 1 from the day start.
+    private func crossing(_ zones: [String], startDay: LocalDay = TimelineMontana.firstDay, settings: DaySettings = TimelineMontana.eightAM) -> [TimelineItem] {
+        func place(_ name: String, _ longitude: Double, _ zone: String) -> Place {
+            Place(name: name, coordinate: Coordinate(latitude: 40.0, longitude: longitude), timeZoneIdentifier: zone, category: .landscape, origin: .user)
+        }
+        let home = place("Home", -110.0, zones[0])
+        var stops: [Stop] = [], legs: [LegKey: Leg] = [:]
+        var previous = home
+        for (i, zone) in zones.dropFirst().enumerated() {
+            let p = place("Stop \(i + 1)", -110.0 + Double(i + 1) * 0.5, zone)
+            stops.append(Stop(place: p, dayIndex: 0, session: .goldenMorning, kind: .waypoint))
+            legs[LegKey(previous.id, p.id)] = Leg(from: previous.coordinate, to: p.coordinate, seconds: 3_600, meters: 50_000, isEstimate: false)
+            previous = p
+        }
+        let trip = Trip(name: "Crossing", startDay: startDay, dayCount: 1, stops: stops, startPlaceID: home.id)
+        return TimelineRun(trip, start: home, legs: legs, settings: settings).items(day: 0)
+    }
+
+    @Test func montanasDriveIntoSandpointEntersPDTAndNoOtherDriveHasALine() {
+        let run = montana.run()
+        #expect(lines(run.items(day: 0)) == [[], []], "Great Falls to Logan Pass and on to the lodge stay inside Mountain time")
+        #expect(lines(run.items(day: 1)) == [[], ["Enters PDT (\(Self.minus)1 h)"], []], "Libby to Sandpoint crosses; Sandpoint to Spokane stays inside Pacific time")
+    }
+
+    @Test func theReturnDirectionReadsTheOtherSign() {
+        let items = crossing(["America/Denver", "America/Los_Angeles", "America/Denver"])
+        #expect(lines(items) == [["Enters PDT (\(Self.minus)1 h)"], ["Enters MDT (+1 h)"]], "\(lines(items))")
+    }
+
+    @Test func offsetsAreComparedNotZoneNames() {
+        // Phoenix keeps one offset all year: Denver to Phoenix crosses in June (MDT to MST) and not in December (both MST).
+        #expect(lines(crossing(["America/Denver", "America/Phoenix"])) == [["Enters MST (\(Self.minus)1 h)"]])
+        #expect(lines(crossing(["America/Denver", "America/Phoenix"], startDay: LocalDay(year: 2026, month: 12, day: 12))) == [[]])
+    }
+
+    @Test func aDriveWithNoTimeAcrossTheLineStillCarriesIt() {
+        let items = crossing(["America/Denver", "America/Los_Angeles"], settings: .none)
+        guard case .drive(let d) = items.first(where: { if case .drive = $0.kind { true } else { false } })?.kind else { Issue.record("no drive row: \(TimelineLines.lines(items))"); return }
+        #expect(d.leave == nil && d.park == nil, "the drive has no time")
+        #expect(d.lines.map(TimelineLines.plain) == ["Enters PDT (\(Self.minus)1 h)"])
+        // Montana with no day start: the same drive, the same line.
+        #expect(lines(montana.run(settings: .none).items(day: 1)) == [[], ["Enters PDT (\(Self.minus)1 h)"], []])
+    }
+
+    @Test func aHalfHourOffsetReadsHoursAndMinutes() {
+        // Denver is UTC−6 in June and Kolkata UTC+5:30: 11 h 30 min. DESIGN gives only "(−1 h)"; the change is written as the drive's own durations are.
+        let line = lines(crossing(["America/Denver", "Asia/Kolkata"])).first?.first
+        #expect(line?.hasPrefix("Enters ") == true && line?.hasSuffix("(+11 h 30 min)") == true, "\(String(describing: line))")
+    }
+
+    @Test func theLineIsNotPartOfTheLegsSentenceAndTheDriveKeepsItsIndex() throws {
+        let items = montana.run().items(day: 1)
+        for leave in items.compactMap({ item -> TimelineItem.Leave? in if case .leave(let l) = item.kind { l } else { nil } }) {
+            #expect(!leave.spoken.contains("Enters"), "the line is its own row, read on its own: \(leave.spoken)")
+        }
+    }
+}
+
 // MARK: 2. The Leave captions and the weekday
 
 @Suite("Timeline: Leave captions and the weekday (E25)") struct TripTimelineCaptionTests {
@@ -281,6 +351,7 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
             "9:52 AM Leave Libby · No fixed arrival",
             "Kootenai Falls · Skipped",
             "2 h 1 min · 105.3 mi · Sample",
+            "Enters PDT (\u{2212}1 h)",
             "about 10:53 AM · 4 Sandpoint",
             "1 h 25 min · 72.9 mi · Sample",
             "about 12:18 PM · 5 Spokane",

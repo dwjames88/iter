@@ -36,6 +36,9 @@ struct TimelineItem: Identifiable {
         var distance: TimelineDistance
         var basis: String?
         var index: Int
+        /// The lines under the drive, one row of their own after it (DESIGN 4.4, R19-11), in order. Today the clock change only ("Enters PDT (−1 h)"); the
+        /// cost lines (fuel, its price's source) come before it when the cost views are placed.
+        var lines: [String] = []
 
         /// The two instants the kit's `DriveRow` takes its duration from: the drive's own, or two a duration apart for a drive with no time.
         var rowInstants: (leave: Date, park: Date) {

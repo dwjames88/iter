@@ -215,7 +215,13 @@ enum TimelineLines {
         }
     }
 
-    static func lines(_ items: [TimelineItem]) -> [String] { items.map(line) }
+    /// One line per row; a drive's lines (the clock change) are rows of their own after it.
+    static func lines(_ items: [TimelineItem]) -> [String] {
+        items.flatMap { item -> [String] in
+            guard case .drive(let d) = item.kind else { return [line(item)] }
+            return [line(item)] + d.lines.map(plain)
+        }
+    }
 
     static func line(_ item: TimelineItem) -> String {
         switch item.kind {

@@ -26,6 +26,7 @@ import Testing
             "9:52 AM Leave Libby · No fixed arrival",
             "Kootenai Falls · Skipped",
             "2 h 1 min · 105.3 mi · Sample",
+            "Enters PDT (\u{2212}1 h)",
             "about 10:53 AM · 4 Sandpoint",
             "1 h 25 min · 72.9 mi · Sample",
             "about 12:18 PM · 5 Spokane",

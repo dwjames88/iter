@@ -21,6 +21,17 @@ import IterModel
         #expect(text.contains("57 min · 41.0 mi · Estimated"), "\(text)")
     }
 
+    @Test func noCanyonCountryDriveCarriesAClockLine() async throws {
+        // Page is in Arizona: the same offset as Utah in December (the sample's days), so no drive of the sample enters another clock.
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
+        for day in 0..<4 {
+            let drives = TripTimeline.items(day: day, rows: model.rows, locale: us).compactMap { item -> TimelineItem.Drive? in if case .drive(let d) = item.kind { d } else { nil } }
+            #expect(!drives.isEmpty && drives.allSatisfy { $0.lines.isEmpty }, "day \(day + 1)")
+        }
+    }
+
     @Test func theHeaderReadsTheTripsDistanceInTenthsAndTheDaysAddUpToIt() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
