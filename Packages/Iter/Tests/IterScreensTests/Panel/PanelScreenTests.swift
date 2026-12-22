@@ -311,9 +311,9 @@ import IterUI
         func t(_ d: Date) -> String { TimeText.time(d, in: zone, locale: l) }
         switch item.kind {
         case .spare(let free, let leaveBy, _): return "\(t(free)) Spare \(TimeText.shortDuration(TripText.shownSeconds(from: free, to: leaveBy), style: .padded, locale: l))"
-        case .leave(let leaveBy, _, let title, let detail, _, _): return "\(leaveBy.map(t) ?? "–:––") \(title)" + (detail.map { " · " + words($0) } ?? "")
-        case .drive(let leave, let park, let meters, let basis):
-            return "\(TimeText.driveLine(seconds: TripText.shownSeconds(from: leave, to: park), meters: meters, locale: l)) · \(basis ?? "")"
+        case .leave(let leave): return "\(leave.leaveBy.map(t) ?? "–:––") \(leave.title)" + (leave.detail.map { " · " + words($0) } ?? "")
+        case .drive(let d): return "\(TimeText.shortDuration(TripText.shownSeconds(from: d.leave, to: d.park), locale: l)) · \(words(d.distance)) · \(d.basis ?? "")"
+        case .skipped(let name): return "\(name) · Skipped"
         case .driveLoading: return "Working out the drive…"
         case .park(let park, let next, _, _):
             guard let park else { return "–:–– Park" }
@@ -326,6 +326,14 @@ import IterUI
             }
             let line = s.windowStart.flatMap { start in s.lightEndsAt.map { StopWindowLine.parts(s.session, end: $0, zone: zone, locale: l) }.map { "\(t(start)) \(s.number) \($0.name) · \($0.detail)" } } ?? s.name
             return line + " \(s.name) \(s.score.map(String.init) ?? "–")" + (s.terrainNote.map { " · " + RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: l) } ?? "")
+        }
+    }
+
+    /// A drive's distance as its row writes it: tenths inside a trip (6.1), the rounded form of a lone drive otherwise.
+    private func words(_ distance: TimelineDistance) -> String {
+        switch distance {
+        case .meters(let m): TimeText.roadDistance(meters: m, locale: Self.us)
+        case .tenths(let n, let unit): "\(n / 10).\(n % 10) \(unit == .miles ? "mi" : "km")"
         }
     }
 
@@ -375,7 +383,7 @@ import IterUI
         var legs = 0
         for day in 0..<4 {
             for item in TripTimeline.items(day: day, rows: model.rows, locale: Self.us) {
-                guard case .leave(_, _, _, _, let arithmetic?, _) = item.kind else { continue }
+                guard case .leave(let leave) = item.kind, let arithmetic = leave.arithmetic else { continue }
                 legs += 1
                 let parts = arithmetic.setUp + arithmetic.walkIn + arithmetic.margin + arithmetic.drive
                 #expect(TripText.shown(arithmetic.windowStart).addingTimeInterval(-parts) == TripText.shown(arithmetic.leaveBy), "day \(day + 1): \(arithmetic)")
@@ -383,7 +391,7 @@ import IterUI
         }
         #expect(legs >= 2)
         let thursday = TripTimeline.items(day: 2, rows: model.rows, locale: Self.us).compactMap { item -> LeaveArithmetic.Inputs? in
-            if case .leave(_, _, _, _, let a, _) = item.kind { a } else { nil }
+            if case .leave(let leave) = item.kind { leave.arithmetic } else { nil }
         }
         #expect(thursday.first.map { $0.margin == 10 * 60 && $0.drive == 57 * 60 } == true, "\(thursday)")
     }
@@ -397,7 +405,7 @@ import IterUI
             var drives = 0
             for item in TripTimeline.items(day: day, rows: model.rows, locale: Self.us) {
                 switch item.kind {
-                case .drive(let leave, let park, _, _): drives += Int(TripText.shownSeconds(from: leave, to: park) / 60)
+                case .drive(let d): drives += Int(TripText.shownSeconds(from: d.leave, to: d.park) / 60)
                 case .spare(let free, let leaveBy, _): #expect(TripText.shownSeconds(from: free, to: leaveBy) >= 600, "a spare under 10 min is Tight on the leave row, not a spare row")
                 default: break
                 }

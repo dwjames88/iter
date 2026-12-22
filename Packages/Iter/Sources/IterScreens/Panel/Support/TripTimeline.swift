@@ -1,4 +1,5 @@
 import Foundation
+import IterCosts
 import IterFeatures
 import IterModel
 import IterPlan
@@ -11,11 +12,37 @@ import IterUI
 /// While a leg's drive is being worked out its Leave and Park rows have no time (`nil`: the lane reads "–:––", DESIGN 2.5) and its Drive row
 /// has no figures.
 struct TimelineItem: Identifiable {
+    /// A Leave row's values. `paneDay` is the day of the timeline the row sits in and `today` the day the shell reads from: with them a leave-by
+    /// on another date than the pane's carries its short weekday, drawn (`LeaveRow`) and spoken alike (DESIGN 4.4, 6.1).
+    struct Leave {
+        var leaveBy: Date?
+        var zone: TimeZone
+        var title: String
+        var detail: LeaveDetail?
+        var arithmetic: LeaveArithmetic.Inputs?
+        var spoken: String
+        var paneDay: LocalDay?
+        var today: LocalDay?
+    }
+
+    /// A Drive row's values. `distance` is the leg's tenths as the model rounded them (6.1). `index` is the drive's place in
+    /// `TripCostInputs.drives(layout)`, the order the cost model's per-drive values come in: the lines under the drive (R19-11) are read by it.
+    struct Drive {
+        var leave: Date
+        var park: Date
+        var distance: TimelineDistance
+        var basis: String?
+        var index: Int
+    }
+
     enum Kind {
         case spare(freeAt: Date, leaveBy: Date, zone: TimeZone)
-        case leave(leaveBy: Date?, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spoken: String)
-        case drive(leave: Date, park: Date, meters: Double, basis: String?)
-        case driveLoading
+        case leave(Leave)
+        case drive(Drive)
+        /// A drive still being worked out; it has an index like any drive.
+        case driveLoading(index: Int)
+        /// A stop left out of the plan, in its place (DESIGN 4.4, Skipped stop).
+        case skipped(name: String)
         case park(Date?, next: Date?, zone: TimeZone, hasWalkIn: Bool)
         case walkIn(arriveBy: Date, setUpBy: Date, zone: TimeZone)
         case setUp(setUpBy: Date, windowStart: Date, zone: TimeZone)
@@ -28,6 +55,16 @@ struct TimelineItem: Identifiable {
 }
 
 enum TripTimeline {
+    /// What every row of one day's timeline is made with.
+    private struct Mapping {
+        var unit: DistanceUnit
+        var paneDay: LocalDay?
+        var today: LocalDay?
+        /// The place of each drive in `TripCostInputs.drives(layout)`, by the stop it arrives at.
+        var indexes: [UUID: Int]
+        var locale: Locale
+    }
+
     /// The row is a drive that is still being worked out (a leg's Drive row, or a transfer's).
     static func isLoadingDrive(_ row: BuildRow) -> Bool {
         switch row.kind {
@@ -38,8 +75,9 @@ enum TripTimeline {
     }
 
     /// The rows of `day` (0-based), in time order. A transfer into the day opens it; a transfer into the next day that the plan makes the
-    /// evening before closes it (that is where the day's driving total counts it).
-    static func items(day: Int, rows: [BuildRow], locale: Locale) -> [TimelineItem] {
+    /// evening before closes it (that is where the day's driving total counts it). `unit` is the trip's (`BuildHeader.distanceUnit`) and `today`
+    /// the day a time on another date is measured against (it defaults to the timeline's own day).
+    static func items(day: Int, rows: [BuildRow], locale: Locale, unit: DistanceUnit = .miles, today: LocalDay? = nil) -> [TimelineItem] {
         let stops = Dictionary(uniqueKeysWithValues: rows.compactMap { row -> (UUID, BuildStop)? in
             if case .stop(let s) = row.kind { (s.id, s) } else { nil }
         })
@@ -49,6 +87,8 @@ enum TripTimeline {
         func eveningBefore(_ row: BuildRow) -> Bool {
             if case .transfer(let t) = row.kind { t.effectiveTiming == .eveningBefore && t.drive != nil } else { false }
         }
+        let paneDay = rows.lazy.compactMap { row -> LocalDay? in if row.day == day, case .dayHeader(let h) = row.kind { h.date } else { nil } }.first
+        let mapping = Mapping(unit: unit, paneDay: paneDay, today: today ?? paneDay, indexes: [:], locale: locale)
 
         var out: [TimelineItem] = []
         var previous: BuildStop?
@@ -58,22 +98,22 @@ enum TripTimeline {
             case .transfer(let t): pending = t.drive
             case .drive(let d): pending = d
             case .stop(let s):
-                out += stopItems(s, arriving: pending, after: previous, locale: locale)
+                out += stopItems(s, arriving: pending, after: previous, mapping)
                 previous = s
                 pending = nil
             case .dayHeader, .suggestion, .conflicts, .footer: break
             }
         }
         if let next = rows.first(where: { $0.day == day + 1 && eveningBefore($0) }), case .transfer(let t) = next.kind, let d = t.drive {
-            out += legItems(d, to: stops[d.toStopID] ?? firstStop(of: day + 1), after: previous, locale: locale)
+            out += legItems(d, to: stops[d.toStopID] ?? firstStop(of: day + 1), after: previous, mapping)
         }
         return out
     }
 
     // MARK: A stop and the leg into it
 
-    private static func stopItems(_ s: BuildStop, arriving d: BuildDrive?, after previous: BuildStop?, locale: Locale) -> [TimelineItem] {
-        var out = d.map { legItems($0, to: s, after: previous, locale: locale) } ?? []
+    private static func stopItems(_ s: BuildStop, arriving d: BuildDrive?, after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
+        var out = d.map { legItems($0, to: s, after: previous, m) } ?? []
         guard let start = s.windowStart, let setUpBy = s.setUpBy, s.kind == .light else {
             return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s, arriveBy: d.flatMap { plansBackward($0) ? $0.parkBy : nil }))]
         }
@@ -91,13 +131,16 @@ enum TripTimeline {
 
     /// Spare, Leave, Drive and Park: the leg into `stop` (DESIGN 4.4). A leg whose drive is still being worked out has the three rows with
     /// no times; a leg with no leave-by otherwise has none.
-    private static func legItems(_ d: BuildDrive, to stop: BuildStop?, after previous: BuildStop?, locale: Locale) -> [TimelineItem] {
+    private static func legItems(_ d: BuildDrive, to stop: BuildStop?, after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
+        let locale = m.locale
         let zone = d.leaveZone
         let title = String(localized: "Leave \(d.fromName)", locale: locale, comment: "Timeline: a leave row's title, e.g. Leave Mesa Arch")
         let hasWalkIn = stop.map { $0.kind != .light || $0.walkInMinutes != nil } ?? true
+        let index = m.indexes[d.toStopID] ?? 0
         if case .loading = d.state {
-            return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title)),
-                    TimelineItem(id: "\(d.id)-drive", kind: .driveLoading),
+            let leave = TimelineItem.Leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title, paneDay: nil, today: nil)
+            return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)),
+                    TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)),
                     TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
         }
         guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return [] }
@@ -108,14 +151,27 @@ enum TripTimeline {
         let detail = leaveDetail(d, locale: locale)
         let spoken = TimelineSpeech.leg(leaveTitle: title, leaveBy: leaveBy, zone: zone, destination: stop?.name ?? "", driveSeconds: TripText.shownSeconds(from: leaveBy, to: arrive),
                                         marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, locale: locale)
-        out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail,
-                                                                 arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale), spoken: spoken)))
-        if let meters = d.meters { out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(leave: leaveBy, park: arrive, meters: meters, basis: basis(d, locale: locale)))) }
+        let leave = TimelineItem.Leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale),
+                                       spoken: spoken, paneDay: nil, today: nil)
+        out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
+        if let meters = d.meters {
+            out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: .meters(meters), basis: basis(d, locale: locale), index: 0))))
+        }
         out.append(TimelineItem(id: "\(d.id)-park", kind: .park(arrive, next: d.shownMarginMinutes == nil ? nil : d.parkBy, zone: zone, hasWalkIn: hasWalkIn)))
         return out
     }
 
     // MARK: Words
+
+    /// What a lodging or waypoint's plate shows and which symbol leads its name (DESIGN 4.4, R7-4): every stop's plate shows its number; only
+    /// the lodging shows a bed instead, and then there is no number.
+    static func plate(_ s: BuildStop) -> (number: Int?, symbol: String) {
+        switch s.kind {
+        case .lodging: (nil, "bed.double.fill")
+        case .waypoint: (nil, "mappin")
+        case .light: (nil, "sun.max")
+        }
+    }
 
     /// What the Leave row says under its title: the drive's state first (failed, no road route), then the leg's rule (E7): a fit word only
     /// where the scheduler checked a deadline, otherwise plain secondary text. A leg that is still loading says nothing here: its Drive row says so.

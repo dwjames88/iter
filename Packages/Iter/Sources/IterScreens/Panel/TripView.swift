@@ -65,7 +65,7 @@ public struct TripView: View {
                 Button("Add Stop") {}.buttonStyle(PanelCapsuleStyle())
             }
         } else {
-            let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
+            let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
             if let day = dayHeader { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
             timeline(items)
@@ -89,7 +89,7 @@ public struct TripView: View {
             .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
             .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
             .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), isLoadingDrives ? "–" : TimeText.roadDistance(meters: h.drivingMeters, locale: locale)),
+            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
         ]
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -102,12 +102,24 @@ public struct TripView: View {
         }
     }
 
-    /// Start Trip: on a phone or iPad, when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
+    /// The header's Distance (6.1, RP21).
+    static func distanceText(_ h: BuildHeader, isLoadingDrives: Bool, locale: Locale) -> String {
+        isLoadingDrives ? "–" : TimeText.roadDistance(meters: h.drivingMeters, locale: locale)
+    }
+
+    /// Start Trip: when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
-        #if os(iOS)
-        if (0...1).contains(today.days(until: h.startDay)) {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today) {
             Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
         }
+    }
+
+    /// Whether the header offers Start Trip: the trip's first day is today or tomorrow, on every platform (R11-12).
+    static func showsStartTrip(firstDay: LocalDay, today: LocalDay) -> Bool {
+        #if os(iOS)
+        (0...1).contains(today.days(until: firstDay))
+        #else
+        false
         #endif
     }
 
@@ -212,16 +224,17 @@ public struct TripView: View {
         let item = items[i], s = spine(i, of: items.count)
         switch item.kind {
         case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
-        case .leave(let leaveBy, let zone, let title, let detail, let arithmetic, let spoken):
+        case .leave(let leave):
             VStack(spacing: 0) {
-                leaveRow(item.id, leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic, spine: s)
-                if openLeave == item.id, presentation == .sheet, let arithmetic {
+                leaveRow(item.id, leave, spine: s)
+                if openLeave == item.id, presentation == .sheet, let arithmetic = leave.arithmetic {
                     TimelineDetailRow { LeaveArithmetic(arithmetic).padding(.vertical, 8) }
                 }
                 if i + 1 < items.count { driveRow(items[i + 1], spine: spine(i + 1, of: items.count)) }
             }
-            .timelineLeg(spoken: spoken)
+            .timelineLeg(spoken: leave.spoken)
         case .drive, .driveLoading: EmptyView()
+        case .skipped(let name): SkippedStopRow(name: name, spine: s)
         case .park(let park, let next, let zone, let hasWalkIn):
             if let park { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
             else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
@@ -232,20 +245,21 @@ public struct TripView: View {
     }
 
     /// Leave: the arithmetic opens as a disclosure under the row in the sheet (iPhone) and as a popover in a sidebar or inspector (Mac, iPad).
-    @ViewBuilder private func leaveRow(_ id: String, leaveBy: Date?, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spine: TimelineSpine) -> some View {
-        let toggle: (() -> Void)? = arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
+    @ViewBuilder private func leaveRow(_ id: String, _ leave: TimelineItem.Leave, spine: TimelineSpine) -> some View {
+        let toggle: (() -> Void)? = leave.arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
         Group {
-            if let leaveBy { LeaveRow(leaveBy: leaveBy, zone: zone, title: title, detail: detail, spine: spine, action: toggle) }
-            else { LeaveRow(time: TimelineTime("–:––"), title: title, detail: detail, spine: spine) }
+            if let leaveBy = leave.leaveBy {
+                LeaveRow(leaveBy: leaveBy, zone: leave.zone, title: leave.title, detail: leave.detail, spine: spine, action: toggle)
+            } else { LeaveRow(time: TimelineTime("–:––"), title: leave.title, detail: leave.detail, spine: spine) }
         }
         .popover(isPresented: Binding(get: { openLeave == id && presentation != .sheet }, set: { if !$0 { openLeave = nil } })) {
-            if let arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
+            if let arithmetic = leave.arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
         }
     }
 
     @ViewBuilder private func driveRow(_ next: TimelineItem, spine: TimelineSpine) -> some View {
         switch next.kind {
-        case .drive(let leave, let park, let meters, let basis): DriveRow(leave: leave, park: park, meters: meters, basis: basis, spine: spine)
+        case .drive(let d): DriveRow(leave: d.leave, park: d.park, distance: d.distance, basis: d.basis, spine: spine)
         case .driveLoading: DriveRow(spine: spine)
         default: EmptyView()
         }
@@ -257,8 +271,10 @@ public struct TripView: View {
                     terrainNote: s.terrainNote.map { RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: locale) },
                     spine: spine, action: { open(s) })
         } else {
+            let plate = TripTimeline.plate(s)
             Button { open(s) } label: {
-                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
+                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), number: plate.number, symbol: plate.symbol, title: s.name,
+                             subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -275,14 +291,6 @@ public struct TripView: View {
         if s.score == nil { state.insert(.loading) } else if s.isProvisional { state.insert(.lowConfidence) }
         return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
                                  band: s.score.flatMap { PanelMapping.band(LightBand(score: $0)) })
-    }
-
-    private func symbol(_ s: BuildStop) -> String {
-        switch s.kind {
-        case .lodging: "bed.double.fill"
-        case .waypoint: "mappin"
-        case .light: "sun.max"
-        }
     }
 
     /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward
