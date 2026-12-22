@@ -862,6 +862,108 @@ render has a grid placeholder where the reference has the satellite tile, "18:09
 the Apple Maps source line where the reference has none; each test takes 125 to 146 s there against 30 to 44 s alone. Not investigated further: it
 is order or load dependent, in the Find screens, which this branch does not touch.
 
+## Camera follow-up 3, part 1 (22 December): a resize is not a gesture, a fit centres the ink, a result on its own stop is the stop
+
+Worker Z, branch `redesign-camera3` from `rebuild` 681f3dfb (then merged with `rebuild` as it moved: 55c987f9, 54ce161f, 2aca66b6). Three of REVIEW-5's findings that
+live in the host, the fit and the layers: R5-M2, R5-S4, R5-S5. Each started from a test that failed on 681f3dfb.
+
+**Baseline, 681f3dfb, before any edit (Mac, `-j 2`):** `swift build` complete (37.8 s, warm); IterMapTests **225** in 23 suites passed (38 s);
+IterFeaturesTests **670** in 65 suites passed (18 s).
+
+### R5-M2: a size change is reported as the user's move. The review's inference held.
+
+*What the host reports* (`CameraResizeHostTests.whatTheHostReportsWhenOnlyTheSizeChanges`, a real `MKMapView` in a window, a trip
+framed, then only the view's size changed; the first run, on 681f3dfb plus a settle counter, `MapStatistics.cameraSettles`):
+
+```
+Mac, wider (1280x820 -> 1600x900)    settles 2 -> 3, last byUser true, serial nil; commands 1 -> 1
+Mac, narrower (-> 1100x700)          settles 2 -> 3, last byUser true, serial nil; commands 1 -> 1
+phone, turned (402x874 -> 874x402)   settles 2 -> 3, last byUser true, serial nil; commands 1 -> 1
+```
+
+MapKit reports one settle of its own for the new size, no command made it, and the host called it the user's. Session-side that is
+`cameraSettled(byUser: true)` after readiness: `isFollowingGo = false`, `framed = nil`, the 250 ms settle cancelled. Go stopped following
+on every resize or rotation and a framed trip was never applied again. The same test with a drag of 40 pt made in the same turn as the
+resize (`aGestureDuringAResizeIsStillTheUsers`) is byUser true, as it must stay.
+
+*What MapKit does to the camera when only the size changes* (measured, both platforms): it keeps the coordinate at the middle of the
+view and the zoom (map points per point), and shows more or less round them; heading and pitch stay. Two platform details decided the
+rule, found by running it: on macOS MapKit reports the settle from inside the view's resize, while `bounds` still has the old size (the
+middle of the view then reads 160 pt off, `centerCoordinate` is right); on iOS a turned phone's safe area changes with the size, so
+`centerCoordinate` (the middle of the *visible area*) moved 34 pt and the coordinate at the middle of the view did not.
+
+*The rule* (`SettledCamera` in `MoveTracker.swift`, used by `regionDidChange`): the host reads the camera at every settle: the map
+point at the middle of the view, the map point at the middle of the visible area, the scale (read at two screen points that do not
+depend on `bounds`), the heading and the pitch. A settle that no command made and after which the scale, the angles and **either**
+middle are where they were at the last settle (1 pt, 0.1 %, 0.01 degree) was made by no gesture, and is reported `byUser false`, with
+no serial. A pan moves both middles, a pinch the scale, a rotation the heading, so a gesture, even one that lands in the same turn as
+a resize, is still the user's. The first settle of a map is classified as before (the session exempts it); a tilted map (pitch over
+0.5) is not classified (a resize of one is still taken for a gesture). Not changed: `MapSession`.
+
+Tests: `SettledCameraTests` (the comparison without a map, 5), `CameraResizeHostTests` (5, on three sizes each: Mac wider and narrower,
+a phone turned): the settle is not byUser, the framing is applied again once in the new size, Go keeps following and frames you and the
+next stop again, a drag after a resize ends both, a drag in the same turn as a resize is the user's. They are `async` and wait by
+turns of the main actor: the session applies a framing again from a `Task`, which a synchronous spin inside a main-actor test can never
+run, and a clock-based wait ended the moment the thread came back from another suite's test.
+
+### R5-S4: Go's content sat 29 pt right of centre
+
+`fitItems` took each picture's whole bitmap, and a selected pin's bitmap reserves the 160 pt name block whatever the name's width.
+Host test on 681f3dfb (`CameraInkHostTests.goCentresTheInkOfItsFitAndNotTheBlockTheNameIsReservedIn`: the phone, small sheet, Mesa
+Arch selected, you 20 km away; the ink read from the bitmap's own pixels): the ink and you span 115.0 to 290.0 pt, the middle **29.5 pt**
+right of the framing area's (the review measured 29). After: **0.25 pt**.
+
+`RenderedPin.inkInset` is the transparent margin each side that a name narrower than its block leaves. The bitmap is as wide as the
+wider of the body and the 160 pt block, with the padding (6 pt selected); the ink is as wide as the wider of the body with its padding
+and the name as it is laid out with its 1 pt halo. The name's width is measured on the very text the artwork draws (`PinArtwork.nameText`,
+through an `ImageRenderer` proposed 160 pt wide), so a name that wraps counts its widest line and one past the block is the block
+(`PinMetrics.nameHalo` is the new constant). `fitItems` and the 'visible' test of `picturesAreInside` use it; the clusterer's boxes keep
+the whole bitmap. Mesa Arch is 53.0 pt on the Mac and 57.75 on iOS, "Dead Horse Point" 87.25 and 95.0; a long name 157.25 and 153.75
+(the ellipsis ends it a little short of 160). The arithmetic is held to the pixels (alpha of a quarter or more) within 1 pt on both
+size buckets (`PinInkTests`). The existing fit tests needed no new number: they frame unselected pins, whose ink is their bitmap.
+**Not done:** the name block's *height* is still reserved in full (the ruling says width). A one-line name leaves about 15 pt
+of transparent bitmap under it, so the ink of a selected pin at the bottom of a union sits up to about 7 pt higher than the union is
+centred.
+
+### R5-S5: a result that is the same place as a stop
+
+`ModelLayers.stopPlaces(in:of:)` (`MapLayers+Models.swift`): a result takes the place of the open trip's stop that has the same folded
+name and is within `FindModel.samePlaceRadiusMeters` (1,500 m), the way `FindModel.savedPlace(matching:at:)` matches a result to a saved
+place; the nearest stop wins; a stop with no place behind it matches nothing; rank, score and coordinate stay (so the results framing
+is what it was). The flattener already drops a result whose place is a stop's. On 681f3dfb the sample search over the sample trip
+returned Dead Horse Point under an id that is not a stop's (A13A6B11...), and Mesa Arch, which is saved, was already the stop's.
+Tests: the sample models (`ModelLayersStopMatchTests`), the rule on handmade pins (`StopPlacesRuleTests`: 1,490 m matches, 1,510 m
+does not; case, accents, brackets and punctuation fold; the nearest wins; no place no match), and the sample search to the pins the
+map draws on a real map (`SearchOverTripHostTests`: no result pin, one stop pin, no plate on stop 4's picture).
+
+### Test runs
+
+The tree is `redesign-camera3` merged with `rebuild` 7122ceaa (the trip-costs team's Charge stop role is in it). Every command `-j 2`.
+
+| Run | Result |
+|---|---|
+| Mac `swift build -j 2` | Build complete |
+| Mac `swift test -j 2 --filter 'IterMapTests\|IterFeaturesTests\|IterShellTests'` | IterShellTests **9** (2 suites), IterMapTests **242** (28 suites), IterFeaturesTests **795** (76 suites): all passed |
+| iOS 27.2 `scripts/test-ios-package.sh` | IterMapTests **242** (27 suites), IterFeaturesTests **795** (76 suites): passed |
+| iOS 26.5 `scripts/test-ios-package.sh` | IterFeaturesTests **795** passed; IterMapTests **242** passed (see below for the one assertion that was changed) |
+| Mac IterMapTests again, after the last test edit | **242** (28 suites) passed |
+
+IterMapTests was 225 before: SettledCameraTests 5, CameraResizeHostTests 5, CameraInkHostTests 2, PinInkTests 4, SearchOverTripHostTests 1 (= 17; the
+Mac's 242 is 225 + 17). IterFeaturesTests was 670 on 681f3dfb: the 6 new layers tests are in the 795 beside the other team's.
+
+**Red without the fix.** With the three fixes turned off in the working tree (the classification forced to "the user's", `inkInset` forced to
+0, `stopPlaces` forced to the identity) 10 of the 12 new IterMapTests in the four suites that exercise a fix fail (50 issues) and 4 of the 6
+layers tests (7 issues). The two that pass either way are `aGestureDuringAResizeIsStillTheUsers`, which guards what must not change, and
+`aNamesLaidOutWidthIsItsOwnAndNeverMoreThanTheBlock`, which measures a name and not a fix. The first run, on 681f3dfb plus only the settle
+counter, failed 24 expectations in IterMapTests (7 tests) and 1 in IterFeaturesTests.
+
+**What iOS taught the tests.** The first iOS 27.2 run failed 24 resize expectations (the rule above read only the visible area's middle, which
+the phone's safe area moves) and one bound on a full-width name (153.75 pt on iOS, not 157). On iOS 26.5 the trip in a turned phone's 75 pt
+high framing area is one capsule that the next zoom bucket does not fit, so `expectFramed` now takes the fit, as `manyTripsAreFramedTightAndInside`
+does. None of the pinned numbers of the existing fit tests changed.
+
+TBD_SHOTS
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
