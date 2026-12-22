@@ -64,7 +64,11 @@ private final class CapScript: Sendable {
 
     fileprivate func play(_ load: Load, on p: CapStubProtocol) {
         let url = p.request.url!
-        let head = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        // Every real server names a content type. Without one URLSession holds the response back until the first body bytes
+        // have come (it sniffs them), which would hide whether a client could decide on the head alone.
+        var fields = headers
+        if fields["Content-Type"] == nil { fields["Content-Type"] = "application/octet-stream" }
+        let head = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: fields)!
         p.client?.urlProtocol(p, didReceive: head, cacheStoragePolicy: cacheStorage)
         if let wait = verdictWait, load.stopped.wait(timeout: .now() + wait) == .success {
             record.withLock { $0.finishedLoads += 1 }
