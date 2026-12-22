@@ -88,4 +88,17 @@ private func drives(_ trip: Trip, start: Place, legs: [LegKey: Leg], settings: D
         let d = drives(trip, start: greatFalls, legs: [LegKey(greatFalls.id, lodge.id): leg(greatFalls, whitefish, minutes: 300)], settings: .none)
         #expect(d["Whitefish"]?.dayStart == nil && d["Whitefish"]?.leaveCaption == nil)
     }
+
+    @Test func aBoundStopThatOpensTheDayHasALeaveByAndNoCaptionBecauseTheStartNeverAppliesToIt() {
+        // A lodging due at 3:00 PM is bound: it is left by its own deadline (the drive and its margin before 3:00 PM), the day's start never
+        // applies to it, so there is a leave-by and no day start for a caption to be about. (With no settings at all there is no leave-by, so
+        // the test above cannot tell a caption that ignores the day start from one that does not.)
+        let lodge = Stop(place: whitefish, dayIndex: 0, session: .night, fixedArrival: LocalTime(hour: 15, minute: 0), kind: .lodging)
+        let trip = Trip(name: "Montana", startDay: LocalDay(year: 2027, month: 6, day: 12), dayCount: 1, stops: [lodge], startPlaceID: greatFalls.id)
+        let d = drives(trip, start: greatFalls, legs: [LegKey(greatFalls.id, lodge.id): leg(greatFalls, whitefish, minutes: 300)],
+                       settings: DaySettings(start: eightAM))
+        let drive = d["Whitefish"]
+        #expect(drive?.leaveBy != nil && (drive?.marginSeconds ?? 0) > 0)
+        #expect(drive?.dayStart == nil && drive?.leaveCaption == nil)
+    }
 }
