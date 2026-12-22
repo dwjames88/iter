@@ -1010,6 +1010,43 @@ real map instead (`SearchOverTripHostTests`), above. **Mac shots: not taken** (t
 - **For the session's tests:** a framing is applied again from a `Task` after `framingSettleInterval`; a synchronous spin of the run loop inside a main-actor test can
   never run it. Host tests of it must be `async` and wait by turns.
 
+### Camera follow-up 3, part 1: the final proof on `rebuild` 91dd5d57 (22 December, package only)
+
+Tree: `redesign-camera3` merged with `rebuild` 91dd5d57; code head f43405e4. Logs in `build/camera3/final/` (not tracked).
+
+| Run | Load at start (1/5/15 min) | Result |
+|---|---|---|
+| `swift build -j 2 --build-tests` | | Build complete (33 s, incremental) |
+| IterFeaturesTests | 11.2 / 37.4 / 26.6 | **1012 tests in 94 suites passed with 3 known issues** |
+| IterShellTests | 9.9 / 34.1 / 25.9 | **9 tests in 2 suites passed** |
+| IterMapTests, 13:22Z, before the changes below | about 23 (15 min) | 242 tests, **12 issues** (listed below) |
+| IterMapTests, 14:22Z | 6.8 / 8.5 / 8.6 | 242 tests, **10 issues** (listed below) |
+| IterMapTests, 14:48Z | 8.7 / 32.7 / 25.5 | 242 tests, **4 issues**: the two ClusterEngine tests |
+| IterMapTests, 14:58Z, my five suites skipped | 4.3 / 8.9 / 15.5 | **225 tests in 23 suites passed** (38.1 s) |
+| IterMapTests, 14:58Z | 3.7 / 8.1 / 14.9 | **242 tests in 28 suites passed** (72.1 s) |
+| IterMapTests on f43405e4, 15:08Z and 15:10Z | 2.8 / 4.4 / 9.6 and 1.8 / 3.4 / 8.5 | **242 tests in 28 suites passed**, 0 issues, both times (72.6 s, 72.6 s) |
+
+**The twelve (and ten) timing issues were the instrument, not the camera change; two of them were made likelier by my suites.**
+
+- `PinClustererTests.twoThousandAndTenThousandPlacesAreGroupedWithinTheStatedTime`: limits 500 ms (2,000 places) and 2,500 ms (10,000). Loaded: 1,002 ms and 774 ms at
+  2,000, 4,600 ms at 10,000 (run A); 1,672 ms, 3,397 ms and 3,879 ms (run B). Quiet: 114 to 139 ms and 357 to 466 ms (twelve earlier runs), 126 and 562 ms in run C, which passed.
+- `ClusterEngineTests.handingOverTenThousandPlacesIsFastOnceTheLevelIsWorkedOut`: `worst < 100` ms. Loaded: 144 ms (run B). Quiet: 3.6 to 4.4 ms.
+- `ClusterEngineTests.theNextLevelsAreWorkedOutAheadOffTheMainThreadSoAZoomFindsThemReady` (4 issues) and `aLevelThatArrivesAfterThePlacesChangedIsThrownAway` (2): a 20 s
+  wall-clock deadline in the tests' own `wait`, and a one-minute time limit (exceeded in runs A and B). Those are the ones my suites made likelier: a level arrives through
+  `MainActor.run`, so only once the main actor is free, and the bundle's first MapKit host test holds it: **16.7 s** with IterMapTests as it was on 681f3dfb
+  (every `@MainActor` suite then finishes at 16.7 s; 225 tests, and again with my five suites skipped), **20.5 to 20.9 s** with the five suites in. The old deadline measured
+  the bundle's main-actor queue, not the clusterer, and the margin fell from 3.3 s to about zero. The wait is now 3,000 turns of the main actor (a 10 ms sleep measures 13.3 ms
+  here; 4,500 turns ran past the one-minute limit), turns do not count while the actor is held. A mutant that stops a level from ever arriving (the `MainActor.run` in
+  `ClusterEngine.request(_:)` no longer calls `arrived`) fails the test at its own expectation, `ClusterEngineTests.swift:252` (`levelsComputed == 3 && ...`), after **43.4 s**, and the
+  file was restored (`git status --short` empty). The limits above are performance limits and belong to the quiet-machine gate, not to a bundle run on a busy Mac:
+  they go on the hardening list. Same pattern on another worker's tree: `Iter-wt-m1/build/shell2c/p1-map.log` (14:14Z, 5 issues, 185 s) failed on them and `p1b-map.log`
+  (14:24Z, 242 passed, 71.9 s) did not, on the same code.
+- `SearchOverTripHostTests` (mine): its 60 s deadline ran out in run A; it and `ModelLayersStopMatchTests` now wait by turns (89805bca): they fail only if the Build
+  model never finishes loading its drives or the search never finishes in about 1,000,000 turns, a hang.
+
+Not proved: the simulator and hosted suites on this tip (the integration candidate does that); a shot for R5-S5; Mac shots (the screen is locked); a baseline run of the
+clusterer's limits on a clean `rebuild` under load.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
