@@ -99,6 +99,13 @@ public final class PanelModels {
         if let place = library.place(id: id) { find.selectPlace(place) }
     }
 
+    /// The place a `.stop` level shows: the stop's place, selected into Find so the card, the score and the pin are the same ones (as
+    /// `openPlace`). A stop whose place is gone from the library leaves the card as it was.
+    public func openStop(trip: UUID, stop: UUID) {
+        guard let placeID = buildModel(for: trip).stops.first(where: { $0.id == stop })?.placeID else { return }
+        openPlace(placeID)
+    }
+
     /// The name a pushed level carries in the bar at the iPhone's small detent, where the sheet leaves no room for the level's own large name
     /// (DESIGN 2.4 chrome and 2.5): the place's name on a card or a stop, the trip's on a trip. Nil at every larger detent (the name is on
     /// screen) and on levels whose bar has no title. The system bar and the Panel's own bar both read it, so they say the same.

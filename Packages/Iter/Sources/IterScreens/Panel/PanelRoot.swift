@@ -71,7 +71,7 @@ public struct PanelRoot: View {
             }
         case .stop(let trip, let stop):
             bar(title: models.barTitle(for: .stop(trip: trip, stop: stop)), trailing: { share }) {
-                PlaceCardView(models: models, detent: detent, isStop: true)
+                PlaceCardView(models: models, detent: detent, isStop: true).onAppear { models.openStop(trip: trip, stop: stop) }
             }
         case .trip(let id):
             bar(title: models.barTitle(for: .trip(id)), closes: true, trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }

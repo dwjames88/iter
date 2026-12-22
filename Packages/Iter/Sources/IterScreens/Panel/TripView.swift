@@ -255,10 +255,21 @@ public struct TripView: View {
         if s.kind == .light, let start = s.windowStart, let end = s.lightEndsAt {
             StopRow(window: s.session, start: start, end: end, zone: s.timeZone, number: s.number, name: s.name, chip: chip(s, start: start),
                     terrainNote: s.terrainNote.map { RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: locale) },
-                    spine: spine, action: { models.navigator.showStop(trip: tripID, stop: s.id) })
+                    spine: spine, action: { open(s) })
         } else {
-            PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
+            Button { open(s) } label: {
+                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    /// A tap on a stop's row selects the stop (DESIGN 2.5): its place becomes the card and its card is pushed in the stop's stack (the sheet,
+    /// the iPad sidebar, the Mac inspector). The shell's map then selects the plate and reveals it (`Shell2Map`).
+    private func open(_ s: BuildStop) {
+        models.openStop(trip: tripID, stop: s.id)
+        models.navigator.showStop(trip: tripID, stop: s.id)
     }
 
     /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, dashed while it is a quick one.

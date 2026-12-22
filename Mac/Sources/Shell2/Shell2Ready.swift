@@ -43,12 +43,12 @@ extension Shell2 {
 
     #if DEBUG || ITER_RIG
     /// `-IterOpenStop N` (the render copy's, for the one picture no other switch reaches): the open trip's Nth stop, 1-based, with its card
-    /// pushed in the inspector. A stop row asks the navigator only, so the stop's place is selected here.
+    /// pushed in the inspector, as a tap on its row does.
     private func openRequestedStop() {
         let arguments = models.container.options.arguments
         guard let i = arguments.firstIndex(of: "-IterOpenStop"), i + 1 < arguments.count, let n = Int(arguments[i + 1]),
-              let trip = openTrip, trip.stops.indices.contains(n - 1), let place = models.library.place(id: trip.stops[n - 1].placeID) else { return }
-        models.find.selectPlace(place)
+              let trip = openTrip, trip.stops.indices.contains(n - 1) else { return }
+        models.openStop(trip: trip.tripID, stop: trip.stops[n - 1].id)
         navigator.showStop(trip: trip.tripID, stop: trip.stops[n - 1].id)
     }
     #endif

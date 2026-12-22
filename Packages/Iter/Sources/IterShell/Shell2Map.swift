@@ -17,6 +17,26 @@ public struct Shell2Map: View {
         IterMapView(session: shell.session, extensions: IterMapStandard.extensions())
             .ignoresSafeArea()
             .task { await keepLayersCurrent() }
+            .task { await keepStopSelected() }
+    }
+
+    /// The stop the panel has open is the map's selected stop (DESIGN 2.5: "selecting a stop row selects its plate on the map"): the plate
+    /// is drawn selected and the pin revealed as 3.6 rule 3 says (the row was chosen in the panel), and the selection goes when the stop's
+    /// card is closed. It leaves alone a selection it did not make, such as Go's next stop. A stop's card is in the stop's stack (the
+    /// inspector's, by kind), on the phone as on the Mac.
+    private func keepStopSelected() async {
+        let session = shell.session, navigator = shell.navigator
+        var mine: MapSelection?
+        for await top in Observations({ navigator.split.inspector.last }) {
+            if case .stop(let trip, let stop)? = top {
+                let selection = MapSelection.stop(tripID: trip, stopID: stop)
+                mine = selection
+                session.select(selection, from: .panel)
+            } else if let selection = mine {
+                if session.selection == selection { session.clearSelection() }
+                mine = nil
+            }
+        }
     }
 
     /// Writes `MapSession.layers` whenever a model the map draws changes, and runs the camera rules that frame what arrived: a search's
