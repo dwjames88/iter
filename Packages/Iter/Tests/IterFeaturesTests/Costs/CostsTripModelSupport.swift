@@ -36,12 +36,17 @@ enum CostsModelFixture {
     }
 }
 
-/// Waits for work the model started on the main actor (a store change, a fetch answer): yields first, then 1 ms naps, up to about a second.
+/// Waits for work the model started on the main actor (a store change, a fetch answer): yields first, then 1 ms naps, until `condition` holds or
+/// ten seconds have passed on a clock. The bound is a deadline, not a count of polls, so a loaded machine is waited for and only a real hang fails.
 @MainActor
 func costsEventually(_ condition: () -> Bool) async -> Bool {
-    for attempt in 0..<1_000 {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: .seconds(10))
+    var attempt = 0
+    while clock.now < deadline {
         if condition() { return true }
         if attempt < 40 { await Task.yield() } else { try? await Task.sleep(for: .milliseconds(1)) }
+        attempt += 1
     }
     return condition()
 }
