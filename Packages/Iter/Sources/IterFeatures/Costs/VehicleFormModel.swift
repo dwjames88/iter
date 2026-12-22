@@ -31,13 +31,23 @@ public final class VehicleFormModel {
     public var kWhPer100Miles: String
     public var rangeMiles: String
     public var tankGallons: String
-    public var isDefault: Bool
+    /// The Default vehicle switch as it shows; bind the toggle to it, disabled while `isDefaultLocked`. On while it is locked (the default
+    /// cannot be switched off: another vehicle is made the default instead), and a write then is no change; else on only if he has switched
+    /// it on. So it follows the Garage, whichever window changes it, until he switches it. Save writes the default only if he did.
+    public var isDefault: Bool {
+        get { isDefaultLocked || chosenDefault == true }
+        set { if !isDefaultLocked { chosenDefault = newValue ? true : nil } }
+    }
 
     private var chosenKind: Vehicle.Kind
+    /// True while he has switched it on; nil when he has not, or has switched it off again.
+    private var chosenDefault: Bool? = nil
     /// The figures of the EPA row of `epaID`, as a vehicle (so an electric one has no MPGe); nil for one entered by hand or not found.
     private var epa: Vehicle?
     /// What the form showed when it opened, or at its last Save: `hasChanges` compares with it.
     private var opening: Draft
+    /// The vehicle the form held then (nil if it could not be saved as it opened): Save writes only the fields that differ from it.
+    @ObservationIgnored private var opened: Vehicle?
 
     /// Everything the form lets him change, as typed.
     private struct Draft: Equatable {
@@ -45,7 +55,7 @@ public final class VehicleFormModel {
         var kind: Vehicle.Kind
         var fuelGrade: Vehicle.FuelGrade
         var figures: [String]
-        var isDefault: Bool
+        var chosenDefault: Bool?
     }
 
     @ObservationIgnored let store: any CostsStoring
@@ -71,8 +81,6 @@ public final class VehicleFormModel {
         let figures = [Self.text(start.cityMPG, .city, locale), Self.text(start.highwayMPG, .highway, locale),
                        Self.text(start.combinedMPG, .combined, locale), Self.text(start.kWhPer100Miles, .kWhPer100Miles, locale),
                        Self.text(start.rangeMiles.map { Double($0) }, .rangeMiles, locale), Self.text(start.tankGallons, .tankGallons, locale)]
-        let startsDefault = store.vehicles.isEmpty || store.vehicles.first { $0.vehicle.id == start.id }?.isDefault == true
-        isDefault = startsDefault
         name = start.name
         chosenKind = start.kind
         fuelGrade = start.fuelGrade
@@ -82,7 +90,8 @@ public final class VehicleFormModel {
         kWhPer100Miles = figures[3]
         rangeMiles = figures[4]
         tankGallons = figures[5]
-        opening = Draft(name: start.name, kind: start.kind, fuelGrade: start.fuelGrade, figures: figures, isDefault: startsDefault)
+        opening = Draft(name: start.name, kind: start.kind, fuelGrade: start.fuelGrade, figures: figures, chosenDefault: nil)
+        opened = vehicle
     }
 
     /// The id Save writes under: the edited vehicle's, or the new one's, fixed when the form is made (for the host after a Save).
@@ -108,9 +117,19 @@ public final class VehicleFormModel {
         }
     }
 
-    /// The vehicle is in the Garage: the sheet is "Edit Vehicle", its confirm word Save, its undo name "Edit Vehicle". It becomes true
-    /// with the first Save.
+    /// The vehicle is in the Garage: the confirm word is Save, the undo name "Edit Vehicle". It becomes true with the first Save. If
+    /// another window deletes the vehicle, the form reads as adding it again: Add, and a Save adds it back with what the form holds,
+    /// under "Add Vehicle".
     public var isEditing: Bool { stored != nil }
+
+    /// Delete Vehicle at the foot of the form: a saved vehicle's form only, never the Add form (2.14).
+    public var canDelete: Bool { isEditing }
+
+    /// Deletes the vehicle at once, as one undo step named "Delete Vehicle" in the window's stack; its Undo brings the vehicle back in
+    /// its place, the default again if it was. The host closes the form.
+    public func delete() {
+        store.deleteVehicle(id: base.id, actionName: CostsWords.deleteVehicle, undoManager: undoManager)
+    }
 
     /// It is the default whatever the toggle says: the Garage's first vehicle, or the default (the store always keeps one). Disable the
     /// toggle.
@@ -187,19 +206,27 @@ public final class VehicleFormModel {
     /// and the grade must be one the row offers.
     public var canSave: Bool { vehicle != nil }
 
-    /// Writes the vehicle through the store ("Add Vehicle", or "Edit Vehicle"); false, with nothing written, while it cannot be saved.
-    /// A Save that changes nothing writes nothing, so it adds no empty undo step.
+    /// Writes his changes through the store ("Add Vehicle", or "Edit Vehicle"); false, with nothing written, while it cannot be saved.
+    /// Only the fields he changed since the form opened (or since its last Save) are written, onto the vehicle as it stands, by the
+    /// undo's own merge (its redo), so a Save in one window keeps what another changed meanwhile; with none standing, the form's vehicle
+    /// is added. The default is written only if he switched it on. A Save that changes nothing writes nothing: no empty undo step.
     @discardableResult
     public func save() -> Bool {
-        guard let vehicle else { return false }
+        guard let drafted = vehicle else { return false }
+        let standing = stored?.vehicle
+        let changes = CostsRecordWrite(before: opened ?? base, after: drafted, fields: CostsUndoFields.vehicle)
+        let merged = standing.map { changes.reversed.undone(onto: $0) }
+        store.saveVehicle(merged ?? drafted, makeDefault: chosenDefault == true,
+                          actionName: standing == nil ? CostsWords.addVehicle : CostsWords.editVehicle, undoManager: undoManager)
+        opened = drafted
+        chosenDefault = nil
         opening = draft
-        store.saveVehicle(vehicle, makeDefault: isDefault, actionName: isEditing ? CostsWords.editVehicle : CostsWords.addVehicle,
-                          undoManager: undoManager)
         return true
     }
 
     private var draft: Draft {
-        Draft(name: name, kind: kind, fuelGrade: fuelGrade, figures: Field.allCases.map { self[keyPath: Self.path($0)] }, isDefault: isDefault)
+        Draft(name: name, kind: kind, fuelGrade: fuelGrade, figures: Field.allCases.map { self[keyPath: Self.path($0)] },
+              chosenDefault: chosenDefault)
     }
 
     /// The vehicle Save writes; nil while it cannot be saved. A figure the kind does not use is not saved (an electric vehicle has no mpg).

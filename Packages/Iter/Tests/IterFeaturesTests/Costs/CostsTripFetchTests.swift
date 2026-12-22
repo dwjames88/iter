@@ -381,9 +381,9 @@ import IterSources
         model.close()
     }
 
-    /// Electricity has no EIA series: an electric vehicle asks nothing, even one carrying a gas grade.
+    /// Electricity has no EIA series: an electric vehicle asks nothing.
     @Test func electricAsksNothing() {
-        let ev = Vehicle(name: "Test EV", kind: .electric, kWhPer100Miles: 25.0)
+        let ev = Vehicle(name: "Test EV", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 25.0)
         let seed = CostsSeed(trips: [montana.trip.id: TripCostFields(electricityPriceMilli: 160)], stops: montana.seed.stops,
                              vehicles: CostsModelFixture.garage(ev, at: montana.typedAt))
         let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)])

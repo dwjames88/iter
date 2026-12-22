@@ -66,8 +66,10 @@ struct CostsGarageWrite {
     var reversed: Self { Self(before: after, after: before) }
 
     /// `stamp` is the vehicle's new `updatedAt` where another window has changed it since; a vehicle no one has touched since gets its own
-    /// back, so a write and its undo in one window leave the Garage exactly as it was.
-    @MainActor func undone(onto current: [GarageVehicle], stamp: Date) -> [GarageVehicle] {
+    /// back, so a write and its undo in one window leave the Garage exactly as it was. `stored` is the store's own rule for a vehicle as it
+    /// may be stored: each vehicle of the result goes through it before the result is compared with the Garage as it stands, so an undo
+    /// whose change the rule takes back is no change.
+    @MainActor func undone(onto current: [GarageVehicle], stamp: Date, as stored: (Vehicle) -> Vehicle) -> [GarageVehicle] {
         func record(_ id: UUID, in garage: [GarageVehicle]) -> GarageVehicle? { garage.first { $0.vehicle.id == id } }
         var garage = current, done: Set<UUID> = [], skipped: Set<UUID> = []
         for id in before.map(\.vehicle.id) + after.map(\.vehicle.id) where !done.contains(id) {
@@ -101,7 +103,10 @@ struct CostsGarageWrite {
             && (!(own.isEmpty || own.contains { $0 == madeDefault }) || !skipped.contains { $0 == madeDefault })
         let candidates = [movedDefault ? wasDefault : nil, current.first { $0.isDefault }?.vehicle.id, garage.first?.vehicle.id]
         let kept = candidates.compactMap { $0 }.first { id in garage.contains { $0.vehicle.id == id } }
-        for index in garage.indices { garage[index].isDefault = garage[index].vehicle.id == kept }
+        for index in garage.indices {
+            garage[index].isDefault = garage[index].vehicle.id == kept
+            garage[index].vehicle = stored(garage[index].vehicle)
+        }
         return garage.elementsEqual(current) { $0.vehicle == $1.vehicle && $0.isDefault == $1.isDefault } ? current : garage
     }
 }
