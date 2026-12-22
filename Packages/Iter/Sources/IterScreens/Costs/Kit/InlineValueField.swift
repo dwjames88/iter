@@ -27,6 +27,9 @@ struct InlineValueField: View {
     /// What the field still needs, before anything was refused ("Enter mpg from 1.0 to 200.0" when Custom has just been chosen with no
     /// figure): the same place as a refusal, in the prompt's look (secondary text, no symbol, not announced). A refusal replaces it.
     var guidance: String?
+    /// The text being typed, mirrored to the caller: set on each keystroke, nil again on a commit, on Esc and on a new value from outside,
+    /// so a button that leaves (Trip Settings' Done) can commit it itself in its own action. nil: not mirrored.
+    var typed: Binding<String?>?
 
     @State private var draft = Draft()
     @State private var selection: TextSelection?
@@ -41,7 +44,8 @@ struct InlineValueField: View {
     @Environment(\.iterContrast) private var contrast
 
     init(_ value: PriceFieldValue, onCommit: @escaping (String) -> Void, onUseAverages: (() -> Void)? = nil, errorMessage: String? = nil,
-         onUseSuggestion: (() -> Void)? = nil, focus: FocusState<Bool>.Binding? = nil, guidance: String? = nil) {
+         onUseSuggestion: (() -> Void)? = nil, focus: FocusState<Bool>.Binding? = nil, guidance: String? = nil,
+         typed: Binding<String?>? = nil) {
         self.value = value
         self.onCommit = onCommit
         self.onUseAverages = onUseAverages
@@ -49,6 +53,7 @@ struct InlineValueField: View {
         self.onUseSuggestion = onUseSuggestion
         self.focus = focus
         self.guidance = guidance
+        self.typed = typed
     }
 
     /// What an entry would replace ("Replaces the regional average on 4 legs", `PriceFieldValue.focusCaption`), under the field while it has
@@ -109,6 +114,7 @@ struct InlineValueField: View {
             notes
         }
         .onChange(of: value.text) { draft.cancel() }
+        .onChange(of: draft.typed) { _, now in typed?.wrappedValue = now }
         .onChange(of: isFocused) { _, focused in
             withAnimation(reduceMotion ? nil : .snappy) { captionShown = focused }
             guard focused else { return send() }
