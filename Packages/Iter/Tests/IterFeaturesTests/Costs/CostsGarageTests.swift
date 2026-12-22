@@ -123,6 +123,26 @@ import IterCosts
         #expect(GarageModel.chooserRows(store.vehicles, locale: en) == chooser, "the static and the property are one function")
     }
 
+    /// The chooser's Edit button is spoken with the vehicle's name, never its trim: a picked vehicle, and one entered by hand with none.
+    @Test func theChoosersEditButtonNamesItsVehicle() {
+        let rows = GarageModel.chooserRows(filled([camry, van]).vehicles, locale: en)
+        #expect(CostsWords.Garage.edit == "Edit")
+        #expect(rows.map { CostsWords.Garage.editSpoken($0.title) } == ["Edit 2023 Toyota Camry LE/SE", "Edit Van"])
+    }
+
+    /// A seeded Garage is held to the store's grade rule as every write is: an electric vehicle seeded on a gas grade is stored on
+    /// electricity, and a Diesel on Premium on Diesel.
+    @Test func aSeededVehicleIsKeptOnAGradeItsKindTakes() {
+        let ev = Vehicle(name: "EV", kind: .electric, kWhPer100Miles: 25)
+        let truck = Vehicle(name: "Truck", kind: .diesel, fuelGrade: .premium, combinedMPG: 20)
+        let seeded = [ev, truck].enumerated().map { index, vehicle in
+            GarageVehicle(vehicle: vehicle, isDefault: index == 0, createdAt: Date(timeIntervalSince1970: Double(index)),
+                          updatedAt: Date(timeIntervalSince1970: Double(index)))
+        }
+        let store = InMemoryCostsStore(now: { .distantPast }, seed: CostsSeed(vehicles: seeded))
+        #expect(store.vehicles.map(\.vehicle.fuelGrade) == [.electricity, .diesel])
+    }
+
     @Test func footHasTheCreditAndTheFilesDate() {
         let store = makeStore()
         // MANIFEST.json's "2026-11-20", a Friday, read in UTC whatever the Mac's zone; the year only when it is not the current one (6.1).

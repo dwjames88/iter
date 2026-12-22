@@ -22,11 +22,14 @@ public final class InMemoryCostsStore: CostsStoring {
     public init(now: @escaping @Sendable () -> Date, seed: CostsSeed = .empty) {
         self.now = now
         trips = seed.trips
-        stops = seed.stops.mapValues(Self.kept)
-        // The Garage's rules hold for any seed: `createdAt` order, and exactly one default when there are any.
+        stops = seed.stops.mapValues { Self.kept($0) }
+        // The Garage's rules hold for any seed: `createdAt` order, exactly one default when there are any, and each grade one its kind takes.
         var garage = seed.vehicles.sorted { $0.createdAt < $1.createdAt }
         let first = garage.firstIndex { $0.isDefault } ?? garage.indices.first
-        for index in garage.indices { garage[index].isDefault = index == first }
+        for index in garage.indices {
+            garage[index].isDefault = index == first
+            garage[index].vehicle = Self.kept(garage[index].vehicle)
+        }
         vehicles = garage
         lastPrices = seed.lastPrices
     }
@@ -61,13 +64,13 @@ public final class InMemoryCostsStore: CostsStoring {
         let isDefault = makeDefault || !garage.contains { $0.isDefault && $0.vehicle.id != vehicle.id }
         if isDefault { for index in garage.indices { garage[index].isDefault = false } }
         if let index = garage.firstIndex(where: { $0.vehicle.id == vehicle.id }) {
-            garage[index].vehicle = vehicle
+            garage[index].vehicle = Self.kept(vehicle)
             garage[index].isDefault = isDefault
             guard garage != vehicles else { return }
             garage[index].updatedAt = now()
         } else {
             let stamp = now()
-            garage.append(GarageVehicle(vehicle: vehicle, isDefault: isDefault, createdAt: stamp, updatedAt: stamp))
+            garage.append(GarageVehicle(vehicle: Self.kept(vehicle), isDefault: isDefault, createdAt: stamp, updatedAt: stamp))
         }
         setVehicles(garage, actionName: actionName, undoManager: undoManager)
     }
@@ -135,10 +138,22 @@ public final class InMemoryCostsStore: CostsStoring {
         return kept
     }
 
+    /// A vehicle as it may be stored: its grade is one its kind takes, else the kind's first (electricity for an electric vehicle). Every
+    /// write of a vehicle, and every undo and redo of one, goes through here, so no Save or undo across two windows leaves a vehicle on a
+    /// grade it cannot be costed at. Only a kind and a grade this build knows are changed.
+    private static func kept(_ vehicle: Vehicle) -> Vehicle {
+        let takes: [Vehicle.FuelGrade] = vehicle.kind == .electric ? [.electricity] : vehicle.kind.fuelGrades
+        guard Vehicle.Kind.allCases.contains(vehicle.kind), Vehicle.FuelGrade.allCases.contains(vehicle.fuelGrade), let first = takes.first,
+              !takes.contains(vehicle.fuelGrade) else { return vehicle }
+        var kept = vehicle
+        kept.fuelGrade = first
+        return kept
+    }
+
     private func registerUndo(of write: CostsGarageWrite, _ actionName: String, _ manager: UndoManager?) {
         guard let manager else { return }
         manager.registerUndo(withTarget: self) { [weak manager] store in
-            let undone = write.undone(onto: store.vehicles, stamp: store.now())
+            let undone = write.undone(onto: store.vehicles, stamp: store.now(), as: { Self.kept($0) })
             guard let manager, undone != store.vehicles else { return }
             store.vehicles = undone
             store.revision += 1
