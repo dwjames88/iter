@@ -167,7 +167,9 @@ enum TripTimeline {
                 + [TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)),
                    TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
         }
-        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return skipped }
+        // A drive with a leg and no time (the plan has no day start and nothing bound to time it from) still draws what it knows: its Leave row with the
+        // unknown time, its Drive row, no Park row (DESIGN 550, "Unknown is –").
+        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return untimedItems(d, to: stop, title: title, skipped: skipped, index: index, m) }
         var out: [TimelineItem] = []
         if d.rule == .deadline, let free = d.freeAt, (d.shownSpareMinutes ?? 0) >= 10 {
             out.append(TimelineItem(id: "\(d.id)-spare", kind: .spare(freeAt: free, leaveBy: leaveBy, zone: zone)))
@@ -186,13 +188,7 @@ enum TripTimeline {
         // Each drive's distance is its leg's tenths, as the model rounded them once (RP21), so the rows add up to the day and the day to the trip. A leg
         // with a route and no figure reads as the row does while it works.
         if d.meters != nil {
-            if let tenths = d.distanceTenths {
-                let distance = TimelineDistance.tenths(tenths, m.unit == .miles ? .miles : .kilometers)
-                out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, minutes: Int(TripText.shownSeconds(from: leaveBy, to: arrive) / 60),
-                                                                                  distance: distance, basis: basis(d, locale: locale), index: index))))
-            } else {
-                out.append(TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)))
-            }
+            out.append(driveItem(d, leave: leaveBy, park: arrive, minutes: Int(TripText.shownSeconds(from: leaveBy, to: arrive) / 60), index: index, m))
         }
         // A drive into a flexible stop timed forward has no Park row: the stop's "about" time is its arrival (R7-3). The Park row that remains is the
         // one before a bound stop or a stop timed backward, where the park time differs from the time the module shows and the margin is the time between.
@@ -200,6 +196,50 @@ enum TripTimeline {
             out.append(TimelineItem(id: "\(d.id)-park", kind: .park(arrive, next: parkBy, zone: zone, hasWalkIn: hasWalkIn)))
         }
         return out
+    }
+
+    /// A Drive row: the leg's distance in tenths, or the row's words while it works when the leg has none.
+    private static func driveItem(_ d: BuildDrive, leave: Date?, park: Date?, minutes: Int, index: Int, _ m: Mapping) -> TimelineItem {
+        guard let tenths = d.distanceTenths else { return TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)) }
+        let distance = TimelineDistance.tenths(tenths, m.unit == .miles ? .miles : .kilometers)
+        return TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leave, park: park, minutes: minutes, distance: distance, basis: basis(d, locale: m.locale), index: index)))
+    }
+
+    /// A leg the plan gave no time: its Leave row reads "–:––" under its own title, the skipped stops it bridges follow, then its Drive row with the
+    /// leg's duration (`Scheduler.shownMinutes` with no leave-by, the figure the day's Driving adds up) and distance. Nothing that needs a time: no Park
+    /// row, no margin, no spare, no arithmetic to open, and of the Leave row's words only those that claim none. Spoken as the leg's sentence without a
+    /// time (never one made up). A leg with no route at all draws only what it bridges.
+    private static func untimedItems(_ d: BuildDrive, to stop: BuildStop?, title: String, skipped: [TimelineItem], index: Int, _ m: Mapping) -> [TimelineItem] {
+        guard let seconds = d.seconds, d.meters != nil else { return skipped }
+        let locale = m.locale
+        let minutes = Scheduler.shownMinutes(seconds: seconds, leaveBy: nil)
+        let detail = leaveDetail(d, locale: locale).flatMap { claimsATime($0) ? nil : $0 }
+        let drive = TimeText.duration(TimeInterval(minutes) * 60, width: .wide, locale: locale)
+        var spoken = String(localized: "\(title). Drive \(drive) to \(stop?.name ?? "").", locale: locale,
+                            comment: "VoiceOver: a leave row whose time is not known, with its drive, e.g. Leave Great Falls. Drive 3 hours 45 minutes to Logan Pass.")
+        if let words = detail.flatMap({ spokenWords($0, locale: locale) }) { spoken += " " + words + "." }
+        let leave = TimelineItem.Leave(leaveBy: nil, zone: d.leaveZone, title: title, detail: detail, arithmetic: nil, spoken: spoken, paneDay: m.paneDay, today: m.today)
+        return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave))] + skipped + [driveItem(d, leave: nil, park: nil, minutes: minutes, index: index, m)]
+    }
+
+    /// A Leave row's words that state or imply a time: the day's start, no rest, the latest time to leave, a fit word (the spare is a time).
+    private static func claimsATime(_ detail: LeaveDetail) -> Bool {
+        switch detail {
+        case .dayStart, .noRest, .latestTimeToLeave: true
+        case .status(let word): if case .estimatedNoRoadRoute = word { false } else { true }
+        case .noFixedArrival, .eveningBefore, .text: false
+        }
+    }
+
+    /// The words a Leave row's caption is spoken as, for the captions an untimed leg can have.
+    private static func spokenWords(_ detail: LeaveDetail, locale: Locale) -> String? {
+        switch detail {
+        case .noFixedArrival: String(localized: "No fixed arrival", locale: locale, comment: "VoiceOver: the leave row's caption, into a stop with no fixed time")
+        case .eveningBefore: String(localized: "Evening before", locale: locale, comment: "VoiceOver: the leave row's caption, a drive made the evening before")
+        case .status(let word): word.text(locale: locale)
+        case .text(let text): text
+        case .dayStart, .noRest, .latestTimeToLeave: nil
+        }
     }
 
     /// A stop with no time spent at it (a lodging or waypoint with a dwell of 0; a light stop's 0 means "until the window ends", so it has one) leaves
