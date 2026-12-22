@@ -44,7 +44,7 @@ import Testing
             PrefixedColumn(width: 370) {
                 LeaveRow(leaveBy: S.at(10, 5, 2), zone: z, title: "Leave Sunset Point", detail: .status(.tight(spare: 240)), spine: .start)
                 LeaveRow(leaveBy: S.at(10, 9, 30), zone: z, title: "Leave Goblin Valley", detail: .status(.doesNotFit(short: 540)))
-                LeaveRow(leaveBy: S.at(11, 12, 44, 13), zone: z, title: "Leave Delicate Arch", detail: .latestTimeToLeave, dayWord: "Fri")
+                LeaveRow(leaveBy: S.at(11, 12, 44, 13), zone: z, title: "Leave Delicate Arch", detail: .latestTimeToLeave, paneDay: LocalDay(year: 2026, month: 12, day: 10))
                 DriveRow(leave: S.at(11, 12, 44, 13), park: S.at(11, 14, 50, 26), meters: 147_300, basis: "Typical traffic")
                 ParkRow(park: S.at(11, 14, 50, 26), next: S.at(11, 15, 8, 3), zone: z, hasWalkIn: false)
                 PlaceStopRow(time: TimelineTime(instant: S.at(11, 15, 8, 3), zone: z), symbol: "fuelpump.fill", title: "Fuel in Hanksville", subtitle: "20 min stop")
