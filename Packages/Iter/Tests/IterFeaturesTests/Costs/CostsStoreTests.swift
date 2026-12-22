@@ -16,10 +16,10 @@ import IterModel
         undo.groupsByEvent = false
     }
 
-    /// With `undoable`, every write must be inside `act`: there is no run loop here to open and close the undo groups.
-    func makeStore(undoable: Bool = false) -> InMemoryCostsStore {
+    /// A write made for `undo` must be inside `act`: there is no run loop here to open and close the undo groups.
+    func makeStore() -> InMemoryCostsStore {
         let clock = self.clock
-        return InMemoryCostsStore(now: { clock() }, undoManager: undoable ? undo : nil)
+        return InMemoryCostsStore(now: { clock() })
     }
 
     /// One user action is one undo group, as the run loop makes it in the app.
@@ -53,11 +53,11 @@ import IterModel
     }
 
     @Test func undoRestoresAStopsFields() {
-        let store = makeStore(undoable: true)
+        let store = makeStore()
         let libby = UUID()
         let typed = TypedPrice(milli: 3199, setAt: CostsPreviewData.montanaNow, grade: .regular)
-        act { store.setStopCosts(StopCostFields(role: .fuel), for: libby, actionName: "Kind") }
-        act { store.setStopCosts(StopCostFields(role: .fuel, fuelPrice: typed), for: libby, actionName: "Price Here") }
+        act { store.setStopCosts(StopCostFields(role: .fuel), for: libby, actionName: "Kind", undoManager: undo) }
+        act { store.setStopCosts(StopCostFields(role: .fuel, fuelPrice: typed), for: libby, actionName: "Price Here", undoManager: undo) }
         #expect(undo.undoActionName == "Price Here")
         undo.undo()
         #expect(store.stopCosts(libby) == StopCostFields(role: .fuel))
@@ -89,11 +89,11 @@ import IterModel
     }
 
     @Test func undoRestoresATripsFieldsAndContentsRoundTrip() {
-        let store = makeStore(undoable: true)
+        let store = makeStore()
         let typed = TypedPrice(milli: 3199, setAt: CostsPreviewData.montanaNow, grade: .regular)
         let fields = TripCostFields(gasPrice: typed, drivingLimitMinutes: DrivingLimit.noLimit.stored)
-        act { store.setTripCosts(fields, for: tripID, actionName: "Trip Settings") }
-        act { store.saveVehicle(car("Van"), makeDefault: false, actionName: CostsWords.addVehicle) }
+        act { store.setTripCosts(fields, for: tripID, actionName: "Trip Settings", undoManager: undo) }
+        act { store.saveVehicle(car("Van"), makeDefault: false, actionName: CostsWords.addVehicle, undoManager: undo) }
         store.setLastPrice(milli: 3199, for: .gallons)
         let copy = InMemoryCostsStore(now: { .distantPast }, seed: store.contents)
         #expect(copy.contents == store.contents)
@@ -120,11 +120,11 @@ import IterModel
     }
 
     @Test func makingOneDefaultClearsTheOthers() {
-        let store = makeStore(undoable: true)
-        act { store.saveVehicle(car("Van"), makeDefault: false, actionName: CostsWords.addVehicle) }
-        act { store.saveVehicle(car("Camry"), makeDefault: true, actionName: CostsWords.addVehicle) }
+        let store = makeStore()
+        act { store.saveVehicle(car("Van"), makeDefault: false, actionName: CostsWords.addVehicle, undoManager: undo) }
+        act { store.saveVehicle(car("Camry"), makeDefault: true, actionName: CostsWords.addVehicle, undoManager: undo) }
         #expect(store.vehicles.map { $0.isDefault } == [false, true] as [Bool])
-        act { store.saveVehicle(store.vehicles[0].vehicle, makeDefault: true, actionName: CostsWords.setDefaultVehicle) }
+        act { store.saveVehicle(store.vehicles[0].vehicle, makeDefault: true, actionName: CostsWords.setDefaultVehicle, undoManager: undo) }
         #expect(store.vehicles.map { $0.isDefault } == [true, false] as [Bool])
         #expect(undo.undoActionName == CostsWords.setDefaultVehicle)
         undo.undo()
@@ -134,9 +134,13 @@ import IterModel
     }
 
     @Test func deletingTheDefaultPromotesTheEarliest() {
-        let store = makeStore(undoable: true)
-        act { for name in ["Van", "Camry", "Leaf"] { store.saveVehicle(car(name), makeDefault: name == "Leaf", actionName: CostsWords.addVehicle) } }
-        act { store.deleteVehicle(id: store.vehicles[2].vehicle.id, actionName: CostsWords.deleteVehicle) }
+        let store = makeStore()
+        act {
+            for name in ["Van", "Camry", "Leaf"] {
+                store.saveVehicle(car(name), makeDefault: name == "Leaf", actionName: CostsWords.addVehicle, undoManager: undo)
+            }
+        }
+        act { store.deleteVehicle(id: store.vehicles[2].vehicle.id, actionName: CostsWords.deleteVehicle, undoManager: undo) }
         #expect(store.vehicles.map { $0.vehicle.name } == ["Van", "Camry"] as [String])
         #expect(store.vehicles.map { $0.isDefault } == [true, false] as [Bool])
         undo.undo()

@@ -100,6 +100,8 @@ import IterCosts
         #expect(CostsText.sourceText(.pending, now: CostsPreviewData.montanaNow) == CostsWords.findingRegionalPrice)
         #expect(CostsWords.timeZonesNote == "Times are shown in each stop's own time zone.")
         #expect(CostsWords.epaCredit == "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.")
+        #expect(CostsWords.fuelGrade == "Fuel grade" && CostsWords.done == "Done" && CostsWords.cancel == "Cancel")
+        #expect(CostsWords.noneEntered("miles per gallon") == "none entered, miles per gallon")
         #expect([CostsWords.morningOf, CostsWords.eveningBefore] == ["Morning Of", "Evening Before"] as [String])
     }
 }

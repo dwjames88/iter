@@ -62,6 +62,16 @@ public enum CostsWords {
     public static let setDefaultVehicle = "Set Default Vehicle"
     public static let enterManually = "Enter Manually"
     public static let vehicleDataUnreadable = "Vehicle data could not be read"
+    /// The grade row's label, in the vehicle form (2.14) and in Trip Settings (2.13).
+    public static let fuelGrade = "Fuel grade"
+    /// The button above the iOS number and decimal pads that ends typing, in every cost view (the kit's InlineValueField, the vehicle form).
+    public static let done = "Done"
+    /// A sheet's leading button (2.8): the vehicle sheet's and Trip Settings' screens'.
+    public static let cancel = "Cancel"
+    /// An empty field, spoken (DESIGN 9, R12-8): nothing typed is not "no price" or "no data". Every empty field says it one way, followed
+    /// by its unit: the price field's "none entered, per gallon", the vehicle form's "none entered, miles per gallon".
+    public static let noneEntered = "none entered"
+    public static func noneEntered(_ unit: String) -> String { noneEntered + ", " + unit }
     /// 2.14, 2.12 Foot.
     public static let epaCredit = "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy."
 
