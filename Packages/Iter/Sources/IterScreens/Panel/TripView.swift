@@ -1,4 +1,5 @@
 import SwiftUI
+import IterCosts
 import IterFeatures
 import IterModel
 import IterPlan
@@ -102,9 +103,11 @@ public struct TripView: View {
         }
     }
 
-    /// The header's Distance (6.1, RP21).
+    /// The header's Distance: the sum of the days' distances in tenths of the trip's unit, "432.7 mi" (6.1, RP21), with no "about"; "–" while a drive is
+    /// being worked out and when a leg's distance is unknown.
     static func distanceText(_ h: BuildHeader, isLoadingDrives: Bool, locale: Locale) -> String {
-        isLoadingDrives ? "–" : TimeText.roadDistance(meters: h.drivingMeters, locale: locale)
+        guard !isLoadingDrives, let tenths = h.distanceTenths else { return "–" }
+        return CostsText.distance(miles: tenths, kilometers: tenths, unit: h.distanceUnit, locale: locale)
     }
 
     /// Start Trip: when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.

@@ -170,8 +170,15 @@ enum TripTimeline {
             out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
         }
         out += skipped
-        if let meters = d.meters {
-            out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: .meters(meters), basis: basis(d, locale: locale), index: 0))))
+        // Each drive's distance is its leg's tenths, as the model rounded them once (RP21), so the rows add up to the day and the day to the trip. A leg
+        // with a route and no figure reads as the row does while it works.
+        if d.meters != nil {
+            if let tenths = d.distanceTenths {
+                let distance = TimelineDistance.tenths(tenths, m.unit == .miles ? .miles : .kilometers)
+                out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: distance, basis: basis(d, locale: locale), index: index))))
+            } else {
+                out.append(TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)))
+            }
         }
         // A drive into a flexible stop timed forward has no Park row: the stop's "about" time is its arrival (R7-3). The Park row that remains is the
         // one before a bound stop or a stop timed backward, where the park time differs from the time the module shows and the margin is the time between.
