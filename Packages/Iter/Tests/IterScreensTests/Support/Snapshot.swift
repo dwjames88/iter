@@ -28,6 +28,29 @@ enum SnapshotAppearance: String, CaseIterable, Sendable {
     case light, dark
 }
 
+/// How a render treats scroll bars. The references were recorded with overlay scrollers, which macOS draws over the content and gives no
+/// room. A Mac that prefers the legacy style (a mouse is connected, or "Show scroll bars" is "Always") gives every scroll view whose
+/// content overflows a gutter 17 pt wide, so everything in it lays out narrower and the trailing column sits 17 pt left of its reference:
+/// three Panel references failed that way on 2026-12-21 (17,274 pixels each, the count this harness reproduces below). SwiftUI reads
+/// `NSScroller.preferredScrollerStyle` itself when it lays a scroll view out, so setting each `NSScrollView` to overlay, switching its
+/// scrollers off, or hiding the indicators does not move the layout back (all three tried, in `ScrollerStyleTests`' history); only the
+/// preferred style does. So every render is told, for its own length, that the machine prefers overlay scrollers. iOS draws its scroll
+/// indicators over the content and has nothing to tell.
+struct ScrollerBehaviour: Sendable {
+    enum Style: Sendable { case overlay, legacy }
+    /// The render's scroll views are told the machine prefers overlay scrollers (the default). Off only in a test that shows what the
+    /// machine's own preference does.
+    var forcesOverlay = true
+    /// Makes the render's scroll views see this as the machine's preferred style, as if the Mac preferred it. Only the test process is
+    /// affected and only while the render runs; the system setting is never touched. macOS only.
+    var simulatedMachineStyle: Style?
+
+    static let machine = ScrollerBehaviour()
+    static func simulating(_ style: Style, forcesOverlay: Bool = true) -> ScrollerBehaviour {
+        ScrollerBehaviour(forcesOverlay: forcesOverlay, simulatedMachineStyle: style)
+    }
+}
+
 /// A FIFO async mutex on the main actor (see `Snapshot.image`), and a process-wide one on top.
 ///
 /// Why the file lock: `swift test` runs every test target in ONE process, and three copies of this harness exist
@@ -81,14 +104,14 @@ enum Snapshot {
     /// behind the view. Resolves in the given appearance. Settles layout before capturing.
     static func image(_ view: some View, appearance: SnapshotAppearance, size: CGSize,
                       scale: CGFloat = defaultScale, background: Color? = nil,
-                      settle: Duration = .milliseconds(800)) async throws -> CGImage {
-        try await render(view, appearance: appearance, size: size, scale: scale, background: background, settle: settle).image
+                      settle: Duration = .milliseconds(800), scrollers: ScrollerBehaviour = .machine) async throws -> CGImage {
+        try await render(view, appearance: appearance, size: size, scale: scale, background: background, settle: settle, scrollers: scrollers).image
     }
 
     /// `image`, with what the render found out about itself (where its MapKit views are).
     static func render(_ view: some View, appearance: SnapshotAppearance, size: CGSize,
                        scale: CGFloat = defaultScale, background: Color? = nil,
-                       settle: Duration = .milliseconds(800)) async throws -> Rendering {
+                       settle: Duration = .milliseconds(800), scrollers: ScrollerBehaviour = .machine) async throws -> Rendering {
         let content = view
             .frame(width: size.width, height: size.height)
             .background { background }
@@ -105,7 +128,17 @@ enum Snapshot {
         // runs: the cause of the flake. The lock makes each render run alone.
         await RenderLock.shared.acquire()
         defer { RenderLock.shared.release() }
-        return try await renderBackend(AnyView(content), appearance: appearance, size: size, scale: scale, settle: settle)
+        return try await renderBackend(AnyView(content), appearance: appearance, size: size, scale: scale, settle: settle, scrollers: scrollers)
+    }
+
+    /// What the machine prefers, for the failure message of a reference mismatch, so the next drift names its cause: on a Mac the scroller
+    /// style (the renders keep it out of their layout either way, so a legacy machine alone no longer moves a reference).
+    static var machineNote: String {
+        #if canImport(AppKit)
+        return "machine scroll bars: \(NSScroller.preferredScrollerStyle == .legacy ? "legacy" : "overlay")"
+        #else
+        return "machine: iOS, scroll indicators overlay the content"
+        #endif
     }
 
     /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
@@ -201,7 +234,10 @@ extension Snapshot {
     @MainActor private static var keepAlive: [(NSWindow, NSView)] = []
 
     fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
-                                          scale: CGFloat, settle: Duration) async throws -> Rendering {
+                                          scale: CGFloat, settle: Duration, scrollers: ScrollerBehaviour) async throws -> Rendering {
+        // What the render's scroll views are told the machine prefers holds for this render only; the render lock keeps every other one out.
+        ScrollerStyleOverride.set(machine: scrollers.simulatedMachineStyle, forced: scrollers.forcesOverlay ? .overlay : nil)
+        defer { ScrollerStyleOverride.set(machine: nil, forced: nil) }
         // An xctest bundle has no app. A prohibited app never shows a Dock icon, never activates, never fronts.
         let app = NSApplication.shared
         if app.activationPolicy() != .prohibited { app.setActivationPolicy(.prohibited) }
@@ -412,6 +448,33 @@ extension Snapshot {
     }
 }
 
+/// `NSScroller.preferredScrollerStyle` as the render's scroll views see it. The machine's own, unless a test simulates the other one
+/// (`machine`) or the render is told to say overlay whatever the machine prefers (`forced`). The class getter is replaced once, in this
+/// process only; the system setting is never touched. Both are set while a render holds the render lock, so no other render sees them.
+private enum ScrollerStyleOverride {
+    nonisolated(unsafe) private static var machine: NSScroller.Style?
+    nonisolated(unsafe) private static var forced: NSScroller.Style?
+    nonisolated(unsafe) private static var installed = false
+
+    static func set(machine simulated: ScrollerBehaviour.Style?, forced force: NSScroller.Style?) {
+        machine = simulated.map { $0 == .legacy ? NSScroller.Style.legacy : NSScroller.Style.overlay }
+        forced = force
+        if (machine != nil || forced != nil), !installed { install() }
+    }
+
+    private static func install() {
+        let selector = NSSelectorFromString("preferredScrollerStyle")
+        guard let method = class_getClassMethod(NSScroller.self, selector) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Int
+        let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
+        let replacement: @convention(block) (AnyObject) -> Int = { object in
+            ScrollerStyleOverride.forced?.rawValue ?? ScrollerStyleOverride.machine?.rawValue ?? original(object, selector)
+        }
+        _ = method_setImplementation(method, imp_implementationWithBlock(unsafeBitCast(replacement, to: AnyObject.self)))
+        installed = true
+    }
+}
+
 /// A window that is never constrained to a display, never key and never main.
 private final class OffscreenWindow: NSWindow {
     override var canBecomeKey: Bool { false }
@@ -425,7 +488,7 @@ private final class OffscreenWindow: NSWindow {
 
 extension Snapshot {
     fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
-                                          scale: CGFloat, settle: Duration) async throws -> Rendering {
+                                          scale: CGFloat, settle: Duration, scrollers: ScrollerBehaviour) async throws -> Rendering {
         let style: UIUserInterfaceStyle = appearance == .dark ? .dark : .light
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []   // a scene-less window still reports a status-bar inset
