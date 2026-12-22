@@ -190,10 +190,15 @@ public final class TripCostsModel {
         let instant = now()
         let fields = store.tripCosts(tripID)
         let stopFields = Dictionary(basis.trip.stops.map { ($0.id, store.stopCosts($0.id)) }, uniquingKeysWith: { first, _ in first })
-        // A skipped Fuel stop prices nothing: he will not buy there (REVIEW-TC3A S2). Nor does one whose kind has since become another
-        // (`StopRole.of`, REVIEW-TC3C S3).
-        let stopPrices = basis.trip.stops.compactMap { stop -> StopPrice? in
-            guard let costs = stopFields[stop.id], !costs.isSkipped, StopRole.of(stop.kind, stored: costs.role) == .fuel,
+        // A stop's typed price is a pump price; none is read at a Charge stop (A43). It prices legs only at a stop whose role is the one
+        // that refills this trip's vehicle (`RefillKind.of`, A41): a Fuel stop on a trip that is not electric. A skipped stop prices
+        // nothing: he will not buy there (REVIEW-TC3A S2). Nor does one whose kind has since become another (`StopRole.of`, REVIEW-TC3C S3).
+        // The electric arm (`refill != .fuel ? []`) changes no figure today: the resolver already takes a stop price only for a vehicle
+        // that is not electric (`FuelPriceResolver.resolve`, order 1). It is kept as the stated rule, not as dead code to delete, and
+        // nothing may rely on it alone: the resolver's own guard stays.
+        let refill = RefillKind.of(vehicle?.kind)
+        let stopPrices = refill != .fuel ? [] : basis.trip.stops.compactMap { stop -> StopPrice? in
+            guard let costs = stopFields[stop.id], !costs.isSkipped, StopRole.of(stop.kind, stored: costs.role).refill == refill,
                   let typed = costs.fuelPrice else { return nil }
             return StopPrice(stopID: stop.id, name: basis.stopNames[stop.id] ?? stop.place.name, milli: typed.milli, grade: typed.grade,
                              setAt: typed.setAt)
