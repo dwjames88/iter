@@ -345,10 +345,7 @@ public struct TripView: View {
     /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward
     /// shows its arrive-by like a planned stop, no "about"; a stop without a time has none.
     private func placeTime(_ s: BuildStop, arriveBy: Date?) -> TimelineTime {
-        if let arriveBy { return TimelineTime(arriveBy, zone: s.timeZone, locale: locale) }
-        if let about = s.arriveAbout { return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale)) }
-        if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale) }
-        return TimelineTime("–:––")
+        TripTimeline.laneTime(s, arriveBy: arriveBy, device: models.deviceZone, locale: locale)
     }
 
     private func placeLine(_ s: BuildStop, planned: Bool) -> String? {
