@@ -154,7 +154,7 @@ The eight legs of the trip under E21 and E8 (leave-by, park time at leave-by, mi
 | Delicate Arch → Fuel in Hanksville | 7,573 s | Fri 12:44 PM | 2:50 PM | 126 min | 147,269 | 91.5 |
 | Fuel in Hanksville → Goblin Valley | 1,485 s | Fri 3:28 PM | 3:52 PM | 24 min | 28,876 | 17.9 |
 
-Fri 11 Dec under E8 (a) and E21, from Goblin Valley's set-up (16:00:17; no walk-in recorded) backward. No frame draws it; K5 renders it. **When wave 2R passes the day settings into the scheduler (E25 c), Friday is re-timed forward from the 8:00 AM day start: leave Delicate Arch 8:00 AM ("Day start"), Fuel in Hanksville about 10:06 AM, leave about 10:26 AM; nothing has computed these yet, so they are "about". The exact figures are the trip-costs tests' then, and this sheet is regenerated in that wave.**
+Fri 11 Dec under E8 (a) and E21, from Goblin Valley's set-up (16:00:17; no walk-in recorded) backward. No frame draws it; K5 renders it. **When wave 2R passes the day settings into the scheduler (E25), Friday is re-timed forward from the 8:00 AM day start, as the trip-costs test `SchedulerDayStartTests` pins it: leave Delicate Arch 8:00 AM ("Day start"), 2 h 6 min, Fuel in Hanksville 10:06 AM (8:00 + 126 min; shown "about 10:06 AM"), 20 min stop, free from 10:26 AM; Goblin Valley's leave-by stays 3:28 PM, so the spare is 5 h 2 min (10:26 AM to 3:28 PM). A second test pins today's backward day (12:44 PM, 3:08 PM, 3:28 PM) when no start is passed. This sheet is regenerated in that wave.**
 
 | # | Row | With E8 (a) and E21 | Drawn |
 |---|---|---|---|
