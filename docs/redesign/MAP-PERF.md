@@ -847,6 +847,21 @@ The hosted iOS suite on 27.2 (`ITER_IOS_SKIP_PACKAGE=1 scripts/test-ios.sh`): **
 (`xcodebuild ... -scheme "Iter iOS" -jobs 2`, exit 0). **Not verified:** the Mac shots (the session was locked), the hosted suite on
 iOS 26.5 (not run, by the lead's rule), the Mac hosted suite.
 
+**Second pass (22 December, after the estimate-label fix and the `fitCap` test), on the merge with `rebuild` at 4094b81c (31c8807a):**
+Mac `swift test -j 2`: IterGoTests **261**, IterFeaturesTests **670**, IterMapTests **225**, IterShellTests **9**, IterPlanTests **193** (27 suites),
+IterCostsTests **148**, IterSourcesTests **66**, IterUITests **199**, IterGoActivityTests **17**, IterScreensTests **214** with **3 failures that are
+not this branch's** (below). The hosted Mac suite (`scripts/test-mac.sh`, `-jobs 2`): **59 passed, 0 failed**. Hosted iOS: **99 in 17 suites** on iOS
+26.5 (0 `AttributeGraph: cycle` lines) and on 27.2 (0). iOS 27.2 package tests (`scripts/test-ios-package.sh`, which does filter by bundle):
+IterGoTests **261**, IterPlanTests **193**, IterMapTests **225**, IterFeaturesTests **670**. The iOS app builds.
+
+**Not this branch's: `FindSnapshotTests.placeCard` (light and dark) and `placeCardOwnSpot` (dark) fail in the whole-bundle IterScreensTests run,
+and fail the same way on `rebuild` 4094b81c untouched** (its sources and tests checked out into this tree, one run: 213 tests, the same three
+issues, "288217 / 1,760,000 pixels differ (16.376%)" on `find-place-card-light`, 288,770 / 1,920,000 on `find-place-card-own-spot-dark`, 288,218 on
+`find-place-card-dark`). The same three tests **pass alone** (`--filter FindSnapshotTests`: 13 tests in 46 s) on this branch. In the failing run the
+render has a grid placeholder where the reference has the satellite tile, "18:09" where the reference reads "17:09", and "Retrieved Oct 12, 2026" on
+the Apple Maps source line where the reference has none; each test takes 125 to 146 s there against 30 to 44 s alone. Not investigated further: it
+is order or load dependent, in the Find screens, which this branch does not touch.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
