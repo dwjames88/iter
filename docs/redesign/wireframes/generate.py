@@ -1541,7 +1541,7 @@ def summary_content(s, x, y, w, mac=False, bottom=10000):
         s.text(x + m, yy, t, size=fl, weight=600, fill=SEC)
         return yy + (8 if mac else 10)
     y = section("Vehicle and Price", y)
-    s.rect(x + m, y, w - 2 * m, rowh * 4 + (6 if mac else 18), fill=FILL, r=10 if mac else 14)
+    s.rect(x + m, y, w - 2 * m, rowh * 4 + (16 if mac else 18), fill=FILL, r=10 if mac else 14)
     iy = y + rowh / 2 + fs * 0.35
     s.text(x + m + 12, iy, "Vehicle", size=fs, fill=SEC)
     s.text(x + w - m - 26, iy, "2023 Toyota Camry · 32 mpg combined", size=fs, anchor="end")
@@ -1564,12 +1564,14 @@ def summary_content(s, x, y, w, mac=False, bottom=10000):
     y3 = y + 3 * rowh
     s.line(x + m + 12, y3, x + w - m, y3, stroke=HAIR)
     iy = y3 + rowh / 2 + fs * 0.35
+    # One two-line form on every platform: the source and its price, then its date and the legs it prices (DESIGN 2.12, R8-4).
     if mac:
-        s.text(x + m + 12, iy, "EIA Rocky Mountain average · $3.098 · week of Jun 7 · legs 1–5", size=10)
+        s.text(x + m + 12, iy - 1, "EIA Rocky Mountain average · $3.098", size=fl)
+        s.text(x + m + 12, iy + 13, "week of Jun 7 · legs 1–5", size=fl, fill=SEC)
     else:
         s.text(x + m + 12, iy - 6, "EIA Rocky Mountain average · $3.098", size=fl)
         s.text(x + m + 12, iy + 12, "week of Jun 7 · legs 1–5", size=fl, fill=SEC)
-    y = y + rowh * 4 + (6 if mac else 18) + (22 if mac else 30)
+    y = y + rowh * 4 + (16 if mac else 18) + (22 if mac else 30)
     y = section("Days", y)
     D1 = dict(MONTANA, day_title="Day 1 · Sat, Jun 12", route="Great Falls → Lodge at Whitefish Lake",
               day_pairs=[("Leave", "8:00 AM"), ("Arrive about", "3:14 PM"), ("Driving", "5 h 14 min"), ("Distance", "233.4 mi"),
