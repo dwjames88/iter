@@ -627,7 +627,8 @@ import IterStore
             seed.vehicles = [GarageVehicle(vehicle: leaf, isDefault: true, createdAt: .distantPast, updatedAt: .distantPast)]
             seed.trips[montana.trip.id] = TripCostFields(electricityPriceMilli: 160)
         }
-        #expect(h.costs.bar?.fuel.value != "–")
+        let priced = try #require(h.costs.bar?.fuel.value)
+        #expect(priced != "–")
         let settings = try h.settings()
         #expect(settings.values.yourPrice.text == "$0.160")
         #expect(settings.setYourPrice("") == .saved)
@@ -635,8 +636,10 @@ import IterStore
         settings.done()
         #expect(h.store.tripCosts(h.tripID).electricityPriceMilli == nil && h.undo.undoActionName == "Trip Settings")
         #expect(h.costs.bar?.fuel.value == "–")
+        // One Undo puts the price back, and with it the figure.
         h.undo.undo()
-        #expect(h.store.tripCosts(h.tripID).electricityPriceMilli == 160)
+        h.costs.refresh()
+        #expect(h.store.tripCosts(h.tripID).electricityPriceMilli == 160 && h.costs.bar?.fuel.value == priced)
     }
 
     /// A plug-in hybrid's stored kWh price, with its row hidden, is left alone: no cost reads it, and Done after another change keeps it

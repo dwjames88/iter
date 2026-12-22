@@ -66,7 +66,7 @@ import IterModel
         let empty = try #require(libby.values?.priceHere)
         #expect(empty.label == "Regular" && empty.text == nil && empty.prompt == "Add" && empty.unit == "per gallon")
         #expect(empty.caption == "Prices every leg from here to your next priced fuel stop" && !empty.showsUseAverages)
-        #expect(empty.spokenLabel == "Gas price" && empty.spokenValue == "no price, per gallon")
+        #expect(empty.spokenLabel == "Gas price" && empty.spokenValue == "none entered, per gallon")
         #expect(libby.setPriceHere("3.199") == .saved)
         #expect(h.store.stopCosts(h.libby).fuelPrice == TypedPrice(milli: 3199, setAt: h.montana.typedAt, grade: .regular))
         #expect(h.undo.undoActionName == "Change Price Here")

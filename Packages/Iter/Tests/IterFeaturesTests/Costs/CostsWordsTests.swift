@@ -47,14 +47,14 @@ import IterCosts
         }
         #expect(spoken(3098, .gallons) == "Gas price | 3 dollars 9.8 cents per gallon")
         #expect(spoken(3199, .gallons) == "Gas price | 3 dollars 19.9 cents per gallon")
-        #expect(spoken(nil, .gallons) == "Gas price | no price, per gallon")
+        #expect(spoken(nil, .gallons) == "Gas price | none entered, per gallon")
         // Below a dollar, and at each field's bounds: the dollars are left out, a tenth of a cent is spoken.
         #expect(spoken(500, .gallons) == "Gas price | 50 cents per gallon")
         #expect(spoken(999, .gallons) == "Gas price | 99.9 cents per gallon")
         #expect(spoken(20_000, .gallons) == "Gas price | 20 dollars per gallon")
         #expect(spoken(160, .kilowattHours) == "Electricity price | 16 cents per kilowatt hour")
         #expect(spoken(10, .kilowattHours) == "Electricity price | 1 cent per kilowatt hour")
-        #expect(spoken(nil, .kilowattHours) == "Electricity price | no price, per kilowatt hour")
+        #expect(spoken(nil, .kilowattHours) == "Electricity price | none entered, per kilowatt hour")
     }
 
     @Test func aStatTableRowIsReadAsWords() {

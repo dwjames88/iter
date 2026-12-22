@@ -63,7 +63,7 @@ public struct PriceFieldValue: Hashable, Sendable {
     /// "Your $3.098 was for Regular".
     public var gradeNote: String?
     /// What VoiceOver reads, apart so the amount is read once (`CostsWords.priceFieldSpoken`): the label "Gas price", the value "3 dollars
-    /// 9.8 cents per gallon" or "no price, per gallon"; the system adds "text field".
+    /// 9.8 cents per gallon" or, empty, "none entered, per gallon"; the system adds "text field".
     public var spokenLabel: String
     public var spokenValue: String
 

@@ -149,12 +149,12 @@ public enum CostsWords {
 
     /// A price field as VoiceOver reads it (4.6: "Gas price, 3 dollars 9 point 8 cents per gallon, text field"): the label is what is
     /// priced, the value is the amount with its unit ("9.8" is heard "9 point 8"), and the TextField's trait says "text field". The field
-    /// takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the amount is read once. Empty, the value is "no price, per
-    /// gallon": one word per thing with an unpriced leg (6.3). Ours: DESIGN gives no empty wording.
+    /// takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the amount is read once. Empty, the value is the one empty-field
+    /// sentence, "none entered, per gallon" (`noneEntered(_:)`): "no price" is an unpriced leg's word, never an empty field's.
     public static func priceFieldSpoken(milli: Int?, unit: EnergyUnit) -> (label: String, value: String) {
         let per = "per \(unitWord(unit))"
         return (unit == .gallons ? "Gas price" : "Electricity price",
-                milli.map { "\(dollarsAndCents($0 / 1000, centTenths: $0 % 1000)) \(per)" } ?? "\(noPrice), \(per)")
+                milli.map { "\(dollarsAndCents($0 / 1000, centTenths: $0 % 1000)) \(per)" } ?? noneEntered(per))
     }
 
     /// A StatTable row read whole (DESIGN 9: a table with row and column headers, its totals row read as "Total"): the row's header, then
