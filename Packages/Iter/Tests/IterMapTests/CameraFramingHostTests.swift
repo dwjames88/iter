@@ -146,12 +146,19 @@ import AppKit
         return (min(slackX, slackY), off)
     }
 
-    /// Whether the pictures at the finest end of the next zoom bucket up would still fit the room: if they do not, the fit is as tight as
-    /// the clustering lets it be (what is drawn changes at a bucket's edge, so a zoom between the two does not exist).
+    /// Whether the pictures at the finest end of the next zoom bucket up would still fit the room, at a zoom the fit may go to: if they
+    /// do not, the fit is as tight as the clustering lets it be (what is drawn changes at a bucket's edge, so a zoom between the two does
+    /// not exist). A fit never zooms in past `fitCap`, where the box round its coordinates alone fills the room: a cluster's picture can
+    /// be narrower than the places in it, so a bucket past the cap may fit as drawn and still not be one the fit may use (seen on iOS
+    /// 27.2: trip 6 of the random trips, on the phone, with the room 40 pt in: 70 pt loose, the next bucket's scale 0.000290 against
+    /// a cap of 0.000266).
     func nextBucketFits(_ h: Host, _ fit: CameraFit) -> Bool {
         let bucket = h.controller.clusterCamera()!.key.bucket + 1
-        let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: PinClusterer.scale(ofBucket: bucket))
-        return e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
+        let scale = PinClusterer.scale(ofBucket: bucket), cap = h.controller.fitCap(fit, room: h.room)
+        let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: scale)
+        let fits = scale <= cap && e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
+        print("camera-fit: next bucket \(bucket): scale \(scale), the cap \(cap), extent \(e.maxX - e.minX) x \(e.maxY - e.minY) in \(h.room.size): fits \(fits)")
+        return fits
     }
 
     /// The pictures are inside the room, centred, and tight: no more than 24 pt to spare where the zoom is decided, unless the next zoom

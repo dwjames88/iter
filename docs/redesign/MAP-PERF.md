@@ -799,6 +799,16 @@ app's trip: each of the four margins to the framing area is at least 40 pt) and 
 for a selected pin still asks 8: `MapSessionFramingTests.aSelectedPinMustBeInsideWithTheRoomToSpare` (a pin 97 pt from the edge is left,
 90 is panned: 88 of footprint plus 8), `MapSessionTests` (the name ends 8 pt inside the framing edge).
 
+**What the new room found, on iOS 27.2.** `manyTripsAreFramedTightAndInside` failed once there (iOS 27.2, trip 6 of the random trips, the
+phone): 69.8 pt of slack in the deciding dimension (the pictures 164 pt wide in a 234 pt room) and the test's "the next zoom bucket
+would have fit". It fits as drawn (174 x 204 pt at the bucket's finest scale, 0.000290) but that scale is past `fitCap` (0.000266),
+the zoom at which the box round the fit's coordinates alone fills the room: a cluster's picture is narrower than the places in it, and
+a fit never zooms in past the point where a coordinate would leave the room. So the fit was as tight as it may be and the test's
+model was wrong: `nextBucketFits` now counts a bucket only if its scale is within `fitCap` (extracted from `fitTarget`, no change
+in what it computes). The Mac did not show it (the same trip is 74.8 pt loose there and its next bucket does not fit); the pin
+bitmaps differ in size between the platforms, so the random trips land on different edges. The 40 pt room is what brought the trip to
+that edge: with the 8 pt room the same trips passed on iOS 27.2 and 26.5 (222 tests).
+
 **The closest zoom of a fit, reported and not changed.** A lone result, or two a few metres apart (the box round them is a point),
 is fitted at the zoom where a box of **`CameraFit.defaultMinimumSpanMeters` = 1,100 m** across fills the *smaller* dimension of the
 room: `CameraCommand.swift:66` is the number, and `MapController+Camera.swift:219` to `222` (`minimum`, `width`/`height`, `cap`,

@@ -184,6 +184,16 @@ extension MapController {
     /// at: twenty zoom levels, past which nothing is framed.
     static let maximumFitBuckets = 80
 
+    /// The scale (points per map point) a fit may not exceed: the one at which the box round its coordinates, grown to at least
+    /// `minimumSpanMeters` across about its middle, fills `room`.
+    func fitCap(_ fit: CameraFit, room: CGRect) -> Double {
+        let points = fit.coordinates.map { MKMapPoint(MapKitBridge.coordinate($0)) }
+        let box = points.dropFirst().reduce(MKMapRect(origin: points[0], size: MKMapSize(width: 0, height: 0))) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) }
+        let minimum = fit.minimumSpanMeters * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: box.midX, y: box.midY).coordinate.latitude)
+        let width = max(box.width, minimum), height = max(box.height, minimum)
+        return min(Double(room.width) / width, Double(room.height) / height)
+    }
+
     /// The camera for `fit`, as the rect to hand `setVisibleMapRect` with no padding; nil when there is nothing to frame, no room, or
     /// (`onlyIfNeeded`) the pictures are in the framing area already.
     ///
@@ -213,12 +223,7 @@ extension MapController {
             CameraTrace.log("fit skipped: the pictures are inside \(CameraTrace.text(visibleRoom)) already")
             return nil
         }
-        let points = fit.coordinates.map { MKMapPoint(MapKitBridge.coordinate($0)) }
-        let box = points.dropFirst().reduce(MKMapRect(origin: points[0], size: MKMapSize(width: 0, height: 0))) { $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0))) }
-        // At least `minimumSpanMeters` across, about the middle.
-        let minimum = fit.minimumSpanMeters * MKMapPointsPerMeterAtLatitude(MKMapPoint(x: box.midX, y: box.midY).coordinate.latitude)
-        let width = max(box.width, minimum), height = max(box.height, minimum)
-        let cap = min(Double(room.width) / width, Double(room.height) / height)
+        let cap = fitCap(fit, room: room)
         let top = PinClusterer.bucket(pointsPerMapPoint: cap)
 
         var chosen: (scale: Double, items: [FitItem])?
