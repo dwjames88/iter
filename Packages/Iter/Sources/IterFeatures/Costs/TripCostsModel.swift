@@ -38,6 +38,8 @@ public final class TripCostsModel {
     private(set) var bookedNights: [BookedNight?] = []
 
     @ObservationIgnored let store: any CostsStoring
+    /// The window's: every write this model makes is undone there (`CostsStoring`). A host may set it when its window's arrives.
+    @ObservationIgnored public weak var undoManager: UndoManager?
     @ObservationIgnored let regional: RegionalPrices
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let timeZone: TimeZone
@@ -58,11 +60,12 @@ public final class TripCostsModel {
     private static let log = Logger(subsystem: "com.dwjames.iter", category: "costs")
 
     /// - `timeZone`: the device's; a typed price's date is read in it. `locale` formats every figure; `unit` is the region's distance unit
-    ///   with Settings' override applied by the caller.
+    ///   with Settings' override applied by the caller. `undoManager`: the window's; nil writes without undo (previews, tests).
     public init(tripID: UUID, store: any CostsStoring, regional: RegionalPrices, now: @escaping @Sendable () -> Date,
-                timeZone: TimeZone, locale: Locale, unit: DistanceUnit) {
+                timeZone: TimeZone, locale: Locale, unit: DistanceUnit, undoManager: UndoManager? = nil) {
         self.tripID = tripID
         self.store = store
+        self.undoManager = undoManager
         self.regional = regional
         self.now = now
         self.timeZone = timeZone
@@ -125,8 +128,13 @@ public final class TripCostsModel {
     // MARK: Actions
 
     /// Your price, in the Costs bar and Summary (DESIGN 4.6, 6.6 order 2): a gas price for the trip's effective grade, or an electric
-    /// vehicle's price per kWh. A value outside the field's range writes nothing.
+    /// vehicle's price per kWh. A value outside the field's range writes nothing. An emptied field (blank or spaces) clears the price it
+    /// edits, exactly as `clearYourPrice()` does.
     public func setYourPrice(_ text: String) -> PriceEntryResult {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            clearYourPrice()
+            return .saved
+        }
         let vehicle = store.costingVehicle(forTrip: tripID)
         let energy: EnergyUnit = vehicle?.kind == .electric ? .kilowattHours : .gallons
         switch PriceInput.parse(text, unit: energy, locale: locale) {
@@ -137,7 +145,7 @@ public final class TripCostsModel {
             if energy == .kilowattHours {
                 write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = milli }
             } else {
-                // The costing copy's grade, the effective one (A20 H5), never the trip's stored field alone. With no vehicle it is nil.
+                // The costing copy's grade, the effective one, never the trip's stored field alone. With no vehicle it is nil.
                 let typed = TypedPrice(milli: milli, setAt: now(), grade: vehicle?.fuelGrade)
                 write(actionName: CostsWords.changeGasPrice) { $0.gasPrice = typed }
             }
@@ -145,9 +153,15 @@ public final class TripCostsModel {
         }
     }
 
-    /// Use Averages: clears his gas price (6.6: "Use Averages, beside a typed trip price, clears it").
+    /// Clears the price Your price edits: an electric vehicle's price per kWh, after which its drives take 6.6's order as on any trip with
+    /// no typed price; else his gas price, which is Use Averages (6.6: "Use Averages, beside a typed trip price, clears it"). One undo step
+    /// that puts the price back; nothing is written when there is none.
     public func clearYourPrice() {
-        write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+        if store.costingVehicle(forTrip: tripID)?.kind == .electric {
+            write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = nil }
+        } else {
+            write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+        }
     }
 
     /// nil: the Garage's default. The trip's own grade goes with the old vehicle in the same undo step (lead 03:27Z), so a Premium trip
@@ -176,7 +190,7 @@ public final class TripCostsModel {
     func write(actionName: String, _ change: (inout TripCostFields) -> Void) {
         var fields = store.tripCosts(tripID)
         change(&fields)
-        store.setTripCosts(fields, for: tripID, actionName: actionName)
+        store.setTripCosts(fields, for: tripID, actionName: actionName, undoManager: undoManager)
         recompute()
     }
 
@@ -506,13 +520,14 @@ extension CostsWords {
 
 extension AppContainer {
     /// The trip's cost model on this container's clock; nil with no costs store, which is no cost screen (a live container has none until
-    /// TC7, A20). `regional` is the caller's: the sample's seeded week (H10), or E2's provider in wave 2R. The state table is read once
-    /// here, off the main actor, so the first recompute does not parse it (brief I4).
+    /// its saved store arrives). `regional` is the caller's: the sample's seeded week, or the live provider. The state table is read once
+    /// here, off the main actor, so the first recompute does not parse it. `undoManager`: the window's that shows the model; the store is
+    /// the container's one.
     public func makeTripCostsModel(tripID: UUID, store: (any CostsStoring)?, regional: RegionalPrices, timeZone: TimeZone = .current,
-                                   locale: Locale = .current) -> TripCostsModel? {
+                                   locale: Locale = .current, undoManager: UndoManager?) -> TripCostsModel? {
         guard let store else { return nil }
         Task.detached(priority: .utility) { _ = try? StateOutlines.stateCode(latitude: 0, longitude: 0) }
         return TripCostsModel(tripID: tripID, store: store, regional: regional, now: now, timeZone: timeZone, locale: locale,
-                              unit: DistanceUnit(locale: locale))
+                              unit: DistanceUnit(locale: locale), undoManager: undoManager)
     }
 }

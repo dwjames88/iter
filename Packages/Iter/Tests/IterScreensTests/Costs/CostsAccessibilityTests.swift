@@ -70,7 +70,7 @@ import Testing
     /// cannot be read in an offscreen unit test: see the note below.)
     @Test func theFieldSamplesSpeakTheFoundationsWords() {
         #expect(InlineValueFieldSamples.typed.spokenLabel == "Gas price" && InlineValueFieldSamples.typed.spokenValue == "3 dollars 19.9 cents per gallon")
-        #expect(InlineValueFieldSamples.empty.spokenLabel == "Gas price" && InlineValueFieldSamples.empty.spokenValue == "no price, per gallon")
+        #expect(InlineValueFieldSamples.empty.spokenLabel == "Gas price" && InlineValueFieldSamples.empty.spokenValue == "none entered, per gallon")
         #expect(InlineValueFieldSamples.widest.spokenValue == "20 dollars per gallon")
         #expect(InlineValueFieldSamples.electricity.spokenLabel == "Electricity price" && InlineValueFieldSamples.electricity.spokenValue == "16 cents per kilowatt hour")
     }

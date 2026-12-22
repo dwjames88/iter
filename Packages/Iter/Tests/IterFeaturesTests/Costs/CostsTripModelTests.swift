@@ -46,7 +46,7 @@ import IterSources
                                             opensSummary: false))
         #expect(bar.yourPrice == PriceFieldValue(label: "Your price", text: nil, prompt: "Add", unit: "per gallon", caption: nil,
                                                  showsUseAverages: false, suggestion: nil, gradeNote: nil, spokenLabel: "Gas price",
-                                                 spokenValue: "no price, per gallon"))
+                                                 spokenValue: "none entered, per gallon"))
     }
 
     @Test func montanaHeader() {
@@ -368,7 +368,7 @@ import IterSources
         #expect(model.bar?.fuel.value == "$51.43" && model.bar?.fuel.caption == "16.6 gal")
     }
 
-    /// A vehicle chosen in the trip takes its own grade: the trip's grade is cleared in the same undo step (lead 03:27Z).
+    /// A vehicle chosen in the trip takes its own grade: the trip's grade is cleared in the same undo step.
     @Test func aNewVehicleTakesItsOwnGrade() throws {
         let truck = Vehicle(name: "Diesel Truck", kind: .diesel, fuelGrade: .diesel, combinedMPG: 20)
         var seed = montana.seed
@@ -377,7 +377,8 @@ import IterSources
         let undo = UndoManager()
         undo.groupsByEvent = false
         let now = montana.now
-        let store = InMemoryCostsStore(now: { now }, undoManager: undo, seed: seed), model = makeModel(store)
+        let store = InMemoryCostsStore(now: { now }, seed: seed), model = makeModel(store)
+        model.undoManager = undo
         #expect(model.inputs?.vehicle?.fuelGrade == .premium)
         undo.beginUndoGrouping()
         model.setVehicle(truck.id)
@@ -391,12 +392,13 @@ import IterSources
         #expect(model.inputs?.vehicle?.name == "2023 Toyota Camry LE/SE" && model.inputs?.vehicle?.fuelGrade == .premium)
     }
 
-    /// Each action is one undo step under its own name; a kWh price never says Gas (lead 03:34Z S5).
+    /// Each action is one undo step under its own name; a kWh price never says Gas.
     @Test func undoNames() {
         let undo = UndoManager()
         undo.groupsByEvent = false
         let now = montana.now
-        let store = InMemoryCostsStore(now: { now }, undoManager: undo, seed: montana.seed), model = makeModel(store)
+        let store = InMemoryCostsStore(now: { now }, seed: montana.seed), model = makeModel(store)
+        model.undoManager = undo
         func step(_ change: () -> Void) {
             undo.beginUndoGrouping()
             change()
@@ -409,7 +411,7 @@ import IterSources
         step { _ = model.setBasis(.highway) }
         #expect(undo.undoActionName == "Change Economy")
         let ev = Vehicle(name: "Test EV", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 25.0)
-        step { store.saveVehicle(ev, makeDefault: true, actionName: "Add Vehicle") }
+        step { store.saveVehicle(ev, makeDefault: true, actionName: "Add Vehicle", undoManager: undo) }
         step { _ = model.setYourPrice("0.15") }
         #expect(undo.undoActionName == "Change Electricity Price")
         undo.undo()
@@ -628,7 +630,7 @@ import IterSources
     @Test func containerMakesTheModelOnlyWithAStore() throws {
         let container = try AppContainer.test()
         let store = try #require(container.makeCostsStore())
-        #expect(container.makeTripCostsModel(tripID: tripID, store: store, regional: .off, locale: CostsModelFixture.locale) != nil)
-        #expect(container.makeTripCostsModel(tripID: tripID, store: nil, regional: .off) == nil)
+        #expect(container.makeTripCostsModel(tripID: tripID, store: store, regional: .off, locale: CostsModelFixture.locale, undoManager: nil) != nil)
+        #expect(container.makeTripCostsModel(tripID: tripID, store: nil, regional: .off, undoManager: nil) == nil)
     }
 }

@@ -98,6 +98,12 @@ public actor EPACatalog {
         try table(year)[make]?[model]?.sorted { naturalOrder($0.trim, $1.trim) || ($0.trim == $1.trim && $0.epaID < $1.epaID) } ?? []
     }
 
+    /// The row with this EPA id in that year, or nil when the year has none. A saved vehicle finds its row by its year and id alone: ids
+    /// are unique across the dataset, and the make and model it was saved with are names, not keys.
+    public func entry(year: Int, epaID: Int) throws -> EPAEntry? {
+        try table(year).values.flatMap { $0.values.flatMap { $0 } }.first { $0.epaID == epaID }
+    }
+
     private func table(_ year: Int) throws -> [String: [String: [EPAEntry]]] {
         if let cached = tables[year] { return cached }
         let file = "\(year).json.lzfse", url = directory.appending(path: file)
