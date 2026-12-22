@@ -1,7 +1,10 @@
 import Foundation
 import Testing
+import IterConditions
 import IterCosts
 import IterModel
+import IterPlan
+import IterSky
 import IterStore
 @testable import IterFeatures
 
@@ -92,7 +95,7 @@ private let fixtureDrives: [(from: Coordinate, to: Coordinate, meters: Double, s
         let container = try AppContainer.sample(options: options(["-IterSeedTrip", "montana"]), now: { montanaClock })
         #expect(container.library.trips.all().count == 0, "nothing is seeded until the rig's call")
         let outcome = MontanaSample.seedIfRequested(container)
-        guard case .seeded(let tripID) = outcome else { Issue.record("expected a seeded trip, got \(outcome)"); return }
+        guard case .seeded(let tripID, _) = outcome else { Issue.record("expected a seeded trip, got \(outcome)"); return }
 
         #expect(container.library.trips.all().count == 1, "one trip, and not the Canyon Country sample beside it")
         let trip = try #require(container.library.trips.value(id: tripID))
@@ -144,14 +147,84 @@ private let fixtureDrives: [(from: Coordinate, to: Coordinate, meters: Double, s
         guard case .refused(let why) = outcome else { Issue.record("expected a refusal, got \(outcome)"); return }
         #expect(why.contains("-IterInMemoryStore"))
         #expect(container.library.trips.all().count == 0, "a file store gets no seed")
+        #expect(container.costsStore == nil, "and no costs store to write the fixture's costs into")
     }
 
-    @Test func theSeedDoesNotTouchTheCostsHalfYet() throws {
-        // The fixture's vehicle, prices and Kootenai Falls' Skip live in the container's costs store, which is not on this branch.
-        // Until it is, the seeded trip's Kootenai Falls is an ordinary stop, and the seed says so in its outcome.
+    // MARK: The costs store's half
+
+    private func seeded() throws -> (container: AppContainer, store: InMemoryCostsStore, tripID: UUID) {
         let container = try AppContainer.sample(options: options(["-IterSeedTrip", "montana"]), now: { montanaClock })
-        #expect(MontanaSample.costsHalfIsSeeded == false)
-        #expect(MontanaSample.seedIfRequested(container) != .notRequested)
+        guard case .seeded(let tripID, let costs) = MontanaSample.seedIfRequested(container) else { throw SeedFailure.notSeeded }
+        #expect(costs, "the sample container has a costs store and the fixture's costs went into it")
+        return (container, try #require(container.costsStore as? InMemoryCostsStore), tripID)
+    }
+    private enum SeedFailure: Error { case notSeeded }
+
+    @Test func afterTheSeedTheCostsStoreHoldsExactlyTheFixturesSeed() throws {
+        let (container, store, tripID) = try seeded()
+        let fixture = CostsPreviewData.montana()
+        let stops = try #require(container.library.trips.value(id: tripID)).stops
+        let byName = Dictionary(uniqueKeysWithValues: stops.map { ($0.place.name, $0.id) })
+
+        // Each fixture stop's fields, at the library stop of the same name; Kootenai Falls skipped; nothing else.
+        var expected: [UUID: StopCostFields] = [:]
+        for (fixtureID, fields) in fixture.seed.stops {
+            let name = try #require(fixture.stopNames[fixtureID])
+            expected[try #require(byName[name])] = fields
+        }
+        let kootenai = try #require(byName["Kootenai Falls"]), lodgeID = try #require(byName["Lodge at Whitefish Lake"]), libbyID = try #require(byName["Libby"])
+        expected[kootenai] = StopCostFields(isSkipped: true)
+        #expect(store.contents.stops == expected)
+        #expect(expected.count == 6)
+        let lodge = try #require(store.contents.stops[lodgeID])
+        #expect(lodge.stayNights == 1 && lodge.stayTotalCents == 18_900 && lodge.stayConfirmation == "WF-2231")
+        #expect(store.contents.stops[libbyID]?.role == fixture.seed.stops[fixture.stopIDs[2]]?.role)
+        #expect(store.stopCosts(kootenai).isSkipped)
+
+        // The trip has no costs of its own (case A: no vehicle named, no typed price), and no last price is remembered.
+        #expect(store.contents.trips.isEmpty && store.contents.lastPrices == fixture.seed.lastPrices)
+
+        // The Camry is the one vehicle and the default. The protocol stamps the dates with the container's clock, so those are not compared.
+        let garage = store.contents.vehicles, camry = try #require(fixture.seed.vehicles.first)
+        #expect(garage.count == 1)
+        let saved = try #require(garage.first)
+        #expect(saved.isDefault)
+        var stored = saved.vehicle; stored.id = camry.vehicle.id
+        #expect(stored == camry.vehicle, "2023 Toyota Camry LE/SE, regular, 28 city, 39 highway, 32 combined")
+        #expect(saved.createdAt == montanaClock)
+    }
+
+    @Test func withKootenaiFallsSkippedTheTripReadsTheFixturesDrivingAndDistance() async throws {
+        let (container, store, tripID) = try seeded()
+        let sleeper = TestSleeper()
+        let model = BuildModel(tripID: tripID, library: container.library, conditions: FakeConditions(), packs: nil, routing: container.routing,
+                               now: { montanaClock }, engine: LightEngine(ephemeris: MemoizedEphemeris.shared),
+                               timing: BuildTiming(sleep: { try await sleeper.sleep($0) }), distanceUnit: .miles)
+        defer { model.close() }
+        let costs = TripCostsModel(tripID: tripID, store: store, regional: .off, now: { montanaClock }, timeZone: TimeZone(identifier: "America/Denver")!,
+                                   locale: Locale(identifier: "en_US"), unit: .miles)
+        model.attachCosts(store: store, model: costs)
+        model.open()
+        #expect(await settle { model.refreshIfChanged(); return !model.drivesPending }, "every drive was answered")
+
+        // Five drives, not six: Kootenai Falls is skipped, so the scheduler asks for Libby to Sandpoint, which the router knows.
+        let basis = try #require(costs.basis)
+        #expect(basis.driving == DrivingMinutes(perLeg: [225, 89, 97, 121, 85], perDay: [314, 303], trip: 617), "10 h 17 min")
+        #expect(TripCostInputs.drives(basis.layout).count == 5)
+        let header = try #require(model.header)
+        #expect(header.distanceTenths == 5_012, "501.2 mi: 175.0 + 58.4 + 89.6 + 105.3 + 72.9")
+        #expect(!header.drivingIncludesEstimate, "no drive is a straight-line estimate once Kootenai Falls is skipped")
+        #expect(header.stopCount == 5, "the skipped stop is not counted")
+    }
+
+    @Test func aContainerWithNoCostsStoreGetsTheTripAloneAndTheOutcomeSaysSo() throws {
+        // Live data over an in-memory store: the seed's guard (an in-memory store) holds, and there is no costs store (sample data only).
+        let launch = LaunchOptions(arguments: ["Iter", "-IterInMemoryStore", "YES", "-IterSeedTrip", "montana"])
+        let container = try AppContainer.live(options: launch, bundleID: "com.dwjames.iter.render", environment: [:])
+        #expect(container.costsStore == nil)
+        guard case .seeded(let tripID, let costs) = MontanaSample.seedIfRequested(container) else { Issue.record("expected a seeded trip"); return }
+        #expect(!costs)
+        #expect(container.library.trips.value(id: tripID)?.stops.count == 6, "the trip is there")
     }
 }
 

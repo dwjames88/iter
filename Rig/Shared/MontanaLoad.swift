@@ -12,7 +12,7 @@ import IterFeatures
 /// | `-IterSeedTrip YES` | the Canyon Country sample, which the container seeds itself (`LaunchOptions.seedTrip`) |
 ///
 /// Use it with `-IterNow 2027-06-12T07:30:00-06:00 -IterInMemoryStore YES -IterSampleDataEnabled YES` (the scripts add the last two).
-/// The costs store's half (the Camry, the lodge's price, Kootenai Falls' Skip) is not seeded yet: the line says so.
+/// The costs store's half (the Camry, the lodge's price and booking, Kootenai Falls' Skip) is seeded when the container has a costs store; the line says which.
 @MainActor
 enum MontanaLoad {
     /// Seeds the trip if the switch is present. Call after the container is built and before any model reads the library.
@@ -22,9 +22,9 @@ enum MontanaLoad {
             return
         case .refused(let why):
             print("iter-rig: \(why)")
-        case .seeded:
-            let costs = MontanaSample.costsHalfIsSeeded ? "with its vehicle, prices and Skip" : "trip only: the costs store's half (vehicle, prices, Skip) is not seeded"
-            print("iter-rig: seeded the \(MontanaSample.tripName) (\(costs))")
+        case .seeded(_, let costs):
+            let what = costs ? "with its vehicle, prices and Skip" : "trip only: this container has no costs store, so the vehicle, prices and Skip are not seeded"
+            print("iter-rig: seeded the \(MontanaSample.tripName) (\(what))")
         }
         fflush(stdout)
     }
