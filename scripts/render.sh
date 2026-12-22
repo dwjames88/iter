@@ -8,7 +8,8 @@
 #                                          also launch it (open -g -j -n) with -IterInMemoryStore YES -IterSampleDataEnabled YES
 #                                          plus your args; wait N seconds (default 20) or until it exits; then stop that PID only
 #   --run adds -IterLocation 37.77,-122.42 (San Francisco) unless you pass -IterLocation, so no location dialog ever shows
-# Environment: ITER_DD = derived data path (default build/DD-render). ITER_OUT = where the app is copied (default build/render/Iter.app).
+# Environment: ITER_DD = derived data path (default build/DD-render). ITER_OUT = where the app is copied (default build/render/Iter.app);
+# it is deleted and re-made, so it must end in .app and lie strictly inside this repo's build/ folder (anything else is refused at once).
 # The copy is built with ITER_RIG_FLAGS=ITER_RIG, which compiles in Rig/ (launch timer, window placement, pin load) even in Release;
 # the real app (scripts/run.sh, scripts/release.sh) is never built with it. See docs/redesign/RIG.md.
 set -euo pipefail
@@ -29,7 +30,17 @@ while [ $# -gt 0 ]; do
   shift
 done
 DD="${ITER_DD:-build/DD-render}"
-OUT="${ITER_OUT:-$ROOT/build/render/Iter.app}"
+OUT="${ITER_OUT-$ROOT/build/render/Iter.app}"
+# $OUT is deleted below, so before any work refuse anything but a "*.app", with no "..", whose nearest existing parent folder
+# (symlinks resolved) is inside this repo's build/; folders that do not exist yet are made later, under that parent.
+BUILD_DIR="$(mkdir -p build && cd build && pwd -P)"
+refuse() { echo "ITER_OUT must be a path ending in .app, with no .., strictly inside $BUILD_DIR/ (got: '$OUT')" >&2; exit 2; }
+case "$OUT" in *.app) ;; *) refuse ;; esac
+case "/$OUT/" in */../*) refuse ;; esac
+case "$OUT" in /*) P="$OUT" ;; *) P="$PWD/$OUT" ;; esac
+REST="/$(basename "$P")"; P="$(dirname "$P")"
+while [ ! -d "$P" ]; do REST="/$(basename "$P")$REST"; P="$(dirname "$P")"; done
+case "$(cd "$P" && pwd -P)$REST" in "$BUILD_DIR"/?*) ;; *) refuse ;; esac
 
 command -v xcodegen >/dev/null || { echo "XcodeGen is needed (brew install xcodegen)" >&2; exit 1; }
 xcodegen generate --quiet
