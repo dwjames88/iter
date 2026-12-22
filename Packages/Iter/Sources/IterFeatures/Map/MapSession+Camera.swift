@@ -22,6 +22,7 @@ extension MapSession {
     /// first launch of a window: once the session has a camera of its own (a command has been issued), a map view that is made again (the
     /// iPad's size class changing) leaves it where it is.
     public func firstLaunch(storedRegion: GeoRegion?, userLocation: Coordinate?) {
+        guard command == nil else { return }
         if let storedRegion {
             issue(.firstLaunch, .setRegion(storedRegion))
         } else if let userLocation {
