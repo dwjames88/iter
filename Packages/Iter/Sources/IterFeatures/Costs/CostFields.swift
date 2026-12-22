@@ -2,7 +2,7 @@ import Foundation
 import IterCosts
 import IterModel
 
-// The fields of DESIGN 1.7 that V6 will store, with A20's two (`fuelGrade`, `transferTimingDefault`), as `CostsStoring` reads and
+// The fields of DESIGN 1.7 that V6 will store, with the two the trip adds (`fuelGrade`, `transferTimingDefault`), as `CostsStoring` reads and
 // writes them. Only his own inputs: nothing Apple Maps gave, and no figure worked from one (1.7, change 5). Defaults are applied by
 // readers, not stored; the comment on a field says what nil reads as.
 
@@ -42,7 +42,7 @@ public struct TripCostFields: Hashable, Sendable {
     public var fuelBasis: FuelBasis?
     /// The custom basis only, 1.0 to 200.0 mpg.
     public var customMPG: Double?
-    /// The trip's own grade (A20 H5; V6 `Trip.fuelGradeRaw`); nil: the vehicle's. Trip Settings writes nil when he picks the vehicle's own
+    /// The trip's own grade (V6 `Trip.fuelGradeRaw`); nil: the vehicle's. Trip Settings writes nil when he picks the vehicle's own
     /// grade, so the trip follows the vehicle again. Read it through `effectiveGrade(for:)`, never on its own.
     public var fuelGrade: Vehicle.FuelGrade?
     /// His gas price for the trip (order 2 of DESIGN 6.6, "Your price").
@@ -53,12 +53,12 @@ public struct TripCostFields: Hashable, Sendable {
     public var dayStartMinutes: Int?
     /// A day's own start in minutes, by day index.
     public var dayStartOverrides: [Int: Int]
-    /// V6's encoding of the driving limit: read and written only through `DrivingLimit` (A20 H4).
+    /// V6's encoding of the driving limit: read and written only through `DrivingLimit`.
     public var drivingLimitMinutes: Int?
     /// Minutes after local midnight, at most 23:59 (R9-8); nil: no limit.
     public var latestArrivalMinutes: Int?
-    /// The trip's default for the drive into a new area (A20 H6; V6 `Trip.transferTimingDefaultRaw`); nil: Morning Of. Stored and read
-    /// back only: its scheduling is B2's, in wave 2R.
+    /// The trip's default for the drive into a new area (V6 `Trip.transferTimingDefaultRaw`); nil: Morning Of. Stored and read
+    /// back only; nothing schedules by it yet.
     public var transferTimingDefault: TransferTiming?
     public var nightlyBudgetCents: Int?
 
@@ -84,7 +84,7 @@ public struct TripCostFields: Hashable, Sendable {
 }
 
 extension TripCostFields {
-    /// The grade the trip is costed at (A20 H5): the trip's own while the vehicle's kind can take it (`Vehicle.Kind.fuelGrades`), else the
+    /// The grade the trip is costed at: the trip's own while the vehicle's kind can take it (`Vehicle.Kind.fuelGrades`), else the
     /// vehicle's. So a Premium trip whose vehicle becomes a diesel, by any route, is costed on diesel, and an electric vehicle keeps its own.
     public func effectiveGrade(for vehicle: Vehicle) -> Vehicle.FuelGrade {
         guard let fuelGrade, vehicle.kind.fuelGrades.contains(fuelGrade) else { return vehicle.fuelGrade }
@@ -101,7 +101,7 @@ extension TripCostFields {
 }
 
 /// A day's driving limit (DESIGN 2.13: 8 h, half hours from 1 h to 16 h, or "No limit"). V6 keeps it in `drivingLimitMinutes`, where nil
-/// is the 8 h default and 0 is No limit (A20 H4, R11-1): this is the one place that reads or writes that encoding.
+/// is the 8 h default and 0 is No limit (R11-1): this is the one place that reads or writes that encoding.
 public enum DrivingLimit: Hashable, Sendable {
     case minutes(Int)
     case noLimit
@@ -146,7 +146,7 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// A stop's role: the stored one while it agrees with the kind the scheduler reads, else the kind's (REVIEW-TC3C S3). A kind changed
+    /// A stop's role: the stored one while it agrees with the kind the scheduler reads, else the kind's. A kind changed
     /// elsewhere (the trip builder's picker, an older build editing the file) is never contradicted: Libby stored as Fuel and made Lodging
     /// is Lodging, with no Price here, and its pump price prices nothing. Every reader of a role reads it here.
     public static func of(_ kind: StopKind, stored: StopRole?) -> StopRole {
@@ -239,7 +239,7 @@ public struct StopCostFields: Hashable, Sendable {
     public static let empty = StopCostFields()
 }
 
-/// A vehicle in the Garage. No "overridden" flag: a figure he changed is found by comparing with the EPA entry of its `epaID` (H3).
+/// A vehicle in the Garage. No "overridden" flag: a figure he changed is found by comparing with the EPA entry of its `epaID`.
 public struct GarageVehicle: Hashable, Sendable {
     public var vehicle: Vehicle
     /// Exactly one vehicle of a non-empty Garage is the default.
@@ -266,6 +266,11 @@ public struct LastPrices: Hashable, Sendable {
         self.gasMilli = gasMilli
         self.electricityMilli = electricityMilli
     }
+
+    /// The price he typed last for a field priced in `unit`: the one reader of "last used" (DESIGN 2.13), a gallon's for a gas price, a
+    /// kWh's for an electric one. The trip's cost model and Trip Settings both read it, so their "Use $3.098 (last used)" and the price
+    /// it writes cannot differ.
+    public func milli(for unit: EnergyUnit) -> Int? { unit == .gallons ? gasMilli : electricityMilli }
 }
 
 /// What an `InMemoryCostsStore` starts with, and what it holds (`InMemoryCostsStore.contents`).
