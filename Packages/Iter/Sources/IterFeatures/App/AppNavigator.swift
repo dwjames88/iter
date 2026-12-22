@@ -67,7 +67,11 @@ public final class AppNavigator {
     public init(route: AppRoute? = .find) { self.route = route }
 
     public func open(_ route: AppRoute) { self.route = route }
-    public func present(_ sheet: AppSheet) { self.sheet = sheet }
+    public func present(_ sheet: AppSheet) {
+        self.sheet = sheet
+        // On the iPhone New Trip's form fills the panel's own sheet (`Shell2NewTripCover`), so the sheet goes large for it.
+        if case .newTrip = sheet, detent != .large { detent = .large }
+    }
     public func focusSearch() { route = .find; searchFocusRequest += 1 }
     public func searchHere() { route = .find; searchHereRequest += 1 }
     public func addSpot() { route = .find; addSpotRequest += 1 }

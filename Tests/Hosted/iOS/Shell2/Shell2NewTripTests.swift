@@ -11,19 +11,34 @@ import IterShell
 /// request below is exactly what its action sends.)
 @MainActor
 @Suite(.serialized) struct Shell2NewTripTests {
-    @Test func theNewTripRequestPresentsASheetOverThePanelAndDismissingItClearsTheRequest() async throws {
-        let h = try PhoneHarness(["-IterPanel", "home"])
-        #expect(await h.wait { h.presented.count == 1 }, "the panel's own sheet is the only one: \(h.presented.count)")
+    /// What UIKit shows of the form: it is a `NavigationStack` of its own (Cancel, Create) over the panel's, so a second navigation controller.
+    private func stacks(_ h: PhoneHarness) -> Int { h.controllers(UINavigationController.self).count }
+
+    @Test func theNewTripRequestFillsThePanelsSheetWithTheFormAndClearingItGivesThePanelBack() async throws {
+        let h = try PhoneHarness(["-IterPanel", "home", "-IterSheetDetent", "small"])
+        #expect(await h.wait { h.presented.count == 1 }, "the panel's own sheet is up: \(h.presented.count)")
+        let before = stacks(h)
         h.navigator.present(.newTrip(templateID: nil, firstPlace: nil))
-        #expect(await h.wait { h.presented.count == 2 }, "the New Trip sheet is presented over it: \(h.presented.count)")
+        #expect(h.navigator.detent == .large, "the sheet goes large for the form")
+        #expect(await h.wait { stacks(h) > before }, "the form's own navigation stack is in the sheet: \(before) stacks before, \(stacks(h)) after")
         h.navigator.sheet = nil
-        #expect(await h.wait { h.presented.count == 1 }, "and goes when the request does")
+        #expect(await h.wait { stacks(h) == before }, "and the panel is back when the request goes: \(stacks(h))")
     }
 
-    @Test func aPlaceCardsNewTripAsksForTheSameSheet() async throws {
+    @Test func aPlaceCardsNewTripAsksForTheSameForm() async throws {
         let h = try PhoneHarness(["-IterPanel", "home"])
+        #expect(await h.wait { h.presented.count == 1 })
+        let before = stacks(h)
         let place = try #require(h.shell.models.library.homePlaces.first)
         h.navigator.present(.newTrip(templateID: nil, firstPlace: place.id))
-        #expect(await h.wait { h.presented.count == 2 }, "the sheet, with a first stop")
+        #expect(await h.wait { stacks(h) > before }, "the form, with a first stop")
+    }
+
+    /// The iPad presents it as a sheet from its split view, as the modifier does over any view.
+    @Test func theModifierPresentsOverAPlainView() async throws {
+        let h = try Shell2Harness(CGSize(width: 1180, height: 820), switches: ["-IterPanel", "home"]) { shell in Color.clear.shell2Sheets(shell) }
+        h.navigator.present(.newTrip(templateID: nil, firstPlace: nil))
+        #expect(await h.wait { h.presented.count == 1 }, "the modifier presents the sheet")
+        h.navigator.sheet = nil
     }
 }

@@ -20,16 +20,14 @@ extension View {
 struct Shell2Sheets: ViewModifier {
     let shell: Shell2
 
-    private var newTrip: Binding<NewTripRequest?> {
-        Binding(get: {
-            if case .newTrip(let template, let place)? = shell.navigator.sheet { NewTripRequest(templateID: template, firstPlace: place) } else { nil }
-        }, set: { request in
-            if request == nil, case .newTrip? = shell.navigator.sheet { shell.navigator.sheet = nil }
-        })
-    }
-
+    /// The request is read here, in `body`, so a change of `AppNavigator.sheet` re-evaluates it (a binding's getter is called by the sheet
+    /// modifier outside the body's tracking and would never be seen to change).
     func body(content: Content) -> some View {
-        content.sheet(item: newTrip) { request in
+        let request: NewTripRequest? = if case .newTrip(let template, let place)? = shell.navigator.sheet { NewTripRequest(templateID: template, firstPlace: place) } else { nil }
+        let binding = Binding<NewTripRequest?>(get: { request }, set: { new in
+            if new == nil, case .newTrip? = shell.navigator.sheet { shell.navigator.sheet = nil }
+        })
+        return content.sheet(item: binding) { request in
             let sheet = NewTripSheet(library: shell.models.library, templateID: request.templateID, firstPlace: request.firstPlace) { id in
                 shell.navigator.sheet = nil
                 shell.navigator.showTrip(id)
@@ -39,6 +37,28 @@ struct Shell2Sheets: ViewModifier {
             #else
             sheet
             #endif
+        }
+    }
+}
+
+/// New Trip on the iPhone: the form fills the panel's own sheet, over the panel, with its own navigation bar (Cancel, Create). The panel's
+/// sheet is always presented and cannot be dismissed, and a second sheet cannot be presented from it where a test (or a person) can see it,
+/// so the one sheet changes what it holds, large (`AppNavigator.present` takes the detent there), and goes back to the panel when the request
+/// does.
+public struct Shell2NewTripCover: View {
+    let shell: Shell2
+    public init(shell: Shell2) { self.shell = shell }
+
+    public var body: some View {
+        if case .newTrip(let template, let place)? = shell.navigator.sheet {
+            NavigationStack {
+                NewTripSheet(library: shell.models.library, templateID: template, firstPlace: place) { id in
+                    shell.navigator.sheet = nil
+                    shell.navigator.showTrip(id)
+                }
+            }
+            .background(.background)
+            .transition(.move(edge: .bottom))
         }
     }
 }
