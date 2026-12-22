@@ -33,18 +33,11 @@ public final class Shell2 {
         navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
                         tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
                         placeID: library.homePlaces.first?.id)
+        navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 
-    /// The open trip's model: the last trip on the panel's stack.
-    public var openTrip: BuildModel? {
-        for route in navigator.path.reversed() {
-            switch route {
-            case .trip(let id), .stop(let id, _): return models.buildModel(for: id)
-            default: continue
-            }
-        }
-        return nil
-    }
+    /// The open trip's model: the one trip on the panel's path (`PanelPathSplit.trip`), so the map, the title and the inspector agree.
+    public var openTrip: BuildModel? { navigator.split.trip.map { models.buildModel(for: $0) } }
 
     /// One part of the navigator's path (`PanelPathSplit`) as a binding for a stack: a push or a pop is written back into the whole path,
     /// and nothing is written when the part did not change.

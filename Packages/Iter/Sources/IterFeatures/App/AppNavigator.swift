@@ -43,6 +43,13 @@ public final class AppNavigator {
     /// The sidebar is hidden and a place card cannot float over the map: the split puts the cards in the inspector's stack, never in the
     /// hidden sidebar's (DESIGN.md 1.3, 1.4). The wide shells set it from their layout; it only matters while a trip is open.
     public var cardsInInspector = false
+    /// A place card floats over the map (the Mac, while the free map is wide enough for it, DESIGN.md 1.4): it is one slot. A second place
+    /// from the sidebar replaces the card, and a list pushed over it closes it, instead of the first card going down into the sidebar's
+    /// stack. Set by the Mac shell from its layout; everywhere else cards are levels of a stack and nothing changes.
+    public var cardsFloat = false
+    /// The trip's inspector is hidden by its toggle (the Mac's toolbar, the iPad's bar), though the trip stays open on the path, the map and
+    /// the title (hide is not close). Opening a trip shows the inspector again.
+    public var inspectorHidden = false
 
     public init(route: AppRoute? = .find) { self.route = route }
 
@@ -100,31 +107,80 @@ public final class AppNavigator {
         clearSearch()
     }
 
-    /// The field's clear button, Esc, or the text emptied: on Results that ends the search; anywhere else (Suggestions) only the text goes
-    /// and the list stays up for the next try.
+    /// The field's clear button, Esc, or the text emptied: with Results in the sidebar (a card over them included) that ends the search;
+    /// anywhere else (Suggestions) only the text goes and the list stays up for the next try.
     public func clearSearchField(_ find: FindModel) {
-        if sidebarTop == .results { clearSearch(find) } else if !find.text.isEmpty { find.text = "" }
+        if split.sidebar.contains(.results) { clearSearch(find) } else if !find.text.isEmpty { find.text = "" }
     }
 
     /// A place card from a row (medium) or from a pin (the detent does not change: small stays small and shows the name).
-    /// A Suggestions level is transient and is replaced; Results stays underneath, so Back returns to it.
+    /// A Suggestions level is transient and is replaced; Results stays underneath, so Back returns to it. A card that floats is one slot:
+    /// another place replaces it (`cardsFloat`).
     public func showPlace(_ id: UUID, fromPin: Bool = false) {
         if sidebarTop == .suggestions, let index = path.lastIndex(of: .suggestions) { path.remove(at: index) }
-        let split = self.split
-        if split.sidebar.last != .place(id), split.inspector.last != .place(id) { path.append(.place(id)) }
+        var split = self.split
+        if split.sidebar.last != .place(id), split.inspector.last != .place(id) {
+            if floatingCard != nil {
+                var sidebar = split.sidebar
+                sidebar[sidebar.count - 1] = .place(id)
+                split.sidebar = sidebar
+                path = split.path
+            } else {
+                path.append(.place(id))
+            }
+        }
         if !fromPin { detent = .medium }
     }
 
-    /// Opens a trip from Home (medium).
+    /// The card that floats over the map, if one does: the sidebar's last level, a place, while cards float and are not in the inspector.
+    private var floatingCard: UUID? {
+        guard cardsFloat, !cardsInInspector, case .place(let id)? = split.sidebar.last else { return nil }
+        return id
+    }
+
+    /// A list pushed over the sidebar closes the card that floats: a card is never a stack level beneath a list while cards float.
+    private func closeFloatingCard() {
+        guard floatingCard != nil else { return }
+        var split = self.split
+        split.sidebar = Array(split.sidebar.dropLast())
+        path = split.path
+    }
+
+    /// Opens a trip (medium). One trip is open at a time, on every platform: another open trip is closed first (its stops and the
+    /// inspector's levels go with it, the sidebar's stay), and the same trip is brought back to its root page. A Suggestions level under it
+    /// goes, as it does under a card. The inspector shows again if it was hidden.
     public func showTrip(_ id: UUID) {
-        path.append(.trip(id))
+        bringTrip(id)
+        inspectorHidden = false
         detent = .medium
     }
 
-    /// A stop's detail on top of its trip; the stack gets the trip too when it is not already the level below.
-    public func showStop(trip: UUID, stop: UUID) {
-        if !path.contains(.trip(trip)) { path.append(.trip(trip)) }
+    /// The path rule behind `showTrip` and `showStop`: the trip is the one open trip, at its root page, over whatever the sidebar holds.
+    private func bringTrip(_ id: UUID) {
+        if sidebarTop == .suggestions, let index = path.lastIndex(of: .suggestions) { path.remove(at: index) }
         var split = self.split
+        if let open = split.trip {
+            split.inspector = []
+            if open != id { split.closeTrip() }
+            path = split.path
+        }
+        if self.split.trip != id { path.append(.trip(id)) }
+    }
+
+    /// Closes the open trip: it and its stops leave the path, and the sidebar's levels stay. The Mac's and the iPad's trip page does this
+    /// with its Close; the iPhone's trip is a level in the sheet and goes with Back.
+    public func closeTrip() {
+        var split = self.split
+        split.closeTrip()
+        if split.path != path { path = split.path }
+        inspectorHidden = false
+    }
+
+    /// A stop's detail on top of its trip; the stack gets the trip too when it is not the open one (one trip is open at a time).
+    public func showStop(trip: UUID, stop: UUID) {
+        if split.trip != trip { bringTrip(trip) }
+        var split = self.split
+        inspectorHidden = false
         if split.inspector.last == .stop(trip: trip, stop: stop) { return }
         if case .stop? = split.inspector.last { split.inspector.removeLast() }
         split.inspector.append(.stop(trip: trip, stop: stop))
@@ -132,8 +188,8 @@ public final class AppNavigator {
     }
 
     /// See All Trips and See All Saved Places.
-    public func showAllTrips() { path.append(.allTrips) }
-    public func showAllSavedPlaces() { path.append(.savedPlaces) }
+    public func showAllTrips() { closeFloatingCard(); path.append(.allTrips) }
+    public func showAllSavedPlaces() { closeFloatingCard(); path.append(.savedPlaces) }
 
     /// Start Trip: Go becomes the root and the sheet drops to the tray (small).
     public func startGo() {
