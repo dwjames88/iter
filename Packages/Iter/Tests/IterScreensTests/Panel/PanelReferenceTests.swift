@@ -312,7 +312,7 @@ import IterModel
         f.selectThursday()
         let trip = try #require(f.canyonCountry?.id)
         let model = f.models.buildModel(for: trip)
-        let leave = try #require(TripTimeline.items(day: 2, rows: model.rows, locale: Locale(identifier: "en_US")).first { if case .leave(_, _, _, _, let a, _) = $0.kind { a != nil } else { false } })
+        let leave = try #require(TripTimeline.items(day: 2, rows: model.rows, locale: Locale(identifier: "en_US")).first { if case .leave(let l) = $0.kind { l.arithmetic != nil } else { false } })
         f.navigator.apply(.trip, detent: .large, tripID: trip)
         try await PanelSnapshot.assertMatches(TripView(models: f.models, tripID: trip, openLeave: leave.id).environment(\.panelPresentation, .sheet), name: "k5-trip-leave-open-402",
                                               size: CGSize(width: 402, height: 1500))
