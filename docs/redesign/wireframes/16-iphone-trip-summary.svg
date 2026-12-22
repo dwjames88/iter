@@ -36,7 +36,8 @@
 <text x="16" y="156" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle and Price</text>
 <rect x="16" y="166" width="370" height="194" rx="14" fill="#ededed"/>
 <text x="28" y="193.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle</text>
-<text x="360" y="193.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry · 32 mpg combined</text>
+<text x="360" y="185" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE</text>
+<text x="360" y="202" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">32 mpg combined</text>
 <path d="M372.2,184.4 L375.8,188.0 L372.2,191.6" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="28" y1="210" x2="386" y2="210" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <rect x="28" y="217" width="346" height="30" rx="9" fill="#e2e2e2"/>
