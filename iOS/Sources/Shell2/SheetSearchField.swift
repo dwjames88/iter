@@ -41,7 +41,7 @@ struct SheetSearchField: ViewModifier {
                     Color.clear.frame(height: Shell2Layout.grabber)
                 } else {
                     HStack(spacing: IterSpace.sm) {
-                        HostedSearchBar(text: $find.text, prompt: "Places, spots or a request", isSearching: navigator.isSearching,
+                        HostedSearchBar(text: $find.text, prompt: PanelSearchPrompt.text(locale: locale), isSearching: navigator.isSearching,
                                         focusRequest: navigator.searchFocusRequest,
                                         onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
                             .frame(maxWidth: .infinity)

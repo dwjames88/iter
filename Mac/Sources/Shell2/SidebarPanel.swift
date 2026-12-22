@@ -42,6 +42,7 @@ struct SidebarSearch: ViewModifier {
 
     @Bindable private var find: FindModel
     @FocusState private var focused: Bool
+    @Environment(\.locale) private var locale
 
     init(shell: Shell2) {
         self.shell = shell
@@ -52,7 +53,7 @@ struct SidebarSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .searchable(text: $find.text, placement: .sidebar, prompt: "Places, spots or a request")
+            .searchable(text: $find.text, placement: .sidebar, prompt: Text(PanelSearchPrompt.text(locale: locale)))
             .searchFocused($focused)
             .onSubmit(of: .search) { navigator.submitSearch(find) }
             // Focusing the field brings Suggestions up over what is showing; leaving it empty-handed puts Home back.

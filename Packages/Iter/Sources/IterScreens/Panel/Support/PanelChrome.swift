@@ -19,6 +19,14 @@ enum PanelSymbol {
 
 // MARK: - Top row
 
+/// The search field's prompt (DESIGN 2.1, R7-1): one string at every detent, on the iPhone, the iPad and the Mac, and in Go's search row
+/// (Home over the tray), never shortened. The Panel's own row, the iPhone sheet's hosted bar and the Mac sidebar's field all read it here.
+public enum PanelSearchPrompt {
+    public static func text(locale: Locale) -> String {
+        String(localized: "Search or plan a trip", locale: locale, comment: "The search field's prompt: one string at every detent and on every platform")
+    }
+}
+
 /// The search field and, trailing, More or Cancel (DESIGN 2.1, 2.2). The field fills the row, then 8, then a circle. On the iPhone the
 /// shell may put the system search field in the sheet instead (`.searchable`, or the hosted bar of overrule 5) and hide this one with
 /// `PanelRoot(showsSearchRow: false)`; the rest of the panel does not change.
@@ -40,7 +48,7 @@ struct PanelSearchRow: View {
     @Environment(\.rendersFieldsAsText) private var rendersAsText
     @Environment(\.locale) private var locale
 
-    private var prompt: String { String(localized: "Places, spots or a request", locale: locale, comment: "The search field's prompt") }
+    private var prompt: String { PanelSearchPrompt.text(locale: locale) }
 
     var body: some View {
         HStack(spacing: 8) {
