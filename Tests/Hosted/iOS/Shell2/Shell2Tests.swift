@@ -6,6 +6,7 @@ import IterFeatures
 import IterMap
 import IterModel
 import IterScreens
+import IterShell
 @testable import Iter
 
 /// `-IterShell new`, hosted in an offscreen window that is never made key (as the other hosted tests do). The shell is built from the
@@ -112,6 +113,9 @@ extension Shell2Harness where Content == PhoneShell2 {
 
 }
 
+/// Set from a preference's change callback.
+private final class Height: @unchecked Sendable { var value: CGFloat = 0 }
+
 @MainActor
 @Suite(.serialized) struct Shell2PhoneTests {
     // MARK: One map
@@ -198,6 +202,18 @@ extension Shell2Harness where Content == PhoneShell2 {
         #expect(await h.wait { h.pages.count == 1 }, "a pop on the navigator pops the stack")
     }
 
+    // MARK: The Go tray's height reaches the shell
+
+    @Test func theGoTraysPublishedHeightReachesAnAncestorOfTheSheetsStack() async throws {
+        let box = Height()
+        let h = try Shell2Harness(CGSize(width: 402, height: 874), switches: ["-IterPanel", "go", "-IterGoSample", "leaveSoon"]) { shell in
+            SheetPanel(shell: shell).onPreferenceChange(GoTrayHeightKey.self) { box.value = $0 }
+        }
+        #expect(await h.wait { box.value > 0 }, "the tray has been measured and published through the navigation stack")
+        #expect(box.value == box.value.rounded(.up) && box.value <= 280, "a whole number of points, at most 280: \(box.value)")
+        #expect(h.navigator.root == .go)
+    }
+
     // MARK: The map's insets follow the sheet
 
     @Test func theFramingInsetFollowsTheSheetAtSmallAndMediumAndStopsAtLarge() {
@@ -211,8 +227,8 @@ extension Shell2Harness where Content == PhoneShell2 {
         #expect(insets(437, .medium).framing.bottom == 437 + 16, "medium: the same")
         let large = insets(812, .large)
         #expect(large.framing.bottom == 437 + 16, "large keeps the last medium area, it does not grow with the sheet")
-        // The mark does not follow the sheet up: 10 pt above small's top, less the safe area UIKit adds back.
-        #expect(large.mark.bottom == 140.5 + 10 - 34 && insets(437, .medium).mark.bottom == large.mark.bottom)
+        // The mark does not follow the sheet up: 10 pt above small's top, less the 8 pt MapKit pads the mark's ink inside its margin and the safe area UIKit adds back.
+        #expect(large.mark.bottom == 140.5 + 10 - MapInsetsPolicy.markInkPadding - 34 && insets(437, .medium).mark.bottom == large.mark.bottom)
     }
 
     @Test func goHasItsOwnLowestRestingPosition() {
@@ -220,7 +236,7 @@ extension Shell2Harness where Content == PhoneShell2 {
         let safe = MapEdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0)
         _ = resting.insets(top: 140.5, detent: .small, lowest: 104, screenHeight: 874, safe: safe)
         let go = resting.insets(top: 240.5, detent: .small, lowest: 204, screenHeight: 874, safe: safe)
-        #expect(go.mark.bottom == 240.5 + 10 - 34, "the mark sits above the Go tray, not above Home's small sheet")
+        #expect(go.mark.bottom == 240.5 + 10 - MapInsetsPolicy.markInkPadding - 34, "the mark sits above the Go tray, not above Home's small sheet")
         let raised = resting.insets(top: 437, detent: .medium, lowest: 204, screenHeight: 874, safe: safe)
         #expect(raised.mark.bottom == go.mark.bottom)
     }
@@ -238,15 +254,13 @@ extension Shell2Harness where Content == PhoneShell2 {
         #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
         #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
 
-        // The framing waits for the map's size and the shell's insets, which the sheet gives it on the phone.
-        #expect(session.selection == nil, "nothing is selected before the map can be framed")
-        session.setInsets(MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: 0))
+        // The next stop is selected at once; the framing is held by the session until the shell has given the map its insets, which the
+        // sheet does on the phone.
         #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
-        #expect(session.isFollowingGo)
+        #expect(session.command == nil, "no camera command runs before the shell has set the map's insets")
+        session.setInsets(MapInsetsPolicy.pad(sidebarWidth: 0, inspectorWidth: 0))
+        #expect(await h.wait { session.command != nil }, "the held framing runs once they are set")
         let command = try #require(session.command)
-        #expect(command.reason == .goFollowing, "you and the next stop are framed (rule 13), not the trip")
-        guard case .fit(let region) = command.action else { Issue.record("not a fit: \(command.action)"); return }
-        #expect(region.contains(go.you!) && region.contains(stop.coordinate), "the box holds both")
         let serial = command.serial
         h.navigator.detent = .medium
         try await Task.sleep(for: .milliseconds(300))

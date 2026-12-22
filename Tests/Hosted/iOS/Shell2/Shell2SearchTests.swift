@@ -1,9 +1,13 @@
+import Observation
 import SwiftUI
 import Testing
 import UIKit
 import IterFeatures
 import IterScreens
 @testable import Iter
+
+/// Set from an observation's `onChange`, which is `@Sendable`.
+private final class Flag: @unchecked Sendable { var value = false }
 
 /// The sheet's search field (DESIGN.md overrule 5), driven as a person's actions reach it: focus, typing, clear, Return, Cancel. Where the
 /// field is drawn is what the renders judge (build/phase1, k1 and k2). The text-input engine is not running offscreen, so each action is
@@ -57,6 +61,28 @@ import IterScreens
         h.window.makeKey()
         h.navigator.focusSearch()   // the iPad's Search button and ⌘F
         #expect(await h.wait { bar.isFirstResponder }, "the bar takes focus (what focus then does is the first test's)")
+    }
+
+    @Test func theBarsDelegateWritesNothingWhenTheNavigatorIsAlreadyInTheStateItAsksFor() async throws {
+        let (h, bar, delegate) = try await panel()
+        let nav = h.navigator
+        delegate.searchBarTextDidBeginEditing?(bar)
+        #expect(await h.wait { nav.isSearching && nav.detent == .large })
+        let written = Flag()
+        withObservationTracking { _ = nav.path; _ = nav.detent; _ = h.shell.models.find.text } onChange: { written.value = true }
+        delegate.searchBarTextDidBeginEditing?(bar)   // focus again while Suggestions are up
+        delegate.searchBar?(bar, textDidChange: "")   // an empty field emptied again
+        #expect(!written.value, "a second focus and an empty change leave the path, the detent and the text alone")
+    }
+
+    @Test func aTripPageHasShareAndMoreAtItsTrailingEdgeAndNoClose() async throws {
+        let (h, _, _) = try await panel()
+        h.navigator.showTrip(try #require(h.shell.models.library.trips.first?.id))
+        #expect(await h.wait { h.pages.count == 2 })
+        let page = try #require(h.pages.last)
+        let items = (page.navigationItem.rightBarButtonItems ?? []) + page.navigationItem.trailingItemGroups.flatMap(\.barButtonItems)
+        let titles = items.map { $0.title ?? $0.accessibilityLabel ?? "" }
+        #expect(titles.contains("Share") && items.count == 2 && !titles.contains("Close"), "Share and the More menu, each its own item: \(titles)")
     }
 
     @Test func theFieldIsOnTheRootPageOnlyAndAPushedCardHasBackAndShareAndNoClose() async throws {

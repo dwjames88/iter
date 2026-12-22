@@ -5,10 +5,9 @@ import IterUI
 public enum PanelPresentation: Sendable, Hashable {
     /// The iPhone sheet (and iPad Slide Over): 16 pt margins, 44 pt touch rows.
     case sheet
-    /// The Mac and iPad sidebar column: the same content as a sidebar list, rows 28 or 40 high on the Mac.
+    /// The Mac and iPad sidebar column: the same content as a sidebar list, rows 28 or 40 high on the Mac. The trip inspector (Mac, iPad)
+    /// draws the same way: no view differs in it.
     case sidebar
-    /// The trip inspector (Mac, iPad): the same views at 380 to 560 pt.
-    case inspector
 
     public static var platform: PanelPresentation {
         #if os(macOS)

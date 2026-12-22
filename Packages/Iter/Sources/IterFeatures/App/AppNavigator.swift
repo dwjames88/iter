@@ -40,6 +40,9 @@ public final class AppNavigator {
     /// The iPhone sheet's height. Launch is medium; the methods below move it by the rules of DESIGN.md 1.2, and the user's own
     /// drag writes it directly and is never overridden afterwards (nothing here sets it except on those events).
     public var detent: PanelDetent = .medium
+    /// The sidebar is hidden and a place card cannot float over the map: the split puts the cards in the inspector's stack, never in the
+    /// hidden sidebar's (DESIGN.md 1.3, 1.4). The wide shells set it from their layout; it only matters while a trip is open.
+    public var cardsInInspector = false
 
     public init(route: AppRoute? = .find) { self.route = route }
 
@@ -53,35 +56,62 @@ public final class AppNavigator {
 
     /// The level on screen: the top of the stack, nil at the root.
     public var top: PanelRoute? { path.last }
+    /// The top of the sidebar's stack, which is where a search and its cards live: the same as `top` unless a trip is open and the
+    /// inspector has levels over the sidebar's (R11).
+    private var sidebarTop: PanelRoute? { split.sidebar.last }
     /// The search field is focused and the Suggestions list is up.
-    public var isSearching: Bool { top == .suggestions }
+    public var isSearching: Bool { sidebarTop == .suggestions }
     /// Back has somewhere to go.
     public var canGoBack: Bool { !path.isEmpty }
 
     /// Focusing the search field: Suggestions over what is showing, and the sheet goes large. Repeat calls change nothing more.
     public func beginSearch() {
-        if top != .suggestions { path.append(.suggestions) }
-        detent = .large
+        if sidebarTop != .suggestions { path.append(.suggestions) }
+        if detent != .large { detent = .large }
     }
 
     /// Return, or tapping the Ask row: Results replaces Suggestions (or lands on top of Home) and the sheet goes medium.
     public func showResults() {
-        if top == .suggestions { path.removeLast() }
-        if top != .results { path.append(.results) }
-        detent = .medium
+        if sidebarTop == .suggestions, let index = path.lastIndex(of: .suggestions) { path.remove(at: index) }
+        if sidebarTop != .results { path.append(.results) }
+        if detent != .medium { detent = .medium }
     }
 
-    /// Cancel on Suggestions, or the clear (x) on Results: back to Home with the typing and results gone, whatever was pushed
-    /// on top of them. Over the Go tray this is the Home level; otherwise the empty stack. The detent stays where it is.
+    /// Back to Home with the typing and results gone, whatever was pushed on top of them. Over the Go tray this is the Home level;
+    /// otherwise the empty stack. The detent stays where it is.
     public func clearSearch() {
-        path = Array(path.prefix { $0 != .suggestions && $0 != .results })
+        var split = self.split
+        split.sidebar = Array(split.sidebar.prefix { $0 != .suggestions && $0 != .results })
+        path = split.path
+    }
+
+    // MARK: The search field's actions: one rule for the Panel's own row, the iPhone sheet's field and the Mac sidebar's
+
+    /// Return in the field: the model searches and Results replace Suggestions.
+    public func submitSearch(_ find: FindModel) {
+        find.submit()
+        showResults()
+    }
+
+    /// Cancel, or the field left empty-handed: the search ends. The model forgets the text, the results and the selection, and the panel
+    /// goes back as `clearSearch()` does.
+    public func clearSearch(_ find: FindModel) {
+        find.clear()
+        clearSearch()
+    }
+
+    /// The field's clear button, Esc, or the text emptied: on Results that ends the search; anywhere else (Suggestions) only the text goes
+    /// and the list stays up for the next try.
+    public func clearSearchField(_ find: FindModel) {
+        if sidebarTop == .results { clearSearch(find) } else if !find.text.isEmpty { find.text = "" }
     }
 
     /// A place card from a row (medium) or from a pin (the detent does not change: small stays small and shows the name).
     /// A Suggestions level is transient and is replaced; Results stays underneath, so Back returns to it.
     public func showPlace(_ id: UUID, fromPin: Bool = false) {
-        if top == .suggestions { path.removeLast() }
-        if top != .place(id) { path.append(.place(id)) }
+        if sidebarTop == .suggestions, let index = path.lastIndex(of: .suggestions) { path.remove(at: index) }
+        let split = self.split
+        if split.sidebar.last != .place(id), split.inspector.last != .place(id) { path.append(.place(id)) }
         if !fromPin { detent = .medium }
     }
 
@@ -93,10 +123,12 @@ public final class AppNavigator {
 
     /// A stop's detail on top of its trip; the stack gets the trip too when it is not already the level below.
     public func showStop(trip: UUID, stop: UUID) {
-        if top == .stop(trip: trip, stop: stop) { return }
-        if case .stop = top { path.removeLast() }
-        if top != .trip(trip) { path.append(.trip(trip)) }
-        path.append(.stop(trip: trip, stop: stop))
+        if !path.contains(.trip(trip)) { path.append(.trip(trip)) }
+        var split = self.split
+        if split.inspector.last == .stop(trip: trip, stop: stop) { return }
+        if case .stop? = split.inspector.last { split.inspector.removeLast() }
+        split.inspector.append(.stop(trip: trip, stop: stop))
+        path = split.path
     }
 
     /// See All Trips and See All Saved Places.
@@ -125,6 +157,16 @@ public final class AppNavigator {
     /// Back: removes exactly one level. At the root there is nothing to remove.
     public func back() {
         if !path.isEmpty { path.removeLast() }
+    }
+
+    /// Back from `level`, which is one stack's own Back: that level and whatever is pushed over it in the same stack (`PanelPathSplit`
+    /// decides which stack a level is in), and nothing of the other stack. Back from the open trip closes it and its stops. On the phone,
+    /// whose one stack is the whole path, this is `back()` for its top level.
+    public func back(from level: PanelRoute?) {
+        guard let level else { return back() }
+        var split = self.split
+        split.pop(from: level)
+        if split.path != path { path = split.path }
     }
 
     /// Sets the panel to `state` at launch (`-IterPanel`), with `detent` over the state's own (`-IterSheetDetent`). The caller

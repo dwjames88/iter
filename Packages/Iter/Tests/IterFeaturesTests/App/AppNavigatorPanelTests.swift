@@ -1,6 +1,10 @@
 import Foundation
+import Observation
 import Testing
 @testable import IterFeatures
+
+/// Set from an observation's `onChange`, which is `@Sendable`.
+private final class Flag: @unchecked Sendable { var value = false }
 
 /// The panel's stack and detent rules (DESIGN.md 1.2, E13).
 @MainActor
@@ -69,6 +73,140 @@ import Testing
         n.showTrip(trip)
         n.clearSearch()
         #expect(n.path == [.trip(trip)], "nothing to clear: the trip stays")
+    }
+
+    // The field's actions: one rule for the Panel's row, the iPhone sheet's field and the Mac sidebar's.
+
+    @Test func returnInTheFieldSearchesAndShowsResults() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "viewpoints near Canyonlands"
+        n.submitSearch(rig.model)
+        #expect(n.path == [.results] && n.detent == .medium && rig.model.phase != .idle)
+    }
+
+    @Test func cancelEndsTheSearchFromSuggestionsAndFromAnythingOverResults() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "arch"
+        n.clearSearch(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "the model forgets the text as the panel goes Home")
+        n.beginSearch(); rig.model.text = "arch"; n.submitSearch(rig.model); n.showPlace(place)
+        n.clearSearch(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.card == nil, "and the card over the results goes with them")
+    }
+
+    @Test func theClearButtonEndsResultsButOnSuggestionsOnlyEmptiesTheText() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        rig.model.text = "arch"
+        n.clearSearchField(rig.model)
+        #expect(n.path == [.suggestions] && rig.model.text.isEmpty, "Suggestions stay up for the next try")
+        rig.model.text = "arch"
+        n.submitSearch(rig.model)
+        n.clearSearchField(rig.model)
+        #expect(n.path.isEmpty && rig.model.text.isEmpty && rig.model.phase == .idle, "on Results it ends the search")
+    }
+
+    @Test func askingForWhatIsAlreadySoWritesNothing() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.beginSearch()
+        let written = Flag()
+        withObservationTracking { _ = n.path; _ = n.detent; _ = rig.model.text } onChange: { written.value = true }
+        n.beginSearch()
+        n.clearSearchField(rig.model)
+        #expect(!written.value, "a second focus, and a clear of an empty field on Suggestions, change nothing the screens observe")
+        n.showResults()
+        let again = Flag()
+        withObservationTracking { _ = n.path; _ = n.detent } onChange: { again.value = true }
+        n.showResults()
+        #expect(!again.value, "a second Return does not touch the path or the detent")
+    }
+
+    // MARK: Two stacks (R11): a search made while a trip is open is the sidebar's, and each Back pops its own stack
+
+    @Test func aSearchMadeWithATripOpenStaysInTheSidebarsStack() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.beginSearch()
+        #expect(n.path == [.trip(trip), .suggestions] && n.isSearching && n.split.sidebar == [.suggestions] && n.split.trip == trip)
+        n.showResults()
+        #expect(n.path == [.trip(trip), .results] && n.split.sidebar == [.results] && n.split.inspector.isEmpty)
+        n.showPlace(place)
+        #expect(n.split.sidebar == [.results, .place(place)] && n.split.trip == trip)
+        n.showPlace(place)
+        #expect(n.path == [.trip(trip), .results, .place(place)], "the same card again is not stacked twice")
+    }
+
+    @Test func aStopOpenedOverASearchReplacesTheStopBeforeItAndLeavesTheSearch() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.beginSearch()
+        let second = UUID()
+        n.showStop(trip: trip, stop: second)
+        #expect(n.path == [.trip(trip), .suggestions, .stop(trip: trip, stop: second)], "one stop at a time in the inspector's stack")
+        #expect(n.isSearching, "and the sidebar is still searching")
+        n.showStop(trip: trip, stop: second)
+        #expect(n.path == [.trip(trip), .suggestions, .stop(trip: trip, stop: second)])
+        n.showResults()
+        #expect(n.split.sidebar == [.results] && n.split.inspector == [.stop(trip: trip, stop: second)])
+    }
+
+    @Test func clearingTheSearchLeavesTheOpenTripAndItsStops() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.beginSearch(); n.showResults()
+        n.clearSearchField(rig.model)
+        #expect(n.path == [.trip(trip), .stop(trip: trip, stop: stop)], "the clear on Results ends the search, not the trip")
+        n.beginSearch(); n.showResults(); n.showPlace(place)
+        n.clearSearch()
+        #expect(n.path == [.trip(trip), .stop(trip: trip, stop: stop)], "and so does Cancel, whatever is over the results")
+    }
+
+    @Test func eachBackPopsItsOwnStack() {
+        let n = AppNavigator()
+        let level = PanelRoute.stop(trip: trip, stop: stop)
+        n.path = [.trip(trip), level, .results]
+        n.back(from: level)
+        #expect(n.path == [.trip(trip), .results], "the inspector's Back on the stop leaves the search in the sidebar")
+        n.path = [.trip(trip), level, .results]
+        n.back(from: .results)
+        #expect(n.path == [.trip(trip), level], "the sidebar's Back on Results leaves the stop in the inspector")
+        n.path = [.results, .trip(trip), level]
+        n.back(from: .trip(trip))
+        #expect(n.path == [.results], "closing the trip removes it and its stops and leaves the sidebar's levels")
+    }
+
+    @Test func theSinglePhoneStackBacksAsItDid() {
+        let n = AppNavigator()
+        n.path = [.results, .place(place)]
+        n.back(from: nil)
+        #expect(n.path == [.results], "nil is back()")
+        n.back(from: .results)
+        #expect(n.path.isEmpty, "the top level's own Back is back()")
+        n.showTrip(trip)
+        n.showStop(trip: trip, stop: stop)
+        n.back(from: .stop(trip: trip, stop: stop))
+        #expect(n.path == [.trip(trip)])
+        n.back(from: .trip(trip))
+        #expect(n.path.isEmpty)
+        n.back(from: .allTrips)
+        n.back(from: nil)
+        #expect(n.path.isEmpty, "nothing to remove at the root")
+    }
+
+    @Test func withTheSidebarHiddenACardOpensInTheInspectorsStack() {
+        let n = AppNavigator()
+        n.showTrip(trip)
+        n.cardsInInspector = true
+        n.showPlace(place)
+        #expect(n.split.inspector == [.place(place)] && n.split.sidebar.isEmpty)
+        n.showPlace(place)
+        #expect(n.path == [.trip(trip), .place(place)])
+        n.back(from: .place(place))
+        #expect(n.path == [.trip(trip)])
     }
 
     @Test func tripThenStopThenBackOneLevelAtATime() {
