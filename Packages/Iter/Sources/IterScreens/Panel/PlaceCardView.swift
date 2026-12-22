@@ -10,21 +10,34 @@ import IterUI
 ///
 /// **Detents.** At small the card is one line under the bar: the compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h". Medium and
 /// large show the whole card; the sheet decides how much is on screen.
+/// The stop a place card was opened from: the trip it belongs to and the stop's own id, so what the stop adds to the card (its road, its stay) can be
+/// made from them. A card opened from Find or Home has none.
+public struct PlaceCardStop: Equatable, Sendable {
+    public var trip: UUID
+    public var stop: UUID
+
+    public init(trip: UUID, stop: UUID) {
+        self.trip = trip
+        self.stop = stop
+    }
+}
+
 public struct PlaceCardView: View {
     let models: PanelModels
     var detent: PanelDetent = .large
-    /// Opened from a trip's stop: the first tile reads Remove, and the trip says which.
-    var isStop = false
+    /// Opened from a trip's stop: the first tile reads Remove, and the trip says which. nil: a place opened from Find or Home.
+    let stop: PlaceCardStop?
+    var isStop: Bool { stop != nil }
 
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsWhy = false
     @State private var width: CGFloat = 0
 
-    public init(models: PanelModels, detent: PanelDetent = .large, isStop: Bool = false) {
+    public init(models: PanelModels, detent: PanelDetent = .large, stop: PlaceCardStop? = nil) {
         self.models = models
         self.detent = detent
-        self.isStop = isStop
+        self.stop = stop
     }
 
     private var find: FindModel { models.find }
