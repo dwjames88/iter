@@ -167,10 +167,12 @@ import IterModel
         stay.setNotes("Late check-in")
         stay.removeBooking()
         let values = try #require(stay.values)
-        #expect(values.nights == 1 && values.total.text == nil && values.total.unit == "" && values.confirmation == "")
+        #expect(values.total.text == nil && values.total.unit == "" && values.confirmation == "")
         #expect(values.bookingURL == "" && values.notes == "" && values.budgetWarning == nil)
-        // The place stays the stay's: its Place ID and its role are not the booking.
+        // The place stays the stay's: its Place ID and its role are not the booking, nor are the nights he stays there.
         #expect(values.hasMapItem && h.store.stopCosts(h.lodge).role == .lodging)
+        #expect(values.nights == 2 && h.store.stopCosts(h.lodge).stayNights == 2)
+        #expect(values.total.spokenValue == "none entered, for 2 nights")
         #expect(h.undo.undoActionName == "Remove Booking")
         h.undo.undo()
         h.costs.refresh()
@@ -189,11 +191,11 @@ import IterModel
         let revision = h.store.revision
         stay.removeBooking()
         #expect(h.store.revision == revision)
-        // One night stored as one is no booking; two nights is.
+        // Nights alone are no booking, one or more: there is nothing for Remove Booking to remove.
         let bare = try CostsSettingsHarness { seed, montana in seed.stops[montana.stopIDs[1]] = StopCostFields(role: .lodging, stayNights: 1) }
         #expect(try bare.stay(bare.lodge).values?.hasBooking == false)
         try bare.stay(bare.lodge).setNights(2)
-        #expect(try bare.stay(bare.lodge).values?.hasBooking == true)
+        #expect(try bare.stay(bare.lodge).values?.hasBooking == false)
     }
 
     @Test func theBookingLinkOpensOnlyWebAddresses() throws {
