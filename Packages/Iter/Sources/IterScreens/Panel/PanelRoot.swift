@@ -74,7 +74,7 @@ public struct PanelRoot: View {
                 PlaceCardView(models: models, detent: detent, isStop: true).onAppear { models.openStop(trip: trip, stop: stop) }
             }
         case .trip(let id):
-            bar(title: models.barTitle(for: .trip(id)), closes: true, trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
+            bar(title: models.barTitle(for: .trip(id)), trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
         }
     }
 
@@ -101,12 +101,13 @@ public struct PanelRoot: View {
 
     /// The bar of a stacked level (the sheet, the sidebar, the inspector): Back at the leading edge, the level's own buttons at the trailing
     /// edge, and no Close on a card, which would do what Back does (R3, DESIGN 2.4 chrome). The trip is the inspector's root page: it has
-    /// no stack to go back in, so its bar shows Close in Back's place (`closes`), which closes the trip. The Mac's floating card is in no stack and draws
+    /// no stack to go back in, so its bar shows Close in Back's place (`PanelScreen.barLeading`), which closes the trip. The Mac's floating card is in no stack and draws
     /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
-    private func bar<Content: View, Trailing: View>(title: String? = nil, closes: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0) {
+    private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
+        let leading = screen.barLeading(canGoBack: navigator.canGoBack)
+        return VStack(spacing: 0) {
             if showsBars {
-                PanelBar(showsBack: navigator.canGoBack && !closes, showsClose: closes, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) },
+                PanelBar(showsBack: leading == .back, showsClose: leading == .close, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) },
                          onClose: { navigator.closeTrip() }, trailing: trailing)
             }
             content()
@@ -146,6 +147,22 @@ public enum PanelScreen: Equatable, Sendable {
         case .stop(let trip, let stop)?: self = .stop(trip: trip, stop: stop)
         case .trip(let id)?: self = .trip(id)
         case .allTrips?, .savedPlaces?: self = .seeAll
+        }
+    }
+}
+
+/// What stands at the leading edge of a level's bar (DESIGN 2.4 chrome, R3, L6): Back on every level that has a stack to go back in, and
+/// Close only on the page that is the root of its stack, the trip in the inspector, which has none. Never both, and never a Close on a card.
+public enum PanelBarLeading: Equatable, Sendable {
+    case back, close, none
+}
+
+extension PanelScreen {
+    public func barLeading(canGoBack: Bool) -> PanelBarLeading {
+        switch self {
+        case .trip: .close
+        case .home, .goTray: .none
+        case .homeOverGo, .suggestions, .results, .seeAll, .place, .stop: canGoBack ? .back : .none
         }
     }
 }
