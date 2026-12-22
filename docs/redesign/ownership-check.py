@@ -86,10 +86,12 @@ p2r={
  'TC7':([S+'IterModel/Trip.swift',S+'IterStore/Schema/**',S+'IterStore/Mapping/RecordMapping.swift',S+'IterStore/Documents/ITERFileV2.swift',S+'IterStore/Repositories/TripRepository.swift',T+'IterStoreTests/Migration/**'],[]),
  'TC8':([S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/Support/HomeParts.swift'],[]),
  'B2':([S+'IterFeatures/Build/**',T+'IterFeaturesTests/Build/**'],[]),
- 'J':([S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/Preferences.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterUI/Timeline/**','iOS/Sources/Settings/**','Mac/Sources/Settings/**','Packages/Iter/Package.swift',T+'IterFeaturesTests/App/**',T+'IterUITests/**'],[]),
+ 'J':([S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/Preferences.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterUI/Timeline/**','iOS/Sources/Settings/**','Mac/Sources/Settings/**','Packages/Iter/Package.swift',T+'IterFeaturesTests/App/**',T+'IterUITests/**'],[T+'IterFeaturesTests/App/EIAWiringTests.swift']),
+ 'E':([S+'IterSources/Core/SourceDescriptor.swift',S+'IterSources/HTTP/**',T+'IterSourcesTests/SourceHTTPTests.swift',T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',
+       S+'IterFeatures/App/AppContainer+Live.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift'],[]),   # R9-3, R9-4
  'T':(['scripts/**','Rig/**'],[]),
 }
-new2r=[S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
+new2r=[T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
 check('WAVE 2R', p2r, new2r, [])
 # Phase 3, the Maps functions, with the trip-costs team's TC9 and TC10.
 p3={
