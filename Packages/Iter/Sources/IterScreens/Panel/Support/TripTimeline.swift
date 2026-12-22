@@ -286,17 +286,24 @@ enum TripTimeline {
     }
 
     /// A lodging or waypoint's lane time (DESIGN 4.4): its fixed arrival, or "about" over the estimated one; one that opens a day and is timed
-    /// backward is `arriveBy`. "–:––" when it has none.
+    /// backward is `arriveBy`. "–:––" when it has none. The zone's abbreviation goes under the time, in the slot a day word takes, when the place's
+    /// clock offset differs from the device's at that instant (DESIGN 6.1, Clock time: offsets compared, not zone names): "about 10:53 AM PDT".
     static func laneTime(_ s: BuildStop, arriveBy: Date?, device: TimeZone, locale: Locale) -> TimelineTime {
-        if let arriveBy { return TimelineTime(arriveBy, zone: s.timeZone, locale: locale) }
-        if let about = s.arriveAbout { return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale)) }
-        if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale) }
+        func under(_ instant: Date) -> String? {
+            laneUnderLine(dayWord: nil, zone: PlaceZone.abbreviation(of: s.timeZone, at: instant, comparedTo: device))
+        }
+        if let arriveBy { return TimelineTime(arriveBy, zone: s.timeZone, locale: locale, dayWord: under(arriveBy)) }
+        if let about = s.arriveAbout {
+            return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale), dayWord: under(about))
+        }
+        if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale, dayWord: under(t)) }
         return TimelineTime("–:––")
     }
 
     /// What sits under a lane's time: the day word and the zone's abbreviation, joined as beside a chip ("tomorrow · PST"); nil when there is neither.
     static func laneUnderLine(dayWord: String?, zone: String?) -> String? {
-        dayWord
+        let parts = [dayWord, zone].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     // MARK: Words
