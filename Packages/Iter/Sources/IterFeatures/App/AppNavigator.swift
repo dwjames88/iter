@@ -244,7 +244,8 @@ public final class AppNavigator {
     /// supplies what only it can find: the first trip for `.trip`, the selected place for `.place`. A state whose id is missing
     /// falls back to Home. `.place` with `hasQuery` sits on Results (Back returns to them); `.suggest` and `.results` assume the
     /// query is already in the model. `.go` makes Go the root (small, the tray's height) with nothing pushed.
-    public func apply(_ state: PanelState, detent override: PanelDetent? = nil, hasQuery: Bool = false, tripID: UUID? = nil, placeID: UUID? = nil) {
+    public func apply(_ state: PanelState, detent override: PanelDetent? = nil, hasQuery: Bool = false, tripID: UUID? = nil, placeID: UUID? = nil,
+                      sheet launchSheet: LaunchSheet? = nil) {
         root = .home
         path = []
         switch state {
@@ -260,5 +261,7 @@ public final class AppNavigator {
         case .go: root = .go; detent = .small
         }
         if let override { detent = override }
+        // `-IterSheet newTrip`: the New Trip sheet over the panel, with the place the panel opened (the card's "New Trip…") as its first stop.
+        if case .newTrip? = launchSheet { sheet = .newTrip(templateID: nil, firstPlace: state == .place ? placeID : nil) }
     }
 }

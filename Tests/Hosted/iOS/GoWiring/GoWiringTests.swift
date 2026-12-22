@@ -107,6 +107,76 @@ import IterScreens
         shell.go.model.stop()
     }
 
+    // MARK: Events that arrive while the library opens (DESIGN 2.11, R19-12)
+
+    /// A one-shot release on the main actor: the test opens it, a clock never does.
+    @MainActor final class Release {
+        private var isOpen = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func open() {
+            isOpen = true
+            let pending = waiters
+            waiters = []
+            for waiter in pending { waiter.resume() }
+        }
+        func wait() async {
+            if isOpen { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+    }
+
+    @MainActor final class Count { var value = 0 }
+
+    @Test func aNotificationActionDeliveredWhileTheLibraryOpensIsHandledOnceAfterIt() async throws {
+        let shell = IOSShell(container: try Self.container())
+        let trip = try Self.sampleTrip(shell)
+        await shell.go.start(tripID: trip.id, stopID: trip.stops.first?.id)
+        let stop = try #require(trip.stops.last)
+        let opening = Release(), asked = Count()
+        let delegate = GoNotificationDelegate(shell: { asked.value += 1; await opening.wait(); return shell })
+        shell.tab = .find
+        let handled = Task { @MainActor in
+            await delegate.handle(actionIdentifier: GoNotificationCategory.navigateAction, categoryIdentifier: GoNotificationCategory.navigate,
+                                  userInfo: ["stopID": stop.id.uuidString])
+        }
+        for _ in 0..<200 { await Task.yield() }
+        #expect(asked.value == 1 && shell.tab == .find && shell.go.model.pendingNavigation == nil, "while the library opens nothing is handled, and nothing is dropped")
+        opening.open()
+        await handled.value
+        #expect(shell.tab == .go, "the action shows Go once the open ends")
+        #expect(shell.go.model.pendingNavigation?.name == stop.name, "and reaches the model")
+        #expect(asked.value == 1, "the shell was asked for once")
+        shell.go.model.stop()
+    }
+
+    @Test func aNotificationActionAfterAFailedOpenIsDropped() async throws {
+        let shell = IOSShell(container: try Self.container())
+        let delegate = GoNotificationDelegate(shell: { nil })
+        shell.tab = .find
+        await delegate.handle(actionIdentifier: GoNotificationCategory.navigateAction, categoryIdentifier: GoNotificationCategory.navigate, userInfo: [:])
+        #expect(shell.tab == .find && shell.go.model.pendingNavigation == nil)
+    }
+
+    @Test func aBackgroundRefreshDuringTheOpenDoesItsWorkAfterItAndCompletesAsDone() async throws {
+        let shell = IOSShell(container: try Self.container())
+        let opening = Release(), worked = Count()
+        let refresh = Task { @MainActor in
+            await GoLaunchHooks.runBackgroundRefresh(shell: { await opening.wait(); return shell }, work: { _ in worked.value += 1 })
+        }
+        for _ in 0..<200 { await Task.yield() }
+        #expect(worked.value == 0, "no work while the library opens")
+        opening.open()
+        #expect(await refresh.value == true)
+        #expect(worked.value == 1, "the work was done once, after the open")
+    }
+
+    @Test func aBackgroundRefreshAfterAFailedOpenCompletesAsFailedNeverAsDoneWithNothingDone() async {
+        let worked = Count()
+        let result = await GoLaunchHooks.runBackgroundRefresh(shell: { nil }, work: { _ in worked.value += 1 })
+        #expect(result == false)
+        #expect(worked.value == 0)
+    }
+
     @Test func userInfoBecomesStrings() {
         let id = UUID()
         let info = GoNotificationDelegate.stringInfo(["stopID": id.uuidString, "n": 3, 4: "x"])
