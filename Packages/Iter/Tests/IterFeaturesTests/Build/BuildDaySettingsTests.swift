@@ -198,24 +198,19 @@ private func timeline(_ model: BuildModel) -> [String] {
         #expect(moved, "the store's revision is watched like the library's")
     }
 
-    @Test func daySettingsReadTheStoredFieldsTheWayTheCostsStoreDefinesThem() {
-        // Nothing written: 8:00 AM, the 8 h default, no latest arrival (A20 H4, R9-6).
-        #expect(BuildModel.daySettings(from: .empty) == DaySettings(start: LocalTime(hour: 8, minute: 0), drivingLimitMinutes: 480))
+    @Test func theStoredFieldsAreReadByTheCostsTeamsOneReadingAndNothingIsClamped() async throws {
+        // `TripCostFields.daySettings(dayCount:)` is the one reading (Trip Settings shows what the scheduler is given): a start outside the
+        // day is unknown, so the 8:00 AM default holds, and a day's own start beyond the trip's last day is ignored.
+        let m = try MontanaTrip()
+        let model = m.model()
+        let store = InMemoryCostsStore(now: { montanaNow })
         var fields = TripCostFields()
-        fields.dayStartMinutes = 6 * 60 + 45
-        fields.dayStartOverrides = [2: 9 * 60]
-        fields.drivingLimitMinutes = 0
-        fields.latestArrivalMinutes = 22 * 60
-        #expect(BuildModel.daySettings(from: fields) == DaySettings(
-            start: LocalTime(hour: 6, minute: 45), startOverrides: [2: LocalTime(hour: 9, minute: 0)], drivingLimitMinutes: nil,
-            latestArrival: LocalTime(hour: 22, minute: 0)))
-        // A stored limit that is not one of the steps reads as the default; one that is, as itself.
-        fields.drivingLimitMinutes = 45
-        #expect(BuildModel.daySettings(from: fields).drivingLimitMinutes == 480)
-        fields.drivingLimitMinutes = 600
-        #expect(BuildModel.daySettings(from: fields).drivingLimitMinutes == 600)
-        // A start outside the day is kept inside it.
         fields.dayStartMinutes = 5_000
-        #expect(BuildModel.daySettings(from: fields).start == LocalTime(hour: 23, minute: 59))
+        fields.dayStartOverrides = [7: 450]
+        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start", undoManager: nil)
+        model.attachCosts(store: store)
+        #expect(await m.load(model))
+        #expect(hm(model.drive(into: "Logan Pass")?.leaveBy) == "08:00" && hm(model.drive(into: "Libby")?.leaveBy) == "08:00")
+        #expect(model.lastSchedule?.dayFlags == [:])
     }
 }

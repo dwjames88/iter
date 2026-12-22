@@ -318,7 +318,7 @@ public final class BuildModel {
         // With a costs store the plan honours its day settings and leaves skipped stops out (E25), so the legs bridge them; without one
         // the plan is today's: no day settings, nothing skipped.
         let stored = record.value()
-        let settings: DaySettings = costsStore.map { Self.daySettings(from: $0.tripCosts(tripID)) } ?? DaySettings.none
+        let settings: DaySettings = costsStore.map { $0.tripCosts(tripID).daySettings(dayCount: stored.dayCount) } ?? DaySettings.none
         let skippedIDs: Set<UUID> = costsStore.map { store in Set(stored.stops.filter { store.stopCosts($0.id).isSkipped }.map(\.id)) } ?? []
         var trip = stored
         trip.stops = stored.stops.filter { !skippedIDs.contains($0.id) }

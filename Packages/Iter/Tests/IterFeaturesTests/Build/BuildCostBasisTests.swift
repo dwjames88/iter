@@ -84,13 +84,14 @@ private func costModel(for m: MontanaTrip, store: InMemoryCostsStore) -> TripCos
         #expect(basis.legStarts == expected.legStarts)
         // The drives the cost core reads, in its order, one leg Libby to Sandpoint: the same names, metres, seconds and times.
         func shape(_ layout: TripDayLayout) -> [String] {
-            TripCostInputs.drives(layout).map { d in "\(d.fromName) \(d.fromStart) \(d.leg?.meters ?? -1) \(d.leg?.seconds ?? -1) \(d.drivenOnDay)" }
+            TripCostInputs.drives(layout).map { d in
+                "\(d.fromName) \(d.fromStart) \(d.leg?.meters ?? -1) \(d.leg?.seconds ?? -1) \(d.drivenOnDay) \(shownTime(d.leaveBy, in: montanaDenver))"
+            }
         }
+        // The preview's layout is scheduled with the trip's own day settings now (8:00 AM, 8 h), so its leave-bys are this plan's too.
         #expect(shape(basis.layout) == shape(expected.layout))
-        #expect(shape(basis.layout).count == 5 && shape(basis.layout)[3] == "Libby false 169464.0 7260.0 1")
-        // Not compared, and a difference to report: the preview's layout is scheduled with no day settings (`CostsPreviewData.swift:73`), so
-        // its drives have no leave-by, where this plan's start the day at 8:00 AM, as the frames draw; and it carries no light.
-        #expect(shownTime(basis.layout.groups[0].items.compactMap { if case .driveIn(let d) = $0 { d.leaveBy } else { nil } }.first, in: montanaDenver) == "08:00")
+        #expect(shape(basis.layout).count == 5 && shape(basis.layout)[3] == "Libby false 169464.0 7260.0 1 08:00")
+        // The layout carries the light of its days, which the preview's (made with no light) does not: its groups agree in what the cost core reads.
         #expect(basis.layout.groups.map(\.stopCount) == expected.layout.groups.map(\.stopCount) && basis.layout.groups.map(\.drivingSeconds) == expected.layout.groups.map(\.drivingSeconds))
     }
 
