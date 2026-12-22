@@ -28,7 +28,7 @@ import IterSources
         }
     }
 
-    /// Montana in the fixture's library (Kootenai Falls skipped, with a costs store so the trip has its 8:00 AM start), opened as the shells open a trip,
+    /// Montana in the fixture's library (Kootenai Falls skipped in the container\'s costs store, so the trip has its 8:00 AM start), opened as the shells open a trip,
     /// on `day` (0-based; the second by default).
     static func montana(_ f: PanelFixture, day: Int = 1) async -> (id: UUID, model: BuildModel)? {
         let library = f.container.library
@@ -53,14 +53,15 @@ import IterSources
         }
         let model = BuildModel(tripID: record.id, library: library, conditions: StoreConditions(f.container.conditions), packs: f.container.conditionsService,
                                routing: MontanaRouter(known: known), now: f.container.now, legStore: nil, isSampleData: true)
-        let store = InMemoryCostsStore(now: { PanelFixture.clock })
-        guard let kootenai = library.trips.value(id: record.id)?.stops.first(where: { $0.place.name == "Kootenai Falls" })?.id else { return nil }
+        // The window attaches the container's one costs store when it hands the model out (`PanelModels.buildModel`), so the skip is written in that store.
+        guard let store = f.container.costsStore,
+              let kootenai = library.trips.value(id: record.id)?.stops.first(where: { $0.place.name == "Kootenai Falls" })?.id else { return nil }
+        f.models.builds[record.id] = model
+        _ = f.models.buildModel(for: record.id)
         var fields = store.stopCosts(kootenai)
         fields.isSkipped = true
         store.setStopCosts(fields, for: kootenai, actionName: "Skip Stop", undoManager: nil)
-        model.attachCosts(store: store)
         model.selectDay(day)
-        f.models.builds[record.id] = model
         model.open()
         // Every drive answered: a counted budget of turns of the main actor, not a clock.
         var turns = 0

@@ -115,8 +115,21 @@ private struct WindowFiles: ViewModifier {
         @Bindable var w = window
         content
             .fileImporter(isPresented: $w.showsImporter, allowedContentTypes: [.iterTrip, .json]) { window.chooseImport($0) }
+            .background { ExportPanel(window: window) }
+    }
+}
+
+/// The save panel for every export, on a hidden view of its own so that the library file's message applies to it and never to Import Trip…
+/// (`fileDialogMessage` reaches the dialogs of the views under it). The same document, type, name and outcome as before for a trip and for the library.
+private struct ExportPanel: View {
+    let window: WindowShell
+
+    var body: some View {
+        @Bindable var w = window
+        Color.clear
             .fileExporter(isPresented: $w.showsExporter, document: window.exportDocument, contentType: .iterTrip,
                           defaultFilename: window.exportName) { window.finishExport($0) }
+            .fileDialogMessage(window.exportDialogMessage.map { Text($0) })
     }
 }
 
@@ -137,6 +150,10 @@ private struct WindowAlerts: ViewModifier {
             .alert(window.notice?.title ?? "", isPresented: noticeBinding, presenting: window.notice) { _ in
                 Button("OK") {}
             } message: { Text($0.message) }
+            .alert("Send Library to iPhone", isPresented: $w.showsSendLibraryConfirmation) {
+                Button("Send") { window.confirmSendLibraryToIPhone() }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text(LibraryFileNotice.text) }
             .alert("Delete All Trips and Places?", isPresented: $w.showsResetConfirmation) {
                 Button("Delete Everything", role: .destructive) { window.resetAllData() }
                 Button("Cancel", role: .cancel) {}

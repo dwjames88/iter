@@ -165,8 +165,13 @@ struct ShareTripButton: View {
 struct ShareLibraryButton: View {
     let library: LibraryModel
 
+    /// What the file holds, said before he sends it (R18-8). The button is a row of the Trips toolbar's More menu, not of a Form or List, so the
+    /// line is the inert row directly under it. Not on a single trip's share.
+    static let notice = LibraryFileNotice.text
+
     var body: some View {
         let item = IterFileExport(fileName: "Iter Library.iter") { [library] in try? library.exportLibrary() }
         ShareLink(item: item, preview: SharePreview("Iter Library")) { Label("Share Library", systemImage: "square.and.arrow.up") }
+        Text(Self.notice)
     }
 }

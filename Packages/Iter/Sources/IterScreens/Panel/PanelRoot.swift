@@ -74,11 +74,11 @@ public struct PanelRoot: View {
             ResultsView(models: models, detent: detent)
         case .place(let id):
             bar(title: models.barTitle(for: .place(id), detent: titleDetent), trailing: { share }) {
-                PlaceCardView(models: models, detent: detent).onAppear { models.openPlace(id) }
+                Self.placeCard(for: screen, models: models, detent: detent).onAppear { models.openPlace(id) }
             }
         case .stop(let trip, let stop):
             bar(title: models.barTitle(for: .stop(trip: trip, stop: stop), detent: titleDetent), trailing: { share }) {
-                PlaceCardView(models: models, detent: detent, isStop: true).onAppear { models.openStop(trip: trip, stop: stop) }
+                Self.placeCard(for: screen, models: models, detent: detent).onAppear { models.openStop(trip: trip, stop: stop) }
             }
         case .trip(let id):
             // In the inspector the window's toolbar has Share (frame 10), so the bar keeps the trip's More menu alone.
@@ -86,6 +86,13 @@ public struct PanelRoot: View {
                 TripView(models: models, tripID: id, detent: detent)
             }
         }
+    }
+
+    /// The card a level draws. A stop's carries its trip's and its own id (so what the stop adds to the card can be made from them); a place's
+    /// carries none.
+    static func placeCard(for screen: PanelScreen, models: PanelModels, detent: PanelDetent) -> PlaceCardView {
+        if case .stop(let trip, let stop) = screen { return PlaceCardView(models: models, detent: detent, stop: PlaceCardStop(trip: trip, stop: stop)) }
+        return PlaceCardView(models: models, detent: detent)
     }
 
     private var home: some View {

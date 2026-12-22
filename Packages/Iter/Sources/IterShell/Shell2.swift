@@ -12,8 +12,18 @@ public final class Shell2 {
     public var navigator: AppNavigator { models.navigator }
 
     public init(container: AppContainer) {
-        models = PanelModels(container: container, navigator: AppNavigator())
+        models = PanelModels(container: container, navigator: AppNavigator(), locale: container.options.clockLocale)
         applyLaunch(container.options)
+    }
+
+    /// The window's undo manager, given to the library so that an edit made here registers on it (section 8, Edit: the library's undo manager
+    /// follows the key window; R14-3: an edit is undone in the window that made it). The store has one manager at a time, so a window calls
+    /// this when it appears, when its manager changes and when it becomes key. A nil never replaces a manager that is there.
+    public func adoptUndoManager(_ manager: UndoManager?) {
+        guard let manager else { return }
+        models.undoManager = manager   // this window's own, for its cost models: never the key window's
+        guard models.library.undoManager !== manager else { return }
+        models.library.undoManager = manager
     }
 
     /// `-IterPanel`, `-IterSheetDetent` and `-IterFindQuery`: the panel's state at launch (a place card is the first saved place). Without
@@ -32,7 +42,13 @@ public final class Shell2 {
         #endif
         navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
                         tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
-                        placeID: library.homePlaces.first?.id)
+                        placeID: library.homePlaces.first?.id, sheet: options.sheet)
+        // `-IterTripDay` and `-IterOpenStop`: the proof switches for the trip's day and a stop's card (1-based, as "Day 2" and a plate read).
+        if state == .trip, let tripID = navigator.split.trip {
+            let build = models.buildModel(for: tripID)
+            if let day = options.tripDay { build.selectDay(day - 1) }   // a day the trip does not have is ignored by the model
+            if let n = options.openStop, build.stops.indices.contains(n - 1) { models.selectStop(trip: tripID, stop: build.stops[n - 1].id) }
+        }
         navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 

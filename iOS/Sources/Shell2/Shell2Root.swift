@@ -10,6 +10,8 @@ struct Shell2Root: View {
     /// switches (a search) a second time.
     @State private var shell: Shell2?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The window's undo manager, which the library registers its edits on: shake to undo and the iPad's ⌘Z reach it.
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         if let shell {
@@ -20,6 +22,8 @@ struct Shell2Root: View {
                 }
             }
             .environment(\.locale, shell.models.container.options.clockLocale)
+            .onAppear { shell.adoptUndoManager(undoManager) }
+            .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager) }
             .task {
                 #if DEBUG || ITER_RIG
                 IOSRig.rootAppeared(old)   // the rig's content-ready line (Rig/), read from the old shell's own find and trip
