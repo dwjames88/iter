@@ -828,12 +828,24 @@ the small sheet (framing area 314 pt wide, room 234) shows **1,476 m** across, f
 |---|---|---|
 | iPhone Results, small sheet (y 59 to 780.6) | two plates 290.0 x 213.3; margins 27.3 / 252.0 / 84.7 / 256.3 | two plates **225.3 x 160.0**; margins **60.0 / 278.7 / 116.7 / 282.9**; 2.1 off vertically. The trace: `fit 2 items, 3 buckets from -35`, room (56, 118, 234 x 604.5), one command (`#2 searchSubmitted`) |
 | iPhone trip, small sheet | pins 289.0 x 290.7; 28.3 / 215.7 / 84.7 / 215.3; "1", "3" and "4-9" with a bed | pins **226.3 x 219.0**; **59.7 / 251.7 / 116.0 / 250.9**; 0.4 off vertically. **What changed on screen: the room is 234 pt wide, not 298, so the fit is one zoom bucket coarser and stop 3 is now inside the capsule: "1" and "3-9" with a bed.** Nothing is cut and the leg runs from the capsule to "1" |
+| iPhone Results, medium sheet (y 59 to 417) | two plates 290.3 x 212.7; 27.3 / 69.3 / 84.3 / 76.0 | two plates **225.3 x 159.3**; **60.0 / 96.7 / 116.7 / 102.0**; 2.7 off vertically |
+| iPhone Go, small sheet (y 59 to 661, the sheet's top) | you at the room's right edge, x 322; the puck's ring 12 pt from the control column; the leg and Mesa Arch's name inside | the trace: `fit 2 items, 4 buckets from -40`, room (56, 118, 234 x 483.5), pictures 234 x 165.1. You at x about 291, the ring's edge about 45 pt from the control column; "2" Mesa Arch and its name end at y 415, 246 pt above the sheet. Nothing cut or covered |
+| iPhone Go, medium sheet (sheet's top at 417) | you at x 322, y 132 | room (56, 118, 234 x 241): you and the stop are in the map above the sheet, the stop's name 99 pt or more clear of it; nothing cut |
 | Mac Results (x 280 to 1280, y 52 to 820) | 887 x 705; 32 / 28 / 81 / 35 | **not shot: the Mac session locked at about 23:25 UTC** (`CGSSessionScreenIsLocked = Yes`; `screencapture` says "could not create image from window"). The render copy is built (`build/render/Iter.app`). From the host test on a real map in a window (1280 x 820, the shell's insets): margins to the framing area 50.0 / 40.0 / 50.0 / 40.0, which is **66 / 56 / 114 / 56** to the free map, the box 20 pt narrower than the room, centred |
 | Mac trip, inspector open (x 280 to 840) | 457 x 521; 27 / 123 / 76 / 124 | **not shot** (as above). Host test: 40.0 / 140.7 / 40.0 / 140.7 to the framing area, which is **56 / 156.7 / 104 / 156.7** to the free map |
 
-The Mac shots are `scripts/shot-mac.sh --no-build --light build/legs/mac-results.png -- -IterNow 2026-12-07T18:20:00-07:00 -IterLocation
+The iPhone shots above were re-taken on the tree merged with `rebuild` at 37776c6f (`build/legs2/`) and measure the same as the first
+set (`build/legs/`). The Mac shots are `scripts/shot-mac.sh --no-build --light build/legs/mac-results.png -- -IterNow 2026-12-07T18:20:00-07:00 -IterLocation
 38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterClock 12 -IterPanel results -IterFindQuery "viewpoints near Canyonlands"` and the
 same with `-IterPanel trip`, on an unlocked screen.
+
+**Test runs, `redesign-legs` merged with `rebuild` at 37776c6f** (the merge commit 653a5102; V's shell consolidation and the other team's
+scheduler commit are both in it): Mac `swift test -j 2 --filter 'IterMapTests|IterFeaturesTests|IterShellTests|IterGoTests|IterPlanTests'`:
+IterMapTests **224** passed, IterFeaturesTests **670**, IterShellTests **9**, IterGoTests **259**, IterPlanTests **191** (27 suites).
+iOS 27.2 and iOS 26.5 (`scripts/test-ios-package.sh` with `-jobs 2`): IterMapTests **224** and IterFeaturesTests **670** passed on both.
+The hosted iOS suite on 27.2 (`ITER_IOS_SKIP_PACKAGE=1 scripts/test-ios.sh`): **99 tests in 17 suites** passed. The iOS app builds
+(`xcodebuild ... -scheme "Iter iOS" -jobs 2`, exit 0). **Not verified:** the Mac shots (the session was locked), the hosted suite on
+iOS 26.5 (not run, by the lead's rule), the Mac hosted suite.
 
 ## Not verified: needs a logged-in Mac
 
