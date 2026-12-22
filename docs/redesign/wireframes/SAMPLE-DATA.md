@@ -253,6 +253,8 @@ Under E22 (Go counts the walk-in), in `leaveSoon`: "Leave now" runs from 4:28 PM
 | Libby → Sandpoint (bridging Kootenai Falls) | 2 | 169,464 | 7,260 | 2 h 1 min · 105.3 mi · Enters PDT (−1 h) | 1,053 | 33 → 3.3 gal | 1,022 → $10.22 |
 | Sandpoint → Spokane | 2 | 117,321 | 5,100 | 1 h 25 min · 72.9 mi | 729 | 23 → 2.3 gal | 713 → $7.13 |
 
+**One leg by Summary's foot** (DESIGN 2.12, R13-8; the vector the trip-costs tests pin): 175.0 mi, 32 mpg, $3.098 → 175.0 ÷ 32 = 5.46875, rounded to a tenth, **5.5 gal** → 5.5 × $3.098 = $17.039, rounded to the cent, **$17.04** (1,704 cents, not the 1,694 that multiplying the unrounded 5.46875 gal would give).
+
 **The times** (E25: each day starts at 8:00 AM in the zone it starts from; every stop is a flexible stop timed forward, so its time is "about", it has no Arrive row, and its Leave rows read "Day start" or "No fixed arrival"; DESIGN 4.4, one instant, one row). Sandpoint has no stop length (`"dwellMin": 0` in the fixture), so it has no Leave row: the drive to Spokane follows its module. Libby is day 2's only stop with time spent at it (15 min).
 
 | Day | Row | Time |

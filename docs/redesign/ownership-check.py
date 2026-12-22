@@ -82,11 +82,16 @@ Z_FILES=[S+'IterFeatures/Map/MapSession+Camera.swift',S+'IterFeatures/Map/Camera
 p1z={k:v for k,v in p1d.items() if k!='Y'}
 p1z['M1']=(p1d['M1'][0],p1d['M1'][1]+Z_FILES)
 p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift'])
-p1z['Jobs']=(['scripts/*.sh','TESTING.md'],[])
+# Jobs merged (55c987f9). Rmguard (redesign-rmguard) holds the three scripts with deletes and TESTING.md; the trip-costs team's G13
+# holds scripts/test-ios-package.sh, and its one TESTING.md line lands after Rmguard merges.
+RMGUARD=['scripts/updater-e2e.sh','scripts/render.sh','scripts/release.sh','TESTING.md']
+p1z['Rmguard']=(RMGUARD,[])
+p1z['TC-G13']=(['scripts/test-ios-package.sh'],[])
+p1z['TC-G10G12']=([S+'IterScreens/Panel/Support/PlaceModules.swift'],[])   # grants G10 and G12, separate commits
 # Snapflake merged (cb3c652a); Find-race takes its test support and the Find folders.
 p1z['FindRace']=([T+'IterScreensTests/Support/**',S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'],[])
 if 'F1' in p1z: p1z['F1']=(p1z['F1'][0],p1z['F1'][1]+[S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'])   # F1 has finished
-if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+['scripts/*.sh','TESTING.md'])
+if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+RMGUARD+['scripts/test-ios-package.sh'])
 check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Support/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
@@ -112,6 +117,7 @@ p2r={
  'E1':(E1_FILES,[]),   # R9-3, if not already merged in wave D
  'E2':([S+'IterFeatures/App/AppContainer+Live.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift'],[]),   # R9-4
  'T':(['scripts/**','Rig/**'],[]),
+ 'TC-G10G12':([S+'IterScreens/Panel/Support/PlaceModules.swift'],[]),   # grants G10 and G12
  'R':([S+'IterSources/Providers/ProviderProtocols.swift',S+'IterSourcesLive/Apple/MapKitDirections.swift',S+'IterGo/Engine/GoEngine.swift',S+'IterGo/ETA/ETARefresher.swift',
        T+'IterSourcesLiveTests/Apple/MapKitTests.swift',T+'IterSourcesTests/RoutePreferencesTests.swift'],[]),   # R12-1
 }

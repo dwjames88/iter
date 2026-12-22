@@ -1653,10 +1653,15 @@ def summary_content(s, x, y, w, mac=False, bottom=10000):
         s.text(x + m + 12, y + rowh / 2 + fs * 0.35, "Lodge at Whitefish Lake · 1 night", size=fs)
         s.text(x + w - m - 12, y + rowh / 2 + fs * 0.35, "$189.00", size=fs, weight=600, anchor="end")
         y += rowh + (16 if mac else 24)
-    foot = (("Fuel = each leg's distance ÷ 32 mpg × that leg's price, rounded to the cent", "per leg; days and the trip add the rounded legs.",
+    # The foot in the ruled words (DESIGN 2.12, R13-8): the gallons are rounded to a tenth before the price is applied.
+    foot = (("Fuel = each leg's gallons × that leg's price, rounded to the cent. Gallons =",
+             "the leg's distance ÷ 32 mpg, rounded to a tenth. Days and the trip add the",
+             "rounded legs; a leg with no price makes its day's and the trip's fuel '–'.",
              "Source: U.S. Energy Information Administration, published Tue, Jun 8", "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.")
             if mac else
-            ("Fuel = each leg's distance ÷ 32 mpg × that leg's", "price, rounded to the cent per leg; days and the trip", "add the rounded legs.",
+            ("Fuel = each leg's gallons × that leg's price,", "rounded to the cent. Gallons = the leg's distance",
+             "÷ 32 mpg, rounded to a tenth. Days and the trip add", "the rounded legs; a leg with no price makes its",
+             "day's and the trip's fuel '–'.",
              "Source: U.S. Energy Information Administration,", "published Tue, Jun 8", "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy."))
     for line in foot:
         if y > bottom:
