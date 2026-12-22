@@ -1792,15 +1792,39 @@ def iphone_trip_settings():
     s.map_bg(0, 0, 402, 874, seed=4)
     modal_sheet(s, 0, "Trip Settings")
     s.clip_begin(0, 124, 402, 850 - 124)
-    y = form_rows(s, 16, 150, 370, [("Name", "Montana Loop", None), ("Start date", "Sat, Jun 12", None), ("Days", "2", None),
-                                    ("Start place", "Great Falls", "chevron"), ("Folder", "None", "chevron")], title="Trip")
+    # Vehicle and fuel first, so Your price is on the first screen (DESIGN 2.13, R15-2); then Trip, Each day (Route, Lodging and
+    # Shown in follow below the first screen).
+    y = form_rows(s, 16, 150, 370, [("Vehicle", "2023 Toyota Camry LE/SE", "chevron"), ("Economy", "Combined", "chevron"),
+                                    ("Fuel range check", "", "toggle-off"), ("Fuel grade", "Regular", "chevron"),
+                                    ("Your price", "Add", "field")], title="Vehicle and fuel",
+                  foot="Regional averages: EIA Rocky Mountain, week of Jun 7")
+    y = form_rows(s, 16, y, 370, [("Name", "Montana Loop", None), ("Start date", "Sat, Jun 12", None), ("Days", "2", None),
+                                  ("Start place", "Great Falls", "chevron"), ("Folder", "None", "chevron")], title="Trip")
     y = form_rows(s, 16, y, 370, [("Day start", "8:00 AM", None), ("Different start on a day", "", "chevron"),
                                   ("Latest arrival", "", "toggle-off"), ("Driving limit", "8 h", None),
                                   ("Drive into a new area", "Morning Of", "chevron")], title="Each day")
-    y = form_rows(s, 16, y, 370, [("Vehicle", "2023 Toyota Camry LE/SE", "chevron"), ("Economy", "Combined", "chevron"),
-                                  ("Fuel grade", "Regular", "chevron"), ("Your price", "Add", "field")], title="Vehicle and fuel",
-                  foot="Regional averages: EIA Rocky Mountain, week of Jun 7")
     s.clip_end()
+    phone_chrome(s, time="7:30")
+    return s
+
+
+def iphone_vehicle_chooser():
+    """Frame 21: the trip's vehicle chooser, pushed from Summary's Vehicle row or the Costs bar's Choose Vehicle (DESIGN 2.12, R14-10,
+    R15-8): a tap on a row chooses this trip's vehicle, the chosen one marked; each row has its own visible Edit, which pushes that
+    vehicle's form; Add Vehicle under the rows. The Montana sample's Garage holds one vehicle."""
+    s = phone("iPhone · the trip's vehicle chooser, from Summary · the Montana sample")
+    s.map_bg(0, 0, 402, 874, seed=4)
+    sheet(s, 62, large=True)
+    sheet_nav(s, 62, title="Vehicle", trailing=())
+    y = 150
+    s.rect(16, y, 370, 72, fill=FILL, r=14)
+    s.icon("check", 40, y + 36, 14, ACCENT)                      # the chosen vehicle, marked
+    s.text(64, y + 30, "2023 Toyota Camry LE/SE", size=17, weight=600)
+    s.text(64, y + 52, "32 mpg combined · Regular", size=13, fill=SEC)
+    s.line(294, y + 14, 294, y + 58, stroke=HAIR)                  # the row's target ends here; Edit is its own
+    s.button(306, y + 14, 68, 44, "Edit", size=15, weight=500)
+    y += 92
+    s.button(16, y, 150, 44, "Add Vehicle", icon="plus", size=15, weight=600)
     phone_chrome(s, time="7:30")
     return s
 
@@ -1826,6 +1850,7 @@ SCREENS = [
     ("18-iphone-garage-vehicle", iphone_garage_vehicle),
     ("19-iphone-trip-settings", iphone_trip_settings),
     ("20-iphone-trip-mixed-prices", iphone_trip_road_mixed),
+    ("21-iphone-vehicle-chooser", iphone_vehicle_chooser),
 ]
 
 

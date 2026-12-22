@@ -122,11 +122,11 @@ struct EIARSSTests {
         #expect(try EIAFixture.data("rss-oversized.xml").count == EIAMapping.maxBodyBytes + 1)
     }
 
-    @Test func aWeekIsBelievedFromItsMondayTo35DaysAfter() throws {
+    @Test func aWeekIsBelievedFromItsMondayThroughDay35() throws {
         let file = EIAFixture.rss
         #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2026-12-14T00:00:00Z")).count == 30)
-        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T00:00:00Z")).count == 30)
-        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T00:00:01Z")).isEmpty)
+        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T23:59:59Z")).count == 30)   // the last second of day 35
+        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-19T00:00:00Z")).isEmpty)
         #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2026-12-13T23:59:59Z")).isEmpty)
     }
 }
@@ -258,6 +258,7 @@ struct EIAFieldTests {
         #expect(d.licence == LicenceTag(key: LicenceKey.eia, mayStore: true))
         #expect(d.cacheTTL == .seconds(7 * 86_400))
         #expect(d.policy.maxRetries == 0)
+        #expect(d.policy.maxBodyBytes == 131_072 && d.policy.maxBodyBytes == EIAMapping.maxBodyBytes)
         #expect(d.termsURL == URL(string: "https://www.eia.gov/about/copyrights_reuse.php"))
         #expect(Attribution.text(for: LicenceKey.eia)?.short == "Source: U.S. Energy Information Administration")
     }
@@ -271,11 +272,13 @@ struct EIAProviderTests {
     struct Rig {
         let http = StubHTTPClient()
         let clock: ManualSourceClock
+        let lines = EIALogLines()
         let provider: EIAFuelPriceProvider
 
         init(at now: Date) {
             clock = ManualSourceClock(now: now)
-            provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock)
+            provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock,
+                                            report: { [lines] in lines.append($0) })
         }
     }
 
@@ -283,8 +286,8 @@ struct EIAProviderTests {
         let p = EIAFuelPriceProvider(http: StubHTTPClient(), cache: InMemoryBlobCache())
         let monday = EIAFixture.week, failed = Self.tuesday
         #expect(p.shouldFetch(newestWeek: nil, lastFailure: nil, lastOffline: nil, now: failed))
-        #expect(!p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400)))
-        #expect(p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400 + 1)))
+        #expect(!p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400 - 1)))
+        #expect(p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400)))
         #expect(!p.shouldFetch(newestWeek: nil, lastFailure: failed, lastOffline: nil, now: failed.addingTimeInterval(6 * 3600 - 1)))
         #expect(p.shouldFetch(newestWeek: nil, lastFailure: failed, lastOffline: nil, now: failed.addingTimeInterval(6 * 3600)))
         #expect(!p.shouldFetch(newestWeek: nil, lastFailure: nil, lastOffline: failed, now: failed.addingTimeInterval(59)))
@@ -303,14 +306,14 @@ struct EIAProviderTests {
         #expect(r.http.requests.map(\.method) == ["GET"])
     }
 
-    @Test func aWeekIsCurrentUntilSevenDaysAfterItsMonday() async throws {
+    @Test func aNewerWeekIsDueAtMondayMidnightUTC() async throws {
         let r = Rig(at: Self.tuesday)
         r.http.on(urlContaining: EIAFixture.rss, reply: .ok(try EIAFixture.data(EIAFixture.rss)))
         _ = await r.provider.prices(for: .regular)
-        r.clock.set(w4ISODate("2026-12-21T00:00:00Z"))
+        r.clock.set(w4ISODate("2026-12-20T23:59:59Z"))
         #expect(await r.provider.prices(for: .regular).count == 19)
         #expect(r.http.requests.count == 1)
-        r.clock.set(w4ISODate("2026-12-21T00:00:01Z"))
+        r.clock.set(w4ISODate("2026-12-21T00:00:00Z"))
         #expect(await r.provider.prices(for: .regular).count == 19)
         #expect(r.http.requests.count == 2)
     }
@@ -416,13 +419,145 @@ struct EIAProviderTests {
         #expect(after.count == 19 && r.http.requests.count == 3)
     }
 
-    @Test func aTimeoutStartsTheSixHourWait() async throws {
+    @Test func aTimeoutWaitsAMinute() async throws {
+        // Before or after connecting: the transport throws the same timeout, and no answer arrived.
         let r = Rig(at: Self.tuesday)
         r.http.on(urlContaining: EIAFixture.rss, reply: .error(.timedOut), .ok(try EIAFixture.data(EIAFixture.rss)))
+        let timedOut = await r.provider.prices(for: .regular)
+        r.clock.advance(by: .seconds(59))
+        let at59 = await r.provider.prices(for: .regular)
+        #expect(timedOut.isEmpty && at59.isEmpty && r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        let at60 = await r.provider.prices(for: .regular)
+        #expect(at60.count == 19 && r.http.requests.count == 2 && r.lines.all.isEmpty)
+    }
+
+    @Test func aCancelOfTheAttemptItselfLeavesNoWait() async throws {
+        // Nothing in the provider cancels its attempt today; this pins the branch kept for a caller that will.
+        let r = Rig(at: Self.tuesday)
+        r.http.on({ _ in Task.isCancelled }, reply: .error(.cancelled))       // what a request from a cancelled task gets
+        r.http.on(urlContaining: EIAFixture.rss, reply: .ok(try EIAFixture.data(EIAFixture.rss)))
+        let provider = r.provider
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }                            // cancelled before it asks, so always the same path
+            return await provider.attempt(for: .regular)
+        }.value
+        let next = await provider.prices(for: .regular)                       // at once, no time passed
+        #expect(cancelled.isEmpty && next.count == 19 && r.http.requests.count == 2 && r.lines.all.isEmpty)
+    }
+
+    @Test func aCancelFromTheSystemWaitsAMinute() async throws {
+        // A cancel the provider did not ask for (an authentication challenge the session cancels, a limiter waiter dropped) is
+        // no answer: re-costing on every keystroke while it keeps happening asks at most once a minute.
+        let r = Rig(at: Self.tuesday)
+        r.http.on(urlContaining: EIAFixture.rss, reply: .error(.cancelled))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        r.clock.advance(by: .seconds(59))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        #expect(r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        #expect(r.http.requests.count == 2 && r.lines.all.isEmpty)
+    }
+
+    @Test func aFailureWithNoStatusWaitsAMinuteAndAStatusSixHours() async throws {
+        // `SourceError.wrap` turns a URLError with no HTTP status (a captive portal's certificate failure, -1200) into
+        // `.http(status: -1)`: no answer arrived. A status EIA's server sent is an answer.
+        let r = Rig(at: Self.tuesday)
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: .error(.http(status: -1, excerpt: "-1200")), .status(503), .ok(try EIAFixture.data(EIAFixture.rss)))
+        let noStatus = await r.provider.prices(for: .regular)
+        r.clock.advance(by: .seconds(59))
+        let at59 = await r.provider.prices(for: .regular)
+        #expect(noStatus.isEmpty && at59.isEmpty && r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        let at60 = await r.provider.prices(for: .regular)                     // the server answers 503
+        r.clock.advance(by: .seconds(6 * 3600 - 1))
+        let inside = await r.provider.prices(for: .regular)
+        #expect(at60.isEmpty && inside.isEmpty && r.http.requests.count == 2)
+        r.clock.advance(by: .seconds(1))
+        let after = await r.provider.prices(for: .regular)
+        #expect(after.count == 19 && r.http.requests.count == 3)
+        #expect(r.lines.all == ["EIA gas_diesel_rss.xml: no HTTP status, URLError -1200", "EIA gas_diesel_rss.xml: HTTP 503"])
+    }
+
+    @Test func aFailureWithNoStatusIsLoggedOncePerCodePerLaunch() async throws {
+        // A captive portal fails the same way a minute apart: one line per distinct code, not one per attempt. A status the
+        // server sent is logged every time it is the answer.
+        let r = Rig(at: Self.tuesday)
+        func noStatus(_ excerpt: String?) -> StubHTTPClient.Reply { .error(.http(status: -1, excerpt: excerpt)) }
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: noStatus("-1200"), noStatus("-1200"), noStatus("-1202"), noStatus("not a code"), noStatus(nil), .status(503), .status(503))
+        for _ in 0..<5 {                                                      // five failures with no status, a minute apart
+            _ = await r.provider.prices(for: .regular)
+            r.clock.advance(by: .seconds(60))
+        }
+        _ = await r.provider.prices(for: .regular)                            // 503
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // 503 again
+        #expect(r.http.requests.count == 7)
+        #expect(r.lines.all == [
+            "EIA gas_diesel_rss.xml: no HTTP status, URLError -1200",
+            "EIA gas_diesel_rss.xml: no HTTP status, URLError -1202",
+            "EIA gas_diesel_rss.xml: no HTTP status",
+            "EIA gas_diesel_rss.xml: HTTP 503",
+            "EIA gas_diesel_rss.xml: HTTP 503",
+        ])
+    }
+
+    @Test func eachUnusableAnswerLeavesOneLineNamingTheFileAndTheKind() async throws {
+        let r = Rig(at: w4ISODate("2026-12-22T16:00:00Z"))
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: .status(503), .ok(try EIAFixture.data("rss-next-week-regular-broken.xml")), .status(429), .error(.timedOut),
+                  .ok(try EIAFixture.data("rss-truncated.xml")))
+        r.http.on(urlContaining: "_epmm_", reply: .ok(try EIAFixture.data("midgrade-truncated.htm")))
+        _ = await r.provider.prices(for: .regular)                            // HTTP 503
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // a 200 whose regular block does not parse; diesel does
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // 429: an answer, so the 6 hours
+        r.clock.advance(by: .seconds(6 * 3600 - 1))
         _ = await r.provider.prices(for: .regular)
+        #expect(r.http.requests.count == 3)
+        r.clock.advance(by: .seconds(1))
+        _ = await r.provider.prices(for: .regular)                            // a timeout: no answer, no line
         r.clock.advance(by: .seconds(60))
-        let later = await r.provider.prices(for: .regular)
-        #expect(later.isEmpty && r.http.requests.count == 1)
+        _ = await r.provider.prices(for: .regular)                            // a 200 cut short: one line for both grades
+        _ = await r.provider.prices(for: .midgrade)                           // a 200 cut short
+        #expect(r.http.requests.count == 6)
+        #expect(r.lines.all == [
+            "EIA gas_diesel_rss.xml: HTTP 503",
+            "EIA gas_diesel_rss.xml: no regular figures parsed",
+            "EIA gas_diesel_rss.xml: rate limited",
+            "EIA gas_diesel_rss.xml: no regular, diesel figures parsed",
+            "EIA pet_pri_gnd_a_epmm_pte_dpgal_w.htm: no midgrade figures parsed",
+        ])
+    }
+
+    @Test func aBodyOverTheCapIsUnusableAndWaitsSixHours() async throws {
+        // Through the real `SourceHTTP` and the registered cap. `RecordingTransport` implements only `data(for:)`, so the layer's
+        // own capped default (`HTTPTransport.data(for:maxBodyBytes:)`) refuses the 131,073-byte file with the layer's own error.
+        let oversized = try EIAFixture.data("rss-oversized.xml")
+        let clock = ManualSourceClock(now: Self.tuesday)
+        let probe = SourceHTTP(transport: RecordingTransport(body: oversized), clock: clock, userAgent: .current, jitter: { 1 })
+        await #expect(throws: SourceError.decoding("response body is larger than 131072 bytes")) {
+            _ = try await probe.send(.get(EIAFuelPriceProvider.url(for: .regular), from: SourceCatalogue.eiaRetailFuel))
+        }
+        let transport = RecordingTransport(body: oversized)
+        let http = SourceHTTP(transport: transport, clock: clock, userAgent: .current, jitter: { 1 })
+        let lines = EIALogLines()
+        let provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock,
+                                            report: { lines.append($0) })
+        let refused = await provider.prices(for: .regular)
+        clock.advance(by: .seconds(60))                                       // an unusable answer, not "no answer": no try after a minute
+        let atAMinute = await provider.prices(for: .regular)
+        clock.advance(by: .seconds(6 * 3600 - 61))
+        let inside = await provider.prices(for: .regular)
+        #expect(refused.isEmpty && atAMinute.isEmpty && inside.isEmpty && transport.requests.count == 1)
+        clock.advance(by: .seconds(1))                                        // 6 hours on: one more try, refused again
+        let after = await provider.prices(for: .regular)
+        #expect(after.isEmpty && transport.requests.count == 2)
+        #expect(lines.all.count == 2 && lines.all.allSatisfy { $0.hasPrefix("EIA gas_diesel_rss.xml: ") })   // one per refusal, by file
     }
 
     @Test func anAreaTheNewFileLacksKeepsItsLastFigureAndWeek() async throws {
@@ -466,6 +601,15 @@ struct EIAProviderTests {
         #expect(UserAgent.configuredContact.isEmpty)
         #expect(request.value(forHTTPHeaderField: "User-Agent")?.contains("@") == false)
     }
+}
+
+/// The lines a provider would log, kept for a test.
+final class EIALogLines: Sendable {
+    private let lines = Mutex<[String]>([])
+
+    var all: [String] { lines.withLock { $0 } }
+
+    func append(_ line: String) { lines.withLock { $0.append(line) } }
 }
 
 /// Answers every request with one body and keeps each request as sent.

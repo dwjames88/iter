@@ -92,12 +92,13 @@ p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift']+V2_GRANTED)
 RMGUARD=['scripts/updater-e2e.sh','scripts/render.sh','scripts/release.sh','TESTING.md']
 p1z['Rmguard']=(RMGUARD,[])
 p1z['TC-G13']=(['scripts/test-ios-package.sh'],[])
+p1z['TC-G20']=([S+'IterModel/PrivateStayField.swift',T+'IterModelTests/PrivateStayFieldTests.swift'],[])   # may land before V6
 p1z['TC-G10G12']=([S+'IterScreens/Panel/Support/PlaceModules.swift'],[])   # grants G10 and G12, separate commits
 # Snapflake merged (cb3c652a); Find-race takes its test support and the Find folders.
 p1z['FindRace']=([T+'IterScreensTests/Support/**',S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'],V2_GRANTED)
 if 'F1' in p1z: p1z['F1']=(p1z['F1'][0],p1z['F1'][1]+[S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'])   # F1 has finished
 if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+RMGUARD+['scripts/test-ios-package.sh'])
-check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
+check('PHASE 1, wave D after Y', p1z, [S+'IterModel/PrivateStayField.swift',T+'IterModelTests/PrivateStayFieldTests.swift']+[f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Support/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
  'C':([S+'IterFeatures/Conditions/**',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Support/Place*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Conditions/**',T+'IterFeaturesTests/Conditions/**',T+'IterScreensTests/Conditions/**'],[]),
@@ -118,29 +119,31 @@ p2r={
  'TC7':([S+'IterModel/Trip.swift',S+'IterStore/Schema/**',S+'IterStore/Mapping/RecordMapping.swift',S+'IterStore/Documents/ITERFileV2.swift',S+'IterStore/Repositories/TripRepository.swift',T+'IterStoreTests/Migration/**'],[]),
  'TC8':([S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/Support/HomeParts.swift'],
         [S+'IterScreens/Panel/TripView.swift']),   # TripView.swift: TL first, merged, then TC8 (a hand-over, R14-1)
- 'B2':([S+'IterFeatures/Build/**',T+'IterFeaturesTests/Build/**',T+'IterScreensTests/Panel/PanelScreenTests.swift'],[]),   # the Friday lines
+ 'B2':([S+'IterFeatures/Build/**',T+'IterFeaturesTests/Build/**'],[]),
  'J':([S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/Preferences.swift',S+'IterFeatures/App/LaunchOptions.swift',S+'IterFeatures/App/PanelPathSplit.swift',
         S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelModels.swift',S+'IterShell/**','iOS/Sources/Shell2/**','Mac/Sources/Shell2/**',
         'iOS/Sources/Settings/**','Mac/Sources/Settings/**','Packages/Iter/Package.swift',T+'IterFeaturesTests/App/**',T+'IterShellTests/**',
         'Tests/Hosted/Mac/Shell2*','Tests/Hosted/iOS/Shell2/**',T+'IterScreensTests/Panel/PanelRoutes*.swift','Tests/Hosted/Mac/CostsHostTests.swift','Tests/Hosted/iOS/CostsHostTests.swift'],
        [T+'IterFeaturesTests/App/EIAWiringTests.swift']),
- 'K':([S+'IterUI/Timeline/**',T+'IterUITests/**'],[T+'IterUITests/FactPairs*']),   # split from J (R14-1); G9's test excepted
+ 'K':([S+'IterUI/Timeline/**',T+'IterUITests/**',T+'IterScreensTests/Panel/PanelScreenTests.swift','Design/tokens.json','Design/TOKENS.md',S+'IterUI/Tokens/IterColor.swift'],[T+'IterUITests/FactPairs*']),   # split from J (R14-1); G9's test excepted; PanelScreenTests.swift: K first, then J (Friday lines) and TL (timeline lines) in either order (ruling 18), a sequenced hand-on
  'TL':([S+'IterScreens/Panel/Support/TripTimeline.swift',S+'IterScreens/Panel/TripView.swift',T+'IterScreensTests/Panel/TripTimeline*.swift','Design/snapshots/redesign/screens/k5-*'],[]),
  'E1':(E1_FILES,[]),   # R9-3, if not already merged in wave D
  'E2':([S+'IterFeatures/App/AppContainer+Live.swift',S+'IterFeatures/App/AppWiring.swift',S+'IterFeatures/App/AppContainer.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',
         'Tests/Hosted/Mac/BundledDataTests.swift','Tests/Hosted/iOS/BundledDataTests.swift'],[]),   # R9-4; widened (R14-1)
  'T':(['scripts/**','Rig/**','docs/redesign/RIG.md','TESTING.md',S+'IterFeatures/Sample/**',T+'IterFeaturesTests/Sample/**','iOS/Sources/App/IterIOSApp.swift','Mac/Sources/App/AppShell.swift',
-       'Tests/Hosted/Mac/RigSentinelTests.swift','Tests/Hosted/iOS/RigSentinelTests.swift'],[]),   # widened (R14-1); one line each in the two app files
+       'Tests/Hosted/Mac/RigSentinelTests.swift','Tests/Hosted/iOS/RigSentinelTests.swift'],[]),
+ 'HT':(['Tests/Hosted/Mac/CostsHandChecks*','Tests/Hosted/iOS/CostsHandChecks*'],[]),   # after TC8 (ruling 14 (c))   # widened (R14-1); one line each in the two app files
  'TC-G10G12':([S+'IterScreens/Panel/Support/PlaceModules.swift'],[]),   # grants G10 and G12
- 'TC-G14-G18':([S+'IterAI/FoundationModelsLanguageModel.swift',S+'IterPlan/Live/OfflineETA.swift',S+'IterPlan/Live/PathGeometry.swift',S+'IterDiscovery/DiscoveryNames.swift',
+ 'TC-G14-G18':([S+'IterAI/FoundationModelsLanguageModel.swift',S+'IterPlan/Live/OfflineETA.swift',S+'IterPlan/Live/PolylineProjection.swift',S+'IterPlan/Live/Leg+Split.swift',S+'IterPlan/Live/DetourEstimate.swift',S+'IterDiscovery/DiscoveryNames.swift',
                 S+'IterSources/Providers/PointOfInterestSearching.swift',S+'IterSourcesLive/Apple/MapKitCategorySearch.swift',T+'IterSourcesLiveTests/Apple/MapKitCategorySearchTests.swift',
-                S+'IterFeatures/Conditions/ConditionsModel.swift',S+'IterFeatures/Conditions/ConditionsDerivation.swift'],[]),   # grants G14 to G18 (R14-4, R14-6)
+                S+'IterFeatures/Conditions/ConditionsModel.swift',S+'IterFeatures/Conditions/ConditionsDerivation.swift',
+                S+'IterPlan/Schedule/Scheduler.swift']+[S+'IterModel/PrivateStayField.swift',T+'IterModelTests/PrivateStayFieldTests.swift'],[]),   # grants G14 to G20 (R14-4, R14-6, R15-7); G19's Build caller lands before B2 starts, inside B2's folder
  'TC9-author':([S+'IterTripAI/**',T+'IterTripAITests/**',S+'IterFeatures/TripAI/**',T+'IterFeaturesTests/TripAI/**',S+'IterScreens/TripAI/**',T+'IterScreensTests/TripAI/**','Design/snapshots/redesign/tripai/**'],[]),   # G2 widened (W1)
  'R':([S+'IterSources/Providers/ProviderProtocols.swift',S+'IterSourcesLive/Apple/MapKitDirections.swift',S+'IterGo/Engine/GoEngine.swift',S+'IterGo/ETA/ETARefresher.swift',
        T+'IterSourcesLiveTests/Apple/MapKitTests.swift',T+'IterSourcesTests/RoutePreferencesTests.swift',
-       'iOS/Sources/Go/GoController.swift',S+'IterFeatures/Go/StoreRunPersistence.swift',T+'IterGoTests/GoRoutePreferencesTests.swift',T+'IterFeaturesTests/Go/IdleWidgetSnapshotTests.swift'],[]),   # R12-1; widened (R14-1; the Go test file's name is the worker's)
+       'iOS/Sources/Go/GoController.swift',S+'IterFeatures/Go/StoreRunPersistence.swift',S+'IterGo/Engine/GoTripInput.swift',S+'IterFeatures/Go/GoTripInputBuilder.swift',T+'IterGoTests/GoRoutePreferencesTests.swift',T+'IterFeaturesTests/Go/IdleWidgetSnapshotTests.swift'],[]),   # R12-1; widened (R14-1; the Go test file's name is the worker's)
 }
-new2r=['Tests/Hosted/Mac/BundledDataTests.swift','Tests/Hosted/iOS/CostsHostTests.swift',T+'IterGoTests/GoRoutePreferencesTests.swift',T+'IterFeaturesTests/Go/IdleWidgetSnapshotTests.swift',T+'IterScreensTests/Panel/TripTimelineRowsTests.swift',T+'IterSourcesTests/RoutePreferencesTests.swift',T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
+new2r=[S+'IterPlan/Live/PolylineProjection.swift',S+'IterPlan/Live/Leg+Split.swift',S+'IterPlan/Live/DetourEstimate.swift','Tests/Hosted/iOS/CostsHandChecksTests.swift',S+'IterModel/PrivateStayField.swift',T+'IterModelTests/PrivateStayFieldTests.swift']+['Tests/Hosted/Mac/BundledDataTests.swift','Tests/Hosted/iOS/CostsHostTests.swift',T+'IterGoTests/GoRoutePreferencesTests.swift',T+'IterFeaturesTests/Go/IdleWidgetSnapshotTests.swift',T+'IterScreensTests/Panel/TripTimelineRowsTests.swift',T+'IterSourcesTests/RoutePreferencesTests.swift',T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
 check('WAVE 2R', p2r, new2r, [])
 # Phase 3, the Maps functions, with the trip-costs team's TC9 and TC10.
 p3={
