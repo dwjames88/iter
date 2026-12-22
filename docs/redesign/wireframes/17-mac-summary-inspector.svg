@@ -55,7 +55,7 @@
 <text x="852" y="116" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle and Price</text>
 <rect x="852" y="124" width="416" height="128" rx="10" fill="#ededed"/>
 <text x="864" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle</text>
-<text x="1242" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry · 32 mpg combined</text>
+<text x="1242" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE · 32 mpg combined</text>
 <path d="M1254.5,135.0 L1257.5,138.0 L1254.5,141.0" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="864" y1="152" x2="1268" y2="152" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <rect x="864" y="156" width="392" height="20" rx="7" fill="#e2e2e2"/>
@@ -132,10 +132,11 @@
 <rect x="852" y="628" width="416" height="28" rx="10" fill="#ededed"/>
 <text x="864" y="645.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Lodge at Whitefish Lake · 1 night</text>
 <text x="1256" y="645.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">$189.00</text>
-<text x="852" y="672" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel = each leg's distance ÷ 32 mpg × that leg's price, rounded to the cent</text>
-<text x="852" y="686" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">per leg; days and the trip add the rounded legs.</text>
-<text x="852" y="700" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Source: U.S. Energy Information Administration, published Tue, Jun 8</text>
-<text x="852" y="714" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.</text>
+<text x="852" y="672" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Fuel = each leg's gallons × that leg's price, rounded to the cent. Gallons =</text>
+<text x="852" y="686" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">the leg's distance ÷ 32 mpg, rounded to a tenth. Days and the trip add the</text>
+<text x="852" y="700" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">rounded legs; a leg with no price makes its day's and the trip's fuel '–'.</text>
+<text x="852" y="714" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Source: U.S. Energy Information Administration, published Tue, Jun 8</text>
+<text x="852" y="728" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.</text>
 </g>
 <text x="324" y="35" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="700" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Montana Loop</text>
 <rect x="1236" y="12" width="36" height="36" rx="18" fill="#fafafa" stroke="#c9c9c9" stroke-width="1"/>
