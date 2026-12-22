@@ -1,0 +1,108 @@
+{
+  "formatVersion": 2,
+  "exportedAt": "2026-12-22T05:30:00.000Z",
+  "kind": "library",
+  "places": [
+    {
+      "id": "C6000000-0000-4000-8000-000000000001",
+      "name": "Prairie Pullout Lookout",
+      "locality": "Sample County, MT",
+      "coordinate": {
+        "latitude": 47.2201,
+        "longitude": -109.4102
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "landscape",
+      "bestLight": [
+        "sunset"
+      ],
+      "blurb": "",
+      "notes": "Invented.",
+      "popularity": 50,
+      "tags": [],
+      "origin": "user",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "sources": []
+    },
+    {
+      "id": "C6000000-0000-4000-8000-000000000003",
+      "name": "Hollow Pine Lodge (invented) 🌲",
+      "locality": "Sample County, MT",
+      "coordinate": {
+        "latitude": 46.8822,
+        "longitude": -110.3604
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "forest",
+      "bestLight": [
+        "blueHour"
+      ],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "appleMaps",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "externalID": "FIXTURE-MAPITEM-0007",
+      "sources": []
+    }
+  ],
+  "trips": [
+    {
+      "id": "C6000000-0000-4000-8000-000000000201",
+      "name": "Never Priced (fixture)",
+      "startDay": "2027-08-01",
+      "dayCount": 2,
+      "notes": "",
+      "transferTimings": {},
+      "stops": [
+        {
+          "id": "C6000000-0000-4000-8000-000000000301",
+          "placeID": "C6000000-0000-4000-8000-000000000001",
+          "dayIndex": 0,
+          "session": "goldenEvening",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "isSkipped": false
+          }
+        },
+        {
+          "id": "C6000000-0000-4000-8000-000000000302",
+          "placeID": "C6000000-0000-4000-8000-000000000003",
+          "dayIndex": 1,
+          "session": "night",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "lodging",
+          "costs": {
+            "isSkipped": false
+          }
+        }
+      ],
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "timeZonePolicy": "spot",
+      "costs": {
+        "avoidHighways": false,
+        "avoidTolls": false,
+        "dayStartOverrides": {}
+      }
+    }
+  ]
+}
