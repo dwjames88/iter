@@ -12,15 +12,16 @@ import IterModel
 /// that is Evening Before is listed, a Morning day is not. The transfer into day index 2 is Morning, so the list is
 /// `{"1", "3", "4"}`; day index 0 is the first day and has no transfer.
 ///
-/// "Day 2" in the brief is read as the INDEX the accessor takes, `trip.transferTiming(intoDay: 2)`: the transfer into the
-/// third calendar day. If it meant the second calendar day (index 1), only the numbers 1 and 2 swap in the document and below.
+/// The keys are day indexes written as strings, as V6-FIELDS.md "Transfer timings in a file" says: "1" is the second day,
+/// day 0 is never listed, and a V6 writer lists every arriving day that is not Morning Of whatever the default. So the key "2"
+/// is `trip.transferTiming(intoDay: 2)`, the transfer into the third calendar day, and it is the one Morning day here.
 ///
 /// A build without V6 reads the per-day list and ignores `costs`, and so ignores the default. The per-day timings are what
 /// today's scheduler reads (`Scheduler.swift:174`, `LiveSchedule.swift:248`, `BuildRowFactory.swift:70` all call
 /// `Trip.transferTiming(intoDay:)`), so the trip behaves as it did on the day it was written.
 @MainActor
 @Suite("Today's build reads a trip whose V6 default is Evening Before")
-struct TodaysBuildReadsAnEveningBeforeDefaultTests {
+struct PreV6ReadsAnEveningBeforeDefaultTests {
     nonisolated static let documentPath = "documents/v6-shaped/trip-with-evening-before-default.iter"
     /// Arriving-day indexes that are Evening Before, i.e. the days that are listed.
     nonisolated static let listedDays = [1, 3, 4]

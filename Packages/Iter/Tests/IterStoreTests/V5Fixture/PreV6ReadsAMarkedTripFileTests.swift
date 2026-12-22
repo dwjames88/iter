@@ -20,7 +20,7 @@ import IterModel
 /// This file is self-contained on purpose: its helpers are private, so a change to another test file cannot break it.
 @MainActor
 @Suite("Today's build reads a shared trip file that carries a withheld marker")
-struct TodaysBuildReadsAMarkedTripFileTests {
+struct PreV6ReadsAMarkedTripFileTests {
     nonisolated static let documentPath = "documents/v6-shaped/shared-trip-with-withheld-marker.iter"
     nonisolated static let withheldNames = ["stop.costs.stayURL", "stop.costs.stayConfirmation", "stop.costs.stayNotes"]
     /// The three stop keys the shared form leaves out: the marker's names without their `stop.costs.` prefix.
