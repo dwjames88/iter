@@ -27,12 +27,22 @@ struct TimelineItem: Identifiable {
 
     /// A Drive row's values. `distance` is the leg's tenths as the model rounded them (6.1). `index` is the drive's place in
     /// `TripCostInputs.drives(layout)`, the order the cost model's per-drive values come in: the lines under the drive (R19-11) are read by it.
+    /// `minutes` is the duration the row shows: the Park time minus the Leave time as displayed for a timed drive, the leg's own rounded minutes
+    /// (`Scheduler.shownMinutes`, the figure the day's Driving adds up) for one the plan gives no time. `leave` and `park` are nil for the latter.
     struct Drive {
-        var leave: Date
-        var park: Date
+        var leave: Date?
+        var park: Date?
+        var minutes: Int
         var distance: TimelineDistance
         var basis: String?
         var index: Int
+
+        /// The two instants the kit's `DriveRow` takes its duration from: the drive's own, or two a duration apart for a drive with no time.
+        var rowInstants: (leave: Date, park: Date) {
+            if let leave, let park { return (leave, park) }
+            let origin = Date(timeIntervalSinceReferenceDate: 0)
+            return (origin, origin.addingTimeInterval(TimeInterval(minutes) * 60))
+        }
     }
 
     enum Kind {
@@ -178,7 +188,8 @@ enum TripTimeline {
         if d.meters != nil {
             if let tenths = d.distanceTenths {
                 let distance = TimelineDistance.tenths(tenths, m.unit == .miles ? .miles : .kilometers)
-                out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: distance, basis: basis(d, locale: locale), index: index))))
+                out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, minutes: Int(TripText.shownSeconds(from: leaveBy, to: arrive) / 60),
+                                                                                  distance: distance, basis: basis(d, locale: locale), index: index))))
             } else {
                 out.append(TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)))
             }

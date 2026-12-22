@@ -221,7 +221,7 @@ enum TimelineLines {
         switch item.kind {
         case .spare(let free, let leaveBy, let zone): return "\(time(free, in: zone)) Spare \(duration(from: free, to: leaveBy, style: .padded))"
         case .leave(let leave): return "\(leave.leaveBy.map { time($0, in: leave.zone) } ?? "–:––") \(leave.title)" + (leave.detail.map { " · " + words($0) } ?? "")
-        case .drive(let d): return "\(duration(from: d.leave, to: d.park)) · \(words(d.distance))" + (d.basis.map { " · " + $0 } ?? "")
+        case .drive(let d): return "\(plain(TimeText.shortDuration(TimeInterval(d.minutes) * 60, style: .standalone, locale: us))) · \(words(d.distance))" + (d.basis.map { " · " + $0 } ?? "")
         case .driveLoading: return "Working out the drive…"
         case .skipped(let name): return "\(name) · Skipped"
         case .park(let park, let next, let zone, _):

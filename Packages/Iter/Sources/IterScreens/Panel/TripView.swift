@@ -99,7 +99,7 @@ public struct TripView: View {
                 HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
                 VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
             }
-            FactPairs(facts, columns: 4)
+            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "header.")
         }
     }
 
@@ -175,7 +175,7 @@ public struct TripView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
                 .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
-            FactPairs(facts, columns: 4)
+            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "day.")
             lightBar(d)
         }
     }
@@ -190,6 +190,7 @@ public struct TripView: View {
                                goldenMorningEnd: m?.sixDegreesUp, goldenEveningStart: e?.sixDegreesDown, sunset: e?.sunset, civilDusk: e?.civilDusk)
         return LightBar(day: day, windows: windows, now: d.date == LocalDay(models.now, in: zone) ? models.now : nil,
                         labels: .sun(sunrise: m?.sunrise, sunset: e?.sunset), summary: lightSummary(d, m, e))
+            .iterProbe("day.lightBar")
     }
 
     private func stopDay(_ s: BuildStop) -> Int? {
@@ -235,7 +236,7 @@ public struct TripView: View {
             .timelineLeg(spoken: leave.spoken)
         case .drive(let d):
             // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
-            DriveRow(leave: d.leave, park: d.park, distance: d.distance, basis: d.basis, spine: s).accessibilityHidden(isSpokenByLeave(items, i))
+            DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, spine: s).accessibilityHidden(isSpokenByLeave(items, i))
         case .driveLoading: DriveRow(spine: s)
         case .skipped(let name): SkippedStopRow(name: name, spine: s)
         case .park(let park, let next, let zone, let hasWalkIn):

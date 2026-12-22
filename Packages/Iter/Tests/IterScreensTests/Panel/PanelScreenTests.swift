@@ -312,7 +312,7 @@ import IterUI
         switch item.kind {
         case .spare(let free, let leaveBy, _): return "\(t(free)) Spare \(TimeText.shortDuration(TripText.shownSeconds(from: free, to: leaveBy), style: .padded, locale: l))"
         case .leave(let leave): return "\(leave.leaveBy.map(t) ?? "–:––") \(leave.title)" + (leave.detail.map { " · " + words($0) } ?? "")
-        case .drive(let d): return "\(TimeText.shortDuration(TripText.shownSeconds(from: d.leave, to: d.park), locale: l)) · \(words(d.distance)) · \(d.basis ?? "")"
+        case .drive(let d): return "\(TimeText.shortDuration(TimeInterval(d.minutes) * 60, locale: l)) · \(words(d.distance)) · \(d.basis ?? "")"
         case .skipped(let name): return "\(name) · Skipped"
         case .driveLoading: return "Working out the drive…"
         case .park(let park, let next, _, _):
@@ -405,7 +405,7 @@ import IterUI
             var drives = 0
             for item in TripTimeline.items(day: day, rows: model.rows, locale: Self.us) {
                 switch item.kind {
-                case .drive(let d): drives += Int(TripText.shownSeconds(from: d.leave, to: d.park) / 60)
+                case .drive(let d): drives += d.minutes
                 case .spare(let free, let leaveBy, _): #expect(TripText.shownSeconds(from: free, to: leaveBy) >= 600, "a spare under 10 min is Tight on the leave row, not a spare row")
                 default: break
                 }
