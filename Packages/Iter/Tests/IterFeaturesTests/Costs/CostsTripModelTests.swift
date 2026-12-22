@@ -46,7 +46,7 @@ import IterSources
                                             opensSummary: false))
         #expect(bar.yourPrice == PriceFieldValue(label: "Your price", text: nil, prompt: "Add", unit: "per gallon", caption: nil,
                                                  showsUseAverages: false, suggestion: nil, gradeNote: nil, spokenLabel: "Gas price",
-                                                 spokenValue: "no price, per gallon"))
+                                                 spokenValue: "none entered, per gallon"))
     }
 
     @Test func montanaHeader() {

@@ -28,16 +28,22 @@ public enum PriceInput {
 /// $10,000,000,000.00, the cost core's `maxCents`: above it the core counts a stay as unpriced, so the field refuses it rather than show
 /// a figure Lodging dashes. nil when refused; the field keeps the old value.
 public enum MoneyInput {
+    /// The largest sum the field takes, in cents: the cost core's `maxCents`. `CostsWords.moneyRangeMessage` says it.
+    public static let maxCents = 1_000_000_000_000
+
     public static func parse(_ text: String, locale: Locale) -> Int? {
-        typedNumber(withoutDollarSign(text), places: 2, locale: locale).flatMap { $0 <= 1_000_000_000_000 ? $0 : nil }
+        typedNumber(withoutDollarSign(text), places: 2, locale: locale).flatMap { $0 <= maxCents ? $0 : nil }
     }
 }
 
 /// The Custom economy as he types it (DESIGN 2.12, 2.13): mpg to one decimal, 1.0 to 200.0, in tenths ("27.5" is 275); nil when refused.
 /// The trip stores `Double(tenths) / 10`, so "27.5 mpg custom" is the figure the arithmetic uses.
 public enum EconomyInput {
+    /// 1.0 to 200.0 mpg, in tenths. `CostsWords.customMPGRangeMessage` says it.
+    public static let tenthsRange = 10...2_000
+
     public static func parse(_ text: String, locale: Locale) -> Int? {
-        typedNumber(text, places: 1, locale: locale).flatMap { (10...2_000).contains($0) ? $0 : nil }
+        typedNumber(text, places: 1, locale: locale).flatMap { tenthsRange.contains($0) ? $0 : nil }
     }
 }
 
