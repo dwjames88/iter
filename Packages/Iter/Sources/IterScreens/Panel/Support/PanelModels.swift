@@ -25,19 +25,37 @@ public final class PanelModels {
     /// The device's own zone: a place whose clock reads differently at that instant says so beside its time (DESIGN 4.1).
     public let deviceZone: TimeZone
 
+    /// The language the cost figures are written in: the shell's (the container's clock format).
+    @ObservationIgnored public let locale: Locale
+    /// The window's undo manager, held weakly: the window owns it. Every cost write this window's models make registers on it (R14-3: an edit is
+    /// undone in the window that made it, never in the key window), so a window gives it here when it has one (`Shell2.adoptUndoManager`) and the
+    /// models already made take it at once.
+    @ObservationIgnored public weak var undoManager: UndoManager? {
+        didSet { for model in costs.values { model.undoManager = undoManager } }
+    }
+
     @ObservationIgnored var builds: [UUID: BuildModel] = [:]
+    /// The trip's cost model, one per open trip in this window, over the container's one store. Dropped when the trip closes.
+    @ObservationIgnored var costs: [UUID: TripCostsModel] = [:]
+    /// How many screens of the trip show cost figures right now; the model is open while there is one.
+    @ObservationIgnored var costsScreens: [UUID: Int] = [:]
+    /// Which cost model each build model was attached to, so `buildModel(for:)` (called at every redraw) attaches once.
+    @ObservationIgnored var attached: [UUID: ObjectIdentifier] = [:]
     @ObservationIgnored var conditions: [UUID: ConditionsModel] = [:]
 
     public init(container: AppContainer, navigator: AppNavigator, find: FindModel? = nil, library: LibraryModel? = nil,
-                recents: RecentSearches? = nil, deviceZone: TimeZone = .autoupdatingCurrent, goSnapshot: GoSnapshot? = nil) {
+                recents: RecentSearches? = nil, deviceZone: TimeZone = .autoupdatingCurrent, goSnapshot: GoSnapshot? = nil,
+                locale: Locale = .current) {
         self.container = container
         self.navigator = navigator
+        self.locale = locale
         let recents = recents ?? container.makeRecentSearches()
         self.recents = recents
         self.find = find ?? container.makeFindModel(recents: recents)
         self.library = library ?? container.makeLibraryModel(timeZone: deviceZone)
         self.deviceZone = deviceZone
         self.goSnapshot = goSnapshot ?? Self.sampleGo(container.options)
+        navigator.tripDidClose = { [weak self] id in self?.tripClosed(id) }
     }
 
     /// The container's clock.
@@ -58,11 +76,65 @@ public final class PanelModels {
 
     /// A trip's model, made on first use with its day selected (`openingDay`): a trip shown by `TripView` always has one, whichever shell opens it.
     public func buildModel(for tripID: UUID) -> BuildModel {
-        if let m = builds[tripID] { return m }
-        let m = container.makeBuildModel(tripID: tripID)
-        m.selectDay(openingDay(of: m, now: now))
-        builds[tripID] = m
+        let m: BuildModel
+        if let existing = builds[tripID] {
+            m = existing
+        } else {
+            m = container.makeBuildModel(tripID: tripID)
+            m.selectDay(openingDay(of: m, now: now))
+            builds[tripID] = m
+        }
+        attachCosts(to: m, trip: tripID)
         return m
+    }
+
+    // MARK: The trip's costs
+
+    /// The trip's cost model, made once while the trip is open, with this window's undo manager over the container's one store; nil with no
+    /// store (every live container, until its saved store arrives), which is no cost screen.
+    public func costsModel(for tripID: UUID) -> TripCostsModel? {
+        if let model = costs[tripID] { return model }
+        guard let model = container.makeTripCostsModel(tripID: tripID, store: container.costsStore, regional: container.regionalPrices,
+                                                       timeZone: deviceZone, locale: locale, undoManager: undoManager) else { return nil }
+        costs[tripID] = model
+        return model
+    }
+
+    /// The plan reads the store's day settings and skipped stops, and hands the cost model its basis, from the moment the model is made and before
+    /// the trip's `open()`. Without a store nothing is attached and the plan is as it was before the costs.
+    private func attachCosts(to build: BuildModel, trip tripID: UUID) {
+        guard let store = container.costsStore, let model = costsModel(for: tripID) else { return }
+        guard attached[tripID] != ObjectIdentifier(model) else { return }
+        attached[tripID] = ObjectIdentifier(model)
+        build.attachCosts(store: store, model: model)
+    }
+
+    /// A screen of this trip that shows cost figures came on: the model opens (watches the store, asks for the regional averages the trip needs)
+    /// on the first, and closes when the last has gone (`hidesCosts`). nil with no store.
+    @discardableResult
+    public func showsCosts(for tripID: UUID) -> TripCostsModel? {
+        guard let model = costsModel(for: tripID) else { return nil }
+        costsScreens[tripID, default: 0] += 1
+        model.open()
+        return model
+    }
+
+    public func hidesCosts(for tripID: UUID) {
+        guard let count = costsScreens[tripID], count > 0 else { return }
+        if count == 1 {
+            costsScreens[tripID] = nil
+            costs[tripID]?.close()
+        } else {
+            costsScreens[tripID] = count - 1
+        }
+    }
+
+    /// The trip left the path: its cost model closes and is let go, which detaches it from the build model (that holds it weakly). Opening the
+    /// trip again makes a new one.
+    func tripClosed(_ id: UUID) {
+        costsScreens[id] = nil
+        attached[id] = nil
+        costs.removeValue(forKey: id)?.close()
     }
 
     /// The day a trip opens on: the day that contains now while the trip is under way; otherwise the first day whose last window has not
