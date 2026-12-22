@@ -28,9 +28,15 @@ import IterModel
         })
     }
 
+    /// Waits for `condition` by turns of the main actor and not by a deadline on the clock (BUILD-PLAN rule 16): on a loaded machine a
+    /// 60 s deadline ran out (REVIEW: a resize test and the clusterer's timing tests failed in the same run). A turn is 5 ms of sleep, so
+    /// the cap is a hang detector of well over an hour, not a pace.
     func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
-        while ContinuousClock.now < end, !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        var turns = 0
+        while !condition(), turns < 1_000_000 {
+            turns += 1
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         return condition()
     }
 
