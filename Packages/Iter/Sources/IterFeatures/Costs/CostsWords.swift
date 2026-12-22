@@ -4,7 +4,7 @@ import IterCosts
 /// The words of the cost screens that are not figures, in DESIGN's words (the section is named on each group), and the spoken forms of
 /// DESIGN 9. English literals, as `CostsText`'s are: no string catalogue yet. A word DESIGN does not give is asked for, not added.
 public enum CostsWords {
-    // The pairs (2.5; X3: "Driving" is a total of driving time, "Drive" is one leg).
+    // The pairs (2.5: "Driving" is a total of driving time, "Drive" is one leg).
     public static let fuel = "Fuel"
     public static let lodging = "Lodging"
     public static let total = "Total"
@@ -21,7 +21,7 @@ public enum CostsWords {
     public static let yourPrice = "Your price"
     public static let addPrompt = "Add"
     public static let useAverages = "Use Averages"
-    // Undo names of the trip's cost settings, shared by the trip-cost model and Trip Settings (lead, 03:34Z). Clearing a typed price
+    // Undo names of the trip's cost settings, shared by the trip-cost model and Trip Settings. Clearing a typed price
     // is `useAverages`.
     public static let changeGasPrice = "Change Gas Price"
     public static let changeElectricityPrice = "Change Electricity Price"
@@ -30,8 +30,27 @@ public enum CostsWords {
     public static let chooseVehicle = "Choose Vehicle"
     public static let addPrice = "Add Price"
     public static let drivesEstimated = "drives estimated"
-    /// An unpriced leg's and, by A20 H11(f), an unpriced stay's.
+    /// An unpriced leg's, and an unpriced stay's.
     public static let noPrice = "no price"
+    /// The Custom economy field's refusal (Trip Settings and Summary), from `EconomyInput`'s own bounds, in the shape of
+    /// `CostsText.priceRangeMessage`: "Enter mpg from 1.0 to 200.0".
+    public static func customMPGRangeMessage(locale: Locale = .current) -> String {
+        let range = EconomyInput.tenthsRange
+        return "Enter mpg from \(CostsText.customMPG(Double(range.lowerBound) / 10, locale: locale)) to "
+            + "\(CostsText.customMPG(Double(range.upperBound) / 10, locale: locale))"
+    }
+    /// The Custom economy field's unit and spoken words (Trip Settings and Summary; DESIGN 2.12, 2.13, 9).
+    public static let mpgUnit = "mpg"
+    public static let customEconomySpokenLabel = "Custom economy"
+    /// "27.5 miles per gallon"; with no figure, the one empty-field sentence, "none entered, miles per gallon" (`noneEntered(_:)`).
+    public static func customEconomySpokenValue(_ figure: String?) -> String {
+        figure.map { "\($0) miles per gallon" } ?? noneEntered("miles per gallon")
+    }
+    /// A sum of money refused (a stay's total, the nightly budget), from `MoneyInput`'s own bound: "Enter an amount up to
+    /// $10,000,000,000.00".
+    public static func moneyRangeMessage(locale: Locale = .current) -> String {
+        "Enter an amount up to \(CostsText.money(cents: MoneyInput.maxCents, locale: locale))"
+    }
     /// 2.12.
     public static let regionalOffSummary = "Regional averages are off until their source is enabled"
     /// 2.13.
@@ -51,12 +70,12 @@ public enum CostsWords {
         "\(entered.prefix(1).uppercased())\(entered.dropFirst()) · used on \(legs) \(legs == 1 ? "leg" : "legs")"
     }
 
-    // The Garage and the vehicle sheet (2.14; A20 H11(i)).
+    // The Garage and the vehicle sheet (2.14).
     public static let noVehicles = "No vehicles yet"
     public static let noVehiclesDetail = "Add one to see fuel costs."
     /// The button, and its undo name.
     public static let addVehicle = "Add Vehicle"
-    // The Garage's other undo names (lead, 03:02Z).
+    // The Garage's other undo names.
     public static let editVehicle = "Edit Vehicle"
     public static let deleteVehicle = "Delete Vehicle"
     public static let setDefaultVehicle = "Set Default Vehicle"
@@ -68,7 +87,7 @@ public enum CostsWords {
     public static let done = "Done"
     /// A sheet's leading button (2.8): the vehicle sheet's and Trip Settings' screens'.
     public static let cancel = "Cancel"
-    /// An empty field, spoken (DESIGN 9, R12-8): nothing typed is not "no price" or "no data". Every empty field says it one way, followed
+    /// An empty field, spoken (DESIGN 9): nothing typed is not "no price" or "no data". Every empty field says it one way, followed
     /// by its unit: the price field's "none entered, per gallon", the vehicle form's "none entered, miles per gallon".
     public static let noneEntered = "none entered"
     public static func noneEntered(_ unit: String) -> String { noneEntered + ", " + unit }
@@ -83,6 +102,11 @@ public enum CostsWords {
     // A stop's card (2.4, 2a and 2b).
     public static let skipThisStop = "Skip this stop"
     public static let removeBooking = "Remove Booking"
+
+    // A sheet left with changes typed (Trip Settings, the vehicle form). The house has no confirmation of this kind yet.
+    public static let discardChangesTitle = "Discard Changes?"
+    public static let discardChanges = "Discard Changes"
+    public static let keepEditing = "Keep Editing"
 
     // Spoken (DESIGN 9). Each sentence follows its section's example word for word in its form.
 
@@ -125,12 +149,12 @@ public enum CostsWords {
 
     /// A price field as VoiceOver reads it (4.6: "Gas price, 3 dollars 9 point 8 cents per gallon, text field"): the label is what is
     /// priced, the value is the amount with its unit ("9.8" is heard "9 point 8"), and the TextField's trait says "text field". The field
-    /// takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the amount is read once. Empty, the value is "no price, per
-    /// gallon": one word per thing with an unpriced leg (6.3). Ours: DESIGN gives no empty wording.
+    /// takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the amount is read once. Empty, the value is the one empty-field
+    /// sentence, "none entered, per gallon" (`noneEntered(_:)`): "no price" is an unpriced leg's word, never an empty field's.
     public static func priceFieldSpoken(milli: Int?, unit: EnergyUnit) -> (label: String, value: String) {
         let per = "per \(unitWord(unit))"
         return (unit == .gallons ? "Gas price" : "Electricity price",
-                milli.map { "\(dollarsAndCents($0 / 1000, centTenths: $0 % 1000)) \(per)" } ?? "\(noPrice), \(per)")
+                milli.map { "\(dollarsAndCents($0 / 1000, centTenths: $0 % 1000)) \(per)" } ?? noneEntered(per))
     }
 
     /// A StatTable row read whole (DESIGN 9: a table with row and column headers, its totals row read as "Total"): the row's header, then

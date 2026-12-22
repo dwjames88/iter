@@ -6,7 +6,7 @@ import IterModel
 // does no arithmetic and formats nothing but clock times and durations (in IterScreens, with IterUI's `TimeText`). An unknown figure
 // is "–" (`CostsText.unknown`) or a nil, never a 0.
 
-/// A label over a value, with an optional caption under it, as `FactPairs.Fact` takes it once the kit has captions (G9): "Fuel"
+/// A label over a value, with an optional caption under it, as `FactPairs.Fact` takes it once the kit has captions: "Fuel"
 /// "$48.64" "15.7 gal". It maps one to one onto `Fact(label, value, caption:, captionIsAction:, spoken:)`.
 public struct CostPairValue: Hashable, Sendable {
     public var label: String
@@ -63,7 +63,7 @@ public struct PriceFieldValue: Hashable, Sendable {
     /// "Your $3.098 was for Regular".
     public var gradeNote: String?
     /// What VoiceOver reads, apart so the amount is read once (`CostsWords.priceFieldSpoken`): the label "Gas price", the value "3 dollars
-    /// 9.8 cents per gallon" or "no price, per gallon"; the system adds "text field".
+    /// 9.8 cents per gallon" or, empty, "none entered, per gallon"; the system adds "text field".
     public var spokenLabel: String
     public var spokenValue: String
 
@@ -191,6 +191,33 @@ public struct EconomyOption: Hashable, Sendable, Identifiable {
         self.value = value
         self.isSelected = isSelected
     }
+
+    /// The Economy choices for a vehicle, the one builder Summary and Trip Settings share (DESIGN 2.12, 2.13): Combined and Highway with
+    /// the vehicle's figures ("32", "39"), Custom with none (its figure is the field's). [] for an electric vehicle, which is costed per
+    /// kWh, and with no vehicle: the row is hidden rather than offering choices that move nothing.
+    public static func options(for vehicle: Vehicle?, selected: FuelBasis, locale: Locale) -> [EconomyOption] {
+        guard let vehicle, vehicle.kind != .electric else { return [] }
+        return FuelBasis.allCases.map { basis in
+            let figure: Double? = switch basis {
+            case .combined: vehicle.combinedMPG
+            case .highway: vehicle.highwayMPG
+            case .custom: nil
+            }
+            return EconomyOption(basis: basis, title: basis.title, value: basis == .custom ? nil : CostsText.mpg(figure, locale: locale),
+                                 isSelected: basis == selected)
+        }
+    }
+}
+
+extension PriceFieldValue {
+    /// The Custom economy field, the one builder Trip Settings and Summary share (DESIGN 2.12, 2.13): "Custom" [27.5] "mpg", one decimal
+    /// always (`CostsText.customMPG`); empty, with the prompt, before he types a figure.
+    public static func customEconomy(mpg: Double?, locale: Locale) -> PriceFieldValue {
+        let figure = mpg.map { CostsText.customMPG($0, locale: locale) }
+        return PriceFieldValue(label: FuelBasis.custom.title, text: figure, prompt: CostsWords.addPrompt, unit: CostsWords.mpgUnit, caption: nil,
+                               showsUseAverages: false, suggestion: nil, gradeNote: nil, spokenLabel: CostsWords.customEconomySpokenLabel,
+                               spokenValue: CostsWords.customEconomySpokenValue(figure))
+    }
 }
 
 /// One source of Summary's Vehicle and Price block, on two lines (DESIGN 2.12, R8-4).
@@ -259,7 +286,7 @@ public struct LegRowValue: Hashable, Sendable {
     }
 }
 
-/// One stay in Summary's Lodging section (DESIGN 2.12; A20 H11f).
+/// One stay in Summary's Lodging section (DESIGN 2.12).
 public struct LodgingRowValue: Hashable, Sendable, Identifiable {
     /// The lodging stop, for Add Price (the host opens its Stay module).
     public var stopID: UUID
@@ -372,7 +399,7 @@ public struct TrimRowValue: Hashable, Sendable, Identifiable {
 public struct TonightValue: Hashable, Sendable {
     /// "Tonight".
     public var title: String
-    /// "Lodge at Whitefish Lake · WF-2231 · $189.00", "… · WF-2231 · 3 nights · $567.00" (DESIGN 7.1, R11-5); nil with no stay.
+    /// "Lodge at Whitefish Lake · WF-2231 · $189.00", "… · WF-2231 · 3 nights · $567.00" (DESIGN 7.1); nil with no stay.
     public var booking: String?
     public var noPlaceToStay: Bool
     /// The plan's arrival there, which G supplies; the view formats it in `arrivalZone`.
@@ -412,20 +439,29 @@ public struct FuelModuleValue: Hashable, Sendable {
 /// A stop's road section, module 2a's part that is ours (DESIGN 2.4): Price here, the three distances, Kind, Skip this stop.
 public struct StopRoadValues: Hashable, Sendable {
     public var role: StopRole
-    /// All seven, in 2.4's order.
+    /// The Kind menu: every role, `StopRole.allCases` in 2.4's order (Charge after Fuel).
     public var roles: [StopRole]
     public var isSkipped: Bool
     /// "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls".
     public var threeDistances: String?
-    /// A Fuel stop's field; nil for any other role.
+    /// A Fuel stop's field, only when the trip has a vehicle that takes fuel; nil for every other role (never at a Charge stop), with
+    /// no vehicle, and with an electric one.
     public var priceHere: PriceFieldValue?
+    /// A Fuel or Charge stop with no vehicle: Choose Vehicle where the field would be, as the Costs bar does.
+    public var showsChooseVehicle: Bool
+    /// "Does not count as a refill for this trip's vehicle": a Fuel stop on an electric trip, or a Charge stop on a trip whose vehicle
+    /// takes fuel (`RefillKind.of`); nil otherwise, and with no vehicle. The text is read as it is shown.
+    public var refillNote: String?
 
-    public init(role: StopRole, roles: [StopRole], isSkipped: Bool, threeDistances: String?, priceHere: PriceFieldValue?) {
+    public init(role: StopRole, roles: [StopRole], isSkipped: Bool, threeDistances: String?, priceHere: PriceFieldValue?,
+                showsChooseVehicle: Bool, refillNote: String?) {
         self.role = role
         self.roles = roles
         self.isSkipped = isSkipped
         self.threeDistances = threeDistances
         self.priceHere = priceHere
+        self.showsChooseVehicle = showsChooseVehicle
+        self.refillNote = refillNote
     }
 }
 
@@ -437,36 +473,41 @@ public struct StayValues: Hashable, Sendable {
     public var datesLine: String
     /// "2 of 3 nights in this trip" when the stay runs past the trip.
     public var inTripNote: String?
-    /// The Total field's text.
-    public var totalText: String
-    /// "$189.00 per night", or "$500.00 for 3 nights"; nil when unpriced.
-    public var stayPrice: String?
+    /// The Total price field: its text "$189.00" (nil when unpriced) and, as its unit, "$189.00 per night" or "$500.00 for 3 nights"
+    /// ("" when unpriced).
+    public var total: PriceFieldValue
     public var confirmation: String
+    /// The Booking link as he typed it.
     public var bookingURL: String
+    /// The link it opens: an http or https address with a host; nil for anything else.
+    public var bookingLink: URL?
     public var notes: String
     /// "Over your $200.00 a night budget by $12.00", "… by $36.00 for 3 nights".
     public var budgetWarning: String?
     /// The stay has a Place ID: More from Apple Maps shows.
     public var hasMapItem: Bool
+    /// Remove Booking would remove something (nights other than one, a total, the confirmation, the link or the notes).
+    public var hasBooking: Bool
 
-    public init(nights: Int, datesLine: String, inTripNote: String?, totalText: String, stayPrice: String?, confirmation: String,
-                bookingURL: String, notes: String, budgetWarning: String?, hasMapItem: Bool) {
+    public init(nights: Int, datesLine: String, inTripNote: String?, total: PriceFieldValue, confirmation: String,
+                bookingURL: String, bookingLink: URL?, notes: String, budgetWarning: String?, hasMapItem: Bool, hasBooking: Bool) {
         self.nights = nights
         self.datesLine = datesLine
         self.inTripNote = inTripNote
-        self.totalText = totalText
-        self.stayPrice = stayPrice
+        self.total = total
         self.confirmation = confirmation
         self.bookingURL = bookingURL
+        self.bookingLink = bookingLink
         self.notes = notes
         self.budgetWarning = budgetWarning
         self.hasMapItem = hasMapItem
+        self.hasBooking = hasBooking
     }
 }
 
 /// Trip Settings' draft (DESIGN 2.13), section by section, as `TripSettingsModel` holds it.
 public struct TripSettingsValues: Hashable, Sendable {
-    /// A Folder choice; a nil id is no folder.
+    /// A choice by id and name, a trip folder or a start place; a nil id is none.
     public struct Folder: Hashable, Sendable, Identifiable {
         public var id: UUID?
         public var name: String
@@ -487,12 +528,18 @@ public struct TripSettingsValues: Hashable, Sendable {
     public var stopsMovedWarning: String?
     /// "None: the first stop", or the place's name.
     public var startPlaceText: String
+    /// The Start place row's choices: none first ("None: the first stop"), then the trip's stops' places and the saved places.
+    public var startPlaces: [Folder]
+    /// The chosen one among `startPlaces`; nil is none.
+    public var startPlaceID: UUID?
     public var folders: [Folder]
     public var folderID: UUID?
     // Each day
     public var dayStart: LocalTime
     /// A day's own start, by day index; a day absent here takes the trip's ("Trip default").
     public var overrides: [Int: LocalTime]
+    /// The "Different start on a day" row's value: "None", "Day 2", "Days 2 and 5", "3 days".
+    public var overridesSummary: String
     public var latestArrivalOn: Bool
     public var latestArrival: LocalTime
     public var drivingLimit: DrivingLimit
@@ -504,20 +551,22 @@ public struct TripSettingsValues: Hashable, Sendable {
     /// The row the trip is costed on; nil with none.
     public var vehicleID: UUID?
     public var basis: FuelBasis
-    public var customText: String?
+    /// The Economy row's choices (`EconomyOption.options`, as Summary's); [] hides the row (an electric vehicle, or none).
+    public var economy: [EconomyOption]
+    /// The Custom field beside the choices (`PriceFieldValue.customEconomy`): "27.5" "mpg", nil text before a figure is typed.
+    public var customEconomy: PriceFieldValue
     /// "Costed on gas only." (`CostsWords.costedOnGasOnly`) for a plug-in hybrid; nil otherwise.
     public var phevNote: String?
-    /// The effective grade; nil with no vehicle.
+    /// The effective grade; nil when `fuelGrades` is empty (an electric vehicle, or none).
     public var fuelGrade: Vehicle.FuelGrade?
     /// What the Fuel grade row offers, `Vehicle.Kind.fuelGrades` of the costing vehicle; [] hides the row (electric, or no vehicle).
     public var fuelGrades: [Vehicle.FuelGrade]
     public var yourPrice: PriceFieldValue
     /// "EIA Rocky Mountain average, week of Jun 7", or "Off until their source is enabled".
     public var regionalRows: [String]
-    /// Electric and plug-in hybrid only.
-    public var electricityPrice: PriceFieldValue?
     // Lodging
-    public var nightlyBudgetText: String
+    /// The Nightly budget field: its text "$200.00", nil with no budget.
+    public var nightlyBudget: PriceFieldValue
     // Shown in
     /// "Miles" or "Kilometers".
     public var unitsText: String
@@ -527,10 +576,12 @@ public struct TripSettingsValues: Hashable, Sendable {
     public var timeZonesNote: String
 
     public init(name: String, canFinish: Bool, startDay: LocalDay, dayCount: Int, stopsMovedWarning: String?, startPlaceText: String,
-                folders: [Folder], folderID: UUID?, dayStart: LocalTime, overrides: [Int: LocalTime], latestArrivalOn: Bool,
+                startPlaces: [Folder], startPlaceID: UUID?,
+                folders: [Folder], folderID: UUID?, dayStart: LocalTime, overrides: [Int: LocalTime],
+                overridesSummary: String, latestArrivalOn: Bool,
                 latestArrival: LocalTime, drivingLimit: DrivingLimit, transferTimingDefault: TransferTiming, vehicleText: String,
-                vehicleRows: [GarageRowValue], vehicleID: UUID?, basis: FuelBasis, customText: String?, phevNote: String?,
-                fuelGrade: Vehicle.FuelGrade?, fuelGrades: [Vehicle.FuelGrade], yourPrice: PriceFieldValue, regionalRows: [String], electricityPrice: PriceFieldValue?, nightlyBudgetText: String,
+                vehicleRows: [GarageRowValue], vehicleID: UUID?, basis: FuelBasis, economy: [EconomyOption], customEconomy: PriceFieldValue, phevNote: String?,
+                fuelGrade: Vehicle.FuelGrade?, fuelGrades: [Vehicle.FuelGrade], yourPrice: PriceFieldValue, regionalRows: [String], nightlyBudget: PriceFieldValue,
                 unitsText: String, timeFormatText: String, timeZonesNote: String) {
         self.name = name
         self.canFinish = canFinish
@@ -538,10 +589,13 @@ public struct TripSettingsValues: Hashable, Sendable {
         self.dayCount = dayCount
         self.stopsMovedWarning = stopsMovedWarning
         self.startPlaceText = startPlaceText
+        self.startPlaces = startPlaces
+        self.startPlaceID = startPlaceID
         self.folders = folders
         self.folderID = folderID
         self.dayStart = dayStart
         self.overrides = overrides
+        self.overridesSummary = overridesSummary
         self.latestArrivalOn = latestArrivalOn
         self.latestArrival = latestArrival
         self.drivingLimit = drivingLimit
@@ -550,14 +604,14 @@ public struct TripSettingsValues: Hashable, Sendable {
         self.vehicleRows = vehicleRows
         self.vehicleID = vehicleID
         self.basis = basis
-        self.customText = customText
+        self.economy = economy
+        self.customEconomy = customEconomy
         self.phevNote = phevNote
         self.fuelGrade = fuelGrade
         self.fuelGrades = fuelGrades
         self.yourPrice = yourPrice
         self.regionalRows = regionalRows
-        self.electricityPrice = electricityPrice
-        self.nightlyBudgetText = nightlyBudgetText
+        self.nightlyBudget = nightlyBudget
         self.unitsText = unitsText
         self.timeFormatText = timeFormatText
         self.timeZonesNote = timeZonesNote
