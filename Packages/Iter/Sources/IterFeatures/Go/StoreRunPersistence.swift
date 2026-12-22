@@ -71,7 +71,31 @@ public final class StoreRunPersistence: RunPersisting {
     /// reaches the finish that clears its file, and the file holds the last Apple Maps drive time for that run. A run is active when
     /// it is the one `activeRun(tripID:)` returns for its trip.
     public func removeAbandonedEngineState(from states: FileEngineStateStore) {
-        states.removeFiles(except: Set(store.trips.all().compactMap { store.runs.activeRun(forTrip: $0.id)?.id }))
+        states.removeFiles(except: activeRunIDs())
+    }
+
+    /// The widget's file (`go-snapshot.json` in the App Group) is rewritten on every engine cycle during a run, so after a run that
+    /// was abandoned its last version, with the drive seconds and metres and the leave-by from Apple Maps, would stay until the
+    /// next run. At launch, when no trip has an active run (the test the sweep above uses) and the stored snapshot is one of a run
+    /// in progress, it is replaced by the idle snapshot. Left as they are: a snapshot with an active run, an idle one, a finished
+    /// one (no drive in it; the widget shows "Trip complete"), no file, and a file that does not decode (`read()` gives nil).
+    public func replaceAbandonedWidgetSnapshot(in snapshots: any GoSnapshotStoring, at now: Date) {
+        guard activeRunIDs().isEmpty else { return }
+        guard let stored = snapshots.read(), Self.isRunInProgress(stored.phase) else { return }
+        try? snapshots.write(.idle(at: now))
+    }
+
+    /// Every phase is named, so a new `GoPhase` case does not compile until it is placed here.
+    private static func isRunInProgress(_ phase: GoPhase) -> Bool {
+        switch phase {
+        case .armed, .driving, .atStop, .betweenStops, .paused: true
+        case .idle, .finished: false
+        }
+    }
+
+    /// The runs a relaunch would pick back up: for every trip, the run `activeRun(forTrip:)` returns.
+    private func activeRunIDs() -> Set<UUID> {
+        Set(store.trips.all().compactMap { store.runs.activeRun(forTrip: $0.id)?.id })
     }
 
     // MARK: Mapping
