@@ -54,6 +54,9 @@ public final class TripSettingsModel {
         _ = store.revision
         let vehicle = self.vehicle, grades = fuelGrades, days = draft.fields.daySettings(dayCount: draft.dayCount)
         let basis = draft.fields.fuelBasis ?? .combined
+        // The draft's legs as the cost model would price them: the regional rows and the last-used offer follow the
+        // draft's vehicle, grade and price before Done.
+        let draftPrices = costs.prices(with: draft.fields)
         return TripSettingsValues(
             name: draft.name,
             canFinish: canFinish,
@@ -84,8 +87,8 @@ public final class TripSettingsModel {
             fuelGrades: grades,
             // An electric vehicle's kWh price is Your price. A plug-in hybrid is costed on gas: it has no Electricity price row while no
             // cost reads one, and its stored kWh price stays stored and unread.
-            yourPrice: isElectric ? electricityField : gasPriceField,
-            regionalRows: isElectric ? [] : regionalRows,
+            yourPrice: isElectric ? electricityField : gasPriceField(draftPrices),
+            regionalRows: isElectric ? [] : regionalRows(draftPrices),
             nightlyBudget: nightlyBudgetField,
             unitsText: DistanceUnit(locale: locale) == .miles ? CostsWords.miles : CostsWords.kilometers,
             timeFormatText: Self.isTwelveHour(locale) ? CostsWords.twelveHour : CostsWords.twentyFourHour,
@@ -219,7 +222,7 @@ public final class TripSettingsModel {
     /// The Your price field's suggestion ("Use $3.098 (last used)"): the price he typed last, a gallon's, or a kWh's for an electric vehicle.
     public func useLastPrice() {
         if isElectric { return useLastElectricityPrice() }
-        guard let milli = store.lastPrices.gasMilli else { return }
+        guard let milli = store.lastPrices.milli(for: .gallons) else { return }
         draft.fields.gasPrice = TypedPrice(milli: milli, setAt: now(), grade: gasGrade)
     }
 
@@ -235,7 +238,7 @@ public final class TripSettingsModel {
 
     /// An electric vehicle's Your price suggestion, "Use $0.160 (last used)", through `useLastPrice`.
     private func useLastElectricityPrice() {
-        guard let milli = store.lastPrices.electricityMilli else { return }
+        guard let milli = store.lastPrices.milli(for: .kilowattHours) else { return }
         draft.fields.electricityPriceMilli = milli
     }
 
@@ -430,12 +433,12 @@ public final class TripSettingsModel {
         return moved > 0 ? CostsWords.stopsMoved(moved, toDay: draft.dayCount) : nil
     }
 
-    private var gasPriceField: PriceFieldValue {
+    private func gasPriceField(_ draftPrices: [LegPrice]) -> PriceFieldValue {
         let typed = draft.fields.gasPrice
-        // "Offered when no average is available" (2.13): no leg of the trip is priced by a regional average.
-        let averaged = costs.prices.contains {
+        // "Offered when no average is available" (2.13): no leg of the draft is priced by a regional average, nor waiting for one.
+        let averaged = draftPrices.contains {
             if case .regional = $0.source { return true }
-            return false
+            return $0.source == .pending
         }
         let spoken = CostsWords.priceFieldSpoken(milli: typed?.milli, unit: .gallons)
         return PriceFieldValue(
@@ -445,10 +448,11 @@ public final class TripSettingsModel {
             unit: CostsText.perUnit(.gallons),
             caption: typed.map { CostsText.entered($0.setAt, now: now(), timeZone: timeZone, locale: locale) },
             showsUseAverages: typed != nil,
-            suggestion: typed == nil && !averaged ? CostsText.lastUsed(milli: store.lastPrices.gasMilli, locale: locale) : nil,
+            suggestion: typed == nil && !averaged ? CostsText.lastUsed(milli: store.lastPrices.milli(for: .gallons), locale: locale) : nil,
             gradeNote: gradeNote(typed, gasGrade),
             spokenLabel: spoken.label,
-            spokenValue: spoken.value)
+            spokenValue: spoken.value,
+            focusCaption: CostsWords.replacesRegionalAverage(draftPrices))
     }
 
     /// "Your $3.098 was for Regular": the draft's price was typed for another grade than the draft's, so the resolver will pass it over
@@ -487,16 +491,16 @@ public final class TripSettingsModel {
             unit: CostsText.perUnit(.kilowattHours),
             caption: nil,
             showsUseAverages: false,
-            suggestion: milli == nil ? CostsText.lastUsed(milli: store.lastPrices.electricityMilli, locale: locale) : nil,
+            suggestion: milli == nil ? CostsText.lastUsed(milli: store.lastPrices.milli(for: .kilowattHours), locale: locale) : nil,
             gradeNote: nil,
             spokenLabel: spoken.label,
             spokenValue: spoken.value)
     }
 
-    /// Each EIA area and week in use, as the trip's cost model resolved them, or the off line (2.13).
-    private var regionalRows: [String] {
-        guard costs.summary?.regionalOff == nil else { return [CostsWords.regionalOffSettings] }
-        return FuelPriceResolver.groups(of: costs.prices).compactMap { group in
+    /// Each EIA area and week the draft's legs use, as the trip's cost model would resolve them, or the off line (2.13).
+    private func regionalRows(_ draftPrices: [LegPrice]) -> [String] {
+        guard !costs.regionalIsOff else { return [CostsWords.regionalOffSettings] }
+        return FuelPriceResolver.groups(of: draftPrices).compactMap { group in
             guard case .regional = group.source else { return nil }
             return CostsText.sourceText(group.source, now: now(), timeZone: timeZone, locale: locale)
         }
