@@ -276,7 +276,12 @@ public struct TripView: View {
             .timelineLeg(spoken: leave.spoken)
         case .drive(let d):
             // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
-            DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, spine: s).accessibilityHidden(isSpokenByLeave(items, i))
+            VStack(spacing: 0) {
+                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: !d.lines.isEmpty, spine: s)
+                    .accessibilityHidden(isSpokenByLeave(items, i))
+                // The lines are a row of their own, outside the leg's spoken element: each is read as its text.
+                if !d.lines.isEmpty { DriveLinesRow(spine: s) { ForEach(d.lines, id: \.self) { DriveLine($0) } } }
+            }
         case .driveLoading: DriveRow(spine: s)
         case .skipped(let name): SkippedStopRow(name: name, spine: s)
         case .park(let park, let next, let zone, let hasWalkIn):

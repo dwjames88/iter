@@ -191,7 +191,7 @@ enum TripTimeline {
         // Each drive's distance is its leg's tenths, as the model rounded them once (RP21), so the rows add up to the day and the day to the trip. A leg
         // with a route and no figure reads as the row does while it works.
         if d.meters != nil {
-            out.append(driveItem(d, leave: leaveBy, park: arrive, minutes: Int(TripText.shownSeconds(from: leaveBy, to: arrive) / 60), index: index, m))
+            out.append(driveItem(d, to: stop, leave: leaveBy, park: arrive, minutes: Int(TripText.shownSeconds(from: leaveBy, to: arrive) / 60), index: index, m))
         }
         // A drive into a flexible stop timed forward has no Park row: the stop's "about" time is its arrival (R7-3). The Park row that remains is the
         // one before a bound stop or a stop timed backward, where the park time differs from the time the module shows and the margin is the time between.
@@ -202,10 +202,35 @@ enum TripTimeline {
     }
 
     /// A Drive row: the leg's distance in tenths, or the row's words while it works when the leg has none.
-    private static func driveItem(_ d: BuildDrive, leave: Date?, park: Date?, minutes: Int, index: Int, _ m: Mapping) -> TimelineItem {
+    private static func driveItem(_ d: BuildDrive, to stop: BuildStop?, leave: Date?, park: Date?, minutes: Int, index: Int, _ m: Mapping) -> TimelineItem {
         guard let tenths = d.distanceTenths else { return TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)) }
         let distance = TimelineDistance.tenths(tenths, m.unit == .miles ? .miles : .kilometers)
-        return TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leave, park: park, minutes: minutes, distance: distance, basis: basis(d, locale: m.locale), index: index)))
+        // The drive's facts that are not the leg's figures go under it: today the clock it enters, at the arrival instant, or at noon of its day in the
+        // zone it leaves when the plan gives it no time (the line is never dropped because the time is unknown).
+        let instant = park ?? m.paneDay.map { noon(of: $0, in: d.leaveZone) }
+        let lines = [instant.flatMap { clockChangeLine(from: d.leaveZone, to: stop?.timeZone, at: $0, locale: m.locale) }].compactMap { $0 }
+        return TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leave, park: park, minutes: minutes, distance: distance, basis: basis(d, locale: m.locale), index: index,
+                                                                     lines: lines)))
+    }
+
+    /// Noon of `day` on the clock of `zone`.
+    private static func noon(of day: LocalDay, in zone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12)) ?? day.start(in: zone)
+    }
+
+    /// "Enters PDT (−1 h)": the line under a drive that crosses into another clock offset (DESIGN 4.4 Lines under it, 6.1 Clock offset crossed): the
+    /// new zone's abbreviation and the change in hours, with the minus sign U+2212 and a plus for a change the other way. Offsets are compared at the
+    /// instant, not zone names (Phoenix and Denver agree in December and differ in July). A change that is not whole hours reads as the drive's own
+    /// durations do, "+11 h 30 min"; DESIGN gives no example of one.
+    static func clockChangeLine(from: TimeZone, to: TimeZone?, at instant: Date, locale: Locale) -> String? {
+        guard let to else { return nil }
+        let change = to.secondsFromGMT(for: instant) - from.secondsFromGMT(for: instant)
+        guard change != 0 else { return nil }
+        let name = to.abbreviation(for: instant) ?? to.identifier
+        let hours = (change < 0 ? "\u{2212}" : "+") + TimeText.shortDuration(TimeInterval(abs(change)), locale: locale)
+        return String(localized: "Enters \(name) (\(hours))", locale: locale, comment: "Timeline: the line under a drive that enters another clock offset, e.g. Enters PDT (−1 h)")
     }
 
     /// A leg the plan gave no time: its Leave row reads "–:––" under its own title, the skipped stops it bridges follow, then its Drive row with the
@@ -222,7 +247,7 @@ enum TripTimeline {
                             comment: "VoiceOver: a leave row whose time is not known, with its drive, e.g. Leave Great Falls. Drive 3 hours 45 minutes to Logan Pass.")
         if let words = detail.flatMap({ spokenWords($0, locale: locale) }) { spoken += " " + words + "." }
         let leave = TimelineItem.Leave(leaveBy: nil, zone: d.leaveZone, title: title, detail: detail, arithmetic: nil, spoken: spoken, paneDay: m.paneDay, today: m.today)
-        return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave))] + skipped + [driveItem(d, leave: nil, park: nil, minutes: minutes, index: index, m)]
+        return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave))] + skipped + [driveItem(d, to: stop, leave: nil, park: nil, minutes: minutes, index: index, m)]
     }
 
     /// A Leave row's words that state or imply a time: the day's start, no rest, the latest time to leave, a fit word (the spare is a time).
