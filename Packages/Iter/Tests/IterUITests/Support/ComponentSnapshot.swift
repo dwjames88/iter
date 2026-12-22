@@ -80,7 +80,7 @@ enum ComponentSnapshot {
             try? Snapshot.write(actual, to: dir.appendingPathComponent("actual.png"))
             try? Snapshot.write(reference, to: dir.appendingPathComponent("reference.png"))
             if let diff = result.diffImage { try? Snapshot.write(diff, to: dir.appendingPathComponent("diff.png")) }
-            Issue.record("Snapshot \(name)-\(variant.name) differs from reference: \(result.summary). Files in \(dir.path)", sourceLocation: sourceLocation)
+            Issue.record("Snapshot \(name)-\(variant.name) differs from reference: \(result.summary); \(Snapshot.machineNote). Files in \(dir.path)", sourceLocation: sourceLocation)
         }
     }
 

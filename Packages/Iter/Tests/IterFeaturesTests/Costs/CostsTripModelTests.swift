@@ -195,13 +195,16 @@ import IterSources
         #expect(bar.gasLine == nil)
     }
 
-    @Test func tripGradeOverridesTheVehicle() async throws {
+    /// Waits for the model's own question, not a clock: in a whole-target run this answer once came after a ten-second wait had given up.
+    @Test(.timeLimit(.minutes(5))) func tripGradeOverridesTheVehicle() async throws {
         var seed = libbyPriced
         seed.trips[tripID] = TripCostFields(fuelGrade: .premium)
         let store = makeStore(seed), prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3598, grade: .premium)])
         let model = makeModel(store, regional: .live(prices))
         model.open()
-        #expect(await costsEventually { model.bar?.fuel.value == "$56.49" })
+        let question = try #require(model.fetchTask)
+        await costsAwaitQuestion(question)
+        #expect(model.bar?.fuel.value == "$56.49")
         #expect(prices.calls == [.premium])
         #expect(model.bar?.gasLine == GasLineValue(label: "Gas price", value: "EIA Rocky Mountain average, week of Jun 7",
                                                    gradeNote: "$3.199 was for Regular", opensSummary: false))
@@ -593,12 +596,14 @@ import IterSources
     }
 
     /// Closed, nothing watches the store: the writer calls `update`, which re-reads the store even with the same basis.
-    @Test func closedModelWaitsForUpdate() async throws {
+    @Test func closedModelWaitsForUpdate() throws {
         let store = makeStore(), model = makeModel(store)
         var libbyFields = store.stopCosts(libby)
         libbyFields.fuelPrice = TypedPrice(milli: 3199, setAt: montana.typedAt, grade: .regular)
         store.setStopCosts(libbyFields, for: libby, actionName: "Price Here")
-        for _ in 0..<50 { await Task.yield() }
+        // No observation is armed, so no recompute can come later: a closed model never arms one (`armObservation`'s guard), and
+        // `observing` is set synchronously when it does. Read straight after the write; nothing to wait for.
+        #expect(!model.observing)
         #expect(model.bar?.fuel.value == "$48.64")
         model.update(montana.basis)
         #expect(model.bar?.fuel.value == "$49.21")

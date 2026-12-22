@@ -181,17 +181,21 @@ import IterSources
 
     /// A host that does not open the model sees "Finding the regional price…" for as long as it shows the line, and nothing is asked
     /// (REVIEW-TC3D S3: a host must `open()`); the line is the drive row's "5.5 gal · –", never "no price" (S1).
-    @Test func aClosedModelWithLiveAveragesShowsFindingAndMakesNoRequest() async {
+    @Test(.timeLimit(.minutes(5))) func aClosedModelWithLiveAveragesShowsFindingAndMakesNoRequest() async throws {
         let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)])
         let model = makeModel(regional: .live(prices))
-        for _ in 0..<50 { await Task.yield() }
+        // No question was started, so none can be asked later: the model starts every question synchronously, in `fetchIfNeeded` called from
+        // `recompute`, and a closed model arms no observation (`armObservation`). Read straight after the call; nothing to wait for.
+        #expect(model.askedGrade == nil && model.fetchTask == nil)
         #expect(model.fuel(forDriveAt: 0, priceHere: nil)
                 == FuelModuleValue(title: "Fuel", line: "5.5 gal · –", source: "Finding the regional price…", priceHere: nil,
                                    showsChooseVehicle: false))
         #expect(model.driveFuel[0].fuelLine == "5.5 gal · –" && model.bar?.gasLine?.value == "Finding the regional price…")
         #expect(prices.calls.isEmpty)
         model.open()
-        #expect(await costsEventually { model.fuel(forDriveAt: 0, priceHere: nil)?.line == "5.5 gal · $17.04 at $3.098" })
+        let question = try #require(model.fetchTask)
+        await costsAwaitQuestion(question)
+        #expect(model.fuel(forDriveAt: 0, priceHere: nil)?.line == "5.5 gal · $17.04 at $3.098")
         #expect(prices.calls == [.regular])
         model.close()
     }
