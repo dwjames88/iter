@@ -4,6 +4,8 @@ How to test each layer, how to look at the Mac app without touching your data, a
 
 Script names below are the ones in `scripts/` today. If a script is renamed or removed, this page is wrong until it is updated.
 
+Every script that compiles builds with two parallel jobs by default (`xcodebuild -jobs 2`, `swift build`/`test`/`run -j 2`), so a build leaves the rest of the Mac usable. `ITER_JOBS=n` overrides it for one run, for example `ITER_JOBS=4 scripts/test-mac.sh`; a value that is not a positive whole number is refused (exit status 2).
+
 ## The two Mac apps
 
 | | Real app | Render copy |
