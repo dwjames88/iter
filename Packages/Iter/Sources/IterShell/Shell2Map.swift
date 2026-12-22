@@ -25,6 +25,7 @@ public struct Shell2Map: View {
     private func keepLayersCurrent() async {
         let session = shell.session, models = shell.models, navigator = shell.navigator, locale = locale
         session.firstLaunch(storedRegion: nil, userLocation: models.container.location.current)
+        var framedSearch: Int?
         let layers = Observations {
             ModelLayers.layers(find: models.find, library: models.library, trip: shell.openTrip,
                                go: navigator.root == .go ? models.goSnapshot : nil, symbol: { LightText.symbol($0) },
@@ -44,8 +45,15 @@ public struct Shell2Map: View {
                 session.clearSelection()
             } else if let trip = new.trip, trip.tripID != old.trip?.tripID {
                 session.tripOpened()
-            } else if !new.results.isEmpty, Set(new.results.map(\.placeID)) != Set(old.results.map(\.placeID)) {
-                session.searchSubmitted()
+            } else if !new.results.isEmpty {
+                // A search is framed once, whatever its results contain: the session is told which search these belong to, so another
+                // query is framed after a gesture even when its results hold the last ones, and the same query's results arriving one
+                // at a time (or again) are one framing (MAP-PERF.md, "the search's identity").
+                let search = models.find.searchIdentity
+                if search != framedSearch || Set(new.results.map(\.placeID)) != Set(old.results.map(\.placeID)) {
+                    framedSearch = search
+                    session.searchSubmitted(search: search)
+                }
             }
         }
     }

@@ -73,8 +73,10 @@ public final class MapSession {
     /// command moves it. Applied again when the framing area changes (`reframe`). A results framing is set here when it is asked for
     /// and sent when the settle is over (`searchSubmitted`).
     @ObservationIgnored private var framed: (reason: CameraReason, action: CameraAction)?
-    /// The results the latest results framing was for, pending or sent, kept when the user's gesture ends it (`searchSubmitted`).
+    /// The results the latest results framing was for, pending or sent, kept when the user's gesture ends it (`searchSubmitted`), and the
+    /// search they belonged to.
     @ObservationIgnored private var framedResults: Set<Coordinate> = []
+    @ObservationIgnored private var framedSearch: Int?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     /// Commands sent before the map could run them, the latest of each reason.
     @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
@@ -218,22 +220,25 @@ public final class MapSession {
         }
     }
 
-    /// Rule 2: asks for the framing of these results. It is sent when the settle is over (`settleThenReframe`), so results that arrive
-    /// one at a time, each with its call, give one move that frames them all. What a call does depends on whether a results framing holds
-    /// (the camera is where it put it, or is about to be):
-    /// - it holds: the same results again (a return to a list that is framed) change nothing, any other results frame again;
-    /// - it does not (nothing framed yet, or the user or another command moved the map): with nothing remembered, or results that do not
-    ///   contain the ones last framed (another search, a filter that narrowed them) they are framed; results that only add to those
-    ///   last framed (a late result) move nothing.
+    /// Rule 2: asks for the framing of these results, which belong to `search`. It is sent when the settle is over (`settleThenReframe`), so
+    /// results that arrive one at a time, each with its call, give one move that frames them all. What a call does depends on whether the
+    /// search is the one last framed, and on whether a results framing holds (the camera is where it put it, or is about to be):
+    /// - another search (its identity differs from the one last framed): its results are framed, whatever they contain;
+    /// - the same search, a framing that holds: the same results again change nothing, any other results frame again;
+    /// - the same search, and no framing that holds (the user or another command moved the map): results that only add to those last
+    ///   framed (a late result, the same ones again) move nothing; results that do not contain them (a filter that narrowed them) frame.
     /// No results frames nothing and forgets what was framed.
-    func askForResultsFraming(_ pictures: [Coordinate]) {
+    func askForResultsFraming(_ pictures: [Coordinate], search: Int) {
         let results = Set(pictures)
         guard !results.isEmpty else {
             framedResults = []
+            framedSearch = nil
             return
         }
         let holds = framed?.reason == .searchSubmitted
-        if holds ? results == framedResults : !framedResults.isEmpty && results.isSuperset(of: framedResults) { return }
+        let another = framedSearch != search
+        framedSearch = search
+        if holds ? results == framedResults : !another && !framedResults.isEmpty && results.isSuperset(of: framedResults) { return }
         framedResults = results
         framed = (.searchSubmitted, .fit(CameraFit(pictures: pictures)))
         settleThenReframe()
