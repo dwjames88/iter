@@ -153,12 +153,17 @@ public struct DayCostValues: Hashable, Sendable, Identifiable {
     public var driving: String
     /// "5 hours 14 minutes"; "no data" for "–".
     public var drivingSpoken: String
+    /// What the fuel range check gives this day (DESIGN 6.7, R13-2, R14-2): one `.noFuelStop` per stretch whose range runs out on it, in trip
+    /// order; on a day the check cannot vouch for, `.drivesEstimated(fuelRangeNotChecked: true)` when one of the day's own drives is not
+    /// measured, else `.fuelRangeNotChecked`; [] with the check off, no vehicle, or nothing to say. The Day pane passes them to
+    /// `DayPaneFlag.forDay(_:_:fuelRange:)`.
+    public var fuelRangeFlags: [DayPaneFlag]
 
     public var id: Int { dayIndex }
 
     public init(dayIndex: Int, distance: String, distanceSpoken: String, fuel: CostPairValue, lodging: CostPairValue, dayTotal: CostPairValue,
                 gasLine: GasLineValue?, noPlaceToStay: Bool, drivesEstimated: Bool, drivingMinutes: Int?, driving: String,
-                drivingSpoken: String) {
+                drivingSpoken: String, fuelRangeFlags: [DayPaneFlag] = []) {
         self.dayIndex = dayIndex
         self.distance = distance
         self.distanceSpoken = distanceSpoken
@@ -171,6 +176,7 @@ public struct DayCostValues: Hashable, Sendable, Identifiable {
         self.drivingMinutes = drivingMinutes
         self.driving = driving
         self.drivingSpoken = drivingSpoken
+        self.fuelRangeFlags = fuelRangeFlags
     }
 }
 
@@ -653,6 +659,11 @@ public struct TripSettingsValues: Hashable, Sendable {
     public var timeFormatText: String
     /// "Times are shown in each stop's own time zone."
     public var timeZonesNote: String
+    // Route (R12-1): shown only where the host says the routing uses them
+    public var avoidTolls: Bool
+    public var avoidHighways: Bool
+    /// The Fuel range check row (6.7) for the draft's vehicle; nil with no vehicle, which hides it.
+    public var fuelRange: FuelRangeRowValue?
 
     public init(name: String, canFinish: Bool, startDay: LocalDay, dayCount: Int, stopsMovedWarning: String?, startPlaceText: String,
                 startPlaces: [Folder], startPlaceID: UUID?,
@@ -661,7 +672,8 @@ public struct TripSettingsValues: Hashable, Sendable {
                 latestArrival: LocalTime, drivingLimit: DrivingLimit, transferTimingDefault: TransferTiming, vehicleText: String,
                 vehicleRows: [GarageRowValue], vehicleID: UUID?, basis: FuelBasis, economy: [EconomyOption], customEconomy: PriceFieldValue, phevNote: String?,
                 fuelGrade: Vehicle.FuelGrade?, fuelGrades: [Vehicle.FuelGrade], yourPrice: PriceFieldValue, regionalRows: [String], nightlyBudget: PriceFieldValue,
-                unitsText: String, timeFormatText: String, timeZonesNote: String) {
+                unitsText: String, timeFormatText: String, timeZonesNote: String, avoidTolls: Bool = false, avoidHighways: Bool = false,
+                fuelRange: FuelRangeRowValue? = nil) {
         self.name = name
         self.canFinish = canFinish
         self.startDay = startDay
@@ -694,5 +706,8 @@ public struct TripSettingsValues: Hashable, Sendable {
         self.unitsText = unitsText
         self.timeFormatText = timeFormatText
         self.timeZonesNote = timeZonesNote
+        self.avoidTolls = avoidTolls
+        self.avoidHighways = avoidHighways
+        self.fuelRange = fuelRange
     }
 }
