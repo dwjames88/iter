@@ -45,18 +45,20 @@ private final class WidthBox: @unchecked Sendable { var value: CGFloat = 0 }
         #expect(normal - legacy == gutter, "with nothing overriding it the legacy gutter takes \(gutter) pt of the list's width")
     }
 
-    @Test func k1HomeMediumStillMatchesItsReferenceWhenTheMachinePrefersLegacyScrollers() async throws {
+    @Test func k1HomeSmallStillMatchesItsReferenceWhenTheMachinePrefersLegacyScrollers() async throws {
         let f = try PanelFixture()
         #expect(await f.settleHome())
-        f.navigator.apply(.home, detent: .medium)
+        // The small detent: the list overflows its 104 pt, so it has a scroller (at medium the new Home order fits the column, and a list
+        // that does not overflow has no gutter to show).
+        f.navigator.apply(.home, detent: .small)
         let width = PanelSize.widths[0]
-        let size = CGSize(width: width, height: PanelSize.height(.medium, width: width))
+        let size = CGSize(width: width, height: PanelSize.height(.small, width: width))
         // Staged as `PanelSnapshot.assertMatches` stages a reference.
         let staged = PanelRoot(models: f.models, presentation: PanelSize.presentation, showsBars: true)
             .environment(\.locale, PanelVariant.light.locale)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
-        let reference = try #require(PNG.image(at: PanelSnapshot.url(name: "k1-home-\(Int(width))-medium", variant: .light)))
+        let reference = try #require(PNG.image(at: PanelSnapshot.url(name: "k1-home-\(Int(width))-small", variant: .light)))
         // As every render is: the reference as recorded, to the pixel.
         let heldImage = try await Snapshot.image(staged, appearance: .light, size: size, scrollers: .simulating(.legacy))
         let held = ImageDiff().compare(heldImage, reference)
