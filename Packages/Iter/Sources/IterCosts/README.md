@@ -2,8 +2,8 @@
 
 Pure trip-cost logic ported from the web road-trip planner (`Roadtrip-Planner`): vehicles, EPA fuel economy, fuel and lodging cost, and
 per-leg, per-day and trip figures. One target, `IterCosts` (this folder), with `Garage/` (vehicles, the EPA
-lookup) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation only, no other Iter target, no UI, MapKit, network or
-storage. US units only in v1; a distance is tenths of a mile (RULINGS-road-trip RP21).
+lookup) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation, IterModel and IterPlan (for the adapter), no UI, MapKit, network or
+storage. Fuel is in US units; a distance is tenths of a mile, and of a kilometer for a metric region (RP21, DESIGN 6.1).
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -35,6 +35,21 @@ struct TripCostSummary { unit: EnergyUnit?; plugInHybridGasOnly: Bool; legs: [Le
 struct LegCosts   { tenthsOfMiles, energyTenths, fuelCents, priceMilli }              // all Int?
 struct DayCosts   { tenthsOfMiles, energyTenths, fuelCents: Int?; nights: Int; lodgingCents: Int?; totalCents: Int? }
 struct TripTotals { tenthsOfMiles, energyTenths, fuelCents: Int?; lodgingCents: Int; unpricedNights: Int; totalCents: Int?; nights: Int }
+// Costs/ again: what Iter's values become (TripCostInputs, ThreeDistances) and what each leg is priced at (FuelPriceResolver)
+struct TripCostInputs { dayCount, calendarNights, nightsWithAStay, daysWithoutStay: [Int], legs: [CostLeg], prices: [LegPrice], lodging: [LodgingCost], vehicle, fuel: FuelSettings, outside: [UUID: Outside]
+                        var summary: TripCostSummary                              // TripCosts.compute on exactly these
+                        func legsPriced(onDay:) -> (priced:, of:)
+                        init(layout:, trip:, vehicle:, mpgBasis:, legStates:, stopPrices:, tripPrice:, averages:, isFetching:, now:, pending:, nights: [UUID: Int], cents: [UUID: Int])  // resolves the prices itself
+                        static func drives(_ layout) -> [TripDriveItem] }         // the order of legs, prices and TripCostSummary.legs
+struct ThreeDistances { fromPrevious, today, fromStart: Int?; unit; previousName, startName: String?; static func make(layout:, legs:, unit:) }
+enum FuelPriceResolver { static func resolve(legEnds:, legStates:, stopOrder:, stopPrices:, tripPrice:, averages:, isFetching:, vehicle:, now:) -> [LegPrice]
+                         static func groups(of legs: [LegPrice]) -> [SourceLegs]  // each source in use with its price and the legs it prices, as ranges
+                         static func sharedSource(of legs: [LegPrice]) -> LegPrice.Source? }   // the one source a level names, else nil
+struct LegPrice { priceMilli: Int?; source: Source {fuelStop, trip, regional, pending, none}; skippedForGrade: [SkippedPrice] }
+struct StopPrice, RegionalAverage, SkippedPrice, SourceLegs; enum EIAArea; enum FuelRegions { static func areas(stateCode:, grade:) -> [EIAArea] }
+enum DistanceUnit { miles, kilometers; init(locale:) }
+enum CostsText { distance(miles:kilometers:unit:), energy, money, price(milli:per:), mpg, economy, sourceText(now:), gasPrice(legs), sourceRow, nightsInTrip, eiaCredit, legRanges,
+                 driveFuel, skippedText, lodgingCaption, legsPriced, threeDistances }  // DESIGN's words; "–" is unknown
 ```
 
 `nil` is unknown, shown as a dash. A leg with `hasResult == false` has every figure nil, and every day and trip figure that sums it is
@@ -69,14 +84,18 @@ station mode with per-leg prices) that `make-web-differential.mjs` ran through t
 The EPA tests use `years.json` and the 2022 to 2024 files only; `collation-golden.json` is Node's `Intl.Collator('en', {numeric: true})`
 order of every make, model and trim in them (`make-collation-golden.mjs`). Nothing in the full dataset is bundled in the app.
 
-## Adapter from Iter's model (not written)
+## Adapter from Iter's model
 
-| Needed | Iter | Where |
-|---|---|---|
-| `CostLeg.meters` | `Leg.meters: Double` of a drive item's `leg` (nil leg: `hasResult: false`; `Leg.isEstimate` is a straight-line guess, the adapter decides if it counts) | `IterModel/Driving.swift:8`; `IterPlan/Builder/TripDayLayout.swift:16` (`TripDriveItem.leg`) |
-| `CostLeg.dayIndex` | `TripDriveItem.drivenOnDay` | `TripDayLayout.swift:30` |
-| `dayCount:` | `Trip.dayCount` | `IterModel/Trip.swift:82` |
-| `LodgingCost.dayIndex` | `OvernightBoundary.afterDay` | `TripDayLayout.swift:73` |
-| `LodgingCost.nights`, `cents`; `Vehicle`; prices | **not in the model yet** (touch point T2) | |
+`TripCostInputs` is everything `TripCosts.compute` takes, made together from `TripDayLayout` and `Trip`: one `CostLeg` per drive item
+(`drivenOnDay`, `leg.meters`; no leg or a pending stop is `hasResult: false`), the prices (resolved inside, for its own vehicle), the lodging, and the `FuelSettings` that match the legs. A gas leg
+carries its resolved price and the settings none; an electric vehicle's legs carry none and the settings carry its electricity price, since the
+core charges an electric vehicle there. A stay's total is split over its nights (the remainder one cent each to the earliest), each night on the day whose
+drive ended at the lodging; every day has a night, the last included, and nights after it are in `outside` and in no day or total. Nights, a stay's price, typed fuel prices
+and the vehicle are not in the stored model yet (touch point T2): they come in by stop id. Nothing here stores anything; a distance is Apple
+Maps data and only passes through in memory.
+
+Prices (PLAN 2.13.2): `FuelPriceResolver` gives each leg the price he typed at the last fuel stop at or before it, else his trip price, else the
+regional average of the most specific EIA area with a figure this week (the newest week of the grade's averages) for the leg's start state (`FuelRegions.areas`), else none, and says which. A typed
+price of another grade than the vehicle's is passed over and reported (the leg takes the next order). An average reads "latest available" from day 10 after its Monday (EIA publishes by Wednesday, so the current one is up to day 9); it is used through day 35, not after.
 
 Driving time is Iter's (`BuildValues.drivingShownMinutes`, `BuildRowFactory.swift:44-47`); the cost pane takes it from there.
