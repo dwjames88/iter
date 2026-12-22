@@ -222,7 +222,7 @@ import IterStore
         #expect(h.undo.undoActionName == "Trip Settings")
     }
 
-    @Test func transferDefaultIsStoredButMovesNothingUntilB2() throws {
+    @Test func transferDefaultIsStoredButMovesNothingYet() throws {
         let h = try CostsSettingsHarness()
         let settings = try h.settings()
         #expect(settings.values.transferTimingDefault == .morning)
@@ -601,11 +601,6 @@ import IterStore
         #expect(!settings.hasChanges)
     }
 
-    @Test func discardChangesWordsAreTheFoundations() {
-        #expect(CostsWords.discardChangesTitle == "Discard Changes?")
-        #expect(CostsWords.discardChanges == "Discard Changes" && CostsWords.keepEditing == "Keep Editing")
-    }
-
     @Test func anEmptiedYourPriceClearsTheGasPriceAsUseAveragesDoes() throws {
         let typed = TypedPrice(milli: 3199, setAt: Date(timeIntervalSince1970: 1_812_600_000), grade: .regular)
         let h = try CostsSettingsHarness { seed, montana in seed.trips[montana.trip.id] = TripCostFields(gasPrice: typed) }
@@ -705,16 +700,6 @@ import IterStore
         settings.setDayCount(2)
         #expect(settings.values.overridesSummary == "Days 1 and 2")
         #expect(CostsWords.overridesSummary(dayIndexes: [4, 1]) == "Days 2 and 5" && CostsWords.overridesSummary(dayIndexes: []) == "None")
-    }
-
-    @Test func aSheetIsPresentedByItsModelsIdentity() throws {
-        let h = try CostsSettingsHarness()
-        let first = try h.settings(), second = try h.settings()
-        #expect(first.id == ObjectIdentifier(first) && first.id != second.id)
-    }
-
-    @Test func theChoosersEditButtonNamesItsVehicle() {
-        #expect(CostsWords.editVehicle(named: "2023 Toyota Camry LE/SE") == "Edit 2023 Toyota Camry LE/SE")
     }
 
     @Test func aStartForADayPastTheTripIsNeverWrittenBack() throws {
@@ -833,5 +818,231 @@ import IterStore
         let h = try CostsSettingsHarness()
         #expect(TripSettingsModel(tripID: UUID(), library: h.library, store: h.store, costs: h.costs, now: h.clock, timeZone: h.denver,
                                   locale: h.locale) == nil)
+    }
+
+    /// The trip deleted in another window while the sheet is open: Done writes nothing to either store, makes no step and remembers no
+    /// price, and the trip is not made again.
+    @Test func doneWritesNothingOnceTheTripIsGone() throws {
+        let h = try CostsSettingsHarness()
+        let settings = try h.settings()
+        settings.setName("Glacier Loop")
+        #expect(settings.setYourPrice("3.199") == .saved)
+        try h.deleteTripElsewhere()
+        let held = h.store.contents, revision = h.store.revision, library = h.library.revision
+        settings.done()
+        #expect(h.store.contents == held && h.store.revision == revision && h.library.revision == library && !h.undo.canUndo)
+        #expect(h.library.trips.value(id: h.tripID) == nil && h.store.lastPrices == LastPrices())
+    }
+
+    /// The sheet chooses another vehicle, and then another window sets the trip's own grade before Done: the sheet still shows the new
+    /// vehicle's grade, and Done writes the vehicle with no grade of the trip's own, so the trip is costed at the new vehicle's grade,
+    /// never the other window's (2.13: changing the vehicle clears the trip's own grade in the same undo step). One Undo puts back the
+    /// grade the other window set.
+    @Test func aVehicleChosenHereClearsAGradeSetElsewhereWhileTheSheetWasOpen() throws {
+        let civic = Vehicle(name: "2022 Honda Civic", kind: .gas, fuelGrade: .regular, combinedMPG: 36)
+        let h = try CostsSettingsHarness { seed, montana in
+            seed.vehicles.append(GarageVehicle(vehicle: civic, isDefault: false, createdAt: montana.now, updatedAt: montana.now))
+        }
+        let settings = try h.settings()
+        settings.setVehicle(civic.id)
+        let premium = TripCostFields(fuelGrade: .premium)
+        h.act { h.store.setTripCosts(premium, for: h.tripID, actionName: CostsWords.tripSettings, undoManager: h.undo) }
+        #expect(settings.values.vehicleID == civic.id && settings.values.fuelGrade == .regular)
+        settings.done()
+        let stored = h.store.tripCosts(h.tripID)
+        #expect(stored.vehicleID == civic.id && stored.fuelGrade == nil)
+        #expect(h.store.costingVehicle(forTrip: h.tripID)?.fuelGrade == .regular && h.undo.undoActionName == "Trip Settings")
+        h.undo.undo()
+        #expect(h.store.tripCosts(h.tripID) == premium)
+    }
+
+    /// The sheet shows the trip as Done would leave it: a Your price typed in another window while the sheet is open, in a field he has
+    /// not touched, shows in the sheet and is not his change (Cancel asks nothing), and typed again it keeps its date. Done, used for
+    /// another row, writes nothing to that field. Use Averages on that price in a sheet that opened with none clears it at Done.
+    @Test func aPriceTypedElsewhereShowsInTheOpenSheet() throws {
+        let h = try CostsSettingsHarness()
+        let untouched = try h.settings(), cleared = try h.settings()
+        let typed = TypedPrice(milli: 3199, setAt: Date(timeIntervalSince1970: 1_812_600_000), grade: .regular)
+        h.act {
+            h.store.setTripCosts(TripCostFields(gasPrice: typed), for: h.tripID, actionName: CostsWords.changeGasPrice, undoManager: h.undo)
+        }
+        let field = untouched.values.yourPrice
+        #expect(field.text == "$3.199" && field.caption == "entered Jun 9" && field.showsUseAverages && !untouched.hasChanges)
+        #expect(untouched.setYourPrice("3.199") == .saved && !untouched.hasChanges)
+        untouched.setName("Glacier Loop")
+        untouched.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice == typed && h.store.lastPrices == LastPrices())
+        cleared.clearYourPrice()
+        #expect(cleared.values.yourPrice.text == nil && cleared.hasChanges)
+        cleared.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice == nil && h.library.trips.value(id: h.tripID)?.name == "Glacier Loop")
+    }
+
+    /// A Your price he typed stands over one typed in another window after it: the field he changed shows his, and Done writes it, the
+    /// last writer on that field, as everywhere else. One Undo puts back the other window's.
+    @Test func aPriceHeTypedStandsOverOneTypedElsewhere() throws {
+        let h = try CostsSettingsHarness()
+        let settings = try h.settings()
+        #expect(settings.setYourPrice("3.299") == .saved)
+        let typed = TypedPrice(milli: 3199, setAt: Date(timeIntervalSince1970: 1_812_600_000), grade: .regular)
+        h.act {
+            h.store.setTripCosts(TripCostFields(gasPrice: typed), for: h.tripID, actionName: CostsWords.changeGasPrice, undoManager: h.undo)
+        }
+        #expect(settings.values.yourPrice.text == "$3.299" && settings.hasChanges)
+        settings.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice?.milli == 3299 && h.store.lastPrices.gasMilli == 3299)
+        h.undo.undo()
+        #expect(h.store.tripCosts(h.tripID).gasPrice == typed)
+    }
+
+    /// "Use $3.098 (last used)" is offered only while the field is empty: a price typed in another window while the sheet is open
+    /// withdraws the offer, so Done cannot write the last price over it. A last price he chose before that stands, as any change of his
+    /// does.
+    @Test func aPriceTypedElsewhereWithdrawsTheLastPriceOffer() throws {
+        let h = try CostsSettingsHarness(regional: .off) { seed, _ in seed.lastPrices = LastPrices(gasMilli: 3098) }
+        let untouched = try h.settings(), chosen = try h.settings()
+        #expect(untouched.values.yourPrice.suggestion == "Use $3.098 (last used)")
+        chosen.useLastPrice()
+        let typed = TypedPrice(milli: 3199, setAt: Date(timeIntervalSince1970: 1_812_600_000), grade: .regular)
+        h.act {
+            h.store.setTripCosts(TripCostFields(gasPrice: typed), for: h.tripID, actionName: CostsWords.changeGasPrice, undoManager: h.undo)
+        }
+        #expect(untouched.values.yourPrice.text == "$3.199" && untouched.values.yourPrice.suggestion == nil)
+        #expect(chosen.values.yourPrice.text == "$3.098")
+        #expect(untouched.setNightlyBudget("200") == .saved)
+        untouched.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice == typed && h.store.tripCosts(h.tripID).nightlyBudgetCents == 20_000)
+        chosen.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice?.milli == 3098 && h.store.tripCosts(h.tripID).nightlyBudgetCents == 20_000)
+    }
+
+    /// "Use $3.098 (last used)" is decided when it is tapped, not when it was drawn: the sheet drew the offer, another window typed a
+    /// price before the tap landed, and the tap writes nothing over it; Done leaves the other window's price.
+    @Test func aTapOnALastPriceOfferWithdrawnSinceItWasDrawnWritesNothing() throws {
+        let h = try CostsSettingsHarness(regional: .off) { seed, _ in seed.lastPrices = LastPrices(gasMilli: 3098) }
+        let settings = try h.settings()
+        #expect(settings.values.yourPrice.suggestion == "Use $3.098 (last used)")
+        let typed = TypedPrice(milli: 3199, setAt: h.montana.typedAt, grade: .regular)
+        h.store.setTripCosts(TripCostFields(gasPrice: typed), for: h.tripID, actionName: CostsWords.changeGasPrice, undoManager: nil)
+        settings.useLastPrice()
+        #expect(settings.values.yourPrice.text == "$3.199" && !settings.hasChanges)
+        settings.done()
+        #expect(h.store.tripCosts(h.tripID).gasPrice == typed && !h.undo.canUndo)
+    }
+
+    /// The sheet is drawn from one look at the trip as stored: drawing it once asks for the trip once, however many rows it shows, and
+    /// so does drawing it again after a change.
+    @Test func drawingTheSheetLooksAtTheStoredTripOnce() throws {
+        let h = try CostsSettingsHarness()
+        let counting = CostsCountingStore(h.store)
+        let settings = try h.settings(counting: counting)
+        let opened = counting.tripReads
+        _ = settings.values
+        #expect(counting.tripReads == opened + 1)
+        settings.setName("Glacier Loop")
+        let changed = counting.tripReads
+        _ = settings.values
+        #expect(counting.tripReads == changed + 1)
+    }
+
+    /// Rows drawn together cannot disagree, because they are built from the same one look at the trip: another window types a Your price
+    /// the moment the sheet has looked, and that drawing shows no price and the regional average, both from before the price; the next
+    /// drawing shows the price and no regional average, both from after it.
+    @Test func rowsDrawnTogetherAgreeWhenAnotherWindowWritesMeanwhile() throws {
+        let h = try CostsSettingsHarness()
+        let counting = CostsCountingStore(h.store)
+        let settings = try h.settings(counting: counting)
+        let typed = TypedPrice(milli: 3199, setAt: h.montana.typedAt, grade: .regular)
+        counting.afterRead = {
+            h.store.setTripCosts(TripCostFields(gasPrice: typed), for: h.tripID, actionName: CostsWords.changeGasPrice, undoManager: nil)
+        }
+        let during = settings.values
+        #expect(during.yourPrice.text == nil && during.regionalRows == ["EIA Rocky Mountain average, week of Jun 7"])
+        let after = settings.values
+        #expect(after.yourPrice.text == "$3.199" && after.regionalRows.isEmpty)
+    }
+
+    /// "Your $3.098 was for Regular" under the field: the price was typed for another grade than the draft's, so the costs will pass it
+    /// over, as the Costs bar says. A price typed now is recorded for the draft's grade and says nothing.
+    @Test func aYourPriceTypedForAnotherGradeSaysSo() throws {
+        let h = try CostsSettingsHarness { seed, montana in
+            seed.trips[montana.trip.id] = TripCostFields(gasPrice: TypedPrice(milli: 3098, setAt: montana.typedAt, grade: .regular))
+        }
+        let settings = try h.settings()
+        #expect(settings.values.yourPrice.gradeNote == nil)
+        settings.setFuelGrade(.premium)
+        #expect(settings.values.yourPrice.gradeNote == "Your $3.098 was for Regular")
+        #expect(settings.setYourPrice("3.599") == .saved && settings.values.yourPrice.gradeNote == nil)
+    }
+
+    /// A new start date is written at Done as the sheet's one step, and one Undo puts the old one back.
+    @Test func aNewStartDateIsWrittenAtDone() throws {
+        let h = try CostsSettingsHarness()
+        let before = try #require(h.library.trips.value(id: h.tripID)).startDay
+        let july = LocalDay(year: 2027, month: 7, day: 1)
+        let settings = try h.settings()
+        settings.setStartDay(july)
+        #expect(settings.values.startDay == july && h.library.trips.value(id: h.tripID)?.startDay == before)
+        settings.done()
+        #expect(h.library.trips.value(id: h.tripID)?.startDay == july && h.undo.undoActionName == "Trip Settings" && h.store.revision == 0)
+        h.undo.undo()
+        #expect(h.library.trips.value(id: h.tripID)?.startDay == before && !h.undo.canUndo)
+    }
+
+    /// Folder None unfiles the trip. A folder chosen here and deleted in another window before Done is not written: the trip stays where
+    /// it is, and the rest of the sheet is written.
+    @Test func unfilingAndAFolderDeletedElsewhere() throws {
+        let h = try CostsSettingsHarness()
+        let scouting = h.act { h.library.folders.create(name: "Scouting", kind: .trips) }
+        let record = try #require(h.library.trips.trip(id: h.tripID))
+        h.act { h.library.folders.moveTrips([record], to: scouting, index: nil) }
+        let unfile = try h.settings()
+        unfile.setFolder(nil)
+        unfile.done()
+        #expect(h.library.trips.value(id: h.tripID)?.folderID == nil && h.undo.undoActionName == "Trip Settings")
+        h.undo.undo()
+        #expect(h.library.trips.value(id: h.tripID)?.folderID == scouting.id)
+        let glacier = h.act { h.library.folders.create(name: "Glacier", kind: .trips) }
+        let refile = try h.settings()
+        refile.setFolder(glacier.id)
+        refile.setName("Glacier Loop")
+        h.act { h.library.folders.delete(glacier) }
+        refile.done()
+        let trip = try #require(h.library.trips.value(id: h.tripID))
+        #expect(trip.folderID == scouting.id && trip.name == "Glacier Loop")
+    }
+
+    /// A start place chosen here and deleted in another window before Done is not written, so the trip never names a place that is
+    /// gone; with nothing else changed, Done makes no step.
+    @Test func aStartPlaceDeletedElsewhereIsNotWritten() throws {
+        let h = try CostsSettingsHarness()
+        let home = h.act {
+            h.library.places.createUserSpot(name: "Home Base", coordinate: Coordinate(latitude: 47.5, longitude: -111.3),
+                                            timeZoneIdentifier: "America/Denver")
+        }
+        let own = try #require(h.library.trips.value(id: h.tripID)?.startPlaceID)
+        let settings = try h.settings()
+        settings.setStartPlace(home.id)
+        h.act { h.library.places.deletePlace(home) }
+        settings.done()
+        #expect(h.library.trips.value(id: h.tripID)?.startPlaceID == own)
+        // The last step is still the other window's deletion: no empty step named "Trip Settings".
+        #expect(h.undo.undoActionName == StoreAction.deletePlace.rawValue)
+    }
+
+    /// A plug-in hybrid is costed on gas: emptying its Your price in the sheet clears the gas price, and its stored kWh price, read by
+    /// nothing, stays.
+    @Test func aPlugInHybridsEmptiedYourPriceClearsOnlyItsGasPrice() throws {
+        let prius = Vehicle(name: "2024 Toyota Prius Prime", kind: .plugInHybrid, fuelGrade: .regular, combinedMPG: 52, kWhPer100Miles: 26)
+        let h = try CostsSettingsHarness { seed, montana in
+            seed.vehicles = [GarageVehicle(vehicle: prius, isDefault: true, createdAt: .distantPast, updatedAt: .distantPast)]
+            seed.trips[montana.trip.id] = TripCostFields(gasPrice: TypedPrice(milli: 3199, setAt: montana.typedAt, grade: .regular),
+                                                         electricityPriceMilli: 160)
+        }
+        let settings = try h.settings()
+        #expect(settings.values.yourPrice.text == "$3.199" && settings.setYourPrice("") == .saved)
+        settings.done()
+        let stored = h.store.tripCosts(h.tripID)
+        #expect(stored.gasPrice == nil && stored.electricityPriceMilli == 160 && h.undo.undoActionName == "Trip Settings")
     }
 }

@@ -31,13 +31,14 @@ extension TripCostsModel {
     /// $5.58 at $3.098" (6.6), "5.5 gal · –" while its average is being found, and, as the one fuel figure on the screen, its source always,
     /// "Finding the regional price…" meanwhile. Whether the drive is an estimate is the tray's Facts' to say ("Drive · estimated", R11-9),
     /// from Go's live basis. `priceHere` is the Fuel stop's field, from `StopRoadModel.values`, when Go is at one: that model builds it and
-    /// takes its edits. It is passed on only for a vehicle that burns gas (R12-5): with no vehicle the module is the
-    /// Choose Vehicle form alone, and an electric vehicle is shown nothing gas-shaped, whatever the caller hands in. nil for an index
-    /// with no drive.
+    /// takes its edits. It is passed on where the road section offers it, by the one rule (`StopRoadModel.offersPriceHere(for:)`): on any
+    /// trip that is not electric, so with no vehicle the module is the Choose Vehicle form with Price here beside it, per gallon with no
+    /// grade (R18-14), and an electric vehicle is shown nothing gas-shaped, whatever the caller hands in. nil for an index with no drive.
     public func fuel(forDriveAt index: Int, priceHere: PriceFieldValue?) -> FuelModuleValue? {
         guard let inputs, driveFuel.indices.contains(index) else { return nil }
+        let offered = StopRoadModel.offersPriceHere(for: inputs.vehicle) ? priceHere : nil
         guard let vehicle = inputs.vehicle else {
-            return FuelModuleValue(title: CostsWords.fuel, line: nil, source: nil, sourceLines: [], spoken: nil, priceHere: nil,
+            return FuelModuleValue(title: CostsWords.fuel, line: nil, source: nil, sourceLines: [], spoken: nil, priceHere: offered,
                                    showsChooseVehicle: true)
         }
         let row = driveFuel[index], line = row.fuelLine ?? CostsText.unknown
@@ -52,7 +53,7 @@ extension TripCostsModel {
             row.sourceLine == nil ? source : nil,
         ])
         return FuelModuleValue(title: CostsWords.fuel, line: line, source: source, sourceLines: sourceLines, spoken: spoken,
-                               priceHere: named ? priceHere : nil, showsChooseVehicle: false)
+                               priceHere: offered, showsChooseVehicle: false)
     }
 
     /// The one builder of a stay as booked (R11-5): its name, the confirmation on Go, the booking's own nights when more than one, and its

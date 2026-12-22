@@ -113,22 +113,33 @@ struct FindModelSearchTests {
         #expect(rig.model.phase == .cancelled)
     }
 
-    /// While a source hangs the others' rows show and its chip reads slow. The source's own timeout is real time, so this test lets it be an hour
-    /// away: a state that holds for as long as the source hangs can then be waited for however long another test holds the main actor.
-    @Test func aHangingSourceNeverBlocksTheOthersAndShowsAsSlow() async throws {
-        var config = FindFixtures.fastConfiguration
-        config.sourceTimeoutOverride = .seconds(3600)
-        let engine = FindFixtures.engine(gazetteer: .init(hangs: true), configuration: config)
-        let rig = try Rig(runner: engine)
+    /// While a source hangs the others' rows show and its chip reads slow. The hanging source is a gate nobody opens, with a descriptor that
+    /// times out after an hour (`PatientSources`: the override alone was capped at the descriptor's 20 s, and a busy main actor made the
+    /// engine's own timeout end the wait). What makes a chip slow is time passing on the model's own clock, so the test sets that clock
+    /// (`ManualUptime`) and has the chips read again, instead of waiting for 150 ms of wall time and the tick. The two events it waits for
+    /// (Apple Maps' rows and the Overpass chip reaching the model) come through the engine's stream, which `untilApplied` waits for without a clock.
+    @Test(.timeLimit(.minutes(5))) func aHangingSourceNeverBlocksTheOthersAndShowsAsSlow() async throws {
+        let uptime = ManualUptime()
+        var find = Rig.fastFind
+        find.monotonic = { [uptime] in uptime.now() }
+        let hang = Latch()
+        let engine = PatientSources.engine(gazetteer: GatedGazetteer(gate: hang), placeSearch: PatientSources.placeSearch())
+        let rig = try Rig(runner: engine, configuration: find)
+        func overpass() -> SourceChip? { rig.model.chips.first { $0.sourceID == FindFixtures.osm } }
         rig.model.text = FindFixtures.query
         rig.model.askIter()
         // Apple Maps answers at once: results show while the Overpass-like source is still hanging.
-        #expect(await waitUntil { !rig.model.rows.isEmpty })
+        #expect(await untilApplied { !rig.model.rows.isEmpty && overpass() != nil })
         #expect(rig.model.phase == .discovering)
-        #expect(await waitUntil { rig.model.chips.first { $0.sourceID == FindFixtures.osm }?.state == .slow })
-        #expect(rig.model.chips.first { $0.sourceID == FindFixtures.osm }?.text.contains("slow") == true)
+        #expect(overpass()?.state == .searching, "no time has passed on the model's clock: searching, not slow")
+        uptime.advance(by: 60)
+        rig.model.rebuildChips()
+        #expect(overpass()?.state == .slow)
+        #expect(overpass()?.text.contains("slow") == true)
         #expect(rig.model.progress.isRunning)
+        #expect(rig.model.phase == .discovering && !rig.model.rows.isEmpty, "the others' rows were never held up")
         rig.model.cancel()
+        hang.open()
     }
 
     /// Then it times out: marked down, the run finishes, the places that did arrive stay. Only states that hold once reached are asserted, so

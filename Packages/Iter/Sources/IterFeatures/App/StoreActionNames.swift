@@ -24,7 +24,7 @@ public enum StoreActionNames {
         case .setDriveNote: "Edit Drive Note"
         case .setTransferTiming: "Change Transfer Timing"
         case .setDwell: "Change Time at Stop"
-        case .setStopKind: "Change Stop Type"
+        case .setStopKind: "Change Kind"
         case .setFixedArrival: "Change Arrival Time"
         case .setStartPlace: "Set Starting Point"
         case .setSaved: "Save Place"

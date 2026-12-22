@@ -154,13 +154,14 @@ enum Snapshot {
     /// same twice (the saved-places lists, see `LibrarySnapshotTests`); say why at the call.
     ///
     /// `ignoresMapKit: true` leaves the pixels of MapKit views out of the comparison (the rectangles are painted over in both images; the
-    /// files written on a failure are the unpainted ones). For a view that shows live imagery, the Find card's satellite picture: MapKit
+    /// files written on a failure are the unpainted ones) and out of a recording (the file holds `recordedMapGrey` there). For a view that shows live imagery, the Find card's satellite picture: MapKit
     /// draws Apple's tiles after a delay no test controls, so a capture sees the tile or MapKit's grid placeholder. Seen on 2026-12-21: about
     /// 1 s after the view appears on a quiet process, and not by the capture (1.3 s) when the whole `IterScreensTests` bundle runs while the
     /// display sleeps; the same picture then changes again about 3.6 s later. The rest of the card is compared as usual.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
                               tolerance: ImageDiff = ImageDiff(), compares: Bool = true, ignoresMapKit: Bool = false,
                               referencesIn folder: URL? = nil, records: Bool = Snapshot.isRecording,
+                              announce: (String) -> Void = { print($0) },
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for appearance in SnapshotAppearance.allCases {
             let rendering = try await render(view, appearance: appearance, size: size, background: background)
@@ -168,8 +169,9 @@ enum Snapshot {
             let ignored = ignoresMapKit ? rendering.mapKitRects : []
             let url = referenceURL(name: name, appearance: appearance, in: folder)
             if records {
-                try write(actual, to: url)
-                print("Snapshot: recorded \(url.path)")
+                // A view that holds MapKit is written with the map's rectangle one flat grey, never the pixels MapKit drew.
+                try write(painted(actual, over: ignored, fill: recordedMapGreyColor), to: url)
+                if let line = recordedAnnouncement(url, folder: folder) { announce(line) }
                 continue
             }
             guard let reference = PNG.image(at: url) else {
@@ -178,6 +180,7 @@ enum Snapshot {
             }
             if !compares { continue }
             let result = tolerance.compare(painted(actual, over: ignored), painted(reference, over: ignored))
+            result.reportCount("\(name)-\(appearance.rawValue)")
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("IterSnapshotFailures/\(name)-\(appearance.rawValue)-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -190,14 +193,22 @@ enum Snapshot {
         }
     }
 
-    /// `image` with `rects` (pixels, origin top-left) filled with one flat colour; `image` itself when there are none.
-    static func painted(_ image: CGImage, over rects: [CGRect]) -> CGImage {
+    /// What a recorded reference holds where a MapKit view was: one flat grey, sRGB 128, 128, 128. A reference never holds a map provider's
+    /// pixels (Apple's tiles, or MapKit's grid placeholder), and the next person to record does not write them either. The comparison paints
+    /// those rectangles magenta in both images (`painted`'s default); this grey is only what the file holds.
+    static let recordedMapGrey = (r: 128, g: 128, b: 128)
+    static var recordedMapGreyColor: CGColor {
+        CGColor(srgbRed: CGFloat(recordedMapGrey.r) / 255, green: CGFloat(recordedMapGrey.g) / 255, blue: CGFloat(recordedMapGrey.b) / 255, alpha: 1)
+    }
+
+    /// `image` with `rects` (pixels, origin top-left) filled with one flat colour (`fill`, magenta by default); `image` itself when there are none.
+    static func painted(_ image: CGImage, over rects: [CGRect], fill: CGColor = CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1)) -> CGImage {
         guard !rects.isEmpty,
               let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+        ctx.setFillColor(fill)
         for r in rects { ctx.fill(CGRect(x: r.minX, y: CGFloat(image.height) - r.maxY, width: r.width, height: r.height)) }
         return ctx.makeImage() ?? image
     }
@@ -228,6 +239,14 @@ enum Snapshot {
 
     static func referenceURL(name: String, appearance: SnapshotAppearance, in folder: URL? = nil) -> URL {
         (folder ?? referenceDirectory).appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
+    }
+
+    /// The line a recording prints, or nil. Only a recording into the real reference folder (`folder == nil`) says "Snapshot: recorded":
+    /// a test of this harness records into a throw-away folder it gives by argument, and `scripts/test-ios-package.sh` fails any run whose
+    /// log holds that line while no ITER_*RECORD* variable is 1 (it reads the line as a reference recorded unasked), so a correct run of the
+    /// harness's own tests would fail the simulator script.
+    static func recordedAnnouncement(_ url: URL, folder: URL?) -> String? {
+        folder == nil ? "Snapshot: recorded \(url.path)" : nil
     }
 
     static func write(_ image: CGImage, to url: URL) throws {
