@@ -323,24 +323,61 @@ struct PanelSectionHeader: View {
     var action: () -> Void = {}
     var capsule: Action?
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// From the first accessibility type size the header stacks (see `body`): the capsule, if any, has a row of its own.
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var titleText: some View {
+        Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
+            .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
+    }
+
+    private var trailingButton: some View {
+        Button(action: action) {
+            Text(trailing ?? "").font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false).panelHitArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(trailingLabel ?? trailing ?? "")
+    }
+
+    private func capsuleButton(_ capsule: Action) -> some View {
+        Button(action: capsule.perform) {
+            Label(capsule.title, systemImage: capsule.systemImage).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(PanelChipStyle())
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
-                .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let capsule {
-                Button(action: capsule.perform) {
-                    Label(capsule.title, systemImage: capsule.systemImage).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        Group {
+            if Self.stacks(at: typeSize) {
+                // From accessibility1 the title, "See All" and the capsule do not share a line: the title and "See All" keep their row (a
+                // title never breaks inside a word, and "See All" is one line; where the two cannot share a line "See All" goes under the
+                // title), and the capsule, one line, 44 pt to touch, stands under them, leading-aligned.
+                VStack(alignment: .leading, spacing: 4) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) {
+                            titleText.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 8)
+                            if trailing != nil { trailingButton }
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            titleText.fixedSize(horizontal: false, vertical: true)
+                            if trailing != nil { trailingButton }
+                        }
+                    }
+                    if let capsule { capsuleButton(capsule) }
                 }
-                .buttonStyle(PanelChipStyle())
-                .padding(.trailing, trailing == nil ? 0 : 4)
-            }
-            if let trailing {
-                Button(action: action) {
-                    Text(trailing).font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary).panelHitArea()
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    titleText
+                    Spacer(minLength: 8)
+                    if let capsule {
+                        capsuleButton(capsule).padding(.trailing, trailing == nil ? 0 : 4)
+                    }
+                    if trailing != nil { trailingButton }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(trailingLabel ?? trailing)
             }
         }
         .frame(maxWidth: .infinity, minHeight: style == .list ? PanelMetrics.listHeaderHeight : nil, alignment: .leading)

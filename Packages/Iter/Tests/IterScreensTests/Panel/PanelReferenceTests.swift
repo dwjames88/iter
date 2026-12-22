@@ -38,11 +38,17 @@ import IterModel
                                                       variants: variants(detent, wide: width == PanelSize.widths[0] && detent != .small))
             }
         }
-        #if os(iOS)
+    }
+
+    #if os(iOS)
+    /// Home at accessibility type size 3 (iPhone only): the Trips header's capsule has a row of its own, the title and "See All" one line each.
+    @Test func k1HomeAccessibility3() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
         f.navigator.apply(.home, detent: .large)
         try await PanelSnapshot.assertMatches(root(f), name: "k1-home-402-large", size: CGSize(width: 402, height: 1900), variants: [.ax3])
-        #endif
     }
+    #endif
 
     @Test func k1HomeEmptyLibrary() async throws {
         let f = try PanelFixture(empty: true)
