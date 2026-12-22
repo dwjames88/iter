@@ -151,7 +151,7 @@ import IterModel
         let camry = car("Camry"), van = car("Van")
         store.saveVehicle(camry, makeDefault: true, actionName: CostsWords.addVehicle)
         store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle)
-        store.setTripCosts(TripCostFields(vehicleID: van.id), for: tripID, actionName: "Vehicle")
+        store.setTripCosts(TripCostFields(vehicleID: van.id), for: tripID, actionName: CostsWords.changeVehicle)
         #expect(store.costingVehicle(forTrip: tripID)?.id == van.id)
         store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle)
         #expect(store.costingVehicle(forTrip: tripID)?.id == camry.id)
@@ -220,6 +220,41 @@ import IterModel
         #expect(store.costingVehicle(forTrip: tripID)?.fuelGrade == .premium)
         #expect(store.vehicles[0].vehicle.fuelGrade == .regular)
         #expect(store.costingVehicle(forTrip: UUID())?.fuelGrade == .regular)
+    }
+
+    @Test func aTripsGradeIsUsedOnlyWhereTheVehicleCanTakeIt() {
+        let premium = TripCostFields(fuelGrade: .premium)
+        let gas = car("Camry"), diesel = car("Sprinter", kind: .diesel, grade: .diesel)
+        let leaf = car("Leaf", kind: .electric, grade: .electricity)
+        #expect(premium.effectiveGrade(for: gas) == .premium)
+        #expect(premium.effectiveGrade(for: diesel) == .diesel)
+        #expect(TripCostFields.empty.effectiveGrade(for: gas) == .regular)
+        #expect(TripCostFields.empty.effectiveGrade(for: diesel) == .diesel)
+        #expect(premium.effectiveGrade(for: leaf) == .electricity)
+        #expect(TripCostFields(fuelGrade: .diesel).effectiveGrade(for: gas) == .regular)
+        // The Garage's default becomes a diesel while the trip still says Premium: it is costed on diesel, and the field is not rewritten.
+        let store = makeStore()
+        store.saveVehicle(gas, makeDefault: true, actionName: CostsWords.addVehicle)
+        store.setTripCosts(premium, for: tripID, actionName: "Fuel Grade")
+        #expect(store.costingVehicle(forTrip: tripID)?.fuelGrade == .premium)
+        store.saveVehicle(diesel, makeDefault: true, actionName: CostsWords.setDefaultVehicle)
+        #expect(store.costingVehicle(forTrip: tripID)?.fuelGrade == .diesel)
+        #expect(store.tripCosts(tripID).fuelGrade == .premium)
+    }
+
+    @Test func aDraftAndASavedTripAreCostedOnTheSameVehicle() {
+        let store = makeStore()
+        let gas = car("Camry"), diesel = car("Sprinter", kind: .diesel, grade: .diesel)
+        store.saveVehicle(gas, makeDefault: true, actionName: CostsWords.addVehicle)
+        store.saveVehicle(diesel, makeDefault: false, actionName: CostsWords.addVehicle)
+        let drafts = [TripCostFields.empty, TripCostFields(fuelGrade: .premium), TripCostFields(vehicleID: diesel.id, fuelGrade: .premium),
+                      TripCostFields(vehicleID: UUID(), fuelGrade: .midgrade)]
+        for fields in drafts {
+            store.setTripCosts(fields, for: tripID, actionName: "Trip Settings")
+            #expect(store.costingVehicle(for: fields) == store.costingVehicle(forTrip: tripID))
+        }
+        #expect(store.costingVehicle(for: drafts[2])?.fuelGrade == .diesel)
+        #expect(store.costingVehicle(for: drafts[3])?.fuelGrade == .midgrade)
     }
 
     @Test func onlyASampleContainerOverAnInMemoryLibraryGetsAStore() throws {

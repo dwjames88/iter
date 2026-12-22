@@ -84,10 +84,11 @@ public struct TripCostFields: Hashable, Sendable {
 }
 
 extension TripCostFields {
-    /// The grade the trip is costed at (A20 H5): the trip's own, else the vehicle's. An electric vehicle keeps its own: the row is hidden
-    /// for it (DESIGN 2.13), and a gas grade means nothing to it.
+    /// The grade the trip is costed at (A20 H5): the trip's own while the vehicle's kind can take it (`Vehicle.Kind.fuelGrades`), else the
+    /// vehicle's. So a Premium trip whose vehicle becomes a diesel, by any route, is costed on diesel, and an electric vehicle keeps its own.
     public func effectiveGrade(for vehicle: Vehicle) -> Vehicle.FuelGrade {
-        vehicle.kind == .electric ? vehicle.fuelGrade : fuelGrade ?? vehicle.fuelGrade
+        guard let fuelGrade, vehicle.kind.fuelGrades.contains(fuelGrade) else { return vehicle.fuelGrade }
+        return fuelGrade
     }
 
     /// The vehicle as the cost code is given it: a copy carrying the effective grade, so `FuelPriceResolver` compares every typed price

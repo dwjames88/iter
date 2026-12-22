@@ -21,6 +21,12 @@ public enum CostsWords {
     public static let yourPrice = "Your price"
     public static let addPrompt = "Add"
     public static let useAverages = "Use Averages"
+    // Undo names of the trip's cost settings, shared by the trip-cost model and Trip Settings (lead, 03:34Z). Clearing a typed price
+    // is `useAverages`.
+    public static let changeGasPrice = "Change Gas Price"
+    public static let changeElectricityPrice = "Change Electricity Price"
+    public static let changeVehicle = "Change Vehicle"
+    public static let changeEconomy = "Change Economy"
     public static let chooseVehicle = "Choose Vehicle"
     public static let addPrice = "Add Price"
     public static let drivesEstimated = "drives estimated"

@@ -45,9 +45,16 @@ public enum EconomyInput {
 /// `text` in units of 10^-`places`, or nil. The figure stored is the figure shown, so more decimals than `places` is unreadable, never
 /// rounded. The decimal mark is the locale's, or "." where "." is not the locale's grouping separator. A grouping separator counts only
 /// between groups of three digits ("1,234.56", "1.234,56"): typed as a decimal mark of the other convention ("189,50" in en_US, "189.50"
-/// in de_DE) it is unreadable, not 100 times the figure. Digits only, no sign, at most 12 before the mark.
+/// in de_DE) it is unreadable, not 100 times the figure. Digits only, in any script ("٣٫١٩٩" in Arabic reads as 3199 thousandths), no
+/// sign, at most 12 before the mark.
 func typedNumber(_ text: String, places: Int, locale: Locale) -> Int? {
-    let typed = text.trimmingCharacters(in: .whitespaces)
+    // A decimal digit of any script reads as its value, so a figure in the locale's own digits reads back; fractions ("½") and other
+    // numerals ("Ⅷ", "五") are not digits and stay unreadable.
+    let typed = String(text.trimmingCharacters(in: .whitespaces).map { character -> Character in
+        guard character.unicodeScalars.count == 1, character.unicodeScalars.first?.properties.numericType == .decimal,
+              let value = character.wholeNumberValue else { return character }
+        return Character(String(value))
+    })
     let mark = locale.decimalSeparator ?? "."
     let grouping = locale.groupingSeparator.flatMap { $0.isEmpty || $0 == mark ? nil : $0 }
     var whole = typed, decimals = ""
@@ -66,9 +73,15 @@ func typedNumber(_ text: String, places: Int, locale: Locale) -> Int? {
     return Int(whole + decimals.padding(toLength: places, withPad: "0", startingAt: 0))
 }
 
-/// A price or a sum of money may carry one "$", before or after ("$3.199", "3,199 $").
+/// A price or a sum of money may carry the dollar sign before or after it, as he types it or as `CostsText` shows it in his locale:
+/// "$3.199", "3,199 $", "‏٣٫١٩٩ US$" (Arabic, behind a right-to-left mark), "‎$۳٫۱۹۹" (Persian, behind a left-to-right mark). The marks go
+/// wherever they are; one sign goes from one end.
 private func withoutDollarSign(_ text: String) -> String {
-    var typed = text.trimmingCharacters(in: .whitespaces)
-    if typed.hasPrefix("$") { typed.removeFirst() } else if typed.hasSuffix("$") { typed.removeLast() }
+    let marks: Set<Character> = ["\u{200E}", "\u{200F}", "\u{061C}"]
+    var typed = text.filter { !marks.contains($0) }.trimmingCharacters(in: .whitespaces)
+    for sign in ["US$", "$"] {
+        if typed.hasPrefix(sign) { typed.removeFirst(sign.count); break }
+        if typed.hasSuffix(sign) { typed.removeLast(sign.count); break }
+    }
     return typed
 }

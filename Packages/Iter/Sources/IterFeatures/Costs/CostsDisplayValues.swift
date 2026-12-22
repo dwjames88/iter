@@ -282,7 +282,7 @@ public struct LodgingRowValue: Hashable, Sendable, Identifiable {
 
 /// Summary (DESIGN 2.12), in its sections' order.
 public struct SummaryCostValues: Hashable, Sendable {
-    /// "2023 Toyota Camry · 32 mpg combined", "… · 27.5 mpg custom"; "Choose Vehicle" with no vehicle. The row pushes the Garage.
+    /// "2023 Toyota Camry LE/SE · 32 mpg combined", "… · 27.5 mpg custom"; "Choose Vehicle" with no vehicle. The row pushes the Garage.
     public var vehicleRow: String
     public var showsChooseVehicle: Bool
     public var economy: [EconomyOption]
@@ -328,7 +328,7 @@ public struct SummaryCostValues: Hashable, Sendable {
 /// One vehicle in the Garage's list (DESIGN 2.14), and in Trip Settings' vehicle chooser.
 public struct GarageRowValue: Hashable, Sendable, Identifiable {
     public var id: UUID
-    /// "2023 Toyota Camry".
+    /// "2023 Toyota Camry LE/SE".
     public var title: String
     /// "32 mpg combined · 28 city · 39 highway · Regular", or "25.5 kWh/100 mi · 272 mi range".
     public var detail: String
@@ -494,8 +494,12 @@ public struct TripSettingsValues: Hashable, Sendable {
     public var vehicleID: UUID?
     public var basis: FuelBasis
     public var customText: String?
-    /// The effective grade; nil hides the row (an electric vehicle, or none).
+    /// "Costed on gas only." (`CostsWords.costedOnGasOnly`) for a plug-in hybrid; nil otherwise.
+    public var phevNote: String?
+    /// The effective grade; nil with no vehicle.
     public var fuelGrade: Vehicle.FuelGrade?
+    /// What the Fuel grade row offers, `Vehicle.Kind.fuelGrades` of the costing vehicle; [] hides the row (electric, or no vehicle).
+    public var fuelGrades: [Vehicle.FuelGrade]
     public var yourPrice: PriceFieldValue
     /// "EIA Rocky Mountain average, week of Jun 7", or "Off until their source is enabled".
     public var regionalRows: [String]
@@ -514,8 +518,8 @@ public struct TripSettingsValues: Hashable, Sendable {
     public init(name: String, canFinish: Bool, startDay: LocalDay, dayCount: Int, stopsMovedWarning: String?, startPlaceText: String,
                 folders: [Folder], folderID: UUID?, dayStart: LocalTime, overrides: [Int: LocalTime], latestArrivalOn: Bool,
                 latestArrival: LocalTime, drivingLimit: DrivingLimit, transferTimingDefault: TransferTiming, vehicleText: String,
-                vehicleRows: [GarageRowValue], vehicleID: UUID?, basis: FuelBasis, customText: String?, fuelGrade: Vehicle.FuelGrade?,
-                yourPrice: PriceFieldValue, regionalRows: [String], electricityPrice: PriceFieldValue?, nightlyBudgetText: String,
+                vehicleRows: [GarageRowValue], vehicleID: UUID?, basis: FuelBasis, customText: String?, phevNote: String?,
+                fuelGrade: Vehicle.FuelGrade?, fuelGrades: [Vehicle.FuelGrade], yourPrice: PriceFieldValue, regionalRows: [String], electricityPrice: PriceFieldValue?, nightlyBudgetText: String,
                 unitsText: String, timeFormatText: String, timeZonesNote: String) {
         self.name = name
         self.canFinish = canFinish
@@ -536,7 +540,9 @@ public struct TripSettingsValues: Hashable, Sendable {
         self.vehicleID = vehicleID
         self.basis = basis
         self.customText = customText
+        self.phevNote = phevNote
         self.fuelGrade = fuelGrade
+        self.fuelGrades = fuelGrades
         self.yourPrice = yourPrice
         self.regionalRows = regionalRows
         self.electricityPrice = electricityPrice

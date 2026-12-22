@@ -53,6 +53,15 @@ import IterPlan
         #expect(CostsText.money(cents: summary.totals.fuelCents, locale: Locale(identifier: "en_US")) == "$48.64")
     }
 
+    /// The sample Camry is EPA's record 45724 as the vehicle picker would make it ("Camry LE/SE": "Camry" alone is the V6).
+    @Test func theSampleCamryIsTheCataloguesRecord() async throws {
+        let entries = try await EPACatalog().trims(year: 2023, make: "Toyota", model: "Camry LE/SE")
+        let entry = try #require(entries.first(where: { $0.epaID == 45724 }))
+        let camry = try #require(montana.seed.vehicles.first?.vehicle)
+        #expect(camry == entry.vehicle(id: camry.id))
+        #expect(camry.name == "2023 Toyota Camry LE/SE")
+    }
+
     @Test func aTypedPriceAndTheMixedState() throws {
         // His $3.199 for the trip: the sum of the five rounded legs, $50.23, not 15.7 × $3.199 (DESIGN 6.1).
         let typed = try montanaInputs(tripPrice: (milli: 3199, grade: .regular, setAt: montana.typedAt)).summary

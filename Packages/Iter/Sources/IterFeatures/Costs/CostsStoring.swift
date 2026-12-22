@@ -26,11 +26,16 @@ import IterCosts
 }
 
 @MainActor extension CostsStoring {
-    /// The vehicle a trip is costed on, the one place every cost model reads it from: the trip's own while it is in the Garage, else the
-    /// Garage's default, else nil (DESIGN 2.14 States), given as the cost code takes it, with the trip's effective grade (A20 H5).
-    public func costingVehicle(forTrip tripID: UUID) -> Vehicle? {
-        let fields = tripCosts(tripID)
+    /// The vehicle these fields cost on, the one place every cost model reads it from: the named vehicle while it is in the Garage, else
+    /// the Garage's default, else nil (DESIGN 2.14 States), given as the cost code takes it, with the effective grade (A20 H5, kind-checked).
+    /// Trip Settings passes its draft's fields; everything else reads `costingVehicle(forTrip:)`.
+    public func costingVehicle(for fields: TripCostFields) -> Vehicle? {
         let chosen = vehicles.first { $0.vehicle.id == fields.vehicleID } ?? vehicles.first { $0.isDefault }
         return chosen.map { fields.costingVehicle($0.vehicle) }
+    }
+
+    /// The vehicle a saved trip is costed on.
+    public func costingVehicle(forTrip tripID: UUID) -> Vehicle? {
+        costingVehicle(for: tripCosts(tripID))
     }
 }

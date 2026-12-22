@@ -72,7 +72,9 @@ public enum CostsPreviewData {
         }
         let schedule = Scheduler().schedule(trip: trip, start: start, windows: [:], legs: legs)
         let typedAt = Date(timeIntervalSince1970: 1_812_715_200)
-        let camry = Vehicle(name: "2023 Toyota Camry", year: 2023, make: "Toyota", model: "Camry", kind: .gas, fuelGrade: .regular,
+        // EPA's record 45724, as `EPAEntry.vehicle()` makes it: its model is "Camry LE/SE" ("Camry" alone is the V6, 45719).
+        let camry = Vehicle(name: "2023 Toyota Camry LE/SE", year: 2023, make: "Toyota", model: "Camry LE/SE",
+                            trim: "2.5 L, 4 cyl, Automatic (S8), FWD, 3-mode (Spt/Normal/Eco)", kind: .gas, fuelGrade: .regular,
                             cityMPG: 28, highwayMPG: 39, combinedMPG: 32, epaID: 45724)
         let mountain = stops[0].place.timeZone, pacific = stops[4].place.timeZone
         return MontanaCosts(

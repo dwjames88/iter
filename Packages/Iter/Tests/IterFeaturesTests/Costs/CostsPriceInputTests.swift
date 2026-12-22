@@ -80,6 +80,21 @@ import IterCosts
         #expect(typedNumber("25,55", places: 1, locale: de) == nil)
     }
 
+    @Test func aFigureInTheLocalesOwnDigitsReadsBack() {
+        // CostsText writes these locales' own digits ("‏٣٫١٩٩ US$", "‎$۳٫۱۹۹", "$३.१९९"): what a field shows must read back the same.
+        for id in ["ar_EG", "fa_IR", "hi_IN@numbers=deva"] {
+            let locale = Locale(identifier: id)
+            let price = CostsText.price(milli: 3199, locale: locale), money = CostsText.money(cents: 123_456, locale: locale)
+            #expect(price.unicodeScalars.contains { !$0.isASCII && $0.properties.numericType == .decimal }, "\(id): \(price)")
+            #expect(PriceInput.parse(price, unit: .gallons, locale: locale) == .success(3199), "\(id): \(price)")
+            #expect(MoneyInput.parse(money, locale: locale) == 123_456, "\(id): \(money)")
+        }
+        // A decimal digit of any script is a digit; a fraction or another numeral is not.
+        #expect(typedNumber("٣٫٥", places: 1, locale: Locale(identifier: "ar_EG")) == 35)
+        #expect(typedNumber("3½", places: 1, locale: en) == nil)
+        #expect(typedNumber("Ⅷ", places: 0, locale: en) == nil)
+    }
+
     @Test func moneyTwoDecimals() {
         #expect(MoneyInput.parse("189", locale: en) == 18_900)
         #expect(MoneyInput.parse("$189.00", locale: en) == 18_900)
