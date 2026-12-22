@@ -76,16 +76,19 @@ struct WidgetSnapshotAtLaunchTests {
         #expect(snapshots.read() == .idle(at: launch))
     }
 
-    /// The file on disk is exactly what an idle snapshot encodes to.
-    @Test func theFileOnDiskBecomesTheIdleSnapshotByteForByte() throws {
+    /// The file on disk is rewritten: read back, it is the idle snapshot. (JSONEncoder does not promise one key order for two encodes,
+    /// so this compares decoded values; the tests that leave a file alone compare its bytes before and after.)
+    @Test func theFileOnDiskBecomesTheIdleSnapshot() throws {
         let persistence = try library(run: nil)
         let dir = directory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = AppGroupSnapshotStore(directory: dir)
         try file.write(inProgress(.driving))
         #expect(file.read()?.drive?.driveMeters == 41_300)
+        let before = try #require(bytes(file))
         persistence.replaceAbandonedWidgetSnapshot(in: file, at: launch)
-        #expect(bytes(file) == (try encoded(.idle(at: launch))))
+        #expect(bytes(file) != before)
+        #expect(file.read() == .idle(at: launch))
         #expect(file.read()?.drive == nil)
     }
 
