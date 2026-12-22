@@ -124,13 +124,14 @@ enum Snapshot {
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
                               tolerance: ImageDiff = ImageDiff(),
                               referencesIn folder: URL? = nil, records: Bool = Snapshot.isRecording,
+                              announce: (String) -> Void = { print($0) },
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for appearance in SnapshotAppearance.allCases {
             let actual = try await image(view, appearance: appearance, size: size, background: background)
             let url = referenceURL(name: name, appearance: appearance, in: folder)
             if records {
                 try write(actual, to: url)
-                print("Snapshot: recorded \(url.path)")
+                if let line = recordedAnnouncement(url, folder: folder) { announce(line) }
                 continue
             }
             guard let reference = PNG.image(at: url) else {
@@ -138,6 +139,7 @@ enum Snapshot {
                 continue
             }
             let result = tolerance.compare(actual, reference)
+            result.reportCount("\(name)-\(appearance.rawValue)")
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("IterSnapshotFailures/\(name)-\(appearance.rawValue)-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -189,6 +191,14 @@ enum Snapshot {
 
     static func referenceURL(name: String, appearance: SnapshotAppearance, in folder: URL? = nil) -> URL {
         (folder ?? referenceDirectory).appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
+    }
+
+    /// The line a recording prints, or nil. Only a recording into the real reference folder (`folder == nil`) says "Snapshot: recorded":
+    /// a test of this harness records into a throw-away folder it gives by argument, and `scripts/test-ios-package.sh` fails any run whose
+    /// log holds that line while no ITER_*RECORD* variable is 1 (it reads the line as a reference recorded unasked), so a correct run of the
+    /// harness's own tests would fail the simulator script.
+    static func recordedAnnouncement(_ url: URL, folder: URL?) -> String? {
+        folder == nil ? "Snapshot: recorded \(url.path)" : nil
     }
 
     static func write(_ image: CGImage, to url: URL) throws {
