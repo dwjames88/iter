@@ -177,3 +177,134 @@ private func input(_ rig: RunRig, now: Date, conditions: GoConditionsState = GoC
     let again = try JSONDecoder().decode(GoSnapshot.self, from: JSONEncoder().encode(s))
     #expect(again.isSampleData == true)
 }
+
+// MARK: A finished run keeps no drive (DESIGN.md 1.7, R14-1; the App Group rule: nothing from Apple Maps, and nothing worked out from
+// its distances or durations, is written to the App Group, and go-snapshot.json lives there).
+//
+// A finished snapshot with a stop left still names that stop as `next`. These tests end a run whose first remaining stop is a lodging, and
+// one whose first remaining stop is a waypoint, each after a drive from a light stop. The run is built twice, in a world with no drive
+// anywhere and in a world where every leg, the live ETA, the offline ETA and the origin carry a large, different drive; the finished
+// snapshots must be equal, field for field, and the world-with-drives' in-progress snapshot must differ (so the worlds really differ).
+
+private struct FinishedRun {
+    var trip: Trip
+    var windows: SessionWindows
+    var home: Place
+    /// The first stop left undone: what a finished snapshot names as `next`.
+    var left: Stop
+    var driving: TripRun
+    var finished: TripRun
+    var endedAt: Date
+}
+
+private func finishedRun(stops: [Stop], first: Stop, left: Stop, windows: SessionWindows) -> FinishedRun {
+    let fx = RunFixture()
+    let trip = Trip(id: RunFixture.id(200), name: "Finished", startDay: LocalDay(year: 2027, month: 1, day: 1), dayCount: 1, stops: stops,
+                    startPlaceID: fx.home.id)
+    func context(_ run: TripRun, _ now: Date) -> RunContext {
+        RunContext(trip: trip, live: LiveSchedule.make(trip: trip, start: fx.home, windows: windows, plannedLegs: [:], progress: run.progress, now: now,
+                                                       origin: nil, liveETAs: [:]), now: now, startCoordinate: fx.home.coordinate)
+    }
+    // At the first stop, "done here, leave now" starts the drive to the next; the run is then ended on the road.
+    var run = TripRun.start(trip: trip, runID: RunFixture.id(900), at: first.id, now: RunFixture.h(9.5), alreadyThere: true)
+    _ = run.handle(.user(.leaveNow), context: context(run, RunFixture.h(11.5)))
+    let driving = run
+    let endedAt = RunFixture.h(12)
+    _ = run.handle(.user(.end), context: context(run, endedAt))
+    return FinishedRun(trip: trip, windows: windows, home: fx.home, left: left, driving: driving, finished: run, endedAt: endedAt)
+}
+
+/// The snapshot the engine would build for `run`, in the world with no drive anywhere or the one with a big drive everywhere.
+private func snapshot(_ f: FinishedRun, _ run: TripRun, now: Date, bigDrives: Bool) -> GoSnapshot {
+    var legs: [LegKey: Leg] = [:]
+    var live: [UUID: ETA] = [:]
+    var offline: [UUID: ETA] = [:]
+    var origin: Coordinate?
+    var facts = GoETAFacts(fetchedAt: RunFixture.h(11.9))
+    if bigDrives {
+        let ordered = RunOrder.ordered(f.trip.stops)
+        legs[LegKey(f.home.id, ordered[0].id)] = Leg(from: f.home.coordinate, to: ordered[0].place.coordinate, seconds: 41_000, meters: 900_000, isEstimate: false)
+        for (a, b) in zip(ordered, ordered.dropFirst()) {
+            legs[LegKey(a.id, b.id)] = Leg(from: a.place.coordinate, to: b.place.coordinate, seconds: 33_333, meters: 777_777, isEstimate: false)
+        }
+        live[f.left.id] = ETA(seconds: 27_000, arrival: now.addingTimeInterval(27_000), departing: now)
+        offline[f.left.id] = ETA(seconds: 29_000, arrival: now.addingTimeInterval(29_000), departing: now)
+        origin = RunFixture.offset(RunFixture.origin, east: 5_000)
+        facts.meters = 123_456
+    }
+    let schedule = LiveSchedule.make(trip: f.trip, start: f.home, windows: f.windows, plannedLegs: legs, progress: run.progress, now: now, origin: origin,
+                                     liveETAs: live, offlineETAs: offline)
+    return GoSnapshotBuilder.build(GoSnapshotInput(now: now, trip: f.trip, run: run, live: schedule, windows: f.windows, eta: facts))
+}
+
+/// Every field of a finished snapshot, and what it may hold. Read from `GoSnapshotBuilder.build` top to bottom for `phase == .finished`.
+private func expectNoDrive(_ f: FinishedRun, expectedArriveBy: Date?, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    let quiet = snapshot(f, f.finished, now: f.endedAt, bigDrives: false)
+    let loud = snapshot(f, f.finished, now: f.endedAt, bigDrives: true)
+    // 1. The whole value does not depend on any drive input: not one field.
+    #expect(loud == quiet, "a finished snapshot changed when the drives changed", sourceLocation: sourceLocation)
+    for s in [quiet, loud] {
+        #expect(s.phase == .finished, sourceLocation: sourceLocation)
+        // 2. The fields that are drives, or are worked out from one, are absent.
+        #expect(s.leave == nil && s.drive == nil && s.alternative == nil && s.stay == nil, sourceLocation: sourceLocation)
+        #expect(s.schedule == nil && s.current == nil && s.here == nil, sourceLocation: sourceLocation)
+        #expect(!s.sources.contains("Apple Maps") && s.sourceDetails?.contains { $0.name == "Apple Maps" || $0.role.contains("Drive") } != true,
+                sourceLocation: sourceLocation)
+        #expect(!s.freshness.etaIsStale && s.freshness.nextRefreshAt == nil, sourceLocation: sourceLocation)
+        // 3. `next` names the stop that was left, with the times that come from the stop's own settings and no others.
+        let next = try #require(s.next, sourceLocation: sourceLocation)
+        #expect(next.id == f.left.id && next.kind == f.left.kind, sourceLocation: sourceLocation)
+        #expect(next.arriveBy == expectedArriveBy, sourceLocation: sourceLocation)
+        #expect(next.setUpBy == expectedArriveBy, sourceLocation: sourceLocation)
+        #expect(next.windowKind == nil && next.windowStart == nil && next.windowEnd == nil, sourceLocation: sourceLocation)
+        // 4. The summary's times are the visits' own: arrival and leaving as recorded on the run, nothing planned.
+        let summary = try #require(s.summary, sourceLocation: sourceLocation)
+        for entry in summary.stops {
+            let visit = f.finished.visits[entry.id]
+            #expect(entry.arrivedAt == visit?.arrivedAt && entry.leftAt == visit?.leftAt, sourceLocation: sourceLocation)
+        }
+        #expect(summary.startedAt == f.finished.startedAt && summary.endedAt == f.finished.endedAt, sourceLocation: sourceLocation)
+    }
+    // 5. The worlds do differ where a drive is allowed: on the road, before the run ended.
+    let roadQuiet = snapshot(f, f.driving, now: RunFixture.h(11.6), bigDrives: false)
+    let roadLoud = snapshot(f, f.driving, now: RunFixture.h(11.6), bigDrives: true)
+    let before = try #require(roadQuiet.drive, sourceLocation: sourceLocation)
+    let after = try #require(roadLoud.drive, sourceLocation: sourceLocation)
+    #expect(after.driveSeconds == 27_000 && before.driveSeconds != after.driveSeconds, sourceLocation: sourceLocation)
+}
+
+private func fixedInstant(day: Int, hour: Int, minute: Int) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour, minute: minute))!
+}
+
+@Test func aFinishedRunWithALodgingLeftKeepsNoDrive() throws {
+    let s1 = Stop(id: RunFixture.id(1), place: RunFixture.place("S1", east: 20_000), dayIndex: 0, session: .goldenMorning)
+    let hotel = Stop(id: RunFixture.id(3), place: RunFixture.place("Hotel", east: 41_000), dayIndex: 0, session: .goldenEvening, dwellMinutes: 60, kind: .lodging)
+    let after = Stop(id: RunFixture.id(4), place: RunFixture.place("S3", east: 80_000), dayIndex: 0, session: .goldenEvening)
+    let windows: SessionWindows = [s1.id: TimeSpan(start: RunFixture.h(10), end: RunFixture.h(11)), after.id: TimeSpan(start: RunFixture.h(30), end: RunFixture.h(31))]
+    let f = finishedRun(stops: [s1, hotel, after], first: s1, left: hotel, windows: windows)
+    // The lodging has no deadline of its own and follows a stop in its day: the schedule's chained time (previous stop's departure plus
+    // the drive) is not part of a snapshot, so there is no `arriveBy`.
+    try expectNoDrive(f, expectedArriveBy: nil)
+}
+
+@Test func aFinishedRunWithAWaypointLeftKeepsNoDrive() throws {
+    let s1 = Stop(id: RunFixture.id(1), place: RunFixture.place("S1", east: 20_000), dayIndex: 0, session: .goldenMorning)
+    let way = Stop(id: RunFixture.id(5), place: RunFixture.place("Way", east: 50_000), dayIndex: 0, session: .goldenMorning, dwellMinutes: 30, kind: .waypoint)
+    let after = Stop(id: RunFixture.id(2), place: RunFixture.place("S2", east: 90_000), dayIndex: 0, session: .goldenEvening)
+    let windows: SessionWindows = [s1.id: TimeSpan(start: RunFixture.h(10), end: RunFixture.h(11)), after.id: TimeSpan(start: RunFixture.h(17), end: RunFixture.h(18))]
+    let f = finishedRun(stops: [s1, way, after], first: s1, left: way, windows: windows)
+    try expectNoDrive(f, expectedArriveBy: nil)
+}
+
+/// The one time a lodging or waypoint's `next` may hold is the one the user typed: its fixed arrival, on the stop's own day and zone.
+@Test func aFinishedRunKeepsAFixedArrivalTheUserTyped() throws {
+    let s1 = Stop(id: RunFixture.id(1), place: RunFixture.place("S1", east: 20_000), dayIndex: 0, session: .goldenMorning)
+    let hotel = Stop(id: RunFixture.id(3), place: RunFixture.place("Hotel", east: 41_000), dayIndex: 0, session: .goldenEvening, dwellMinutes: 60,
+                     fixedArrival: LocalTime(hour: 20, minute: 30), kind: .lodging)
+    let windows: SessionWindows = [s1.id: TimeSpan(start: RunFixture.h(10), end: RunFixture.h(11))]
+    let f = finishedRun(stops: [s1, hotel], first: s1, left: hotel, windows: windows)
+    try expectNoDrive(f, expectedArriveBy: fixedInstant(day: 1, hour: 20, minute: 30))
+}
