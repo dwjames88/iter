@@ -613,11 +613,11 @@ import IterUI
         let lines = TripTimeline.items(day: 3, rows: model.rows, locale: Self.us).map { p(describe($0, zone: PanelFixture.denver)) }
         #expect(lines.prefix(6) == [
             "12:44 PM Leave Delicate Arch · Latest time to leave",
-            "2 h 6 min · 92 mi · Estimated",
+            "2 h 6 min · 91.5 mi · Estimated",
             "2:50 PM Park · 18 min margin",
             "3:08 PM Fuel in Hanksville · 20 min stop",
             "3:28 PM Leave Fuel in Hanksville · Latest time to leave",
-            "24 min · 18 mi · Estimated",
+            "24 min · 17.9 mi · Estimated",
         ], "\(lines)")
         #expect(!lines.contains { $0.contains("about") || $0.contains("No fixed arrival") })
         // 2:50 + 18 = 3:08; + 20 min stop = 3:28.
