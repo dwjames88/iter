@@ -8,6 +8,14 @@ struct RenderedPin {
     let image: PlatformImage
     /// The point of the image, in points from its top-leading corner, that sits on the coordinate.
     let anchor: CGPoint
+    /// How far in from the image's left and right edges its ink begins, in points. Nothing but a selected pin's name block reserves
+    /// more room than it draws: the block is 160 pt wide whatever the name's width, so a short name leaves a transparent margin each
+    /// side of it. A fit centres the ink, not the bitmap (DESIGN.md 3.6 "A fit is solved", R10-8), so it counts this much less.
+    var inkInset: CGFloat = 0
+
+    /// The picture's extent round its anchor, as a fit counts it: the bitmap, less the transparent margins of a name block.
+    var inkLeft: CGFloat { anchor.x - inkInset }
+    var inkRight: CGFloat { image.size.width - anchor.x - inkInset }
 
     /// The `centerOffset` that puts `anchor` on the coordinate: the view is centred on the coordinate, then moved by this.
     var centerOffset: CGPoint {
@@ -103,7 +111,9 @@ final class PinBitmapCache {
         } else {
             anchor = CGPoint(x: size.width / 2, y: size.height / 2)
         }
-        return RenderedPin(image: image, anchor: anchor)
+        // Only a pin with a name has ink narrower than its bitmap, and only it needs its name measured.
+        let inkInset = key.content.hasName ? key.content.inkInset(nameWidth: PinArtwork.laidOutNameWidth(key.content.name ?? "")) * factor : 0
+        return RenderedPin(image: image, anchor: anchor, inkInset: inkInset)
     }
 
     private static let emptyImage: CGImage = {

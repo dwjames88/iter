@@ -40,6 +40,8 @@ enum PinMetrics {
     // The name under (or over) a selected pin.
     static let nameMaxWidth: CGFloat = 160
     static let nameGap: CGFloat = 3
+    /// How far the name's halo (a 1 pt shadow in the casing colour, three times over) reaches beyond its glyphs, at each side.
+    static let nameHalo: CGFloat = 1
 
     /// iOS touch targets are at least this on both sides (the bitmap sits in the middle). Mac never goes under `macMinimum`.
     static let touchTarget: CGFloat = 44
