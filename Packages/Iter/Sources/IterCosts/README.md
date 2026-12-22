@@ -40,7 +40,8 @@ struct LegCosts   { tenthsOfMiles, energyTenths, fuelCents, priceMilli }        
 struct DayCosts   { tenthsOfMiles, energyTenths, fuelCents: Int?; nights: Int; lodgingCents: Int?; totalCents: Int? }
 struct TripTotals { tenthsOfMiles, energyTenths, fuelCents: Int?; lodgingCents: Int; unpricedNights: Int; totalCents: Int?; nights: Int }
 // Costs/ again: what Iter's values become (TripCostInputs, ThreeDistances) and what each leg is priced at (FuelPriceResolver)
-struct TripCostInputs { dayCount, calendarNights, nightsWithAStay, daysWithoutStay: [Int], legs: [CostLeg], prices: [LegPrice], lodging: [LodgingCost], vehicle, fuel: FuelSettings, outside: [UUID: Outside]
+struct TripCostInputs { dayCount, calendarNights, nightsWithAStay, daysWithoutStay: [Int], legs: [CostLeg], prices: [LegPrice], lodging: [LodgingCost], vehicle, fuel: FuelSettings, outside: [UUID: Outside],
+                        stays: [UUID: StayNights]                                // per stay: firstNight, nights, inTrip, cents (the Day panes' shares summed)
                         var summary: TripCostSummary                              // TripCosts.compute on exactly these
                         func legsPriced(onDay:) -> (priced:, of:)
                         init(layout:, trip:, vehicle:, mpgBasis:, legStates:, stopPrices:, tripPrice:, averages:, isFetching:, now:, pending:, nights: [UUID: Int], cents: [UUID: Int])  // resolves the prices itself
@@ -52,7 +53,7 @@ enum FuelPriceResolver { static func resolve(legEnds:, legStates:, stopOrder:, s
 struct LegPrice { priceMilli: Int?; source: Source {fuelStop, trip, regional, pending, none}; skippedForGrade: [SkippedPrice] }
 struct StopPrice, RegionalAverage, SkippedPrice, SourceLegs; enum EIAArea; enum FuelRegions { static func areas(stateCode:, grade:) -> [EIAArea] }
 enum DistanceUnit { miles, kilometers; init(locale:) }
-enum CostsText { distance(miles:kilometers:unit:), energy, money, price(milli:per:), mpg, economy, sourceText(now:), gasPrice(legs), sourceRow, nightsInTrip, eiaCredit, legRanges,
+enum CostsText { distance(miles:kilometers:unit:), energy, money, price(milli:per:), mpg, customMPG, economy, sourceText(now:), gasPrice(legs), sourceRow, nightsInTrip, eiaCredit, legRanges,
                  driveFuel, skippedText, lodgingCaption, legsPriced, threeDistances }  // DESIGN's words; "–" is unknown
 ```
 

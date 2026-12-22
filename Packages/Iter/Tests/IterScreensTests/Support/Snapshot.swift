@@ -1,5 +1,6 @@
 import CoreGraphics
 import Darwin
+import MapKit
 import Foundation
 import SwiftUI
 import Testing
@@ -63,6 +64,12 @@ final class RenderLock {
 
 enum SnapshotError: Error { case render, png, noRepoRoot }
 
+/// A finished render: the picture, and where the MapKit views of the view tree sit in it (pixel rectangles of `image`, origin top-left).
+struct Rendering {
+    var image: CGImage
+    var mapKitRects: [CGRect] = []
+}
+
 @MainActor
 enum Snapshot {
     /// Pixels per point of every PNG.
@@ -75,6 +82,13 @@ enum Snapshot {
     static func image(_ view: some View, appearance: SnapshotAppearance, size: CGSize,
                       scale: CGFloat = defaultScale, background: Color? = nil,
                       settle: Duration = .milliseconds(800)) async throws -> CGImage {
+        try await render(view, appearance: appearance, size: size, scale: scale, background: background, settle: settle).image
+    }
+
+    /// `image`, with what the render found out about itself (where its MapKit views are).
+    static func render(_ view: some View, appearance: SnapshotAppearance, size: CGSize,
+                       scale: CGFloat = defaultScale, background: Color? = nil,
+                       settle: Duration = .milliseconds(800)) async throws -> Rendering {
         let content = view
             .frame(width: size.width, height: size.height)
             .background { background }
@@ -98,12 +112,20 @@ enum Snapshot {
     /// On a mismatch beyond tolerance: `Issue.record` with the folder holding the actual render and the diff image.
     /// `compares: false` renders and records the same way but never fails on a difference. Only for a render that is not the
     /// same twice (the saved-places lists, see `LibrarySnapshotTests`); say why at the call.
+    ///
+    /// `ignoresMapKit: true` leaves the pixels of MapKit views out of the comparison (the rectangles are painted over in both images; the
+    /// files written on a failure are the unpainted ones). For a view that shows live imagery, the Find card's satellite picture: MapKit
+    /// draws Apple's tiles after a delay no test controls, so a capture sees the tile or MapKit's grid placeholder. Seen on 2026-12-21: about
+    /// 1 s after the view appears on a quiet process, and not by the capture (1.3 s) when the whole `IterScreensTests` bundle runs while the
+    /// display sleeps; the same picture then changes again about 3.6 s later. The rest of the card is compared as usual.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
-                              tolerance: ImageDiff = ImageDiff(), compares: Bool = true,
+                              tolerance: ImageDiff = ImageDiff(), compares: Bool = true, ignoresMapKit: Bool = false,
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let forceRecord = ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1"
         for appearance in SnapshotAppearance.allCases {
-            let actual = try await image(view, appearance: appearance, size: size, background: background)
+            let rendering = try await render(view, appearance: appearance, size: size, background: background)
+            let actual = rendering.image
+            let ignored = ignoresMapKit ? rendering.mapKitRects : []
             let url = referenceURL(name: name, appearance: appearance)
             guard !forceRecord, let reference = PNG.image(at: url) else {
                 try write(actual, to: url)
@@ -111,7 +133,7 @@ enum Snapshot {
                 continue
             }
             if !compares { continue }
-            let result = tolerance.compare(actual, reference)
+            let result = tolerance.compare(painted(actual, over: ignored), painted(reference, over: ignored))
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("IterSnapshotFailures/\(name)-\(appearance.rawValue)-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -122,6 +144,18 @@ enum Snapshot {
             Issue.record("Snapshot \(name)-\(appearance.rawValue) differs from reference: \(result.summary). Files in \(dir.path)",
                          sourceLocation: sourceLocation)
         }
+    }
+
+    /// `image` with `rects` (pixels, origin top-left) filled with one flat colour; `image` itself when there are none.
+    static func painted(_ image: CGImage, over rects: [CGRect]) -> CGImage {
+        guard !rects.isEmpty,
+              let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+        for r in rects { ctx.fill(CGRect(x: r.minX, y: CGFloat(image.height) - r.maxY, width: r.width, height: r.height)) }
+        return ctx.makeImage() ?? image
     }
 
     // MARK: Files
@@ -167,7 +201,7 @@ extension Snapshot {
     @MainActor private static var keepAlive: [(NSWindow, NSView)] = []
 
     fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
-                                          scale: CGFloat, settle: Duration) async throws -> CGImage {
+                                          scale: CGFloat, settle: Duration) async throws -> Rendering {
         // An xctest bundle has no app. A prohibited app never shows a Dock icon, never activates, never fronts.
         let app = NSApplication.shared
         if app.activationPolicy() != .prohibited { app.setActivationPolicy(.prohibited) }
@@ -199,7 +233,24 @@ extension Snapshot {
             image = capture(frameView, size: size, scale: scale)
         }
         guard let image else { throw SnapshotError.render }
-        return image
+        return Rendering(image: image, mapKitRects: mapKitRects(in: host, within: frameView, size: size, scale: scale))
+    }
+
+    /// The MapKit views of a render as pixel rectangles of the captured image (origin top-left), rounded outwards.
+    private static func mapKitRects(in host: NSView, within frameView: NSView, size: CGSize, scale: CGFloat) -> [CGRect] {
+        func collect(_ v: NSView) -> [NSView] {
+            var out: [NSView] = v is MKMapView ? [v] : []
+            for sub in v.subviews { out += collect(sub) }
+            return out
+        }
+        return collect(host).compactMap { map -> CGRect? in
+            guard !map.isHidden, map.bounds.width > 0, map.bounds.height > 0 else { return nil }
+            let r = frameView.convert(map.bounds, from: map)
+            let top = frameView.isFlipped ? r.minY : size.height - r.maxY
+            let x0 = (r.minX * scale).rounded(.down), y0 = (top * scale).rounded(.down)
+            let x1 = (r.maxX * scale).rounded(.up), y1 = ((top + r.height) * scale).rounded(.up)
+            return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        }
     }
 
     private static func settleLayout(window: NSWindow, host: NSView, appearance: NSAppearance, settle: Duration) async throws {
@@ -374,7 +425,7 @@ private final class OffscreenWindow: NSWindow {
 
 extension Snapshot {
     fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, size: CGSize,
-                                          scale: CGFloat, settle: Duration) async throws -> CGImage {
+                                          scale: CGFloat, settle: Duration) async throws -> Rendering {
         let style: UIUserInterfaceStyle = appearance == .dark ? .dark : .light
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []   // a scene-less window still reports a status-bar inset
@@ -409,7 +460,23 @@ extension Snapshot {
             }
         }
         guard let cg = ui.cgImage else { throw SnapshotError.render }
-        return cg
+        return Rendering(image: cg, mapKitRects: mapKitRects(in: controller.view, scale: scale))
+    }
+
+    /// The MapKit views of a render as pixel rectangles of the captured image (origin top-left), rounded outwards.
+    private static func mapKitRects(in root: UIView, scale: CGFloat) -> [CGRect] {
+        func collect(_ v: UIView) -> [UIView] {
+            var out: [UIView] = v is MKMapView ? [v] : []
+            for sub in v.subviews { out += collect(sub) }
+            return out
+        }
+        return collect(root).compactMap { map -> CGRect? in
+            guard !map.isHidden, map.bounds.width > 0, map.bounds.height > 0 else { return nil }
+            let r = root.convert(map.bounds, from: map)
+            let x0 = (r.minX * scale).rounded(.down), y0 = (r.minY * scale).rounded(.down)
+            let x1 = (r.maxX * scale).rounded(.up), y1 = (r.maxY * scale).rounded(.up)
+            return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+        }
     }
 }
 

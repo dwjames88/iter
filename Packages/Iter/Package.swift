@@ -68,7 +68,7 @@ let package = Package(
         // One @MainActor @Observable model per stage, plus the composition root. Not IterUI.
         .target(name: "IterFeatures", dependencies: [
             "IterModel", "IterAstro", "IterSky", "IterPlan", "IterStore", "IterSources", "IterSourcesLive",
-            "IterAI", "IterDiscovery", "IterConditions", "IterGo", "IterSync",
+            "IterAI", "IterDiscovery", "IterConditions", "IterGo", "IterSync", "IterCosts",
         ], swiftSettings: strict),
         // Shared SwiftUI screens and sections the platform shells compose.
         .target(name: "IterScreens", dependencies: ["IterFeatures", "IterUI"], swiftSettings: strict),

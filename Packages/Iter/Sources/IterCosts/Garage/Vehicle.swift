@@ -61,3 +61,15 @@ public struct Vehicle: Hashable, Sendable, Identifiable {
         self.epaID = epaID
     }
 }
+
+extension Vehicle.Kind {
+    /// The grades a vehicle of this kind can be costed at, in the Fuel grade row's order (DESIGN 2.13): a diesel takes diesel only, an
+    /// electric vehicle no grade at all (the row is hidden). A trip's own grade outside this list is not used.
+    public var fuelGrades: [Vehicle.FuelGrade] {
+        switch self {
+        case .gas, .hybrid, .plugInHybrid: [.regular, .midgrade, .premium]
+        case .diesel: [.diesel]
+        case .electric: []
+        }
+    }
+}

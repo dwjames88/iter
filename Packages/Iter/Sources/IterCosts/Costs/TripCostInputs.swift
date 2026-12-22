@@ -14,6 +14,19 @@ public struct TripCostInputs: Hashable, Sendable {
         public let cents: Int?
     }
 
+    /// One stay as the lodging arithmetic counts it (DESIGN 2.5 Nights; A18), so a screen that names a stay's nights or money reads the
+    /// figures the Day panes add up and works out none of its own.
+    public struct StayNights: Hashable, Sendable {
+        /// The day index of its first night: the stop's own day or, after an evening-before drive into it, the day before (`drivenOnDay`).
+        public let firstNight: Int
+        /// All its nights as counted: the figure given within 1...10,000, else 1 (no figure is one night).
+        public let nights: Int
+        /// Its nights inside the trip, from `firstNight` up to the trip's last day's night; 0 for a stay that starts past it.
+        public let inTrip: Int
+        /// The shares of its total for the nights inside the trip, the Day panes' figures summed; nil when it has no usable total.
+        public let cents: Int?
+    }
+
     public let dayCount: Int
     /// The Days pair's nights (DESIGN 2.5): the days less one, and one more when a stay covers the last day's night.
     public let calendarNights: Int
@@ -30,6 +43,8 @@ public struct TripCostInputs: Hashable, Sendable {
     public let fuel: FuelSettings
     /// By the stay's stop id, only for stays with nights past the trip's last day's night.
     public let outside: [UUID: Outside]
+    /// By the stay's stop id, every stay (`stop.kind == .lodging`) and nothing else.
+    public let stays: [UUID: StayNights]
 
     public var summary: TripCostSummary { TripCosts.compute(dayCount: dayCount, legs: legs, lodging: lodging, vehicle: vehicle, fuel: fuel) }
 
@@ -81,20 +96,23 @@ public struct TripCostInputs: Hashable, Sendable {
                             electricityPriceMilli: electric ? free ?? prices.compactMap(\.priceMilli).first : nil)
 
         let drivenOn = Dictionary(drives.map { ($0.toStopID, $0.drivenOnDay) }, uniquingKeysWith: { first, _ in first })
-        var stays: [LodgingCost] = [], beyond: [UUID: Outside] = [:]
+        var entries: [LodgingCost] = [], beyond: [UUID: Outside] = [:], counted: [UUID: StayNights] = [:]
         for stop in trip.stops where stop.kind == .lodging {
             let count = min(max(nights[stop.id] ?? 1, 1), maxNights), first = min(stop.dayIndex, drivenOn[stop.id] ?? stop.dayIndex)
             let total = cents[stop.id].flatMap { (0...maxCents).contains($0) ? $0 : nil }
             let shares = (0..<count).map { night in total.map { $0 / count + (night < $0 % count ? 1 : 0) } }
             let inside = max(0, min(count, trip.dayCount - first))
-            for (night, share) in shares.enumerated().prefix(inside) { stays.append(LodgingCost(dayIndex: first + night, nights: 1, cents: share)) }
+            for (night, share) in shares.enumerated().prefix(inside) { entries.append(LodgingCost(dayIndex: first + night, nights: 1, cents: share)) }
             if inside < count {
                 beyond[stop.id] = Outside(nights: count - inside, cents: total == nil ? nil : shares.dropFirst(inside).reduce(0) { $0 + ($1 ?? 0) })
             }
+            counted[stop.id] = StayNights(firstNight: first, nights: count, inTrip: inside,
+                                          cents: total == nil ? nil : shares.prefix(inside).reduce(0) { $0 + ($1 ?? 0) })
         }
-        lodging = stays
+        lodging = entries
         outside = beyond
-        let slept = Set(stays.map(\.dayIndex))
+        stays = counted
+        let slept = Set(entries.map(\.dayIndex))
         nightsWithAStay = slept.count
         calendarNights = max(trip.dayCount - 1, 0) + (slept.contains(trip.dayCount - 1) ? 1 : 0)
         daysWithoutStay = (0..<max(trip.dayCount - 1, 0)).filter { !slept.contains($0) }
