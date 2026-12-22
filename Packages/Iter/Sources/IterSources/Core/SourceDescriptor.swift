@@ -51,10 +51,15 @@ public struct RequestPolicy: Sendable, Hashable {
     public var conditional: Bool
     /// Do not call the network again before the last response's `Expires` (MET Norway's terms require this).
     public var honourExpires: Bool
+    /// The most bytes of response body one request may download; `nil` (the default) means no cap. A 2xx response over it
+    /// fails with a `SourceError` (`.decoding`) and nothing of it is returned or remembered: when its `Content-Length` is over
+    /// the cap the body is never read, otherwise the transfer is cancelled as soon as the bytes received pass the cap. Exactly
+    /// this many bytes pass. An over-cap response is not retried. A negative value is read as 0.
+    public var maxBodyBytes: Int?
 
     public init(spacing: Duration = .milliseconds(500), maxConcurrent: Int = 2, perMinute: Int? = nil,
                 timeout: Duration = .seconds(20), maxRetries: Int = 2, initialBackoff: Duration = .seconds(2),
-                conditional: Bool = true, honourExpires: Bool = false) {
+                conditional: Bool = true, honourExpires: Bool = false, maxBodyBytes: Int? = nil) {
         self.spacing = spacing
         self.maxConcurrent = max(1, maxConcurrent)
         self.perMinute = perMinute
@@ -63,6 +68,7 @@ public struct RequestPolicy: Sendable, Hashable {
         self.initialBackoff = initialBackoff
         self.conditional = conditional
         self.honourExpires = honourExpires
+        self.maxBodyBytes = maxBodyBytes.map { max(0, $0) }
     }
 }
 
