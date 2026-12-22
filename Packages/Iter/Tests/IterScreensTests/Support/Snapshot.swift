@@ -252,6 +252,7 @@ extension Snapshot {
         // An xctest bundle has no app. A prohibited app never shows a Dock icon, never activates, never fronts.
         let app = NSApplication.shared
         if app.activationPolicy() != .prohibited { app.setActivationPolicy(.prohibited) }
+        await ScrollerStyleOverride.prime()
 
         let nsAppearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)!
         let rect = NSRect(origin: .zero, size: size)
@@ -472,6 +473,31 @@ private enum ScrollerStyleOverride {
         forced = force
         if (machine != nil || forced != nil), !installed { install() }
     }
+
+    /// Why this exists (measured 2026-12-22 with probes that are not kept): the first `NSScrollView` a process creates makes AppKit post
+    /// `NSScroller.preferredScrollerStyleDidChangeNotification` (0.8 ms later in the probe), and AppKit's handler gives every scroll view
+    /// that exists at that moment the machine's REAL style through a path that does not call the getter replaced below. On a Mac that
+    /// prefers legacy scrollers the first scroll view a render hosts was created overlay and was flipped to legacy within 25 ms, so the
+    /// first render of every process, and only that one, got the 17 pt gutter: `builder-panel-light` (544,778 px) and the first call of
+    /// `ScrollerStyleTests` (283 pt against 300). Any scroll view created before that notification absorbs it, so before a process's first
+    /// render a throw-away scroll view is created and the notification awaited (it came 3 ms later on every run; the wait ends after one
+    /// second if it never does). The first render then hosts its scroll views after the style update has been applied elsewhere. The marker is a
+    /// process-local environment variable, so the two copies of this harness (IterScreensTests, IterUITests) in one `swift test` process
+    /// prime once between them. The system setting is never touched.
+    @MainActor static func prime() async {
+        guard getenv("ITER_SNAPSHOT_SCROLLERS_PRIMED") == nil else { return }
+        setenv("ITER_SNAPSHOT_SCROLLERS_PRIMED", "1", 1)
+        let notified = Flag()
+        let token = NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { _ in notified.seen = true }
+        defer { NotificationCenter.default.removeObserver(token) }
+        let primer = NSScrollView()
+        let end = ContinuousClock.now + .seconds(1)
+        while !notified.seen, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(2)) }
+        try? await Task.sleep(for: .milliseconds(5))
+        withExtendedLifetime(primer) {}
+    }
+
+    private final class Flag: @unchecked Sendable { var seen = false }
 
     private static func install() {
         let selector = NSSelectorFromString("preferredScrollerStyle")
