@@ -1,9 +1,12 @@
 import AppKit
 import SwiftUI
+import IterShell
 
 @main
 struct IterApp: App {
-    private let launch: LaunchResult
+    /// The process's launch (DESIGN 2.11, R19-12): the library opens off the main thread, behind the Opening page after 0.5 s.
+    @State private var launch = MacLaunch.gate
+    @NSApplicationDelegateAdaptor(IterAppDelegate.self) private var delegate
 
     init() {
         #if DEBUG || ITER_RIG
@@ -12,18 +15,17 @@ struct IterApp: App {
         // Hosted tests (xcodebuild test, scripts/test-mac.sh): never show, activate or take focus. Hook for the test host
         // only; keep it first.
         if IterApp.isUnderTest { NSApplication.shared.setActivationPolicy(.prohibited) }
-        launch = LaunchResult.launch()
-        if case .ready(let shell) = launch {
+        // Starts the open and returns: the store opens on a background thread. The smoke watchdog and the updater start with the shell.
+        MacLaunch.begin(whenReady: { shell in
             SmokeRun.watchdog(shell)
             shell.updates.start()
-        }
+        })
     }
 
     static var isUnderTest: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
-    private var shell: AppShell? {
-        if case .ready(let shell) = launch { shell } else { nil }
-    }
+    /// The shell, once the library is open; nil while it opens and when it would not (no command that needs the store is live then).
+    private var shell: AppShell? { launch.ready }
 
     /// `-IterShell new` shows the redesign's window (phase 1; the switch goes in phase 2).
     @ViewBuilder private func mainWindow(_ shell: AppShell) -> some View {
@@ -32,14 +34,12 @@ struct IterApp: App {
 
     var body: some Scene {
         WindowGroup(id: "main") {
-            switch launch {
-            case .ready(let shell):
+            LaunchRoot(gate: launch) { shell in
                 #if DEBUG || ITER_RIG
                 if MapProbe.isRequested { MapProbeWindow(shell: shell) } else { mainWindow(shell) }   // -IterMapProbe (Rig/)
                 #else
                 mainWindow(shell)
                 #endif
-            case .failed(let failure): StoreFailureView(failure: failure)
             }
         }
         .defaultSize(width: 1280, height: 820)
@@ -54,10 +54,42 @@ struct IterApp: App {
         }
 
         Settings {
-            switch launch {
-            case .ready(let shell): SettingsView(shell: shell)
-            case .failed(let failure): StoreFailureView(failure: failure).frame(width: 520)
-            }
+            LaunchRoot(gate: launch, width: 520) { shell in SettingsView(shell: shell) }
+        }
+    }
+}
+
+/// Quit while the library opens waits for the open to end (DESIGN 2.11, R19-12): the store opens off the main thread, so the main thread no
+/// longer holds a Quit back, and a process ended in the middle of the backup or the upgrade is what the launch gate must not allow. No timeout.
+@MainActor
+final class IterAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        switch MacLaunch.quitGate.shouldTerminate(reply: { NSApp.reply(toApplicationShouldTerminate: true) }) {
+        case .now: .terminateNow
+        case .later: .terminateLater
+        }
+    }
+}
+
+/// What a window shows for each phase of the launch: the ground, the Opening page, the shell, or the store failure view for any
+/// error. Nothing that needs the library exists in any phase but `ready`.
+struct LaunchRoot<Content: View>: View {
+    let gate: LaunchGate<AppShell>
+    var width: CGFloat?
+    @ViewBuilder let content: (AppShell) -> Content
+
+    init(gate: LaunchGate<AppShell>, width: CGFloat? = nil, @ViewBuilder content: @escaping (AppShell) -> Content) {
+        self.gate = gate
+        self.width = width
+        self.content = content
+    }
+
+    var body: some View {
+        switch gate.phase {
+        case .starting: LaunchGround()
+        case .opening: LaunchStatePage().frame(width: width)
+        case .ready(let shell): content(shell)
+        case .failed(let error): StoreFailureView(failure: StoreFailure(error: error)).frame(width: width)
         }
     }
 }

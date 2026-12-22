@@ -27,6 +27,7 @@ import IterModel
 /// | `-IterInspector YES\|NO` | Mac and iPad: the trip inspector open or closed (`inspector`; nil when absent). |
 /// | `-IterClock 12\|24` | Overrides the clock format for a render (`clock`). |
 /// | `-IterFindQuery <text>` | The rig's existing query switch, read by the panel for Suggestions and Results (`findQuery`). |
+/// | `-IterSheet newTrip` | Presents a sheet at launch (`sheet`): New Trip, whose first place is the one `-IterPanel place` opened, else none. An unknown value is ignored. |
 public struct LaunchOptions: Sendable, Equatable {
     /// `-IterShell`. The old shell is the default for the whole of phase 1.
     public enum ShellChoice: String, Sendable, Equatable, CaseIterable { case old, new }
@@ -47,13 +48,15 @@ public struct LaunchOptions: Sendable, Equatable {
     public var inspector: Bool?
     public var clock: ClockOverride?
     public var findQuery: String?
+    /// `-IterSheet`: the sheet the launch presents. Nil when absent or not a value this build knows.
+    public var sheet: LaunchSheet?
     /// Every argument, for switches a shell adds of its own.
     public var arguments: [String]
 
     public init(inMemoryStore: Bool = false, storePath: String? = nil, sampleData: Bool = false, fixedLocation: Coordinate? = nil,
                 section: String? = nil, seedTrip: Bool = false, shell: ShellChoice = .old, panel: PanelState? = nil,
                 sheetDetent: PanelDetent? = nil, goSample: String? = nil, inspector: Bool? = nil, clock: ClockOverride? = nil,
-                findQuery: String? = nil, arguments: [String] = []) {
+                findQuery: String? = nil, sheet: LaunchSheet? = nil, arguments: [String] = []) {
         self.inMemoryStore = inMemoryStore
         self.storePath = storePath
         self.sampleData = sampleData
@@ -67,6 +70,7 @@ public struct LaunchOptions: Sendable, Equatable {
         self.inspector = inspector
         self.clock = clock
         self.findQuery = findQuery
+        self.sheet = sheet
         self.arguments = arguments
     }
 
@@ -98,6 +102,7 @@ public struct LaunchOptions: Sendable, Equatable {
                   inspector: tristate("-IterInspector"),
                   clock: value("-IterClock").flatMap(Int.init).flatMap(ClockOverride.init(rawValue:)),
                   findQuery: value("-IterFindQuery").flatMap { $0.isEmpty ? nil : $0 },
+                  sheet: value("-IterSheet").flatMap(LaunchSheet.init(launchValue:)),
                   arguments: arguments)
     }
 
@@ -109,6 +114,17 @@ public struct LaunchOptions: Sendable, Equatable {
         guard parts.count == 2, let lat = Double(parts[0]), let lon = Double(parts[1]),
               (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
         return Coordinate(latitude: lat, longitude: lon)
+    }
+}
+
+/// A sheet `-IterSheet` can ask for at launch. One case today; the ones the road-trip hosts add (Trip Settings, the vehicle chooser) are theirs.
+public enum LaunchSheet: String, Sendable, Equatable, CaseIterable {
+    case newTrip
+
+    /// The switch's value, any case; nil for a value this build does not know (the switch is then ignored, as the others are).
+    public init?(launchValue: String) {
+        guard let match = Self.allCases.first(where: { $0.rawValue.lowercased() == launchValue.lowercased() }) else { return nil }
+        self = match
     }
 }
 

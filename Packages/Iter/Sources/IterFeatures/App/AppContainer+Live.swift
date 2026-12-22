@@ -65,18 +65,62 @@ extension AppContainer {
     static func composeLive(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
                             appVersion: String?, now: (@Sendable () -> Date)?, preferences chosen: Preferences?,
                             warmOutlines: @escaping @Sendable () throws -> Void) throws -> AppContainer {
-        let now = now ?? launchClock(options)
-        let placement: StorePlacement
-        do {
-            placement = try StorePlacement.resolve(bundleID: bundleID, options: options, environment: environment, realStoreURL: realStoreURL)
-        } catch let refusal as StorePlacement.Refusal {
-            throw AppContainerError.storePlacementRefused(refusal)
-        }
-        let isRealProcess = StorePlacement.isRealProcess(bundleID: bundleID, environment: environment)
-        let isRealStore = isRealProcess && placement == .file(realStoreURL)
+        let plan = try StorePlan(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL, now: now)
+        let built = try StoreBuilder.build(placement: plan.placement, isRealStore: plan.isRealStore, bundleID: bundleID,
+                                           backupsDirectory: plan.backupsDirectory, clock: plan.now)
+        return compose(plan: plan, built: built, options: options, appVersion: appVersion, preferences: chosen, warmOutlines: warmOutlines)
+    }
 
-        let built = try StoreBuilder.build(placement: placement, isRealStore: isRealStore, bundleID: bundleID,
-                                           backupsDirectory: isRealStore ? defaultBackupsDirectory : nil, clock: now)
+    /// `live(...)` for the app's launch: the same container, but the store is opened OFF the main thread (the one-time sandbox
+    /// copy, the schema read, the backup, the open), so the caller's actor stays free while a big or an old library opens. Only the
+    /// disk half runs on the background thread; the `LibraryStore` and everything after it are made here, on the main actor.
+    /// Throws what `live` throws.
+    public static func openLive(options: LaunchOptions, bundleID: String?, environment: [String: String],
+                                realStoreURL: URL = AppContainer.defaultRealStoreURL, appVersion: String? = nil,
+                                now: (@Sendable () -> Date)? = nil) async throws -> AppContainer {
+        try await openComposed(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL,
+                               appVersion: appVersion, now: now, preferences: nil, containers: .live, warmOutlines: warmStateOutlines)
+    }
+
+    /// `openLive(...)` with what a test must be able to set: the factory the store opener builds containers with (a test holds or fails
+    /// it), the preferences, and the outline read.
+    static func openComposed(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
+                             appVersion: String?, now: (@Sendable () -> Date)?, preferences chosen: Preferences?,
+                             containers: StoreContainerFactory,
+                             warmOutlines: @escaping @Sendable () throws -> Void) async throws -> AppContainer {
+        let plan = try StorePlan(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL, now: now)
+        let opened = try await StoreBuilder.openOffMain(placement: plan.placement, isRealStore: plan.isRealStore, bundleID: bundleID,
+                                                        backupsDirectory: plan.backupsDirectory, containers: containers, clock: plan.now)
+        return compose(plan: plan, built: StoreBuilder.finish(opened, clock: plan.now), options: options, appVersion: appVersion,
+                       preferences: chosen, warmOutlines: warmOutlines)
+    }
+
+    /// Where the store goes and which clock the launch reads: decided before anything opens, the same for both entries.
+    @MainActor private struct StorePlan {
+        let placement: StorePlacement
+        let isRealProcess: Bool
+        let isRealStore: Bool
+        let now: @Sendable () -> Date
+        let backupsDirectory: URL?
+
+        init(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
+             now chosen: (@Sendable () -> Date)?) throws {
+            now = chosen ?? AppContainer.launchClock(options)
+            do {
+                placement = try StorePlacement.resolve(bundleID: bundleID, options: options, environment: environment, realStoreURL: realStoreURL)
+            } catch let refusal as StorePlacement.Refusal {
+                throw AppContainerError.storePlacementRefused(refusal)
+            }
+            isRealProcess = StorePlacement.isRealProcess(bundleID: bundleID, environment: environment)
+            isRealStore = isRealProcess && placement == .file(realStoreURL)
+            backupsDirectory = isRealStore ? AppContainer.defaultBackupsDirectory : nil
+        }
+    }
+
+    /// Everything after the store is open: keys, preferences, location, services, the container, the seed.
+    private static func compose(plan: StorePlan, built: StoreBuilder.Built, options: LaunchOptions, appVersion: String?,
+                                preferences chosen: Preferences?, warmOutlines: @escaping @Sendable () throws -> Void) -> AppContainer {
+        let now = plan.now, placement = plan.placement, isRealProcess = plan.isRealProcess, isRealStore = plan.isRealStore
         let keys = isRealProcess ? KeyVault.system() : KeyVault(keychain: InMemoryKeychain())
         if isRealProcess { keys.carryOverLegacyKeys() }   // once; later launches see the marker and do nothing
         let preferences = chosen ?? (isRealStore ? Preferences(defaults: .standard) : Preferences.ephemeral())

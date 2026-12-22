@@ -17,6 +17,9 @@ struct MainWindow2: View {
     /// in its safe area.
     @State private var space = MapSpace()
     @State private var cardWidth: CGFloat = 0
+    /// This window's undo manager, which the library registers its edits on while this is the key window (section 8, Edit).
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.controlActiveState) private var controlActiveState
 
     struct MapSpace: Equatable {
         var size = CGSize.zero
@@ -52,6 +55,10 @@ struct MainWindow2: View {
         // hidden sidebar's (R11).
         .onChange(of: visibility == .detailOnly && docked, initial: true) { _, inInspector in shell.navigator.cardsInInspector = inInspector }
         .task { await shell.announceReady(app: app) }
+        // The library has one undo manager at a time: this window's, from its appearance and whenever it becomes key or its manager changes.
+        .onAppear { shell.adoptUndoManager(undoManager) }
+        .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager) }
+        .onChange(of: controlActiveState) { _, state in if state == .key { shell.adoptUndoManager(undoManager) } }
         #if DEBUG || ITER_RIG
         .onAppear { LaunchTimer.contentAppeared() }   // the rig's first-frame line (Rig/)
         #endif
@@ -102,9 +109,9 @@ struct MainWindow2: View {
     private func toolbar(_ shell: Shell2, subject: String?, inTrip: Bool, inspectorOpen: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                Button("New Trip…") {}
-                Button("New Folder") {}
-                Button("Drop Pin") {}
+                ForEach(Shell2Commands.add) { command in
+                    Button(command.title) { command.perform(on: shell.navigator) }.disabled(!command.isEnabled)
+                }
             } label: { Label("Add", systemImage: "plus") }
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -112,8 +119,9 @@ struct MainWindow2: View {
             if inTrip {
                 Menu {
                     ShareLink(item: subject ?? "")
-                    Button("Send to iPhone…") {}
-                    Button("Export…") {}
+                    ForEach(Shell2Commands.tripShare) { command in
+                        Button(command.title) { command.perform(on: shell.navigator) }.disabled(!command.isEnabled)
+                    }
                 } label: { Label("Share", systemImage: "square.and.arrow.up") }
             } else {
                 ShareLink(item: subject ?? "").disabled(subject == nil)
