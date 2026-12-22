@@ -24,6 +24,8 @@ targets:
       - package: Iter
         product: IterMap
       - package: Iter
+        product: IterShell
+      - package: Iter
         product: IterModel
       - package: Iter
         product: IterUI

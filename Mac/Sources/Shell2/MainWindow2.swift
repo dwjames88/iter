@@ -2,6 +2,7 @@ import SwiftUI
 import IterFeatures
 import IterMap
 import IterScreens
+import IterShell
 
 /// The Mac window of DESIGN.md 1.4: one map under everything, the panel in the sidebar column over its leading edge, the open trip in the
 /// inspector on its trailing edge, and the place card floating at the map's top-leading corner (docked into the sidebar when the free map
@@ -43,11 +44,14 @@ struct MainWindow2: View {
         }
         .frame(minWidth: Window2Layout.minSize.width, minHeight: Window2Layout.minSize.height)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-        .environment(\.locale, clockLocale(app.container.options))
+        .environment(\.locale, app.container.options.clockLocale)
         .task(id: Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth)) {
             if windowWidth > 0 { visibility = Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth) }
         }
         .onChange(of: shell.navigator.split.trip) { _, trip in if trip != nil { inspectorHidden = false } }
+        // With the sidebar hidden, a card that cannot float (the free map is under 620 pt) is pushed in the inspector's stack, never in the
+        // hidden sidebar's (R11).
+        .onChange(of: visibility == .detailOnly && docked, initial: true) { _, inInspector in shell.navigator.cardsInInspector = inInspector }
         .task { await shell.announceReady(app: app) }
         #if DEBUG || ITER_RIG
         .onAppear { LaunchTimer.contentAppeared() }   // the rig's first-frame line (Rig/)
@@ -125,15 +129,6 @@ struct MainWindow2: View {
             .disabled(!inTrip)
         }
         .highVisibilityPriority()
-    }
-
-    /// `-IterClock 12|24`: the same units, the other clock.
-    private func clockLocale(_ options: LaunchOptions) -> Locale {
-        switch options.clock {
-        case .twelveHour?: Locale(identifier: "en_US")
-        case .twentyFourHour?: Locale(identifier: "en_US@hours=h23")
-        case nil: .autoupdatingCurrent
-        }
     }
 }
 

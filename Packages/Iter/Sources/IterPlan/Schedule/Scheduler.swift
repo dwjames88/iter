@@ -27,7 +27,8 @@ public struct Scheduler: Sendable {
     ///     backward from the next bound stop of its own day, so it is not chained from the evening before. That stop's
     ///     leave-by is when this one must be left, so arriveBy = that minus the dwell and leaveBy = arriveBy − drive − margin.
     ///     Several flexible stops in a row are timed back in turn. `departAt` is nil (nothing is known beyond "by then"), and
-    ///     so is every time when the day has no bound stop to time it from. With the evening-before setting the stop is chained.
+    ///     so is every time when the day has no bound stop to time it from, unless the day has a start (below). With the
+    ///     evening-before setting the stop is chained.
     /// - departAt = arrival + dwell. A lodging with dwell 0 is "overnight": `departAt` is nil, and the next stop is free
     ///   whenever its own leave-by says.
     ///
@@ -46,8 +47,27 @@ public struct Scheduler: Sendable {
     ///   arriveBy: it must end a margin before. If the previous stop is an overnight lodging the evening option has no
     ///   meaning (you are already asleep there), so the morning rule applies and `transferTiming` says `.morning`.
     /// - `.outOfOrder` when, on the same day, this window starts before the previous stop's window.
-    public func schedule(trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg]) -> TripSchedule {
-        run(stops: Self.ordered(trip.stops), trip: trip, start: start, windows: windows, legs: legs)
+    ///
+    /// **Day start** (E25, `days`; `.none` gives no day a start). It governs flexible stops only: a bound stop's times come
+    /// from its window or fixed arrival and are never measured against it.
+    /// - A day's start is its own (`DaySettings.startOverrides`) or the trip's (`DaySettings.start`), on the day's date in the
+    ///   zone of the place the day starts from: the previous stop's, else the start place's, else the stop's own.
+    /// - A flexible stop opening a day under the morning rule leaves at the start, or when the previous stop frees you if that
+    ///   is later (its `departAt`, or its arrival when it has none, as an overnight lodging), which flags the day `.noRest`.
+    ///   The stops after it are chained as above: arriveBy = leave + drive, departAt = arriveBy + dwell, no margin. With no
+    ///   drive into it (the trip's first stop with no start place) it is arrived at then. When a bound stop follows in the day,
+    ///   this is done only if the run still leaves for it by its leave-by; otherwise the run is timed back as above and the day
+    ///   is flagged by cause: `.noRest` when the previous stop frees you after the leave-by it is timed back to, and
+    ///   `.beforeDayStart` when leaving at the start would miss the bound stop too and that leave-by is before the start.
+    ///   `StopSchedule.dayStart` holds the start on that stop.
+    /// - Each day's driving, every drive as the timeline shows it on the day it is driven, over `drivingLimitMinutes` flags the
+    ///   day `.overDrivingLimit`; the day's last arrival after `latestArrival` on its date in that stop's zone flags it
+    ///   `.pastLatestArrival`, and a drive made the evening before arrives on that evening's day. Flags move no time, and
+    ///   compare minutes as they are shown.
+    /// - Skipped stops are dropped by the caller before scheduling; stops are paired in order, so the legs bridge them.
+    public func schedule(trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg],
+                         days: DaySettings = .none) -> TripSchedule {
+        run(stops: Self.ordered(trip.stops), trip: trip, start: start, windows: windows, legs: legs, days: days)
     }
 
     static func ordered(_ stops: [Stop]) -> [Stop] {
@@ -64,10 +84,17 @@ public struct Scheduler: Sendable {
         var margin: TimeInterval
     }
 
-    private func run(stops: [Stop], trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg]) -> TripSchedule {
+    private func run(stops: [Stop], trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg],
+                     days: DaySettings) -> TripSchedule {
         var result: [StopSchedule] = []
-        var previous: (stop: Stop, window: TimeSpan?, departAt: Date?)?
+        var previous: (stop: Stop, window: TimeSpan?, arriveBy: Date?, departAt: Date?)?
         var backTimed: [UUID: BackTimed] = [:]
+        var dayFlags: [Int: [DayFlag]] = [:]
+        /// Per day, the minutes of the drives made that day as the timeline shows them (`BuildDrive.shownMinutes`).
+        var drivingMinutes: [Int: Int] = [:]
+        func flag(_ value: DayFlag, onDay day: Int) { dayFlags[day, default: []].append(value) }
+        /// The minute an instant shows in (`BuildClock.minute`): a flag compares what the timeline shows, so it never contradicts it.
+        func minute(_ date: Date) -> Int { Int((date.timeIntervalSince1970 / 60).rounded(.down)) }
         /// The drive into `stops[index]`: supplied, else estimated; nil for the trip's first stop with no start place.
         func leg(into index: Int) -> Leg? {
             let stop = stops[index]
@@ -82,15 +109,32 @@ public struct Scheduler: Sendable {
             stop.kind != .light && Self.timing(for: stop, trip: trip, window: nil).constraint == nil
         }
         /// Times the run of flexible stops that starts at `index` (a day's first stop) from the bound stop after it, if any.
-        func timeBack(from index: Int) {
+        /// Given the day's start (E25), the run leaves then, or when the previous stop frees you (`free`) if that is later, and
+        /// is timed forward instead when no bound stop follows or when it still leaves for that stop by its leave-by: that
+        /// departure is returned. Otherwise it is timed back, nil is returned, and the day is flagged by cause (see `schedule`).
+        func timeOpeningRun(from index: Int, dayStart: Date?, free: Date?) -> Date? {
             let day = stops[index].dayIndex
+            var leaving = dayStart
+            if let dayStart, let free, free > dayStart { leaving = free }
             var end = index
             while end < stops.count, stops[end].dayIndex == day, isFlexible(stops[end]) { end += 1 }
-            guard end < stops.count, stops[end].dayIndex == day else { return }
+            guard end < stops.count, stops[end].dayIndex == day else { return leaving }
             let bound = stops[end]
             let boundWindow = bound.kind == .light ? windows[bound.id] : nil
-            guard let constraint = Self.timing(for: bound, trip: trip, window: boundWindow).constraint, let into = leg(into: end) else { return }
+            guard let constraint = Self.timing(for: bound, trip: trip, window: boundWindow).constraint,
+                  let into = leg(into: end) else { return leaving }
             var latestLeave = constraint.addingTimeInterval(-into.seconds - LiveSchedule.safetyMargin(forDriveSeconds: into.seconds))
+            /// Whether the run, leaving at `time` and chained as the stops will be below, leaves for `bound` by its leave-by. An
+            /// overnight lodging in the run ends the chain, so then it does not.
+            func fits(leaving time: Date) -> Bool {
+                var at: Date? = time
+                for k in index..<end {
+                    at = Self.departAt(for: stops[k], window: nil, arrival: at?.addingTimeInterval(leg(into: k)?.seconds ?? 0))
+                }
+                return at.map { $0 <= latestLeave } ?? false
+            }
+            if let leaving, fits(leaving: leaving) { return leaving }
+            let missesFromStart = dayStart.map { !fits(leaving: $0) } ?? false
             for k in stride(from: end - 1, through: index, by: -1) {
                 let dwell = TimeInterval(max(0, stops[k].dwellMinutes)) * 60
                 let arriveBy = latestLeave.addingTimeInterval(-dwell)
@@ -102,6 +146,11 @@ public struct Scheduler: Sendable {
                 }
                 backTimed[stops[k].id] = entry
             }
+            guard let dayStart, let first = backTimed[stops[index].id] else { return nil }
+            let leaveBy = first.leaveBy ?? first.arriveBy
+            if let free, minute(free) > minute(leaveBy) { flag(.noRest, onDay: day) }
+            if missesFromStart, minute(leaveBy) < minute(dayStart) { flag(.beforeDayStart, onDay: day) }
+            return nil
         }
 
         for (index, stop) in stops.enumerated() {
@@ -114,6 +163,8 @@ public struct Scheduler: Sendable {
             var leg: Leg?
             var fromStart = false
             var timing: TransferTiming?
+            var dayStart: Date?
+            var forward: Date?
             let times = Self.timing(for: stop, trip: trip, window: window)
             var arriveBy = times.arriveBy
             if stop.kind == .light, window == nil { issues.append(.windowMissing) }
@@ -134,7 +185,14 @@ public struct Scheduler: Sendable {
             let opensDay = previous.map { $0.stop.dayIndex < stop.dayIndex } ?? true
             let eveningBefore = timing == .eveningBefore
             var timedBack = false
-            if opensDay, !eveningBefore, times.constraint == nil, isFlexible(stop) { timeBack(from: index) }
+            if opensDay, !eveningBefore, times.constraint == nil, isFlexible(stop) {
+                if let time = days.startOverrides[stop.dayIndex] ?? days.start {
+                    let zone = previous?.stop.place.timeZone ?? start?.timeZone ?? stop.place.timeZone
+                    dayStart = Self.fixedInstant(time, day: trip.day(stop.dayIndex), in: zone)
+                }
+                forward = timeOpeningRun(from: index, dayStart: dayStart, free: previous.flatMap { $0.departAt ?? $0.arriveBy })
+                if let dayStart, let forward, minute(forward) > minute(dayStart) { flag(.noRest, onDay: stop.dayIndex) }
+            }
             if let entry = backTimed[stop.id] {
                 timedBack = true
                 arriveBy = entry.arriveBy
@@ -175,13 +233,22 @@ public struct Scheduler: Sendable {
                 } else {
                     rule = .flexible
                     // A flexible stop inside a day, or one chained from the evening before: you go when the previous stop frees
-                    // you, and arrive after the drive. An estimate only, and no margin. A day opener under the morning rule with
-                    // nothing bound to time it from has no times at all.
-                    if stop.kind != .light, let freeAt, !(opensDay && !eveningBefore) {
-                        leaveBy = freeAt
-                        arriveBy = freeAt.addingTimeInterval(leg.seconds)
+                    // you, and arrive after the drive. An estimate only, and no margin. A day opener under the morning rule goes
+                    // at its day's departure (E25); with no day start and nothing bound to time it from it has no times at all.
+                    if stop.kind != .light, let leave = (opensDay && !eveningBefore) ? forward : freeAt {
+                        leaveBy = leave
+                        arriveBy = leave.addingTimeInterval(leg.seconds)
                     }
                 }
+                // As the timeline counts it: a drive made the evening before is that day's (`TripStopEntry.drivenOnDay`).
+                if days.drivingLimitMinutes != nil {
+                    let drivenOn = eveningBefore ? (previous?.stop.dayIndex ?? stop.dayIndex) : stop.dayIndex
+                    let shown = leaveBy.map { minute($0.addingTimeInterval(leg.seconds)) - minute($0) } ?? Int((leg.seconds / 60).rounded())
+                    drivingMinutes[drivenOn, default: 0] += shown
+                }
+            } else if let forward {
+                // The trip's first stop with no start place: the day starts there.
+                arriveBy = forward
             }
             if let previous, let window, let prevWindow = previous.window,
                previous.stop.dayIndex == stop.dayIndex, window.start < prevWindow.start {
@@ -192,10 +259,29 @@ public struct Scheduler: Sendable {
             result.append(StopSchedule(stopID: stop.id, kind: stop.kind, window: window, setUpBy: times.setUpBy, arriveBy: arriveBy,
                                        leaveBy: leaveBy, departAt: departAt, legFromPrevious: leg, fromStart: fromStart,
                                        walkInKnown: stop.place.walkInMinutes != nil, issues: issues, transferTiming: timing,
-                                       safetyMargin: margin, leaveRule: rule, spareSeconds: spare))
-            previous = (stop, window, departAt)
+                                       safetyMargin: margin, leaveRule: rule, spareSeconds: spare, dayStart: dayStart))
+            previous = (stop, window, arriveBy, departAt)
         }
-        return TripSchedule(stops: result)
+        if let limit = days.drivingLimitMinutes {
+            for (day, minutes) in drivingMinutes where minutes > limit { flag(.overDrivingLimit, onDay: day) }
+        }
+        if let latest = days.latestArrival {
+            var last: [Int: (zone: TimeZone, at: Date)] = [:]
+            for (index, (stop, entry)) in zip(stops, result).enumerated() {
+                var day = stop.dayIndex
+                var arrival = entry.arriveBy
+                // A drive made the evening before arrives that evening, on the day the driving total counts it toward.
+                if entry.transferTiming == .eveningBefore, index > 0, let leave = entry.leaveBy, let leg = entry.legFromPrevious {
+                    day = stops[index - 1].dayIndex
+                    arrival = leave.addingTimeInterval(leg.seconds)
+                }
+                if let arrival { last[day] = (stop.place.timeZone, arrival) }
+            }
+            for (day, entry) in last where minute(entry.at) > minute(Self.fixedInstant(latest, day: trip.day(day), in: entry.zone)) {
+                flag(.pastLatestArrival, onDay: day)
+            }
+        }
+        return TripSchedule(stops: result, dayFlags: dayFlags)
     }
 
     // MARK: Per-stop arithmetic (shared with the live schedule)
@@ -219,7 +305,7 @@ public struct Scheduler: Sendable {
         return out
     }
 
-    /// When you are free to leave `stop`. See `schedule(trip:start:windows:legs:)`.
+    /// When you are free to leave `stop`. See `schedule(trip:start:windows:legs:days:)`.
     static func departAt(for stop: Stop, window: TimeSpan?, arrival: Date?) -> Date? {
         let dwell = TimeInterval(max(0, stop.dwellMinutes)) * 60
         switch stop.kind {
@@ -257,14 +343,16 @@ public struct Scheduler: Sendable {
     /// a stop with a `fixedArrival` by that time on its day; a light stop by its session window start; every other stop
     /// (a lodging or waypoint with no fixed time, a light stop with no window) after those, in its current order. Stable.
     /// A suggestion is returned only when the order differs and the whole trip then has strictly fewer issues
-    /// (`.driveEstimated` is not counted). Missing legs use estimates.
-    public func suggestOrdering(trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg]) -> [OrderingSuggestion] {
+    /// (`.driveEstimated` is not counted). Missing legs use estimates. Issues are counted as `schedule` counts them with the
+    /// same `days`.
+    public func suggestOrdering(trip: Trip, start: Place?, windows: SessionWindows, legs: [LegKey: Leg],
+                                days: DaySettings = .none) -> [OrderingSuggestion] {
         let current = Self.ordered(trip.stops)
-        let before = run(stops: current, trip: trip, start: start, windows: windows, legs: legs).issueCount
+        let before = run(stops: current, trip: trip, start: start, windows: windows, legs: legs, days: days).issueCount
         var out: [OrderingSuggestion] = []
         for dayIndex in 0..<trip.dayCount {
             guard let candidate = lightFirst(current: current, trip: trip, dayIndex: dayIndex, windows: windows) else { continue }
-            let after = run(stops: candidate.stops, trip: trip, start: start, windows: windows, legs: legs).issueCount
+            let after = run(stops: candidate.stops, trip: trip, start: start, windows: windows, legs: legs, days: days).issueCount
             if after < before {
                 out.append(OrderingSuggestion(dayIndex: dayIndex, order: candidate.dayOrder.map(\.id), issuesBefore: before, issuesAfter: after))
             }

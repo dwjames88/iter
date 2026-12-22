@@ -2,33 +2,32 @@ import SwiftUI
 import IterFeatures
 import IterMap
 import IterScreens
+import IterShell
 import IterUI
 
 /// iPad at regular width, as DESIGN.md 1.3 draws it: a split view whose sidebar is the panel and whose detail is the one map, full
-/// bleed under the sidebar, with a trip in the trailing inspector. The navigator's path divides once (`PanelPathSplit`): the sidebar's
-/// stack takes the levels before the trip, the inspector's takes the stops over it. Where the sidebar and the inspector would leave
-/// under 420 pt of map (a window under 1180 pt), opening a trip hides the sidebar.
+/// bleed under the sidebar, with a trip in the trailing inspector. The navigator's path divides by kind (`PanelPathSplit`, R11): the
+/// sidebar's stack takes Suggestions, Results and the place cards, the inspector's takes the trip and its stops. Where the sidebar and
+/// the inspector would leave under 420 pt of map (a window under 1180 pt), opening a trip hides the sidebar, and a place card is then
+/// pushed in the inspector's stack.
 struct PadShell2: View {
     let shell: Shell2
 
     @State private var visibility = NavigationSplitViewVisibility.automatic
     @State private var windowWidth: CGFloat = 0
     @State private var sidebarWidth: CGFloat = 0
+    /// The open inspector's frame in the window: its overlap with the full-bleed map is the map's trailing inset (3.7).
+    @State private var inspectorFrame = CGRect.zero
 
     private var navigator: AppNavigator { shell.navigator }
 
-    /// A part of the path, written back into the whole.
-    private func part(_ keyPath: WritableKeyPath<PanelPathSplit, [PanelRoute]>) -> Binding<[PanelRoute]> {
-        Binding(get: { navigator.split[keyPath: keyPath] }, set: { var split = navigator.split; split[keyPath: keyPath] = $0; navigator.path = split.path })
-    }
-
     private var inspectorShows: Binding<Bool> {
-        Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.trip = nil; navigator.path = split.path } })
+        Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.closeTrip(); navigator.path = split.path } })
     }
 
     /// A sidebar of 360 and an inspector of 400 leave under 420 pt of map below 1180 pt: the sidebar steps aside while a trip is open (1.3).
     static func sidebarVisibility(hasTrip: Bool, windowWidth: CGFloat) -> NavigationSplitViewVisibility {
-        hasTrip && windowWidth < 1180 ? .detailOnly : .all
+        hasTrip && windowWidth < Shell2Layout.sidebarStepsAsideBelow ? .detailOnly : .all
     }
 
     var body: some View {
@@ -38,24 +37,37 @@ struct PadShell2: View {
             map
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        // With the sidebar hidden a place card is pushed in the inspector's stack, never in the sidebar's (R11).
+        .onChange(of: visibility == .detailOnly, initial: true) { _, hidden in navigator.cardsInInspector = hidden }
         .task(id: Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)) {
             visibility = Self.sidebarVisibility(hasTrip: navigator.split.trip != nil, windowWidth: windowWidth)
         }
-        .task(id: sidebarWidth) {
-            // The inspector is a column that narrows the map, so only the sidebar, which floats over it, is an inset (3.7). The system's
-            // safe area already moves the mark and Legal past it, so the mark's inset is nothing; the camera frames between them.
-            try? await Task.sleep(for: .milliseconds(150))
+        .task(id: MapCover(sidebar: sidebarWidth, inspector: inspectorOverlap)) {
+            // The sidebar and the inspector both float over the full-bleed map (measured on the 13-inch iPad: the map's frame is the
+            // window's, the inspector's frame overlaps its trailing 400 pt, with the sidebar hidden or shown). The system's safe area moves
+            // the mark and Legal past them, so the mark's inset is nothing; the camera frames between them.
+            try? await Task.sleep(for: Shell2Layout.settle)
             guard visibility == .detailOnly || sidebarWidth > 0 else { return }   // until the sidebar has a width the map is not framed
-            shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: 0).framing))
+            shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: inspectorOverlap).framing))
         }
+    }
+
+    private struct MapCover: Equatable {
+        var sidebar: CGFloat
+        var inspector: CGFloat
+    }
+
+    /// How far the open inspector reaches over the map; nothing while it is closed.
+    private var inspectorOverlap: CGFloat {
+        inspectorFrame == .zero ? 0 : Shell2Layout.inspectorOverlap(mapMaxX: windowWidth, inspectorMinX: inspectorFrame.minX)
     }
 
     // MARK: Sidebar: the panel
 
     private var sidebar: some View {
-        PanelStack(shell: shell, path: part(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
+        PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
             .environment(\.isOnGlass, true)
-            .navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 400)
+            .navigationSplitViewColumnWidth(min: Shell2Layout.sidebar.min, ideal: Shell2Layout.sidebar.ideal, max: Shell2Layout.sidebar.max)
     }
 
     // MARK: Detail: the map, and the trip in the inspector
@@ -75,24 +87,25 @@ struct PadShell2: View {
                 }
             }
             .inspector(isPresented: inspectorShows) { inspector }
+            .onChange(of: inspectorShows.wrappedValue) { _, shows in if !shows { inspectorFrame = .zero } }
     }
 
     private var inspector: some View {
-        NavigationStack(path: part(\.inspector)) {
+        NavigationStack(path: shell.levels(\.inspector)) {
             if let id = navigator.split.trip {
                 TripView(models: shell.models, tripID: id)
                     .toolbar {
                         ToolbarItemGroup(placement: .topBarTrailing) {
-                            Button("Share", systemImage: "square.and.arrow.up") {}
-                            Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
+                            PageBarItems.trip
                             Button("Hide Inspector", systemImage: "sidebar.trailing") { inspectorShows.wrappedValue = false }
                         }
                     }
                     .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
             }
         }
-        .environment(\.panelPresentation, .inspector)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { inspectorFrame = $0 }
+        .environment(\.panelPresentation, .sidebar)
         .environment(\.isOnGlass, true)
-        .inspectorColumnWidth(min: 380, ideal: 400, max: 480)
+        .inspectorColumnWidth(min: Shell2Layout.inspector.min, ideal: Shell2Layout.inspector.ideal, max: Shell2Layout.inspector.max)
     }
 }

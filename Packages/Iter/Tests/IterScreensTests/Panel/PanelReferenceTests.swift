@@ -247,7 +247,7 @@ import IterModel
             try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-\(Int(width))", size: CGSize(width: width, height: 1500),
                                                   variants: width == PanelSize.widths[0] ? [.light, .dark, .clock24] : [.light])
         }
-        try await PanelSnapshot.assertMatches(root(f, .inspector), name: "k5-trip-inspector-\(Int(PanelSize.inspector))", size: CGSize(width: PanelSize.inspector, height: 1400),
+        try await PanelSnapshot.assertMatches(root(f, .sidebar), name: "k5-trip-inspector-\(Int(PanelSize.inspector))", size: CGSize(width: PanelSize.inspector, height: 1400),
                                               variants: [.light, .clock24])
         #if os(iOS)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-402", size: CGSize(width: 402, height: 3400), variants: [.ax3])

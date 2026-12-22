@@ -6,6 +6,7 @@ import IterFeatures
 import IterMap
 import IterModel
 import IterScreens
+import IterShell
 @testable import Iter
 
 /// A window that is never constrained to a display, never key and never main (the snapshot harness's, which is private to it).
@@ -143,6 +144,20 @@ final class Window2Harness {
         h.window.setContentSize(NSSize(width: 800, height: 700)); try await check("a narrow window, card docked")
     }
 
+    // MARK: Go on the map
+
+    @Test func goDrawsYouTheLegAndTheSelectedNextStopOnTheMacsMapAsOnThePhones() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "go", "-IterGoSample", "leaveSoon"])
+        let session = h.shell.session
+        #expect(await h.wait { session.layers.go != nil }, "Go's layers are on the map")
+        let go = try #require(session.layers.go)
+        let stop = try #require(session.layers.trip?.stops.first)
+        #expect(stop.name == "Mesa Arch" && go.nextStop == stop.coordinate && go.you != nil && go.remainingPath.count == 2)
+        #expect(session.layers.saved.isEmpty && session.layers.results.isEmpty)
+        #expect(await h.wait { session.selection == .stop(tripID: stop.tripID, stopID: stop.stopID) }, "the next stop is the selected stop")
+        #expect(await h.wait { session.command != nil }, "and the map is framed: the session ran the held command once the window had given it its insets")
+    }
+
     // MARK: The launch states
 
     @Test func eachLaunchPanelReachesItsScreen() throws {
@@ -169,7 +184,7 @@ final class Window2Harness {
         #expect(await h.wait { h.inspectorWidth == Window2Layout.inspector.ideal }, "the inspector is open at its ideal width")
         #expect(h.navigator.path == [.trip(trip)] && split.sidebar.isEmpty, "one trip on the path, none of it the sidebar's")
         let levels = Window2Layout.stackLevels(of: split.sidebar, docked: false)
-        #expect(levels.isEmpty && PanelScreen(root: h.navigator.root, top: Window2Layout.rootLevel(levels)) == .home,
+        #expect(levels.isEmpty && PanelScreen(root: h.navigator.root, top: PanelStackPath.rootLevel(levels)) == .home,
                 "the sidebar's stack draws the Library, and the Library marks this trip as the open one by the path")
         #expect(Window2Layout.floatingCard(in: split.sidebar, docked: false) == nil)
         #expect(h.window.title == h.shell.models.library.trips.first { $0.id == trip }?.name, "the window is titled by the trip")
@@ -194,6 +209,54 @@ final class Window2Harness {
         #expect(await h.wait { h.toolbarLabels.contains("Show Trip Inspector") })
         #expect(h.inspectorWidth == 0 && h.navigator.split.trip != nil, "the trip is open and its inspector is not showing")
         #expect(h.sidebarWidth == Window2Layout.sidebar.ideal, "the sidebar still shows the Library with the trip selected")
+    }
+
+    // MARK: A search made while a trip is open (R11)
+
+    @Test func aSearchMadeWithATripOpenShowsItsResultsInTheSidebarAndTheTripStaysInTheInspector() async throws {
+        let h = try Window2Harness(CGSize(width: 1728, height: 1117), ["-IterPanel", "trip"])
+        let trip = try #require(h.navigator.split.trip)
+        let place = try #require(h.shell.models.library.homePlaces.first?.id)
+        #expect(await h.wait { h.inspectorWidth == Window2Layout.inspector.ideal && h.sidebarWidth == Window2Layout.sidebar.ideal })
+        h.shell.models.find.text = "viewpoints near Canyonlands"
+        h.navigator.beginSearch()
+        h.navigator.submitSearch(h.shell.models.find)
+        var split = h.navigator.split
+        #expect(h.navigator.path == [.trip(trip), .results] && split.sidebar == [.results] && split.trip == trip && split.inspector.isEmpty)
+        #expect(PanelScreen(root: h.navigator.root, top: PanelStackPath.rootLevel(Window2Layout.stackLevels(of: split.sidebar, docked: false))) == .results,
+                "the sidebar's stack draws Results")
+        #expect(await h.wait { h.shell.models.find.phase == .finished && h.shell.session.layers.trip?.tripID == trip && !h.shell.session.layers.results.isEmpty },
+                "the map shows the trip and the results together")
+        #expect(h.inspectorWidth == Window2Layout.inspector.ideal, "the trip is still in the inspector")
+        #expect(h.window.title == h.shell.models.library.trips.first { $0.id == trip }?.name, "and still titles the window")
+        // A card opened from a result floats over the map, and its Close pops it and nothing of the inspector's.
+        h.navigator.showPlace(place)
+        split = h.navigator.split
+        #expect(split.sidebar == [.results, .place(place)] && split.trip == trip && split.inspector.isEmpty)
+        #expect(await h.wait { h.card != nil })
+        h.navigator.back(from: .place(place))
+        #expect(h.navigator.path == [.trip(trip), .results])
+        // A stop's card in the inspector and the sidebar's Back: each stack pops its own.
+        let stop = try #require(h.shell.models.buildModel(for: trip).stopIDs.first)
+        h.navigator.showStop(trip: trip, stop: stop)
+        #expect(h.navigator.split.sidebar == [.results] && h.navigator.split.inspector == [.stop(trip: trip, stop: stop)])
+        h.navigator.back(from: .results)
+        #expect(h.navigator.path == [.trip(trip), .stop(trip: trip, stop: stop)])
+    }
+
+    @Test func aCardThatCannotFloatIsPushedInTheInspectorsStackWhileTheSidebarIsHidden() async throws {
+        let h = try Window2Harness(CGSize(width: 960, height: 700), ["-IterPanel", "trip"])
+        let trip = try #require(h.navigator.split.trip)
+        let place = try #require(h.shell.models.library.homePlaces.first?.id)
+        #expect(await h.wait { h.inspectorWidth > 0 && h.sidebarWidth == 0 }, "960 pt with a trip open: the sidebar steps aside")
+        h.navigator.showPlace(place)
+        #expect(await h.wait { h.navigator.cardsInInspector }, "the free map is under 620 pt, so the card cannot float and the sidebar is hidden")
+        #expect(h.navigator.split.inspector == [.place(place)] && h.navigator.split.sidebar.isEmpty, "the card is the inspector's, not the hidden sidebar's")
+        #expect(h.card == nil, "nothing floats over the map")
+        h.navigator.back(from: .place(place))
+        #expect(h.navigator.path == [.trip(trip)])
+        h.navigator.path = []
+        #expect(await h.wait { h.sidebarWidth == Window2Layout.sidebar.ideal && !h.navigator.cardsInInspector }, "closing the trip brings the sidebar back")
     }
 
     // MARK: The card

@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 import IterUI
 
 /// The place card floating over the map (DESIGN.md 1.4, 2.4; wireframe 09): 360 wide, scrolling inside, on the system's glass, with Share
@@ -15,7 +16,7 @@ struct PlaceCardHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: IterSpace.sm) {
                 Spacer(minLength: 0)
                 Button { } label: { Image(systemName: "square.and.arrow.up") }
                     .buttonStyle(CardCircleStyle())
@@ -38,13 +39,11 @@ struct PlaceCardHost: View {
         .focusSection()
     }
 
-    /// Close steps back exactly one level, to the list the card was opened from (2.4): the card is the sidebar's last level, whatever a
-    /// trip open in the inspector has pushed after it.
+    /// Close steps back exactly one level, to the list the card was opened from (2.4): the card and what is over it in the sidebar's stack,
+    /// whatever a trip open in the inspector has pushed after it.
     private func close() {
         shell.models.find.deselect()
-        var split = shell.navigator.split
-        if case .place? = split.sidebar.last { split.sidebar.removeLast() }
-        shell.navigator.path = split.path
+        shell.navigator.back(from: .place(placeID))
     }
 }
 
@@ -52,7 +51,7 @@ struct PlaceCardHost: View {
 private struct CardCircleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(IterFont.body.weight(.semibold)).foregroundStyle(IterText.primary)
-            .frame(width: 28, height: 28)
+            .frame(width: Window2Layout.cardCircle, height: Window2Layout.cardCircle)
             .background(ModuleFill(), in: .circle)
             .contentShape(.circle)
             .opacity(configuration.isPressed ? 0.8 : 1)

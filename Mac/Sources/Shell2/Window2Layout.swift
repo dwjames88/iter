@@ -14,6 +14,8 @@ enum Window2Layout {
     static let cardInset: CGFloat = 12
     /// The wireframe's 18 pt, which is also the sidebar panel's.
     static let cardCorner: CGFloat = 18
+    /// The card's Share and Close: a symbol in a circle this wide.
+    static let cardCircle: CGFloat = 28
 
     /// The free map a floating card needs: below this the card docks into the sidebar.
     static let freeMapMin: CGFloat = 620
@@ -38,9 +40,4 @@ enum Window2Layout {
     static func sidebarVisibility(hasInspector: Bool, windowWidth: CGFloat) -> NavigationSplitViewVisibility {
         hasInspector && windowWidth < inspectorCollapsesSidebarBelow ? .detailOnly : .all
     }
-
-    /// How many levels at the foot of the stack are the root page drawn in place (Suggestions and Results replace Home in the same list, as
-    /// 2.2 says), and which level that page is for. Every level above them is a push.
-    static func inPlace(_ levels: [PanelRoute]) -> Int { levels.prefix { $0 == .suggestions || $0 == .results }.count }
-    static func rootLevel(_ levels: [PanelRoute]) -> PanelRoute? { levels.prefix(inPlace(levels)).last }
 }
