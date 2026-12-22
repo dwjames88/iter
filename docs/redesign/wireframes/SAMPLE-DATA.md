@@ -53,9 +53,11 @@ Saved places, with the place's own window tomorrow (the day chip reads "Tomorrow
 |---|---|---|---|---|---:|---|---|
 | Mesa Arch (pinned; folder Desert Favourites) | Canyonlands National Park, UT | desert | Sunrise (golden morning) | 7:24 AM | 58 | 38 min | 44.8 km = 28 mi |
 | Delicate Arch (folder) | Arches National Park, UT | desert | Golden hour (golden evening) | 4:14 PM | 31 | 22 min | 25.3 km = 16 mi |
-| Goblin Valley | Goblin Valley State Park, UT | desert | Sunset | 4:20 PM | 46 | 1 h 52 min | 130.8 km = 81 mi |
-| Horseshoe Bend (folder) | Page, AZ | landscape | Sunrise | 7:26 AM | 85 | 4 h 45 min | 332.0 km = 206 mi |
-| Tunnel View | Yosemite National Park, CA | landscape | Sunset | 3:59 PM PST | 58 | 16 h 32 min | 1,157 km = 719 mi |
+| Goblin Valley | Goblin Valley State Park, UT | desert | Golden hour (golden evening) | 4:20 PM | 46 | 1 h 52 min | 130.8 km = 81 mi |
+| Horseshoe Bend (folder) | Page, AZ | landscape | Sunrise (golden morning) | 7:26 AM | 85 | 4 h 45 min | 332.0 km = 206 mi |
+| Tunnel View | Yosemite National Park, CA | landscape | Golden hour (golden evening) | 3:59 PM PST | 58 | 16 h 32 min | 1,157 km = 719 mi |
+
+The window column names the window as the app does (`LightText`): a place whose session is golden evening reads **Golden hour**, whatever its intent ("Sunset" is the intent, and the sun event on the place card's Sun and moon module). Goblin Valley's and Tunnel View's rows read "Sunset" until 22 December (REVIEW-5 note 8); no frame printed it, since a row's chip shows the window's symbol, not its name.
 
 The library also holds three own spots made by the seed (Lodging in Page, Lodging in Moab, Fuel in Hanksville): eight rows in all ("Show All 8"). The location dot is at Moab, exactly under the Lodging in Moab pin.
 
