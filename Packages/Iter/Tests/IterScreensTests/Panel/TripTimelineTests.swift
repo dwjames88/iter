@@ -126,17 +126,17 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
     }
 
     @Test func aDayWhoseFirstDriveIsUntimedStartsWithThatLeaveRow() throws {
-        // Home to A (a waypoint with no time: no day start, so no time), then to B, due at 10:00: that drive is timed back from it. The day must not read
-        // as starting at the later, timed Leave row.
+        // Home to P, a Photo stop whose light window is not known (no forecast yet): nothing times the drive into it, and P frees you at no known time.
+        // The drive on from P to B, due at 10:00, is timed back from B, so it has a time. The day must not read as starting at that later Leave row.
         func place(_ name: String, _ latitude: Double) -> Place {
             Place(name: name, coordinate: Coordinate(latitude: latitude, longitude: -110), timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
         }
         func leg(_ a: Place, _ b: Place, minutes: Double) -> Leg { Leg(from: a.coordinate, to: b.coordinate, seconds: minutes * 60, meters: 50_000, isEstimate: false) }
         let home = place("Home", 40.0)
-        let a = Stop(place: place("A", 40.1), dayIndex: 0, session: .goldenMorning, kind: .waypoint)
+        let p = Stop(place: place("P", 40.1), dayIndex: 0, session: .goldenMorning, setUpBufferMinutes: 0, kind: .light)
         let b = Stop(place: place("B", 40.2), dayIndex: 0, session: .goldenMorning, fixedArrival: LocalTime(hour: 10, minute: 0), kind: .waypoint)
-        let trip = Trip(name: "Half timed", startDay: TimelineMontana.firstDay, dayCount: 1, stops: [a, b], startPlaceID: home.id)
-        let run = TimelineRun(trip, start: home, legs: [LegKey(home.id, a.id): leg(home, a.place, minutes: 60), LegKey(a.id, b.id): leg(a.place, b.place, minutes: 30)],
+        let trip = Trip(name: "Half timed", startDay: TimelineMontana.firstDay, dayCount: 1, stops: [p, b], startPlaceID: home.id)
+        let run = TimelineRun(trip, start: home, legs: [LegKey(home.id, p.id): leg(home, p.place, minutes: 60), LegKey(p.id, b.id): leg(p.place, b.place, minutes: 30)],
                               settings: .none)
         let items = run.items(day: 0)
         let first = try #require(items.first)
@@ -145,7 +145,7 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
         guard case .drive = items[1].kind else { Issue.record("its Drive row follows: \(lines(items))"); return }
         // The later drive is timed and is not mistaken for the day's first.
         let later = try #require(leaves(items).last)
-        #expect(later.title == "Leave A" && later.leaveBy != nil, "\(lines(items))")
+        #expect(later.title == "Leave P" && later.leaveBy != nil, "\(lines(items))")
         #expect(leaves(items).count == 2 && items.filter(isDrive).count == 2, "\(lines(items))")
     }
 
