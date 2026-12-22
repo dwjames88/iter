@@ -39,6 +39,7 @@ extension SourceID {
     public static let worldMagneticModel: SourceID = "nga.wmm2025"
     public static let mgrs: SourceID = "nga.mgrs"
     public static let epaFuelEconomy: SourceID = "doe.epa.fueleconomy"
+    public static let censusStateBoundaries: SourceID = "census.state-boundaries"
 }
 
 /// Licence keys. `Attribution.text(for:)` gives the words.
@@ -62,6 +63,7 @@ public enum LicenceKey {
     public static let wmm = "nga.wmm"
     public static let mgrs = "nga.mgrs"
     public static let epaFuelEconomy = "doe.epa.fueleconomy"
+    public static let censusBoundaries = "census.boundaries"
     public static let none = "iter.none"
 }
 
@@ -360,12 +362,22 @@ public enum SourceCatalogue {
         licence: LicenceTag(key: LicenceKey.epaFuelEconomy, mayStore: true),
         termsURL: url("https://www.fueleconomy.gov/feg/disclaimer.shtml"))
 
+    /// The Census Bureau's state outlines, bundled with the app and read by `StateOutlines` in IterCosts (no adapter).
+    public static let censusStateBoundaries = SourceDescriptor(
+        id: .censusStateBoundaries, name: "Census state outlines 2025", operatorName: "U.S. Census Bureau", tier: .government,
+        origin: SourceOrigin(tier: .government, producer: "U.S. Census Bureau"),
+        kinds: [.stateBoundaries], coverage: .global, cacheTTL: .seconds(365 * 86_400),
+        licence: LicenceTag(key: LicenceKey.censusBoundaries, mayStore: true),
+        termsURL: url("https://www.census.gov/programs-surveys/geography/technical-documentation/naming-convention/cartographic-boundary-file.html"),
+        ranks: [.stateBoundaries: 1])
+
     /// Every descriptor, in no particular order.
     public static let all: [SourceDescriptor] = [
         noaaNOMADS, noaaHRRRSmoke, metNorway, aviationWeather, nwsAPI, swpc, hmsSmoke, noSkyBrightness, noSeeing,
         usgsEPQS, terrariumTiles, nasaGIBS, eumetsatView, iemNEXRAD, osmOverpass, usgsGNIS, wikipedia, wikivoyage, wikimediaCommons,
         appleSearch, applePOI, appleGeocoder, appleDirections, appleLookAround, worldMagneticModel, mgrs,
         epaFuelEconomy,
+        censusStateBoundaries,
     ]
 
     public static func descriptor(_ id: SourceID) -> SourceDescriptor? { all.first { $0.id == id } }
