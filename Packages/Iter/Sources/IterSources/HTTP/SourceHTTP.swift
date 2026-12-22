@@ -8,6 +8,11 @@ import IterModel
 /// Timeouts: each attempt sets `URLRequest.timeoutInterval` to the policy timeout and is also raced against a real
 /// timer of the same length, so a transport that ignores the request timeout still ends. The timer uses
 /// `Task.sleep`, not the injected clock, because the injected clock may be a manual one that never really waits.
+///
+/// Size: when the policy sets `maxBodyBytes`, the attempt goes through the transport's capped call, which stops the
+/// transfer once the body is over the cap and throws `SourceError.decoding`. That error is not a `URLError`, so the retry
+/// rule below does not match it, and it never reaches `remember`: an over-cap body is neither retried nor kept. With no
+/// cap the attempt calls `data(for:)` exactly as before.
 public actor SourceHTTP: HTTPClient {
     /// Longest backoff between attempts.
     public static let maxBackoff: Duration = .seconds(60)
@@ -70,7 +75,8 @@ public actor SourceHTTP: HTTPClient {
             do {
                 let permit = try await limiter.acquire(key: host, policy: policy)
                 do {
-                    let (data, http) = try await attemptWithTimeout(urlRequest, timeout: policy.timeout)
+                    let (data, http) = try await attemptWithTimeout(urlRequest, timeout: policy.timeout,
+                                                                    maxBodyBytes: policy.maxBodyBytes)
                     await limiter.release(permit)
                     outcome = .response(data, http)
                 } catch {
@@ -145,10 +151,14 @@ public actor SourceHTTP: HTTPClient {
         return r
     }
 
-    private func attemptWithTimeout(_ request: URLRequest, timeout: Duration) async throws -> (Data, HTTPURLResponse) {
+    private func attemptWithTimeout(_ request: URLRequest, timeout: Duration,
+                                    maxBodyBytes: Int?) async throws -> (Data, HTTPURLResponse) {
         let transport = self.transport
         return try await withThrowingTaskGroup(of: (Data, HTTPURLResponse).self) { group in
-            group.addTask { try await transport.data(for: request) }
+            group.addTask {
+                guard let maxBodyBytes else { return try await transport.data(for: request) }
+                return try await transport.data(for: request, maxBodyBytes: maxBodyBytes)
+            }
             group.addTask {
                 try await Task.sleep(for: timeout)
                 throw URLError(.timedOut)
