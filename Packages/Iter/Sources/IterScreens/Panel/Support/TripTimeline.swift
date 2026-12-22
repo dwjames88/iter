@@ -93,27 +93,34 @@ enum TripTimeline {
         var out: [TimelineItem] = []
         var previous: BuildStop?
         var pending: BuildDrive?
+        // The skipped stops the pending drive bridges, in order: they sit after its Leave row (DESIGN 4.4, Skipped stop). A skipped stop with no drive
+        // pending (it closes its day) is drawn where it is, and is never the stop a later leg leaves from.
+        var bridged: [BuildStop] = []
         for row in rows where row.day == day && !eveningBefore(row) {
             switch row.kind {
             case .transfer(let t): pending = t.drive
             case .drive(let d): pending = d
+            case .stop(let s) where s.isSkipped:
+                if pending == nil { out.append(skippedItem(s)) } else { bridged.append(s) }
             case .stop(let s):
-                out += stopItems(s, arriving: pending, after: previous, mapping)
+                out += stopItems(s, arriving: pending, bridging: bridged, after: previous, mapping)
                 previous = s
                 pending = nil
+                bridged = []
             case .dayHeader, .suggestion, .conflicts, .footer: break
             }
         }
+        out += bridged.map(skippedItem)
         if let next = rows.first(where: { $0.day == day + 1 && eveningBefore($0) }), case .transfer(let t) = next.kind, let d = t.drive {
-            out += legItems(d, to: stops[d.toStopID] ?? firstStop(of: day + 1), after: previous, mapping)
+            out += legItems(d, to: stops[d.toStopID] ?? firstStop(of: day + 1), bridging: [], after: previous, mapping)
         }
         return out
     }
 
     // MARK: A stop and the leg into it
 
-    private static func stopItems(_ s: BuildStop, arriving d: BuildDrive?, after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
-        var out = d.map { legItems($0, to: s, after: previous, m) } ?? []
+    private static func stopItems(_ s: BuildStop, arriving d: BuildDrive?, bridging: [BuildStop], after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
+        var out = d.map { legItems($0, to: s, bridging: bridging, after: previous, m) } ?? bridging.map(skippedItem)
         guard let start = s.windowStart, let setUpBy = s.setUpBy, s.kind == .light else {
             return out + [TimelineItem(id: "\(s.id)-stop", kind: .stop(s, arriveBy: d.flatMap { plansBackward($0) ? $0.parkBy : nil }))]
         }
@@ -129,9 +136,13 @@ enum TripTimeline {
     /// has no margin and keeps "about".
     private static func plansBackward(_ d: BuildDrive) -> Bool { d.rule == .flexible && d.shownMarginMinutes != nil }
 
-    /// Spare, Leave, Drive and Park: the leg into `stop` (DESIGN 4.4). A leg whose drive is still being worked out has the three rows with
+    /// A stop left out of the plan, in its place and unnumbered (E25 g).
+    private static func skippedItem(_ s: BuildStop) -> TimelineItem { TimelineItem(id: "\(s.id)-skipped", kind: .skipped(name: s.name)) }
+
+    /// Spare, Leave, Skipped, Drive and Park: the leg into `stop`, with the skipped stops it bridges after its Leave row (DESIGN 4.4). A leg whose drive is still being worked out has the three rows with
     /// no times; a leg with no leave-by otherwise has none.
-    private static func legItems(_ d: BuildDrive, to stop: BuildStop?, after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
+    private static func legItems(_ d: BuildDrive, to stop: BuildStop?, bridging: [BuildStop], after previous: BuildStop?, _ m: Mapping) -> [TimelineItem] {
+        let skipped = bridging.map(skippedItem)
         let locale = m.locale
         let zone = d.leaveZone
         let title = String(localized: "Leave \(d.fromName)", locale: locale, comment: "Timeline: a leave row's title, e.g. Leave Mesa Arch")
@@ -139,11 +150,11 @@ enum TripTimeline {
         let index = m.indexes[d.toStopID] ?? 0
         if case .loading = d.state {
             let leave = TimelineItem.Leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title, paneDay: m.paneDay, today: m.today)
-            return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)),
-                    TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)),
-                    TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
+            return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave))] + skipped
+                + [TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)),
+                   TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
         }
-        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return [] }
+        guard let leaveBy = d.leaveBy, let arrive = d.arrive else { return skipped }
         var out: [TimelineItem] = []
         if d.rule == .deadline, let free = d.freeAt, (d.shownSpareMinutes ?? 0) >= 10 {
             out.append(TimelineItem(id: "\(d.id)-spare", kind: .spare(freeAt: free, leaveBy: leaveBy, zone: zone)))
@@ -158,6 +169,7 @@ enum TripTimeline {
                                            spoken: spoken, paneDay: m.paneDay, today: m.today)
             out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
         }
+        out += skipped
         if let meters = d.meters {
             out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: .meters(meters), basis: basis(d, locale: locale), index: 0))))
         }
