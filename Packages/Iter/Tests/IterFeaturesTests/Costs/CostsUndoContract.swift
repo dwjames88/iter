@@ -11,7 +11,8 @@ import IterCosts
 /// the in-memory store, the saved store's suite for the saved one. No check needs the store's clock to move: the undo decides on values.
 /// Two behaviours follow from the contract and are kept: undoing a Set Default does nothing once another window has deleted the vehicle
 /// that was the default before it, and neither does redoing one; and undoing an Add does nothing once another window has added a different
-/// vehicle as the default, since that cleared the added vehicle's default flag, a change to it.
+/// vehicle as the default, since that cleared the added vehicle's default flag, a change to it. A vehicle is stored on a grade its kind
+/// takes, else the kind's first (electricity for an electric vehicle), on every write, undo and redo.
 @MainActor
 struct CostsUndoContract {
     enum Check: String, CaseIterable, Sendable {
@@ -44,6 +45,11 @@ struct CostsUndoContract {
         case undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowMovedTheDefault
         case undoingASetDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle
         case aRedoOfAnEditThatTookTheDefaultMakesItTheDefaultThoughTheOldDefaultIsGone
+        case aVehicleIsStoredOnAGradeItsKindTakes
+        case aSaveOfAGradeOverAnotherWindowsKindWritesNothing
+        case anUndoOfAGradeOverAnotherWindowsKindDoesNothing
+        case aKindAndAGradeOneWriteChangedComeBackTogether
+        case anElectricVehicleMadeGasComesBackElectric
         case everyFieldOfEachRecordIsUndoneAndRedone
         case aChargeStopIsStoredWithoutATypedPrice
         case aChargeStopTakesNoPriceBackWhenAnEarlierPriceIsUndone
@@ -134,6 +140,11 @@ struct CostsUndoContract {
         case .undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowMovedTheDefault: undoDefaultAddOfMovedDefault(store)
         case .undoingASetDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle: undoSetDefaultOfDeletedVehicle(store)
         case .aRedoOfAnEditThatTookTheDefaultMakesItTheDefaultThoughTheOldDefaultIsGone: try redoDefaultEditAfterOldDefaultGone(store)
+        case .aVehicleIsStoredOnAGradeItsKindTakes: gradeKeptToKind(store)
+        case .aSaveOfAGradeOverAnotherWindowsKindWritesNothing: try gradeSavedOverKind(store)
+        case .anUndoOfAGradeOverAnotherWindowsKindDoesNothing: try gradeUndoneOverKind(store)
+        case .aKindAndAGradeOneWriteChangedComeBackTogether: try kindAndGradeTogether(store)
+        case .anElectricVehicleMadeGasComesBackElectric: electricMadeGas(store)
         case .everyFieldOfEachRecordIsUndoneAndRedone: try everyField(store)
         case .aChargeStopIsStoredWithoutATypedPrice: chargeStored(store)
         case .aChargeStopTakesNoPriceBackWhenAnEarlierPriceIsUndone: chargeAfterPriceUndone(store)
@@ -467,6 +478,74 @@ struct CostsUndoContract {
         costsStep(windowB) { store.deleteVehicle(id: truck.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
         windowA.redo()
         #expect(store.vehicles.map { $0.vehicle.name } == [camry.name, "Camper"] && store.vehicles.map(\.isDefault) == [false, true])
+    }
+
+    // MARK: A vehicle's grade is one its kind takes
+
+    /// Each is stored on a grade its kind takes: a Diesel on Premium on Diesel, a Hybrid on Diesel on Regular, an Electric on Premium on
+    /// electricity.
+    func gradeKeptToKind(_ store: any CostsStoring) {
+        let cases: [(Vehicle.Kind, Vehicle.FuelGrade, Vehicle.FuelGrade)] = [(.diesel, .premium, .diesel), (.hybrid, .diesel, .regular),
+                                                                              (.electric, .premium, .electricity)]
+        for (kind, grade, kept) in cases {
+            var car = van
+            car.kind = kind
+            car.fuelGrade = grade
+            store.saveVehicle(car, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: nil)
+            #expect(store.vehicles.first { $0.vehicle.id == van.id }?.vehicle.fuelGrade == kept, "\(kind) on \(grade)")
+        }
+    }
+
+    /// B makes the Camry a Diesel; A, whose form opened on it as Gas, saves Premium onto it (its one change, onto the vehicle as it stands).
+    /// That is a Diesel on Premium, which is stored as the Diesel on Diesel that stands: nothing is written and no step registered.
+    func gradeSavedOverKind(_ store: any CostsStoring) throws {
+        let diesel = try vehicle(store, camry.id) { $0.kind = .diesel; $0.fuelGrade = .diesel }
+        costsStep(windowB) { store.saveVehicle(diesel, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowB) }
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        let revision = store.revision, kept = store.vehicles
+        costsStep(windowA) { store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        #expect(store.vehicles == kept && store.revision == revision, "a Diesel stays on Diesel")
+        #expect(windowA.undoActionName.isEmpty, "no step")
+    }
+
+    /// A puts the Camry on Premium; B makes it a Diesel; A undoes. Regular back on a Diesel is stored as Diesel, which stands: nothing is
+    /// written and no redo registered.
+    func gradeUndoneOverKind(_ store: any CostsStoring) throws {
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        costsStep(windowA) { store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        let diesel = try vehicle(store, camry.id) { $0.kind = .diesel; $0.fuelGrade = .diesel }
+        costsStep(windowB) { store.saveVehicle(diesel, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "a Diesel stays on Diesel")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// One write that changed both the kind and the grade goes back whole: the Camry on Premium made Electric comes back Gas on Premium,
+    /// and the redo makes it Electric on electricity again.
+    func kindAndGradeTogether(_ store: any CostsStoring) throws {
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: nil)
+        let electric = try vehicle(store, camry.id) { $0.kind = .electric; $0.fuelGrade = .electricity; $0.kWhPer100Miles = 25 }
+        costsStep(windowA) { store.saveVehicle(electric, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        windowA.undo()
+        #expect(store.vehicles.first?.vehicle == premium)
+        windowA.redo()
+        #expect(store.vehicles.first?.vehicle == electric)
+    }
+
+    /// An Electric made Gas on Regular in one window comes back Electric on electricity when that window undoes.
+    func electricMadeGas(_ store: any CostsStoring) {
+        let leaf = Vehicle(name: "Leaf", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 30)
+        store.saveVehicle(leaf, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        var gas = leaf
+        gas.kind = .gas
+        gas.fuelGrade = .regular
+        gas.combinedMPG = 30
+        costsStep(windowA) { store.saveVehicle(gas, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        #expect(store.vehicles.last?.vehicle == gas)
+        windowA.undo()
+        #expect(store.vehicles.last?.vehicle == leaf)
     }
 
     // MARK: A Charge stop holds no typed price
