@@ -23,10 +23,11 @@ extension DayScheduleFacts {
     /// The route runs from where the day leaves (the previous kept stop, the night's lodging when it was the last one, else the start place;
     /// the day's own first stop when it was reached the evening before) to the day's last kept stop (the next day's first, when the day ends
     /// with the evening-before drive into it). **A drive belongs to the day it is made on** (R19-3), so an evening-before drive is the
-    /// previous day's: that day's route ends at the stop it reaches, its Arrive is that drive's ("about", `arriveIsAbout`), and its Leave is
-    /// its first drive of the day, the evening one only when it has no earlier one; the next day has no drive into its first stop, so its
-    /// Leave is the first drive after it (nil when there is none). **Leave** is the day's first Leave row, in the zone of the place it
-    /// leaves from. **Arrive** is otherwise the last kept stop's Park row, the leave-by plus the drive, in that stop's own zone, "about" when
+    /// previous day's: that day's route ends at the stop it reaches and its Arrive is that drive's ("about", `arriveIsAbout`); the next day
+    /// has no drive into its first stop, so its Leave is the first drive after it (nil when there is none). **Leave** is the leave-by of the
+    /// day's FIRST drive, in the zone of the place it leaves from; a stop with no drive into it is not a drive, and a first drive with no
+    /// leave-by makes the Leave nil (a later drive's time is not when the day leaves). The evening-before drive is the Leave only for a
+    /// day with no drive of its own. **Arrive** is otherwise the last kept stop's Park row, the leave-by plus the drive, in that stop's own zone, "about" when
     /// the stop has no deadline of its own and was timed forward (`LeaveRule.flexible` with no margin); nil for a day's only stop when it
     /// was reached the evening before. A day with no kept stop has no route, leave or arrive. **`flags`** are the scheduler's five
     /// kinds as values, in the scheduler's order and never sorted (`DayPaneFlag.forDay` orders a day's flags): one `.doesNotFit` when a drive
@@ -54,16 +55,22 @@ extension DayScheduleFacts {
         let routeFrom = opensEvening ? first.element.place.name : kept[..<first.offset].last?.place.name ?? start?.name
         let routeTo = holdsEvening.map { kept[$0.index].place.name } ?? last.element.place.name
 
-        // The first Leave row of the day: a drive made on the day, into one of its stops (the first, when it was not reached the evening
-        // before) or, after them, the evening-before drive into the next day's first stop.
+        // The day's Leave is the leave-by of the FIRST drive made on the day (DESIGN 2.5: "the day's first Leave row's time"; unknown is
+        // "–"): a drive into one of its stops, the first when it was not reached the evening before. A stop with no drive into it is not a
+        // drive and is passed over. If that first drive has no leave-by the Leave is unknown: a later drive's time is not when the day
+        // leaves. The evening-before drive into the next day's first stop is the day's Leave only for a day with no other drive of its own.
         var leave: Date?, leaveZone: TimeZone?
+        var hasOwnDrive = false
         for (index, stop) in today where !(index == first.offset && opensEvening) {
-            guard let entry = schedule.schedule(for: stop.id), let leaveBy = entry.leaveBy, entry.legFromPrevious != nil else { continue }
-            leave = leaveBy
-            leaveZone = index > 0 ? kept[index - 1].place.timeZone : start?.timeZone
+            guard let entry = schedule.schedule(for: stop.id), entry.legFromPrevious != nil else { continue }
+            hasOwnDrive = true
+            if let leaveBy = entry.leaveBy {
+                leave = leaveBy
+                leaveZone = index > 0 ? kept[index - 1].place.timeZone : start?.timeZone
+            }
             break
         }
-        if leave == nil, let held = holdsEvening, let leaveBy = held.entry.leaveBy {
+        if !hasOwnDrive, let held = holdsEvening, let leaveBy = held.entry.leaveBy {
             leave = leaveBy
             leaveZone = last.element.place.timeZone
         }
