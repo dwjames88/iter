@@ -103,11 +103,12 @@ public enum CostsWords {
     }
 
     /// A drive row's fuel line (4.4): "Fuel 5.5 gallons, 17 dollars 4 cents, at 3 dollars 9.8 cents a gallon", then `source` where the
-    /// row shows one; "Fuel 5.5 gallons, no price". nil where the row has no fuel line, as for `CostsText.driveFuel`.
+    /// row shows one, priced or not ("Fuel 5.5 gallons, no price, Finding the regional price…"); "Fuel 5.5 gallons, no price". nil where
+    /// the row has no fuel line, as for `CostsText.driveFuel`.
     public static func driveFuelSpoken(_ leg: LegCosts, unit: EnergyUnit?, source: String?) -> String? {
         guard let tenths = leg.energyTenths, let unit else { return nil }
         let amount = "\(fuel) \(spokenEnergy(tenths: tenths, unit: unit))"
-        guard let cents = leg.fuelCents, let milli = leg.priceMilli else { return "\(amount), \(noPrice)" }
+        guard let cents = leg.fuelCents, let milli = leg.priceMilli else { return ["\(amount), \(noPrice)", source].compactMap { $0 }.joined(separator: ", ") }
         let line = "\(amount), \(spokenMoney(cents: cents)), at \(dollarsAndCents(milli / 1000, centTenths: milli % 1000)) a \(unitWord(unit))"
         return [line, source].compactMap { $0 }.joined(separator: ", ")
     }

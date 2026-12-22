@@ -50,6 +50,12 @@ public enum CostsText {
         economyFigure(value, places: 0...2, locale)
     }
 
+    /// The trip's Custom economy figure, always to one decimal ("30.0", "27.5"; DESIGN 6.1, R11-4), so his own figure never reads as an
+    /// EPA rating. The field takes tenths (`EconomyInput`), so this is the figure the arithmetic uses. "–" as `mpg`.
+    public static func customMPG(_ value: Double?, locale: Locale = .current) -> String {
+        economyFigure(value, places: 1...1, locale)
+    }
+
     /// "32 mpg", or "25.5 kWh/100 mi" and "25.0 kWh/100 mi": kWh per 100 mi always to one decimal (DESIGN 6.1, Fuel), which is all the
     /// EPA catalogue and the vehicle form give it, so it too is the figure the arithmetic uses. "–" without a figure or a vehicle.
     public static func economy(_ value: Double?, unit: EnergyUnit?, locale: Locale = .current) -> String {

@@ -143,6 +143,13 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// A stop's role: the stored one while it agrees with the kind the scheduler reads, else the kind's (REVIEW-TC3C S3). A kind changed
+    /// elsewhere (the trip builder's picker, an older build editing the file) is never contradicted: Libby stored as Fuel and made Lodging
+    /// is Lodging, with no Price here, and its pump price prices nothing. Every reader of a role reads it here.
+    public static func of(_ kind: StopKind, stored: StopRole?) -> StopRole {
+        stored.flatMap { $0.stopKind == kind ? $0 : nil } ?? from(kind)
+    }
+
     /// The kind the scheduler reads (DESIGN 1.7): Photo is light, Lodging is lodging, the rest are waypoints.
     public var stopKind: StopKind {
         switch self {
