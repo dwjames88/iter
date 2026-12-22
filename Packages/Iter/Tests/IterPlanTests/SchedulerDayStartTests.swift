@@ -612,3 +612,56 @@ private struct CanyonCountry {
         #expect(s.dayFlags.isEmpty)
     }
 }
+
+/// The two flags that name a setting's time compare it on the clock of the place where the leaving or the arriving happens, so a Day
+/// pane may print the setting as set ("Leaves before 8:00 AM", "Arrives after 10:00 PM") with no zone. A Mountain trip whose stops here
+/// are on Pacific time; in each pair one side would come out the other way on Mountain time.
+@Suite struct DayFlagsOnThePlacesClock {
+    private let m = Montana()
+
+    /// A Pacific stop bound to be reached at `time` on Saturday, straight from Great Falls (Mountain): the day's last arrival.
+    private func arrival(at time: String) -> (Stop, TripSchedule) {
+        let spokane = stop("Spokane", day: 0, .goldenMorning, lat: 47.65878, lon: -117.42605, kind: .waypoint, fixed: time,
+                           zone: "America/Los_Angeles")
+        let s = m.run(m.trip([spokane]), legs(startLeg(m.greatFalls, spokane, minutes: 60)),
+                      DaySettings(start: eightAM, latestArrival: LocalTime(hour: 22, minute: 0)))
+        return (spokane, s)
+    }
+
+    @Test func aPacificArrivalIsCheckedAgainstTheLatestArrivalOnPacificTime() {
+        // 9:30 PM PDT is 10:30 PM MDT: on Mountain time it would be after 10:00 PM. On its own clock it is not.
+        let (early, silent) = arrival(at: "21:30")
+        #expect(shown(silent.schedule(for: early.id)?.arriveBy, in: pacific) == "21:30")
+        #expect(silent.dayFlags.isEmpty)
+        let (late, flagged) = arrival(at: "22:15")
+        #expect(shown(flagged.schedule(for: late.id)?.arriveBy, in: pacific) == "22:15")
+        #expect(flagged.dayFlags == [0: [.pastLatestArrival]])
+    }
+
+    /// Sunday opens at a Pacific inn: a fuel stop (60 min on, 10 min there), then a waypoint due at `due` PDT (30 min on, an 8 min
+    /// margin). Leaving the inn by `due` − 108 min makes it.
+    private func morning(due: String) -> (Stop, TripSchedule) {
+        let inn = stop("Sandpoint", day: 0, .night, lat: 48.27659, lon: -116.55325, kind: .lodging, zone: "America/Los_Angeles")
+        let fuel = stop("Fuel", day: 1, .goldenMorning, lat: 48.0, lon: -117.0, kind: .waypoint, dwell: 10, zone: "America/Los_Angeles")
+        let bound = stop("Due", day: 1, .goldenMorning, lat: 47.9, lon: -117.2, kind: .waypoint, fixed: due, zone: "America/Los_Angeles")
+        let s = m.run(m.trip([inn, fuel, bound]),
+                      legs(startLeg(m.greatFalls, inn, minutes: 60), leg(inn, fuel, minutes: 60), leg(fuel, bound, minutes: 30)),
+                      DaySettings(start: eightAM))
+        return (fuel, s)
+    }
+
+    @Test func aPacificMorningIsCheckedAgainstTheDayStartOnPacificTime() {
+        // Due 10:00 PDT: leaving by 8:12 PDT makes it, so the run leaves at the 8:00 AM PDT start and nothing is flagged.
+        let (fuel, silent) = morning(due: "10:00")
+        let open = silent.schedule(for: fuel.id)
+        #expect(shown(open?.dayStart, in: pacific) == "08:00" && shown(open?.leaveBy, in: pacific) == "08:00")
+        #expect(silent.dayFlags.isEmpty)
+        // Due 9:30 PDT: leaving at 8:00 PDT reaches the fuel stop's end at 9:10, after its 8:52 leave-by (9:30 − 30 − 8), so the run is
+        // timed back to 9:30 − 38 − 10 − 60 − 11 = 7:31 PDT, before the start: flagged. On Mountain time the start would be 7:00 PDT,
+        // which makes it (8:10 by 8:52), and nothing would be flagged.
+        let (early, flagged) = morning(due: "09:30")
+        let timedBack = flagged.schedule(for: early.id)
+        #expect(shown(timedBack?.dayStart, in: pacific) == "08:00" && shown(timedBack?.leaveBy, in: pacific) == "07:31")
+        #expect(flagged.dayFlags == [1: [.beforeDayStart]])
+    }
+}
