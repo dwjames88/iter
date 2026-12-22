@@ -236,9 +236,11 @@ import Testing
     /// Waits for the levels worked out off the main thread to be delivered, by turns of the main actor and not by a deadline on the
     /// clock (BUILD-PLAN rule 16). A level arrives through `MainActor.run`, so only once the main actor is free, and the bundle's first
     /// MapKit host test holds it for a long while: measured 16.7 s with IterMapTests as it was on 681f3dfb (225 tests), 20.5 to 20.9 s
-    /// with the camera follow-up's five suites added, which is all of a 20 s deadline. 4,500 turns of 10 ms is 45 s of sleeping, so the
-    /// budget ends before the tests' one-minute time limit and a level that never arrives fails at the test's own expectation.
-    func wait(_ turns: Int = 4_500, until done: () -> Bool) async {
+    /// with the camera follow-up's five suites added, which is all of a 20 s deadline. A turn is a 10 ms sleep that measures 13.3 ms
+    /// here (4,500 turns ran past the tests' one-minute time limit when no level ever arrived), so 3,000 turns is about 40 s of sleeping:
+    /// the budget ends before the time limit and a level that never arrives fails at the test's own expectation. Turns do not count
+    /// while the main actor is held, which is what the old deadline did.
+    func wait(_ turns: Int = 3_000, until done: () -> Bool) async {
         for _ in 0..<turns where !done() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
