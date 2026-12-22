@@ -497,9 +497,14 @@ private func reading(_ s: SplitMontana) throws -> Reading {
 
 @MainActor
 @Suite("Build: a stop added into a drive, measured from the drop to both answers") struct BuildSplitDriveMeasurementTests {
-    /// MEASUREMENT, not a rule (RULINGS 06:53Z item 9). With the live timing's spacing and coalescing (the sleeps return at once: no
-    /// clock) and a router that holds each answer until the test lets it go, one at a time: how many row updates are published between
-    /// the drop and both answers, and what the day reads between them.
+    /// MEASURED (not a rule; RULINGS 06:53Z item 9), on 22 Dec at 18:11Z. With the live timing's spacing and coalescing (the sleeps return at
+    /// once: no clock) and a router that holds each answer until the test lets it go, one at a time, after a stop is dropped into
+    /// Libby to Sandpoint (the fixture's routed drive, no road line): ONE row update is published for the drop (the first frame, the
+    /// split) and ONE for each of the two answers, three in all, two of them after the drop. Between the answers the day reads, against
+    /// the first frame: the café arrives 1,787 s earlier (the routed first drive replaces its half of the split, and from here on the café
+    /// reads as it will finally read) and the day ends 2,859 s earlier (the café's second drive is now the plain estimate, as A47 says
+    /// when one real drive has answered: 2,420 s where the split had 3,492 s). When the second answers, only the day's end moves, 538 s
+    /// earlier. The figures come from the stub's formula router (25 m/s), not from Apple's; what is measured is the order and the count.
     @Test func measureTheFixtureRoutedWholeAndAFormulaRouterAnsweringOneAtATime() async throws {
         let s = try SplitMontana(whole: .routed)
         s.model.open()
@@ -517,13 +522,24 @@ private func reading(_ s: SplitMontana) throws -> Reading {
         #expect(await turns { s.model.drive(into: "Sandpoint")?.state == .ready })
         let last = try reading(s)
         let afterTwo = s.model.rowsPublishCount
+
+        #expect(afterDrop - before == 1 && afterOne - afterDrop == 1 && afterTwo - afterOne == 1)
+        // What the day reads, from the stub's own answers and the split and plain figures, to a thousandth of a second.
         let halves = Leg.estimates(splitting: s.whole(), at: cafe.coordinate)
-        let wholeSeconds = halves.first.seconds + halves.second.seconds
-        print("MEASURE routed: row updates drop \(afterDrop - before), first answer \(afterOne - afterDrop), second answer \(afterTwo - afterOne)")
-        print("MEASURE routed: split total \(wholeSeconds) s; cafe arrival split->between->final shift \(between.cafeArrival.map { $0.timeIntervalSince(first.cafeArrival ?? $0) } ?? .nan) s, \(last.cafeArrival.map { $0.timeIntervalSince(between.cafeArrival ?? $0) } ?? .nan) s; day end shift \(between.dayEnd.map { $0.timeIntervalSince(first.dayEnd ?? $0) } ?? .nan) s, \(last.dayEnd.map { $0.timeIntervalSince(between.dayEnd ?? $0) } ?? .nan) s")
-        #expect(first != last || between != last)
+        let routedFirst = try await FakeRouting().route(from: s.libby.coordinate, to: cafe.coordinate, departing: nil).seconds
+        let routedSecond = try await FakeRouting().route(from: cafe.coordinate, to: s.sandpoint.coordinate, departing: nil).seconds
+        let plainSecond = Leg.estimate(from: cafe.coordinate, to: s.sandpoint.coordinate).seconds
+        func shift(_ later: Date?, _ earlier: Date?) -> Double { (later ?? .distantPast).timeIntervalSince(earlier ?? .distantFuture) }
+        #expect(abs(shift(between.cafeArrival, first.cafeArrival) - (routedFirst - halves.first.seconds)) < 0.001)
+        #expect(abs(shift(between.dayEnd, first.dayEnd) - (routedFirst + plainSecond - halves.first.seconds - halves.second.seconds)) < 0.001)
+        #expect(sameSecond(last.cafeArrival, between.cafeArrival))
+        #expect(abs(shift(last.dayEnd, between.dayEnd) - (routedSecond - plainSecond)) < 0.001)
     }
 
+    /// MEASURED, same day. With the sample router, which answers every drive with the house's straight-line estimate, the whole Libby to
+    /// Sandpoint in memory is an estimate and the split of an estimate is exactly the plain pair: nothing is split, the day reads the same
+    /// at the drop and after both answers (to the second), and two row updates are published after the drop (the two answers, which only
+    /// change the rows' state from loading to ready).
     @Test func measureTheSampleRouterWhereTheWholeIsAnEstimateAndNothingIsSplit() async throws {
         let routing = StepRouting(inner: SampleRouting())
         let s = try SplitMontana(whole: .absent, routing: routing, seedFixture: false)
@@ -537,6 +553,8 @@ private func reading(_ s: SplitMontana) throws -> Reading {
         let last = try reading(s)
         let afterAll = s.model.rowsPublishCount
         let plain = Leg.estimate(from: s.libby.coordinate, to: cafe.coordinate)
-        print("MEASURE sample: row updates after the drop \(afterAll - afterDrop); day reads the same before and after: \(first == last); cafe leg \(s.model.drive(into: cafeName)?.seconds ?? .nan) s plain \(plain.seconds) s")
+        #expect(afterAll - afterDrop == 2)
+        #expect(sameSecond(first.cafeArrival, last.cafeArrival) && sameSecond(first.cafeLeaveBy, last.cafeLeaveBy) && sameSecond(first.dayEnd, last.dayEnd))
+        #expect(s.model.drive(into: cafeName)?.seconds == plain.seconds)
     }
 }
