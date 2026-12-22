@@ -144,6 +144,20 @@ import IterSourcesLive
         #expect(silent.requests.isEmpty)
     }
 
+    // MARK: Item 2: the pin (E26, R9-3)
+
+    /// The provider the container builds runs on EIA's catalogue entry, and that entry carries the response cap and no retries, so the
+    /// provider never runs in the app without them. `maxBodyBytes: 131_072` is the trip-costs team's registration follow-up (TC5, G8);
+    /// until it is on `rebuild` this test fails on its `maxBodyBytes` line, which is its job.
+    @Test func theProviderTheContainerBuildsCarriesEIAsRequestPolicy() throws {
+        let container = try AppContainer.live(options: LaunchOptions(inMemoryStore: true), bundleID: Self.render, environment: [:])
+        let provider = try #require(Self.provider(of: container.regionalPrices))
+        #expect(provider.descriptor == SourceCatalogue.eiaRetailFuel)
+        #expect(provider.descriptor.id == .eiaRetailFuel)
+        #expect(provider.descriptor.policy.maxBodyBytes == 131_072, "EIA's descriptor caps a response at 128 KiB (E26)")
+        #expect(provider.descriptor.policy.maxRetries == 0, "one attempt is one request (6.6): no automatic retry")
+    }
+
     // MARK: Item 3: the outline table is read at the container's start
 
     private struct Warm: Sendable { let onMainThread: Bool, priority: TaskPriority }
