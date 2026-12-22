@@ -6,6 +6,10 @@ Script names below are the ones in `scripts/` today. If a script is renamed or r
 
 Every script that compiles builds with two parallel jobs by default (`xcodebuild -jobs 2`, `swift build`/`test`/`run -j 2`), so a build leaves the rest of the Mac usable. `ITER_JOBS=n` overrides it for one run, for example `ITER_JOBS=4 scripts/test-mac.sh`; a value that is not a positive whole number is refused (exit status 2).
 
+## What a script's exit status means
+
+**A script exits 0 only when the thing it checks was actually checked and passed.** For a test run that means at least one test ran, no framework reported a failure, and the runner itself ended normally (not killed by its timeout, not crashed). A pass is never inferred from the absence of an error line: read the script's own closing verdict (`test-ios: PASS, 99 Swift Testing tests, 0 XCTest tests`, `swift-testing: 43 passed, 0 failed` then `PASS`, `SMOKE PASS`, `GATE PASS`), and quote that, with its count, when you report a run. The shot scripts exit 0 only when the picture exists and is not one flat colour, and the app said it was ready (not that its own wait timed out); a locked screen makes `shot-mac.sh` exit 4.
+
 ## The two Mac apps
 
 | | Real app | Render copy |
@@ -30,7 +34,7 @@ scripts/test.sh                  # package, IterUpdater, hosted Mac tests, iOS t
 scripts/test.sh --no-ios --no-mac   # skip stages: --no-package --no-updater --no-mac --no-ios
 ```
 
-Every stage runs even if an earlier one fails, and the exit code is non-zero if any stage failed. Set `ITER_SCRATCH` to move the SwiftPM scratch folder. Everything it runs is headless and uses the render copy and the iOS 27.2 simulator.
+Every stage runs even if an earlier one fails, and the exit code is non-zero if any stage failed. A stage skipped by a flag is printed as `SKIPPED` in the closing summary, and `ALL PASSED` is printed only when no stage was skipped (with some skipped it prints `PASSED, but not everything ran` and the list); with every stage skipped nothing was checked, so it says so and exits 2. Set `ITER_SCRATCH` to move the SwiftPM scratch folder. Everything it runs is headless and uses the render copy and the iOS 27.2 simulator.
 
 ### 1. The package: `swift test`
 
@@ -75,7 +79,7 @@ scripts/smoke-mac.sh --no-build --timeout 60
 scripts/smoke-mac.sh -- -IterSeedTrip YES -IterSection trip -IterSmokeQuitAfter 8
 ```
 
-It builds the render copy, launches it hidden (`open -g -j -n`, so it never comes to the front), waits for a line starting `smoke: ready` (with the trip, stop and route counts), and stops only its own process. The app's output goes to `build/smoke-mac.log`.
+It builds the render copy, launches it hidden (`open -g -j -n`, so it never comes to the front), waits for a line starting `smoke: ready` (with the trip, stop and route counts), and stops only its own process. The app's output goes to `build/smoke-mac.log`. `SMOKE PASS` (exit 0) needs: the app quit by itself, the ready line, no `smoke: failed` line, no new crash report, and the app staying up for about the `-IterSmokeQuitAfter` seconds after its ready line (a sooner exit is reported as `Early exit`). The app's own exit status cannot be read, because `open` starts it; a crash in the last two seconds of that wait shows only if its crash report is already written.
 
 ### 4. Renders and screenshots: `scripts/render.sh`
 
