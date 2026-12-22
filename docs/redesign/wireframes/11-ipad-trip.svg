@@ -67,6 +67,8 @@
 <circle cx="880" cy="66" r="22" fill="#ededed"/>
 <path d="M874.6,65.1 L874.6,73.2 L885.4,73.2 L885.4,65.1" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M880,68.7 L880,57.9 M876.85,61.05 L880,57.9 L883.15,61.05" fill="none" stroke="#111111" stroke-width="1.63636" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="660" cy="66" r="22" fill="#ededed"/>
+<path d="M656.15,62.15 L663.85,69.85 M663.85,62.15 L656.15,69.85" fill="none" stroke="#111111" stroke-width="1.27273" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="638" y="134" font-family="'New York', 'Iowan Old Style', Georgia, serif" font-size="28" font-weight="700" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Canyon Country</text>
 <rect x="894" y="106" width="112" height="44" rx="22" fill="#2b2b2b"/>
 <text x="950" y="133.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#ffffff" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Start Trip</text>

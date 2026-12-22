@@ -74,6 +74,15 @@ new1d=[S+'IterShell/ShellModels.swift',T+'IterShellTests/PanelPathSplitByKindTes
  S+'IterFeatures/Costs/TripCostsModel.swift',S+'IterScreens/Costs/CostsBar.swift',S+'IterSourcesLive/EIA/EIAFuelPrices.swift',S+'IterSources/Providers/FuelPriceProviding.swift',T+'IterSourcesLiveTests/EIA/EIAParserTests.swift']
 new1d+=[T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',S+'IterScreens/Panel/Support/HomeRows.swift']
 check('PHASE 1, wave D', p1d, new1d, [])
+# Wave D once Y (redesign-legs) has merged: Z takes Y's camera files and the map's core, the pins and the session's tests; the map
+# session itself (MapSession.swift, MapSessionTests.swift) and the two hosted Go tests stay V2's until V2 has merged, when they pass
+# to Z whole (a hand-over, no overlap). M1 and Y have finished: their files that Z takes are excluded from them.
+Z_FILES=[S+'IterFeatures/Map/MapSession+Camera.swift',S+'IterFeatures/Map/CameraCommand.swift',S+'IterFeatures/Map/MapLayers+Models.swift',
+         S+'IterMap/Core/**',T+'IterMapTests/**',T+'IterFeaturesTests/Map/**']
+p1z={k:v for k,v in p1d.items() if k!='Y'}
+p1z['M1']=(p1d['M1'][0],p1d['M1'][1]+Z_FILES)
+p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift'])
+check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Support/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
  'C':([S+'IterFeatures/Conditions/**',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Support/Place*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Conditions/**',T+'IterFeaturesTests/Conditions/**',T+'IterScreensTests/Conditions/**'],[]),

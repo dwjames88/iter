@@ -1058,7 +1058,11 @@ def mac_trip():
     mac_sidebar_frame(s)
     mac_library_sidebar(s)
     s.rect(insp, 0, 440, 820, fill=PANEL, stroke=LINE)
-    y = trip_header(s, insp, 56, 440, mac=True, start=False)
+    # The trip's root page in the inspector: Close where a pushed level shows Back (DESIGN 2.5, R10-3), the floating card's
+    # 28 pt plain circle and xmark.
+    s.circle(insp + 26, 74, 14, fill=FILL)
+    s.icon("close", insp + 26, 74, 11)
+    y = trip_header(s, insp, 96, 440, mac=True, start=False)
     s.clip_begin(insp, y, 440, 820 - y)
     day_block(s, insp, y + 8, 440, mac=True, bottom=820)
     s.clip_end()
@@ -1130,6 +1134,9 @@ def ipad_trip():
     for i, ic in enumerate(("inspector", "ellipsis", "share")):
         s.circle(ix + iw - 38 - 52 * i, 66, 22, fill=FILL)
         s.icon(ic, ix + iw - 38 - 52 * i, 66, 18)
+    # The trip's root page in the inspector: Close at the leading edge, where a pushed level shows Back (DESIGN 2.5, R10-3).
+    s.circle(ix + 38, 66, 22, fill=FILL)
+    s.icon("close", ix + 38, 66, 14)
     y = trip_header(s, ix, 104, iw)
     s.clip_begin(ix, y - 4, iw, H - 10 - y)
     day_block(s, ix, y + 6, iw, bottom=H - 20)
