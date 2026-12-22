@@ -19,10 +19,21 @@ public enum CostsText {
     /// A figure that is unknown: never a partial sum and never 0 (U+2013).
     public static let unknown = "–"
 
-    /// "175.0 mi" or "281.6 km": always the tenth inside a trip (RP21). Made from the leaves of `LegCosts`, `DayCosts` or `TripTotals`, never
+    /// A Fuel or Charge stop that does not refill the trip's vehicle (`RefillKind.of`). Read by a stop's road section and by the
+    /// find-stops confirmation, shown and spoken as it is.
+    public static let notARefill = "Does not count as a refill for this trip's vehicle"
+
+    /// "175.0 mi" or "281.6 km": always the tenth inside a trip. Made from the leaves of `LegCosts`, `DayCosts` or `TripTotals`, never
     /// from meters, which would round a second time.
     public static func distance(miles: Int?, kilometers: Int?, unit: DistanceUnit, locale: Locale = .current) -> String {
         distance(tenths: unit == .miles ? miles : kilometers, unit: unit, locale: locale)
+    }
+
+    /// A whole distance, "290 mi", "1,050 km", "0 mi": the unit as the tenths form writes it, the figure with the locale's grouping (only
+    /// between groups of three digits). For a figure that is whole by its nature, the fuel range check's range ("range about 290 mi")
+    /// and a stretch given as a lower bound ("at least 312 mi"); inside a trip a distance keeps its tenth (RP21).
+    public static func distance(whole: Int, unit: DistanceUnit, locale: Locale = .current) -> String {
+        "\(whole.formatted(.number.locale(locale))) \(unit == .miles ? "mi" : "km")"
     }
 
     /// "5.5 gal" or "43.8 kWh"; unknown without a vehicle (no unit).
@@ -50,7 +61,7 @@ public enum CostsText {
         economyFigure(value, places: 0...2, locale)
     }
 
-    /// The trip's Custom economy figure, always to one decimal ("30.0", "27.5"; DESIGN 6.1, R11-4), so his own figure never reads as an
+    /// The trip's Custom economy figure, always to one decimal ("30.0", "27.5"; DESIGN 6.1), so his own figure never reads as an
     /// EPA rating. The field takes tenths (`EconomyInput`), so this is the figure the arithmetic uses. "–" as `mpg`.
     public static func customMPG(_ value: Double?, locale: Locale = .current) -> String {
         economyFigure(value, places: 1...1, locale)
@@ -69,8 +80,17 @@ public enum CostsText {
     /// A date is month and day, and the year when it is not `now`'s (6.1). A time he typed is read in `timeZone`; a week is EIA's Monday and
     /// always read in UTC.
     public static func sourceText(_ source: LegPrice.Source, now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String? {
-        if case .pending = source { return "Finding the regional price…" }
-        return parts(of: source, now: now, timeZone: timeZone, locale: locale).map { "\($0.name), \($0.date)" }
+        let lines = sourceParts(source, now: now, timeZone: timeZone, locale: locale)
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// `sourceText` in its two lines, as a narrow column draws it (DESIGN 4.4: "wrapped after its comma", the comma kept on the first):
+    /// ["Libby,", "entered Jun 11"], ["Moab, Utah,", "entered Jun 11"], ["EIA Rocky Mountain average,", "week of Jun 7, latest
+    /// available"]; one line, ["Finding the regional price…"], while it is found; [] when there is none. Joined with a space they are
+    /// `sourceText`, so a view stacks them and never splits a sentence it was given: a name may hold a comma of its own.
+    public static func sourceParts(_ source: LegPrice.Source, now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> [String] {
+        if case .pending = source { return ["Finding the regional price…"] }
+        return parts(of: source, now: now, timeZone: timeZone, locale: locale).map { ["\($0.name),", $0.date] } ?? []
     }
 
     /// The Gas price line of a level, from that level's legs (DESIGN 6.6, R7-2): "Gas price  EIA Rocky Mountain average, week of Jun 7" for one
@@ -184,14 +204,14 @@ public enum CostsText {
     }
 
     /// A stay's price beside its total (DESIGN 2.4, 2b): "$189.00 per night" when the total divides evenly by the nights, else the
-    /// total with its nights, "$500.00 for 3 nights". Every money figure is exact in cents (A20): no per-night figure is rounded.
+    /// total with its nights, "$500.00 for 3 nights". Every money figure is exact in cents: no per-night figure is rounded.
     public static func stayPrice(totalCents: Int, nights: Int, locale: Locale = .current) -> String {
         guard nights >= 1 else { return unknown }
         guard totalCents % nights == 0 else { return "\(money(cents: totalCents, locale: locale)) for \(Self.nights(nights))" }
         return "\(money(cents: totalCents / nights, locale: locale)) per night"
     }
 
-    /// The Stay module's budget warning, exact in cents for the whole stay (DESIGN 2.4, 2b; R11-3): "Over your $200.00 a night budget by
+    /// The Stay module's budget warning, exact in cents for the whole stay (DESIGN 2.4, 2b): "Over your $200.00 a night budget by
     /// $12.00" for one night, "Over your $200.00 a night budget by $36.00 for 3 nights" for more, the total less the budget times the
     /// nights; nil when not over, and with no budget (0 or less, which Trip Settings stores as none).
     public static func overBudget(totalCents: Int, nights: Int, budgetCents: Int, locale: Locale = .current) -> String? {
@@ -220,6 +240,26 @@ public enum CostsText {
     /// The header's Days pair (DESIGN 2.5): "2 · 1 night", "4 · 3 nights" (`TripCostInputs.calendarNights`).
     public static func daysValue(days: Int, nights: Int) -> String {
         "\(days) · \(Self.nights(nights))"
+    }
+
+    /// A sum of driving time, a day's or a trip's (DESIGN 6.1 Driving total, R13-1): hours and minutes at any size, never days, since a
+    /// driving total is not elapsed time. "38 min", "2 h", "10 h 17 min", "52 h 10 min"; "–" for nil (a drive still loading). Below 48 h
+    /// it reads as the house's short duration does (IterUI's `TimeText.shortDuration`): a number and its unit are joined by a no-break
+    /// space, so a line never ends on the number (DESIGN 4.4). A countdown keeps 6.1's own form and does not come here. "h" and "min"
+    /// are written here in English, as every word of the cost core is; the house localizes its own through IterUI's catalogue, and the
+    /// two agree in English only.
+    public static func drivingTotal(minutes: Int?, locale: Locale = .current) -> String {
+        guard let minutes else { return unknown }
+        let total = max(0, minutes), hours = total / 60, rest = total % 60
+        let h = "\(hours.formatted(.number.locale(locale)))\u{00A0}h", m = "\(rest.formatted(.number.locale(locale)))\u{00A0}min"
+        return hours == 0 ? m : rest == 0 ? h : "\(h) \(m)"
+    }
+
+    /// `drivingTotal` in words (DESIGN 9, R13-1): "52 hours 10 minutes", "1 hour", "7 minutes", "0 minutes".
+    public static func drivingTotalSpoken(minutes: Int) -> String {
+        let total = max(0, minutes), hours = total / 60, rest = total % 60
+        return [hours > 0 ? "\(hours) \(hours == 1 ? "hour" : "hours")" : nil,
+                rest > 0 || hours == 0 ? "\(rest) \(rest == 1 ? "minute" : "minutes")" : nil].compactMap { $0 }.joined(separator: " ")
     }
 
     /// "1 night", "3 nights": every count of nights the cost screens print (DESIGN 2.4, 2.5, 2.12, 7.1).

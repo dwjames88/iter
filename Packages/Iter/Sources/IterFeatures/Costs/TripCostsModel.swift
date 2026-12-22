@@ -28,7 +28,7 @@ public final class TripCostsModel {
     public private(set) var summary: SummaryCostValues?
     /// By stop id: "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls" (2.4, 2a).
     public private(set) var threeDistances: [UUID: String] = [:]
-    /// The core's inputs and each leg's price, for TC3c, TC3d and tests.
+    /// The core's inputs and each leg's price, for Trip Settings, Go's modules and tests.
     public private(set) var inputs: TripCostInputs?
     public private(set) var prices: [LegPrice] = []
     /// A leg waits for a regional figure not yet answered (6.6: "Finding the regional price…").
@@ -38,6 +38,8 @@ public final class TripCostsModel {
     private(set) var bookedNights: [BookedNight?] = []
 
     @ObservationIgnored let store: any CostsStoring
+    /// The window's: every write this model makes is undone there (`CostsStoring`). A host may set it when its window's arrives.
+    @ObservationIgnored public weak var undoManager: UndoManager?
     @ObservationIgnored let regional: RegionalPrices
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let timeZone: TimeZone
@@ -58,11 +60,12 @@ public final class TripCostsModel {
     private static let log = Logger(subsystem: "com.dwjames.iter", category: "costs")
 
     /// - `timeZone`: the device's; a typed price's date is read in it. `locale` formats every figure; `unit` is the region's distance unit
-    ///   with Settings' override applied by the caller.
+    ///   with Settings' override applied by the caller. `undoManager`: the window's; nil writes without undo (previews, tests).
     public init(tripID: UUID, store: any CostsStoring, regional: RegionalPrices, now: @escaping @Sendable () -> Date,
-                timeZone: TimeZone, locale: Locale, unit: DistanceUnit) {
+                timeZone: TimeZone, locale: Locale, unit: DistanceUnit, undoManager: UndoManager? = nil) {
         self.tripID = tripID
         self.store = store
+        self.undoManager = undoManager
         self.regional = regional
         self.now = now
         self.timeZone = timeZone
@@ -91,13 +94,20 @@ public final class TripCostsModel {
         cancelFetch()
     }
 
-    /// The plan, as B2 builds it in `BuildModel`'s recompute (H7). It always re-reads the store and recomputes, open or closed.
+    /// The plan, as `BuildModel`'s recompute builds it. It always re-reads the store and recomputes, open or closed.
     public func update(_ basis: TripCostBasis) {
         self.basis = basis
         recompute()
     }
 
-    /// Re-reads the store with the plan it has and recomputes now, open or closed: a writer through the seam (TC3c) calls it after each
+    /// The regional averages' source is switched off (6.6): for Trip Settings' off line, which follows its draft's vehicle, not the saved
+    /// trip's (Summary's `regionalOff` is nil for an electric vehicle).
+    public var regionalIsOff: Bool {
+        if case .off = regional { return true }
+        return false
+    }
+
+    /// Re-reads the store with the plan it has and recomputes now, open or closed: a writer through the store (Trip Settings, a stop, a stay) calls it after each
     /// write, so every cost on screen changes in the same frame (DESIGN 4.6). Nothing before the first `update`.
     public func refresh() {
         guard basis != nil else { return }
@@ -125,32 +135,90 @@ public final class TripCostsModel {
     // MARK: Actions
 
     /// Your price, in the Costs bar and Summary (DESIGN 4.6, 6.6 order 2): a gas price for the trip's effective grade, or an electric
-    /// vehicle's price per kWh. A value outside the field's range writes nothing.
+    /// vehicle's price per kWh. A value outside the field's range writes nothing. An emptied field (blank or spaces) clears the price it
+    /// edits, exactly as `clearYourPrice()` does.
     public func setYourPrice(_ text: String) -> PriceEntryResult {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            clearYourPrice()
+            return .saved
+        }
+        let edit = yourPriceEdit(text)
+        guard edit.result == .saved, let fields = edit.fields, let milli = edit.milli else { return edit.result }
+        store.setLastPrice(milli: milli, for: edit.energy)
+        write(actionName: Self.yourPriceActionName(edit.energy)) { $0 = fields }
+        return .saved
+    }
+
+    /// The one reading of Your price's text, and the one builder of "this trip with this price typed in Your price":
+    /// what `setYourPrice` writes and what `fuelCents(withYourPrice:)` costs, so the figure Siri says before a write is the figure the
+    /// write shows. The unit and the grade are the costing vehicle's (kWh for an electric vehicle; a gas price recorded with the
+    /// effective grade). An emptied field clears that price, the fields `clearYourPrice()` writes; a refused text is `.invalid` with no
+    /// fields. `fields` nil: nothing to write (emptied with none stored). `milli`: the price to remember as last used.
+    func yourPriceEdit(_ text: String) -> (result: PriceEntryResult, fields: TripCostFields?, energy: EnergyUnit, milli: Int?) {
         let vehicle = store.costingVehicle(forTrip: tripID)
         let energy: EnergyUnit = vehicle?.kind == .electric ? .kilowattHours : .gallons
+        var fields = store.tripCosts(tripID)
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            if energy == .kilowattHours, fields.electricityPriceMilli != nil {
+                fields.electricityPriceMilli = nil
+            } else if energy == .gallons, fields.gasPrice != nil {
+                fields.gasPrice = nil
+            } else {
+                return (result: .saved, fields: nil, energy: energy, milli: nil)
+            }
+            return (result: .saved, fields: fields, energy: energy, milli: nil)
+        }
         switch PriceInput.parse(text, unit: energy, locale: locale) {
         case .failure(let error):
-            return .invalid(error.message)
+            return (result: .invalid(error.message), fields: nil, energy: energy, milli: nil)
         case .success(let milli):
-            store.setLastPrice(milli: milli, for: energy)
-            if energy == .kilowattHours {
-                write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = milli }
-            } else {
-                // The costing copy's grade, the effective one (A20 H5), never the trip's stored field alone. With no vehicle it is nil.
-                let typed = TypedPrice(milli: milli, setAt: now(), grade: vehicle?.fuelGrade)
-                write(actionName: CostsWords.changeGasPrice) { $0.gasPrice = typed }
-            }
-            return .saved
+            applyYourPrice(milli, energy, vehicle, to: &fields)
+            return (result: .saved, fields: fields, energy: energy, milli: milli)
         }
     }
 
-    /// Use Averages: clears his gas price (6.6: "Use Averages, beside a typed trip price, clears it").
-    public func clearYourPrice() {
-        write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+    /// His price for the trip: a kWh price, or a gas price recorded with the costing copy's grade, the effective one, never the
+    /// trip's stored field alone (with no vehicle, none). The one place a typed or remembered price becomes stored fields.
+    private func applyYourPrice(_ milli: Int, _ energy: EnergyUnit, _ vehicle: Vehicle?, to fields: inout TripCostFields) {
+        if energy == .kilowattHours {
+            fields.electricityPriceMilli = milli
+        } else {
+            fields.gasPrice = TypedPrice(milli: milli, setAt: now(), grade: vehicle?.fuelGrade)
+        }
     }
 
-    /// nil: the Garage's default. The trip's own grade goes with the old vehicle in the same undo step (lead 03:27Z), so a Premium trip
+    private static func yourPriceActionName(_ energy: EnergyUnit) -> String {
+        energy == .kilowattHours ? CostsWords.changeElectricityPrice : CostsWords.changeGasPrice
+    }
+
+    /// "Use $3.098 (last used)" on the Costs bar and in Summary (2.13; per kWh for an electric vehicle): the price he typed last for this
+    /// field's unit (`LastPrices.milli(for:)`, the one reader Trip Settings uses too), written as a typed price is, one undo step under
+    /// the same name. With none remembered nothing is written and the field says what it takes.
+    public func useLastPrice() -> PriceEntryResult {
+        let vehicle = store.costingVehicle(forTrip: tripID)
+        let energy: EnergyUnit = vehicle?.kind == .electric ? .kilowattHours : .gallons
+        guard let milli = store.lastPrices.milli(for: energy) else { return .invalid(CostsText.priceRangeMessage(energy, locale: locale)) }
+        writeYourPrice(milli, energy, vehicle)
+        return .saved
+    }
+
+    /// A remembered price written as a typed one is (`applyYourPrice`), one undo step under the field's name.
+    private func writeYourPrice(_ milli: Int, _ energy: EnergyUnit, _ vehicle: Vehicle?) {
+        write(actionName: Self.yourPriceActionName(energy)) { applyYourPrice(milli, energy, vehicle, to: &$0) }
+    }
+
+    /// Clears the price Your price edits: an electric vehicle's price per kWh, after which its drives take 6.6's order as on any trip with
+    /// no typed price; else his gas price, which is Use Averages (6.6: "Use Averages, beside a typed trip price, clears it"). One undo step
+    /// that puts the price back; nothing is written when there is none.
+    public func clearYourPrice() {
+        if store.costingVehicle(forTrip: tripID)?.kind == .electric {
+            write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = nil }
+        } else {
+            write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+        }
+    }
+
+    /// nil: the Garage's default. The trip's own grade goes with the old vehicle in the same undo step, so a Premium trip
     /// moved to a diesel truck is costed on diesel.
     public func setVehicle(_ id: UUID?) {
         write(actionName: CostsWords.changeVehicle) { fields in
@@ -159,24 +227,38 @@ public final class TripCostsModel {
         }
     }
 
-    /// The Economy choice (2.12). With `customText`, the Custom figure is read by `EconomyInput` (1.0 to 200.0, one decimal); a figure it
-    /// cannot read changes nothing and returns false.
+    /// The Economy choice (2.12). With `customText`, the Custom figure is read by `EconomyInput` (1.0 to 200.0, one decimal). A figure it
+    /// cannot read, or Custom with no figure typed or stored, changes nothing and says what the field takes, as Trip Settings does. An
+    /// emptied Custom field clears the figure, as an emptied price field clears its price; Custom cannot stand without
+    /// one, so a trip on Custom goes back to Combined. With no figure stored nothing is written.
     @discardableResult
-    public func setBasis(_ basis: FuelBasis, customText: String? = nil) -> Bool {
+    public func setBasis(_ basis: FuelBasis, customText: String? = nil) -> PriceEntryResult {
+        if let customText, customText.trimmingCharacters(in: .whitespaces).isEmpty {
+            // With no figure stored only Custom has nothing to do; another basis is still chosen.
+            guard basis != .custom || store.tripCosts(tripID).customMPG != nil else { return .saved }
+            write(actionName: CostsWords.changeEconomy) { fields in
+                fields.customMPG = nil
+                if basis != .custom { fields.fuelBasis = basis } else if fields.fuelBasis == .custom { fields.fuelBasis = nil }
+            }
+            return .saved
+        }
         let tenths = customText.flatMap { EconomyInput.parse($0, locale: locale) }
-        guard customText == nil || tenths != nil else { return false }
+        let refused = customText != nil && tenths == nil
+        guard !refused, basis != .custom || tenths != nil || store.tripCosts(tripID).customMPG != nil else {
+            return .invalid(CostsWords.customMPGRangeMessage(locale: locale))
+        }
         write(actionName: CostsWords.changeEconomy) { fields in
             fields.fuelBasis = basis
             if let tenths { fields.customMPG = Double(tenths) / 10 }
         }
-        return true
+        return .saved
     }
 
     /// One write through the seam, and the figures in the same turn (2.5 acceptance 13).
     func write(actionName: String, _ change: (inout TripCostFields) -> Void) {
         var fields = store.tripCosts(tripID)
         change(&fields)
-        store.setTripCosts(fields, for: tripID, actionName: actionName)
+        store.setTripCosts(fields, for: tripID, actionName: actionName, undoManager: undoManager)
         recompute()
     }
 
@@ -189,13 +271,79 @@ public final class TripCostsModel {
         guard let basis else { return }
         let instant = now()
         let fields = store.tripCosts(tripID)
-        let stopFields = Dictionary(basis.trip.stops.map { ($0.id, store.stopCosts($0.id)) }, uniquingKeysWith: { first, _ in first })
+        let stopFields = self.stopFields(basis)
+        let inputs = costInputs(basis, fields: fields, vehicle: vehicle, stopFields: stopFields, now: instant)
+        let frame = TripCostsFrame(basis: basis, fields: fields, stopFields: stopFields, vehicle: vehicle, inputs: inputs,
+                                   costs: inputs.summary, drives: TripCostInputs.drives(basis.layout), regional: regional,
+                                   lastPrices: store.lastPrices, now: instant, timeZone: timeZone, locale: locale, unit: unit)
+        let days = frame.days, bar = frame.bar
+        publish(\.inputs, inputs)
+        publish(\.prices, inputs.prices)
+        publish(\.isFindingRegionalPrice, inputs.prices.contains { $0.source == .pending })
+        publish(\.header, frame.header)
+        publish(\.bar, basis.trip.stops.isEmpty ? nil : bar)
+        publish(\.days, days)
+        publish(\.driveFuel, frame.driveFuel)
+        publish(\.threeDistances, frame.threeDistances)
+        publish(\.summary, frame.summary(days: days, bar: bar))
+        publish(\.bookedNights, frame.bookedNights)
+    }
+
+    /// Each leg's price as it would be with `fields` (Trip Settings' draft: its vehicle, grade and price), over this trip's plan, its
+    /// stops' prices and the averages held now, so the sheet's regional rows and its last-used offer follow the draft
+    /// before Done. A grade the model has not been asked for reads `.pending` with live averages (only an open model asks, for the saved
+    /// trip's grade). [] before the first `update`. A view reading it follows this model's recomputes (it reads `inputs`).
+    public func prices(with fields: TripCostFields) -> [LegPrice] {
+        guard inputs != nil, let basis else { return [] }
+        // Reads the leg-state cache `recompute` filled; it may fill an entry, which is untracked storage, from inside a view's body.
+        return costInputs(basis, fields: fields, vehicle: store.costingVehicle(for: fields), stopFields: stopFields(basis), now: now()).prices
+    }
+
+    /// The trip's fuel in cents as it would be with `fields`: the figure the Costs bar's Fuel would then show, nil exactly where it would
+    /// show "–" (a leg with no price, a leg whose regional price is still being found, a drive still loading, no vehicle). The same path
+    /// as the shown figure and as `prices(with:)`: the same inputs through the core's arithmetic. With the trip's stored fields it is the
+    /// bar's Fuel on a model whose last recompute saw the store (an open model, or one refreshed after the last write; a closed model
+    /// does not watch the store). Nothing is written, no revision moves and no undo step is registered. nil before the first `update`.
+    /// An empty trip (no drive) has no bar to match: 0 with a price in `fields`, nil without. For a typed Your price, ask
+    /// `fuelCents(withYourPrice:)`, which builds the fields exactly as `setYourPrice` stores them.
+    ///
+    /// **Regional averages: ask an open model that has its answer.** A leg priced by a regional average is costed only once the model
+    /// has that grade's answer, and only an OPEN model asks for it (6.6: no request while no cost screen shows the trip). On a model
+    /// that was never opened, or while `isFindingRegionalPrice` is true, every such leg is unknown, so the trip's fuel is nil (Montana,
+    /// priced by the EIA average, gives nil closed and 4,864 open and answered). A caller with no screen (an intent) calls `open()`,
+    /// waits (bounded, 10 s on `ContinuousClock`) until `isFindingRegionalPrice` is false, asks, then calls `close()`; a figure still
+    /// nil then is the honest answer: say no comparison.
+    public func fuelCents(with fields: TripCostFields) -> Int? {
+        guard inputs != nil, let basis else { return nil }
+        return costInputs(basis, fields: fields, vehicle: store.costingVehicle(for: fields), stopFields: stopFields(basis),
+                          now: now()).summary.totals.fuelCents
+    }
+
+    /// The trip's fuel in cents as it would be after `setYourPrice(text)`, by the same reading and the same builder (`yourPriceEdit`),
+    /// so the figure said before the write is the figure the write shows: the same unit, the same effective grade,
+    /// an emptied field clearing the price, a refused text refused with the same message. `fuelCents` is nil where the bar's Fuel would
+    /// read "–", and nil when the text is refused. Everything `fuelCents(with:)` says about regional averages holds here: ask an open
+    /// model that has its answer. Nothing is written and no last-used price is remembered.
+    public func fuelCents(withYourPrice text: String) -> (result: PriceEntryResult, fuelCents: Int?) {
+        let edit = yourPriceEdit(text)
+        guard edit.result == .saved else { return (result: edit.result, fuelCents: nil) }
+        return (result: .saved, fuelCents: fuelCents(with: edit.fields ?? store.tripCosts(tripID)))
+    }
+
+    func stopFields(_ basis: TripCostBasis) -> [UUID: StopCostFields] {
+        Dictionary(basis.trip.stops.map { ($0.id, store.stopCosts($0.id)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The core's inputs for trip fields over the plan: the costing vehicle given, his typed prices, each stay's nights and total.
+    func costInputs(_ basis: TripCostBasis, fields: TripCostFields, vehicle: Vehicle?, stopFields: [UUID: StopCostFields],
+                    now instant: Date) -> TripCostInputs {
         // A stop's typed price is a pump price, so none is read at a Charge stop. It prices legs only at a stop whose role is the one that
         // refills this trip's vehicle (`RefillKind.of`): a Fuel stop on a trip that is not electric. A skipped stop prices nothing, since
         // he will not buy there; nor does one whose kind has since become another, which no longer holds its stored role (`StopRole.of`).
         // The electric arm (`refill != .fuel ? []`) changes no figure today: the resolver already takes a stop price only for a vehicle
         // that is not electric (`FuelPriceResolver.resolve`, order 1). It is kept as the stated rule, not as dead code to delete, and
-        // nothing may rely on it alone: the resolver's own guard stays.
+        // nothing may rely on it alone: the resolver's own guard stays. `vehicle` is the costing vehicle these inputs are for (the
+        // stored trip's, or a draft's), so a draft's change of vehicle re-decides which stops refill.
         let refill = RefillKind.of(vehicle?.kind)
         let stopPrices = refill != .fuel ? [] : basis.trip.stops.compactMap { stop -> StopPrice? in
             guard let costs = stopFields[stop.id], !costs.isSkipped, StopRole.of(stop.kind, stored: costs.role).refill == refill,
@@ -217,24 +365,10 @@ public final class TripCostsModel {
         case .custom: .custom(fields.customMPG)
         }
         let regionalNow = regionalFigures(for: vehicle)
-        let inputs = TripCostInputs(
+        return TripCostInputs(
             layout: basis.layout, trip: basis.trip, vehicle: vehicle, mpgBasis: mpgBasis, legStates: basis.legStarts.map { state(at: $0) },
             stopPrices: stopPrices, tripPrice: tripPrice, averages: regionalNow.averages, isFetching: regionalNow.isFetching, now: instant,
             pending: basis.pending, nights: stopFields.compactMapValues(\.stayNights), cents: stopFields.compactMapValues(\.stayTotalCents))
-        let frame = TripCostsFrame(basis: basis, fields: fields, stopFields: stopFields, vehicle: vehicle, inputs: inputs,
-                                   costs: inputs.summary, drives: TripCostInputs.drives(basis.layout), regional: regional,
-                                   lastPrices: store.lastPrices, now: instant, timeZone: timeZone, locale: locale, unit: unit)
-        let days = frame.days, bar = frame.bar
-        publish(\.inputs, inputs)
-        publish(\.prices, inputs.prices)
-        publish(\.isFindingRegionalPrice, inputs.prices.contains { $0.source == .pending })
-        publish(\.header, frame.header)
-        publish(\.bar, basis.trip.stops.isEmpty ? nil : bar)
-        publish(\.days, days)
-        publish(\.driveFuel, frame.driveFuel)
-        publish(\.threeDistances, frame.threeDistances)
-        publish(\.summary, frame.summary(days: days, bar: bar))
-        publish(\.bookedNights, frame.bookedNights)
     }
 
     /// Assigns only when different, so a view reading the property is not invalidated by an equal value.
@@ -268,7 +402,7 @@ struct TripCostsFrame {
     let fields: TripCostFields
     /// Each stop's stored fields, as the store gave them this recompute.
     let stopFields: [UUID: StopCostFields]
-    /// The costing copy, with the trip's effective grade (A20 H5).
+    /// The costing copy, with the trip's effective grade.
     let vehicle: Vehicle?
     let inputs: TripCostInputs
     let costs: TripCostSummary
@@ -305,7 +439,7 @@ struct TripCostsFrame {
 
     var bar: CostsBarValues {
         CostsBarValues(fuel: fuelPair(day: nil, choosesVehicle: true), lodging: lodgingPair, total: totalPair,
-                       gasLine: gasLine(prices, opensSummary: true), yourPrice: yourPrice(captioned: false))
+                       gasLine: gasLine(prices, opensSummary: true), yourPrice: vehicle == nil ? nil : yourPrice(captioned: false))
     }
 
     /// A level's Fuel pair (2.5): the trip's (`day` nil) or a day's. Under the cost, the gallons or kWh, and how many legs are priced when
@@ -326,16 +460,10 @@ struct TripCostsFrame {
         let priced = own.filter { costs.legs[$0].fuelCents != nil }.count
         let partial = priced < own.count ? CostsText.legsPriced(priced, of: own.count) : nil
         let caption = tenths.map { CostsWords.joinedLine([energy($0), partial]) }
-        let amount = CostsWords.spokenEnergy(tenths: tenths, unit: costs.unit)
-        let figures = Set(own.compactMap { costs.legs[$0].priceMilli })
-        let spokenCaption: String? = if tenths == nil {
-            nil
-        } else if let partial {
-            CostsWords.joinedSpoken([amount, partial])
-        } else if figures.count == 1, let milli = figures.first, let energyUnit = costs.unit {
-            CostsWords.atPrice(amount, CostsWords.spokenPrice(milli: milli, unit: energyUnit))
-        } else {
-            amount
+        // Its caption as shown, in words (9: "Fuel, 48 dollars 64 cents, 15.7 gallons"): the pair names no price; the Gas price line
+        // and the drive rows do.
+        let spokenCaption = tenths.map {
+            CostsWords.joinedSpoken([CostsWords.spokenEnergy(tenths: $0, unit: costs.unit), partial])
         }
         return CostPairValue(label: CostsWords.fuel, value: money(cents), caption: caption,
                              spoken: CostsWords.pairSpoken(label: CostsWords.fuel, value: spokenCost, caption: spokenCaption))
@@ -344,9 +472,9 @@ struct TripCostsFrame {
     /// The counted nights' shares when any is priced, else unknown: a stay with no price is "–", never $0.00.
     var lodgingCents: Int? { inputs.lodging.contains { $0.cents != nil } ? costs.totals.lodgingCents : nil }
 
-    /// Lodging, captioned with the nights that have a stay ("2 nights · 2 unpriced"); no caption with no stay (H11d).
+    /// Lodging, captioned with the nights that have a stay ("2 nights · 2 unpriced"); no caption with no stay.
     var lodgingPair: CostPairValue {
-        let unpriced = costs.totals.unpricedNights
+        let unpriced = inputs.unpricedNightsWithAStay
         let caption = inputs.nightsWithAStay == 0 ? nil : CostsText.lodgingCaption(nights: inputs.nightsWithAStay, unpriced: unpriced)
         let spokenCaption = inputs.nightsWithAStay == 0 ? nil
             : CostsWords.joinedSpoken([CostsText.nights(inputs.nightsWithAStay), unpriced == 0 ? nil : CostsWords.unpriced(unpriced)])
@@ -355,23 +483,28 @@ struct TripCostsFrame {
                                                            caption: spokenCaption))
     }
 
-    /// Fuel + Lodging as shown; with no vehicle, Lodging (2.5: "Total = Lodging"), at every level (REVIEW-TC3A S1).
+    /// Fuel + Lodging as shown; with no vehicle, Lodging (2.5: "Total = Lodging"), at every level.
     var totalCents: Int? { vehicle == nil ? lodgingCents : costs.totals.totalCents }
 
+    /// The Costs bar's Total. With no vehicle it is the Lodging alone and says so, "lodging only", and names no estimate, since
+    /// no drive is in it; a dash there (no stay priced) has no caption. With a vehicle, "drives estimated" when a drive is an estimate.
     var totalPair: CostPairValue {
-        let caption = drives.contains { $0.isEstimate } ? CostsWords.drivesEstimated : nil
-        return CostPairValue(label: CostsWords.total, value: money(totalCents), caption: caption,
-                             spoken: CostsWords.pairSpoken(label: CostsWords.total, value: CostsWords.spokenMoney(cents: totalCents),
-                                                           caption: caption))
+        let caption = vehicle == nil ? lodgingOnly(totalCents) : drives.contains { $0.isEstimate } ? CostsWords.drivesEstimated : nil
+        return pair(CostsWords.total, cents: totalCents, caption: caption)
     }
 
-    func pair(_ label: String, cents: Int?) -> CostPairValue {
-        CostPairValue(label: label, value: money(cents), caption: nil,
-                      spoken: CostsWords.pairSpoken(label: label, value: CostsWords.spokenMoney(cents: cents), caption: nil))
+    /// "lodging only" for a Total that is its Lodging (no vehicle) and has a figure; nil for a dash and whenever a vehicle is chosen.
+    func lodgingOnly(_ cents: Int?) -> String? {
+        vehicle == nil && cents != nil ? CostsWords.lodgingOnly : nil
+    }
+
+    func pair(_ label: String, cents: Int?, caption: String? = nil) -> CostPairValue {
+        CostPairValue(label: label, value: money(cents), caption: caption,
+                      spoken: CostsWords.pairSpoken(label: label, value: CostsWords.spokenMoney(cents: cents), caption: caption))
     }
 
     /// A level's Gas price line from its legs' prices (6.6, R7-2). A line that names one source carries a fuel stop's grade note; the
-    /// trip's own price's note is the Your price field's, so it is not said twice (REVIEW-TC3A N1). An electric vehicle has none (2.5:
+    /// trip's own price's note is the Your price field's, so it is not said twice. An electric vehicle has none (2.5:
     /// "Your price" "$0.160" "per kWh" only).
     func gasLine(_ levelPrices: [LegPrice], opensSummary: Bool) -> GasLineValue? {
         guard !isElectric, let line = CostsText.gasPrice(levelPrices, now: now, timeZone: timeZone, locale: locale) else { return nil }
@@ -397,9 +530,10 @@ struct TripCostsFrame {
             caption: typed.map { CostsText.entered($0.setAt, now: now, timeZone: timeZone, locale: locale) },
             showsUseAverages: !isElectric && fields.gasPrice != nil,
             suggestion: milli == nil && !averaged && !finding
-                ? CostsText.lastUsed(milli: isElectric ? lastPrices.electricityMilli : lastPrices.gasMilli, locale: locale) : nil,
+                ? CostsText.lastUsed(milli: lastPrices.milli(for: energyUnit), locale: locale) : nil,
             gradeNote: prices.flatMap(\.skippedForGrade).first(where: { $0.origin == .trip }).map { CostsText.skippedText($0, locale: locale) },
-            spokenLabel: spoken.label, spokenValue: spoken.value)
+            spokenLabel: spoken.label, spokenValue: spoken.value,
+            focusCaption: isElectric ? nil : CostsWords.replacesRegionalAverage(prices))
     }
 
     // MARK: Days and drives (2.5, 4.4)
@@ -409,19 +543,23 @@ struct TripCostsFrame {
         let severalSources = FuelPriceResolver.groups(of: prices).count > 1
         return (0..<basis.trip.dayCount).map { index in
             let day = costs.days[index], own = legs(onDay: index)
+            let minutes = basis.driving.perDay.indices.contains(index) ? basis.driving.perDay[index] : nil
             return DayCostValues(
                 dayIndex: index, distance: distance(day.tenthsOfMiles, day.tenthsOfKilometers),
+                distanceSpoken: CostsWords.spokenDistance(tenths: shownTenths(day.tenthsOfMiles, day.tenthsOfKilometers), unit: unit),
                 fuel: fuelPair(day: index, choosesVehicle: false), lodging: pair(CostsWords.lodging, cents: day.lodgingCents),
-                dayTotal: pair(CostsWords.dayTotal, cents: vehicle == nil ? day.lodgingCents : day.totalCents),
+                dayTotal: pair(CostsWords.dayTotal, cents: vehicle == nil ? day.lodgingCents : day.totalCents,
+                               caption: lodgingOnly(vehicle == nil ? day.lodgingCents : day.totalCents)),
                 gasLine: severalSources ? gasLine(own.map { prices[$0] }, opensSummary: false) : nil,
                 noPlaceToStay: inputs.daysWithoutStay.contains(index), drivesEstimated: own.contains { drives[$0].isEstimate },
-                drivingMinutes: basis.driving.perDay.indices.contains(index) ? basis.driving.perDay[index] : nil)
+                drivingMinutes: minutes, driving: CostsText.drivingTotal(minutes: minutes, locale: locale),
+                drivingSpoken: CostsWords.spokenDuration(minutes: minutes))
         }
     }
 
     /// A drive's fuel line (4.4, 6.6), the one the drive row and Go's Fuel module both show: the core's ("2.8 gal · $8.67 at $3.098",
-    /// "5.5 gal · no price"), and "5.5 gal · –" while the leg's regional price is being found, since "no price" is for a leg that has none
-    /// (REVIEW-TC3D S1). nil with no vehicle or while the drive loads.
+    /// "5.5 gal · no price"), and "5.5 gal · –" while the leg's regional price is being found, since "no price" is for a leg that has none.
+    /// nil with no vehicle or while the drive loads.
     func fuelLine(_ index: Int) -> String? {
         let leg = costs.legs[index]
         guard prices[index].source == .pending else { return CostsText.driveFuel(leg, unit: costs.unit, locale: locale) }
@@ -435,14 +573,15 @@ struct TripCostsFrame {
             let leg = costs.legs[index], line = fuelLine(index)
             let finding = prices[index].source == .pending
             let day = legs(onDay: inputs.legs[index].dayIndex).map { prices[$0] }
-            let source = finding || FuelPriceResolver.groups(of: day).count > 1
-                ? CostsText.sourceText(prices[index].source, now: now, timeZone: timeZone, locale: locale) : nil
+            let named = finding || FuelPriceResolver.groups(of: day).count > 1
+            let source = named ? CostsText.sourceText(prices[index].source, now: now, timeZone: timeZone, locale: locale) : nil
+            let sourceLines = named ? CostsText.sourceParts(prices[index].source, now: now, timeZone: timeZone, locale: locale) : []
             let spoken: String? = if finding, let tenths = leg.energyTenths, let energyUnit = costs.unit {
                 CostsWords.joinedSpoken([CostsWords.fuelAmountSpoken(tenths, unit: energyUnit), CostsWords.spokenUnknown, source])
             } else {
                 CostsWords.driveFuelSpoken(leg, unit: costs.unit, source: source)
             }
-            return DriveFuelValue(toStopID: drives[index].toStopID, fuelLine: line, sourceLine: source,
+            return DriveFuelValue(toStopID: drives[index].toStopID, fuelLine: line, sourceLine: source, sourceLines: sourceLines,
                                   showsAddPrice: line != nil && leg.fuelCents == nil && !finding, spoken: spoken)
         }
     }
@@ -454,8 +593,11 @@ struct TripCostsFrame {
     /// One per day index: the stay whose counted nights include that day's night (`TripCostInputs.stays`: from its first night, for its
     /// nights inside the trip). Of two stays on one night, the later in the trip, the bed reached last. nil: no stay that night.
     var bookedNights: [BookedNight?] {
-        (0..<basis.trip.dayCount).map { night in
-            basis.trip.stops.last { stop in
+        // The later stay on a shared night is later in the scheduler's order, never the stored array's (R13-10).
+        let byID = Dictionary(basis.trip.stops.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = inputs.stopOrder.compactMap { byID[$0] }
+        return (0..<basis.trip.dayCount).map { night in
+            ordered.last { stop in
                 inputs.stays[stop.id].map { night >= $0.firstNight && night - $0.firstNight < $0.inTrip } ?? false
             }.flatMap { stop in
                 inputs.stays[stop.id].map { stay in
@@ -479,24 +621,37 @@ struct BookedNight: Hashable {
     let totalCents: Int?
 }
 
-/// Words only this package puts together (lead 03:34Z: a word one package uses lives in its own file).
+/// Words only the trip's cost model puts together: a word used in one place lives beside it.
 extension CostsWords {
     /// DESIGN's separator inside one line: "15.7 gal · 4 of 5 legs priced", "Lodge at Whitefish Lake · WF-2231 · $189.00".
     static func joinedLine(_ parts: [String?]) -> String { parts.compactMap { $0 }.joined(separator: " · ") }
     /// The same parts as VoiceOver reads them: "15.7 gallons, 4 of 5 legs priced".
     static func joinedSpoken(_ parts: [String?]) -> String { parts.compactMap { $0 }.joined(separator: ", ") }
-    /// "5.5 gal at $3.098" (2.12 By Leg); spoken, "15.7 gallons at 3.098 dollars a gallon".
+    /// "5.5 gal at $3.098" (2.12 By Leg); spoken, "5.5 gallons at 3 dollars 9.8 cents per gallon".
     static func atPrice(_ amount: String, _ price: String) -> String { "\(amount) at \(price)" }
     /// "1 · Great Falls → Logan Pass" (2.12 By Leg).
     static func legTitle(_ number: Int, from: String, to: String) -> String { "\(number) · \(from) → \(to)" }
-    /// "32 mpg combined", "30.0 mpg custom" (2.12 Vehicle row; H11e): an economy and the basis it is.
+    /// "32 mpg combined", "30.0 mpg custom" (2.12 Vehicle row): an economy and the basis it is.
     static func economyOnBasis(_ economy: String, _ basis: FuelBasis) -> String { "\(economy) \(basis.word)" }
     /// "30.0 mpg": his Custom figure (`CostsText.customMPG`) with its unit.
     static func customEconomy(_ figure: String) -> String { "\(figure) mpg" }
-    /// The formula foot (2.12, word for word; the electric form is ours, H11g, for the READY entry), with the economy it was worked at.
+    /// The formula foot (DESIGN 2.12), with the economy it was worked at. It names both roundings
+    /// the arithmetic makes, a tenth of a gallon (or kWh) and then the cent, so following it on a leg gives the leg's figure: 175.0 mi ÷
+    /// 32 mpg is 5.5 gal, × $3.098 is $17.04. The electric form is the same shape with kWh.
     static func formula(_ economy: String, electric: Bool) -> String {
-        "Fuel = each leg's distance \(electric ? "×" : "÷") \(economy) × that leg's price, rounded to the cent per leg; days and the trip add "
-            + "the rounded legs; a leg with no price makes its day's and the trip's fuel '–'."
+        let energy = electric ? "kWh" : "gallons"
+        return "Fuel = each leg's \(energy) × that leg's price, rounded to the cent. \(electric ? "kWh" : "Gallons") = the leg's distance "
+            + "\(electric ? "×" : "÷") \(economy), rounded to a tenth. Days and the trip add the rounded legs; a leg with no price makes its "
+            + "day's and the trip's fuel '–'."
+    }
+    /// A source row's legs in words (2.12 "legs 1–5", read as words): "legs 1 to 5", "leg 3", "legs 1 to 2, 4".
+    static func spokenLegRanges(_ ranges: [ClosedRange<Int>]) -> String {
+        let list = ranges.map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound) to \($0.upperBound)" }.joined(separator: ", ")
+        return "\(ranges.map(\.count).reduce(0, +) == 1 ? "leg" : "legs") \(list)"
+    }
+    /// A Fuel stop's passed-over price in words, as `CostsText.skippedText` shows it: "3 dollars 19.9 cents per gallon was for Regular".
+    static func spokenSkipped(_ skipped: SkippedPrice) -> String {
+        "\(spokenPrice(milli: skipped.milli, unit: .gallons)) was for \(CostsText.gradeName(skipped.grade))"
     }
     /// The Lodging caption's unpriced part spoken ("2 unpriced"), as `CostsText.lodgingCaption` shows it.
     static func unpriced(_ count: Int) -> String { "\(count) unpriced" }
@@ -506,13 +661,14 @@ extension CostsWords {
 
 extension AppContainer {
     /// The trip's cost model on this container's clock; nil with no costs store, which is no cost screen (a live container has none until
-    /// TC7, A20). `regional` is the caller's: the sample's seeded week (H10), or E2's provider in wave 2R. The state table is read once
-    /// here, off the main actor, so the first recompute does not parse it (brief I4).
+    /// its saved store arrives). `regional` is the caller's: the sample's seeded week, or the live provider. The state table is read once
+    /// here, off the main actor, so the first recompute does not parse it. `undoManager`: the window's that shows the model; the store is
+    /// the container's one.
     public func makeTripCostsModel(tripID: UUID, store: (any CostsStoring)?, regional: RegionalPrices, timeZone: TimeZone = .current,
-                                   locale: Locale = .current) -> TripCostsModel? {
+                                   locale: Locale = .current, undoManager: UndoManager?) -> TripCostsModel? {
         guard let store else { return nil }
         Task.detached(priority: .utility) { _ = try? StateOutlines.stateCode(latitude: 0, longitude: 0) }
         return TripCostsModel(tripID: tripID, store: store, regional: regional, now: now, timeZone: timeZone, locale: locale,
-                              unit: DistanceUnit(locale: locale))
+                              unit: DistanceUnit(locale: locale), undoManager: undoManager)
     }
 }

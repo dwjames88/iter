@@ -1796,8 +1796,9 @@ def iphone_trip_settings():
     # Shown in follow below the first screen).
     y = form_rows(s, 16, 150, 370, [("Vehicle", "2023 Toyota Camry LE/SE", "chevron"), ("Economy", "Combined", "chevron"),
                                     ("Fuel range check", "", "toggle-off"), ("Fuel grade", "Regular", "chevron"),
-                                    ("Your price", "Add", "field")], title="Vehicle and fuel",
-                  foot="Regional averages: EIA Rocky Mountain, week of Jun 7")
+                                    ("Your price", "Add", "field")], title="Vehicle and fuel")
+    # Regional averages: the label over one read-only row per area and week in use, in 6.6's form (R8-N11).
+    y = form_rows(s, 16, y, 370, [(EIA, "", None)], title="Regional averages")
     y = form_rows(s, 16, y, 370, [("Name", "Montana Loop", None), ("Start date", "Sat, Jun 12", None), ("Days", "2", None),
                                   ("Start place", "Great Falls", "chevron"), ("Folder", "None", "chevron")], title="Trip")
     y = form_rows(s, 16, y, 370, [("Day start", "8:00 AM", None), ("Different start on a day", "", "chevron"),
