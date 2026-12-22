@@ -28,39 +28,15 @@ public enum OfflineETA {
     /// Further than this from the route line and the position is not considered to be on the route.
     public static let maxCrossTrackMeters: Double = 2000
 
-    private static let earthRadius = 6_371_000.0
-
-    /// Projects `position` onto `leg.path`. Nil when the path has fewer than two points, has no length, or the position is more
-    /// than `maxCrossTrackMeters` from it (the caller then falls back to a straight line).
+    /// Projects `position` onto `leg.path` (`PolylineProjection.project`, the one projection). Nil when the path has fewer than two
+    /// points, has no length, or the position is more than `maxCrossTrackMeters` from it (the caller then falls back to a
+    /// straight line).
     public static func estimate(from position: Coordinate, along leg: Leg) -> OfflineEstimate? {
-        let path = leg.path
-        guard path.count >= 2 else { return nil }
-        var lengths: [Double] = []
-        var frames: [Double] = []
-        for (a, b) in zip(path, path.dropFirst()) {
-            let cosLat = cos((a.latitude + b.latitude) / 2 * .pi / 180)
-            frames.append(cosLat)
-            lengths.append(vector(from: a, to: b, cosLat: cosLat).length)
-        }
-        let total = lengths.reduce(0, +)
-        guard total > 0 else { return nil }
-
-        var best: (index: Int, t: Double, cross: Double)?
-        for i in 0..<lengths.count {
-            let a = path[i]
-            let ab = vector(from: a, to: path[i + 1], cosLat: frames[i])
-            let ap = vector(from: a, to: position, cosLat: frames[i])
-            let len2 = ab.x * ab.x + ab.y * ab.y
-            let t = len2 > 0 ? min(1, max(0, (ap.x * ab.x + ap.y * ab.y) / len2)) : 0
-            let dx = ap.x - t * ab.x, dy = ap.y - t * ab.y
-            let cross = (dx * dx + dy * dy).squareRoot()
-            if best == nil || cross < best!.cross { best = (i, t, cross) }
-        }
-        guard let best, best.cross <= maxCrossTrackMeters else { return nil }
-        let remaining = (1 - best.t) * lengths[best.index] + lengths[(best.index + 1)...].reduce(0, +)
-        let fraction = min(1, max(0, remaining / total))
+        guard let projection = PolylineProjection.project(position, onto: leg.path),
+              projection.crossTrackMeters <= maxCrossTrackMeters else { return nil }
+        let fraction = min(1, max(0, projection.remainingMeters / projection.lengthMeters))
         return OfflineEstimate(seconds: leg.seconds * fraction, meters: leg.meters * fraction, fractionRemaining: fraction,
-                               crossTrackMeters: best.cross, isAlongRoute: true)
+                               crossTrackMeters: projection.crossTrackMeters, isAlongRoute: true)
     }
 
     /// An ETA from `position` to `destination`: along the planned leg's route line when the position is on it, else a straight
@@ -71,12 +47,5 @@ public enum OfflineETA {
         }
         let seconds = Leg.estimate(from: position, to: destination).seconds
         return (ETA(seconds: seconds, arrival: now.addingTimeInterval(seconds), departing: now), false)
-    }
-
-    /// Metres east and north from `a` to `b`, equirectangular at the given cosine of latitude.
-    private static func vector(from a: Coordinate, to b: Coordinate, cosLat: Double) -> (x: Double, y: Double, length: Double) {
-        let x = (b.longitude - a.longitude) * .pi / 180 * cosLat * earthRadius
-        let y = (b.latitude - a.latitude) * .pi / 180 * earthRadius
-        return (x, y, (x * x + y * y).squareRoot())
     }
 }

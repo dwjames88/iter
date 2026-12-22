@@ -90,12 +90,13 @@ struct HarnessTests {
         for a in SnapshotAppearance.allCases { #expect(FileManager.default.fileExists(atPath: Snapshot.referenceURL(name: "harness-selftest", appearance: a).path)) }
     }
 
-    /// First call records (reference missing), second compares and passes. The throw-away references are deleted.
+    /// With the record switch the first call records, into a throw-away folder; the second, a plain run, compares and passes.
+    /// (A plain run against a missing reference fails: see `MissingReferenceTests`.)
     @Test func assertMatchesRecordsThenMatches() async throws {
-        let name = "harness-tmp-\(UUID().uuidString.prefix(8))"
-        defer { for a in SnapshotAppearance.allCases { try? FileManager.default.removeItem(at: Snapshot.referenceURL(name: name, appearance: a)) } }
-        try await Snapshot.assertMatches(SelfTestView(), name: name, size: Self.size)
-        for a in SnapshotAppearance.allCases { #expect(FileManager.default.fileExists(atPath: Snapshot.referenceURL(name: name, appearance: a).path)) }
-        try await Snapshot.assertMatches(SelfTestView(), name: name, size: Self.size)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("IterHarnessRecord-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await Snapshot.assertMatches(SelfTestView(), name: "harness-tmp", size: Self.size, referencesIn: dir, records: true)
+        for a in SnapshotAppearance.allCases { #expect(FileManager.default.fileExists(atPath: Snapshot.referenceURL(name: "harness-tmp", appearance: a, in: dir).path)) }
+        try await Snapshot.assertMatches(SelfTestView(), name: "harness-tmp", size: Self.size, referencesIn: dir, records: false)
     }
 }

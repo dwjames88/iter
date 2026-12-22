@@ -112,18 +112,29 @@ enum Snapshot {
         return try await renderBackend(AnyView(content), appearance: appearance, contrast: contrast, size: size, scale: scale, settle: settle)
     }
 
-    /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
+    /// The record switch, `ITER_SNAPSHOT_RECORD=1`: the one switch every snapshot helper reads. It writes every reference the run touches,
+    /// over what is there, so look at the pictures first and run only the suite that needs it.
+    static var isRecording: Bool { ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1" }
+
+    /// Compares against the reference PNG. A reference that is missing is a failure and nothing is written: record it with
+    /// `ITER_SNAPSHOT_RECORD=1` and a narrow filter (the message says so), then open the picture before committing it.
     /// On a mismatch beyond tolerance: `Issue.record` with the folder holding the actual render and the diff image.
+    /// `referencesIn` and `records` are for this harness's own tests (a throw-away folder, the switch without touching the process's
+    /// environment); a test of anything else leaves both alone.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
                               tolerance: ImageDiff = ImageDiff(),
+                              referencesIn folder: URL? = nil, records: Bool = Snapshot.isRecording,
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        let forceRecord = ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1"
         for appearance in SnapshotAppearance.allCases {
             let actual = try await image(view, appearance: appearance, size: size, background: background)
-            let url = referenceURL(name: name, appearance: appearance)
-            guard !forceRecord, let reference = PNG.image(at: url) else {
+            let url = referenceURL(name: name, appearance: appearance, in: folder)
+            if records {
                 try write(actual, to: url)
                 print("Snapshot: recorded \(url.path)")
+                continue
+            }
+            guard let reference = PNG.image(at: url) else {
+                Issue.record("No reference for \(name)-\(appearance.rawValue) at \(url.path). Record with ITER_SNAPSHOT_RECORD=1.", sourceLocation: sourceLocation)
                 continue
             }
             let result = tolerance.compare(actual, reference)
@@ -134,9 +145,19 @@ enum Snapshot {
             try? write(actual, to: dir.appendingPathComponent("actual.png"))
             try? write(reference, to: dir.appendingPathComponent("reference.png"))
             if let diff = result.diffImage { try? write(diff, to: dir.appendingPathComponent("diff.png")) }
-            Issue.record("Snapshot \(name)-\(appearance.rawValue) differs from reference: \(result.summary). Files in \(dir.path)",
+            Issue.record("Snapshot \(name)-\(appearance.rawValue) differs from reference: \(result.summary); \(machineNote). Files in \(dir.path)",
                          sourceLocation: sourceLocation)
         }
+    }
+
+    /// What the machine prefers, for the failure message of a reference mismatch, so the next drift names its cause: on a Mac the scroller
+    /// style (the renders keep it out of their layout either way, so a legacy machine alone no longer moves a reference).
+    static var machineNote: String {
+        #if canImport(AppKit)
+        return "machine scroll bars: \(NSScroller.preferredScrollerStyle == .legacy ? "legacy" : "overlay")"
+        #else
+        return "machine: iOS, scroll indicators overlay the content"
+        #endif
     }
 
     // MARK: Files
@@ -166,8 +187,8 @@ enum Snapshot {
 
     static var referenceDirectory: URL { referenceDirectory(folder: "rebuild") }
 
-    static func referenceURL(name: String, appearance: SnapshotAppearance) -> URL {
-        referenceDirectory.appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
+    static func referenceURL(name: String, appearance: SnapshotAppearance, in folder: URL? = nil) -> URL {
+        (folder ?? referenceDirectory).appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
     }
 
     static func write(_ image: CGImage, to url: URL) throws {
@@ -184,6 +205,10 @@ enum Snapshot {
 extension Snapshot {
     fileprivate static func renderBackend(_ view: AnyView, appearance: SnapshotAppearance, contrast: ColorSchemeContrast, size: CGSize,
                                           scale: CGFloat, settle: Duration) async throws -> CGImage {
+        // The render's scroll views are told the machine prefers overlay scrollers, as the references were recorded: a Mac that prefers
+        // legacy ones reserves a 17 pt gutter in every scroll view whose content overflows (see `ScrollerBehaviour` in `IterScreensTests`).
+        ScrollerStyleOverride.forceOverlay(true)
+        defer { ScrollerStyleOverride.forceOverlay(false) }
         // An xctest bundle has no app. A prohibited app never shows a Dock icon, never activates, never fronts.
         let app = NSApplication.shared
         if app.activationPolicy() != .prohibited { app.setActivationPolicy(.prohibited) }
@@ -373,6 +398,30 @@ extension Snapshot {
         mask.contents = image
         mask.contentsScale = scale
         return mask
+    }
+}
+
+/// `NSScroller.preferredScrollerStyle` as the render's scroll views see it: overlay while a render runs, the machine's own otherwise. The
+/// class getter is replaced once, in this process only; the system setting is never touched. Set while a render holds the render lock.
+private enum ScrollerStyleOverride {
+    nonisolated(unsafe) private static var forced = false
+    nonisolated(unsafe) private static var installed = false
+
+    static func forceOverlay(_ on: Bool) {
+        forced = on
+        if on, !installed { install() }
+    }
+
+    private static func install() {
+        let selector = NSSelectorFromString("preferredScrollerStyle")
+        guard let method = class_getClassMethod(NSScroller.self, selector) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Int
+        let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
+        let replacement: @convention(block) (AnyObject) -> Int = { object in
+            ScrollerStyleOverride.forced ? NSScroller.Style.overlay.rawValue : original(object, selector)
+        }
+        _ = method_setImplementation(method, imp_implementationWithBlock(unsafeBitCast(replacement, to: AnyObject.self)))
+        installed = true
     }
 }
 

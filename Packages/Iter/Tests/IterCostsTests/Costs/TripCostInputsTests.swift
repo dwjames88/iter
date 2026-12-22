@@ -340,6 +340,29 @@ import IterCosts
         #expect(CostsText.lodgingCaption(nights: bothPriced.nightsWithAStay, unpriced: 0) == "1 night")
     }
 
+    /// Spokane moved to day 0 but left last in the array, and Libby (day 1) a priced Fuel stop. The scheduler drives Logan
+    /// Pass, Whitefish, Spokane, then Libby and Sandpoint; Libby's price is for the legs after it only (6.6), so the drive into Spokane,
+    /// made the day before, takes the trip's price. Read in array order, Spokane came after Libby and took $3.199.
+    @Test func aStopMovedToAnEarlierDayIsInTheSchedulersOrder() {
+        let base = MontanaTrip(overnight: .waypoint)
+        var trip = base.trip
+        trip.stops[4].dayIndex = 0
+        let byDay = [base.start] + [0, 1, 4, 2, 3].map { trip.stops[$0].place }
+        let ids = [base.start.id] + [0, 1, 4, 2, 3].map { trip.stops[$0].id }
+        var legs: [LegKey: Leg] = [:]
+        for index in 0..<5 {
+            legs[LegKey(ids[index], ids[index + 1])] = Leg(from: byDay[index].coordinate, to: byDay[index + 1].coordinate, seconds: 3600,
+                                                           meters: 100_000, isEstimate: false)
+        }
+        let schedule = Scheduler().schedule(trip: trip, start: base.start, windows: [:], legs: legs)
+        let layout = TripDayLayout.make(trip: trip, start: base.start, schedule: schedule, lights: [:], suggestions: [])
+        let libbyPrice = StopPrice(stopID: base.libby.id, name: "Libby", milli: 3199, grade: .regular, setAt: MontanaTrip.typedAt)
+        let inputs = TripCostInputs(layout: layout, trip: trip, vehicle: camry, legStates: ["MT", "MT", "MT", "WA", "MT"],
+                                    stopPrices: [libbyPrice], tripPrice: tripPrice(3098), now: MontanaTrip.now)
+        #expect(TripCostInputs.drives(layout).map(\.toStopID) == Array(ids.dropFirst()))
+        #expect(inputs.prices.map(\.priceMilli) == [3098, 3098, 3098, 3098, 3199] as [Int?])
+    }
+
     @Test func unpricedNightsAreCountedForTheCaption() {
         let long = MontanaTrip(dayCount: 4)
         // "2 nights · 2 unpriced"

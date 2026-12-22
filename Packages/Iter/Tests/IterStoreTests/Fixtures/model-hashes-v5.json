@@ -1,0 +1,318 @@
+{
+  "generatedBy" : "V5FixtureWriter (Tests/IterStoreTests/V5Fixture). Entity data from NSManagedObjectModel.makeManagedObjectModel(for:) over the LIVE IterSchemaV5.models; store metadata read from the fixture store as written and after StoreOpener's first open. Written once, never regenerated.",
+  "schemas" : {
+    "IterSchemaV5" : {
+      "entities" : [
+        {
+          "attributes" : [
+            "deletedAt",
+            "entityID",
+            "entityRaw",
+            "id"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "DeletionRecord",
+          "relationships" : [
+
+          ],
+          "versionHash" : "budXRqAt6XG1nXD72ibteo7KyAMqmtVJjDg3szLNHco=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "createdAt",
+            "id",
+            "isPinned",
+            "kindRaw",
+            "name",
+            "pinnedAt",
+            "sortOrder",
+            "updatedAt"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "FolderRecord",
+          "relationships" : [
+            {
+              "deleteRule" : 1,
+              "destination" : "FolderRecord",
+              "inverse" : "parent",
+              "name" : "children",
+              "toMany" : true
+            },
+            {
+              "deleteRule" : 1,
+              "destination" : "FolderRecord",
+              "inverse" : "children",
+              "name" : "parent",
+              "toMany" : false
+            },
+            {
+              "deleteRule" : 1,
+              "destination" : "PlaceRecord",
+              "inverse" : "folder",
+              "name" : "places",
+              "toMany" : true
+            },
+            {
+              "deleteRule" : 1,
+              "destination" : "TripRecord",
+              "inverse" : "folder",
+              "name" : "trips",
+              "toMany" : true
+            }
+          ],
+          "versionHash" : "eYwwp2noQJ+f2hi3Y+E9QAr+jcJvobzCKKh96kVKi44=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "bestLightRaw",
+            "blurb",
+            "categoryRaw",
+            "citationsJSON",
+            "createdAt",
+            "curatedID",
+            "discoveredAt",
+            "elevationMeters",
+            "externalID",
+            "facing",
+            "horizonJSON",
+            "id",
+            "isPinned",
+            "isSaved",
+            "latitude",
+            "locality",
+            "longitude",
+            "name",
+            "notes",
+            "originRaw",
+            "pinnedAt",
+            "popularity",
+            "sortOrder",
+            "sourcesRaw",
+            "tagsRaw",
+            "timeZoneIdentifier",
+            "updatedAt",
+            "verificationRaw",
+            "walkInMinutes"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "PlaceRecord",
+          "relationships" : [
+            {
+              "deleteRule" : 1,
+              "destination" : "FolderRecord",
+              "inverse" : "places",
+              "name" : "folder",
+              "toMany" : false
+            },
+            {
+              "deleteRule" : 1,
+              "destination" : "StopRecord",
+              "inverse" : "place",
+              "name" : "stops",
+              "toMany" : true
+            }
+          ],
+          "versionHash" : "ZKe+ksCeiE986u3lY3gHfnTXzLsnhTA4LupssSqnblI=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "dayIndex",
+            "driveNote",
+            "dwellMinutes",
+            "fixedArrivalISO",
+            "id",
+            "kindRaw",
+            "note",
+            "sessionRaw",
+            "setUpBufferMinutes",
+            "sortOrder"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "StopRecord",
+          "relationships" : [
+            {
+              "deleteRule" : 1,
+              "destination" : "PlaceRecord",
+              "inverse" : "stops",
+              "name" : "place",
+              "toMany" : false
+            },
+            {
+              "deleteRule" : 1,
+              "destination" : "TripRecord",
+              "inverse" : "stops",
+              "name" : "trip",
+              "toMany" : false
+            }
+          ],
+          "versionHash" : "RPB1+rSazP+5xoJfTpBz9mdXu+pAhUEpMX4DH7lj6ME=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "arrivedAt",
+            "departedForAt",
+            "id",
+            "leftAt",
+            "plannedArrival",
+            "plannedLeaveBy",
+            "runID",
+            "statusRaw",
+            "stopID",
+            "updatedAt"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "StopVisitRecord",
+          "relationships" : [
+
+          ],
+          "versionHash" : "MNTED3NXlT1HFfP8KUqxd0dpH5w6pkODz8xfeAxBwRs=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "id",
+            "lastSentToken",
+            "lastSyncAt",
+            "pairingKeyRef",
+            "peerName"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "SyncPeerRecord",
+          "relationships" : [
+
+          ],
+          "versionHash" : "idj9gliZY0SfIL1VPeQ107bKyftPlAfJR+/gSi8kqfE=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "createdAt",
+            "dayCount",
+            "id",
+            "isPinned",
+            "name",
+            "notes",
+            "pinnedAt",
+            "sortOrder",
+            "startDayISO",
+            "startPlaceID",
+            "timeZonePolicyRaw",
+            "transferTimingsRaw",
+            "updatedAt"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "TripRecord",
+          "relationships" : [
+            {
+              "deleteRule" : 1,
+              "destination" : "FolderRecord",
+              "inverse" : "trips",
+              "name" : "folder",
+              "toMany" : false
+            },
+            {
+              "deleteRule" : 2,
+              "destination" : "StopRecord",
+              "inverse" : "trip",
+              "name" : "stops",
+              "toMany" : true
+            }
+          ],
+          "versionHash" : "1mwB+oOx6BffmyMAOP76dCrD6mh5mQ01OhirMBPag7A=",
+          "versionHashModifier" : null
+        },
+        {
+          "attributes" : [
+            "currentStopID",
+            "endedAt",
+            "id",
+            "startedAt",
+            "stateRaw",
+            "tripID",
+            "updatedAt"
+          ],
+          "managedObjectClassName" : "NSManagedObject",
+          "name" : "TripRunRecord",
+          "relationships" : [
+
+          ],
+          "versionHash" : "zrcKHxmdhdbeT1DiRD77hKXN+Ef/rHTqmVm7Q/VU/vk=",
+          "versionHashModifier" : null
+        }
+      ],
+      "modelVersionIdentifiers" : [
+        "1.0.0"
+      ],
+      "schemaVersion" : "5.0.0",
+      "swiftDataSchemaEntityNames" : [
+        "DeletionRecord",
+        "FolderRecord",
+        "PlaceRecord",
+        "StopRecord",
+        "StopVisitRecord",
+        "SyncPeerRecord",
+        "TripRecord",
+        "TripRunRecord"
+      ]
+    }
+  },
+  "stores" : {
+    "v5" : {
+      "afterOpen" : {
+        "NSStoreModelVersionHashes" : {
+          "DeletionRecord" : "budXRqAt6XG1nXD72ibteo7KyAMqmtVJjDg3szLNHco=",
+          "FolderRecord" : "eYwwp2noQJ+f2hi3Y+E9QAr+jcJvobzCKKh96kVKi44=",
+          "PlaceRecord" : "ZKe+ksCeiE986u3lY3gHfnTXzLsnhTA4LupssSqnblI=",
+          "StopRecord" : "RPB1+rSazP+5xoJfTpBz9mdXu+pAhUEpMX4DH7lj6ME=",
+          "StopVisitRecord" : "MNTED3NXlT1HFfP8KUqxd0dpH5w6pkODz8xfeAxBwRs=",
+          "SyncPeerRecord" : "idj9gliZY0SfIL1VPeQ107bKyftPlAfJR+/gSi8kqfE=",
+          "TripRecord" : "1mwB+oOx6BffmyMAOP76dCrD6mh5mQ01OhirMBPag7A=",
+          "TripRunRecord" : "zrcKHxmdhdbeT1DiRD77hKXN+Ef/rHTqmVm7Q/VU/vk="
+        },
+        "NSStoreModelVersionIdentifiers" : [
+          "5.0.0"
+        ],
+        "NSStoreType" : "SQLite",
+        "otherMetadataKeys" : [
+          "NSPersistenceFrameworkVersion",
+          "NSPersistenceMaximumFrameworkVersion",
+          "NSStoreModelVersionChecksumKey",
+          "NSStoreModelVersionHashesDigest",
+          "NSStoreModelVersionHashesVersion",
+          "NSStoreUUID",
+          "_NSAutoVacuumLevel"
+        ]
+      },
+      "asWritten" : {
+        "NSStoreModelVersionHashes" : {
+          "DeletionRecord" : "budXRqAt6XG1nXD72ibteo7KyAMqmtVJjDg3szLNHco=",
+          "FolderRecord" : "eYwwp2noQJ+f2hi3Y+E9QAr+jcJvobzCKKh96kVKi44=",
+          "PlaceRecord" : "ZKe+ksCeiE986u3lY3gHfnTXzLsnhTA4LupssSqnblI=",
+          "StopRecord" : "RPB1+rSazP+5xoJfTpBz9mdXu+pAhUEpMX4DH7lj6ME=",
+          "StopVisitRecord" : "MNTED3NXlT1HFfP8KUqxd0dpH5w6pkODz8xfeAxBwRs=",
+          "SyncPeerRecord" : "idj9gliZY0SfIL1VPeQ107bKyftPlAfJR+/gSi8kqfE=",
+          "TripRecord" : "1mwB+oOx6BffmyMAOP76dCrD6mh5mQ01OhirMBPag7A=",
+          "TripRunRecord" : "zrcKHxmdhdbeT1DiRD77hKXN+Ef/rHTqmVm7Q/VU/vk="
+        },
+        "NSStoreModelVersionIdentifiers" : [
+          "5.0.0"
+        ],
+        "NSStoreType" : "SQLite",
+        "otherMetadataKeys" : [
+          "NSPersistenceFrameworkVersion",
+          "NSPersistenceMaximumFrameworkVersion",
+          "NSStoreModelVersionChecksumKey",
+          "NSStoreModelVersionHashesDigest",
+          "NSStoreModelVersionHashesVersion",
+          "NSStoreUUID",
+          "_NSAutoVacuumLevel"
+        ]
+      },
+      "writtenSchemaVersion" : "5.0.0"
+    }
+  }
+}

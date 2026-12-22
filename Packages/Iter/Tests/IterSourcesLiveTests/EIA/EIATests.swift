@@ -122,11 +122,11 @@ struct EIARSSTests {
         #expect(try EIAFixture.data("rss-oversized.xml").count == EIAMapping.maxBodyBytes + 1)
     }
 
-    @Test func aWeekIsBelievedFromItsMondayTo35DaysAfter() throws {
+    @Test func aWeekIsBelievedFromItsMondayThroughDay35() throws {
         let file = EIAFixture.rss
         #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2026-12-14T00:00:00Z")).count == 30)
-        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T00:00:00Z")).count == 30)
-        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T00:00:01Z")).isEmpty)
+        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-18T23:59:59Z")).count == 30)   // the last second of day 35
+        #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2027-01-19T00:00:00Z")).isEmpty)
         #expect(try EIAFixture.prices(file, .regular, at: w4ISODate("2026-12-13T23:59:59Z")).isEmpty)
     }
 }
@@ -269,23 +269,44 @@ struct EIAProviderTests {
     /// After the 12-15 release: the week of 12-14 is current.
     static let tuesday = w4ISODate("2026-12-15T16:00:00Z")
 
+    /// The registered descriptor with five minutes for each attempt instead of 20 seconds; everything else as registered, the size
+    /// cap too. The real `SourceHTTP` races every attempt against a real timer of the policy's timeout. Five minutes is far above
+    /// any scheduling delay a loaded machine adds, so that timer does not beat a transport that answers at once. It still bounds a
+    /// stalled attempt: a provider's attempt runs in a task of its own that the test's cancel never reaches, so a test's time
+    /// limit cannot end it, and this timer does, five minutes after the attempt began.
+    static let unhurried: SourceDescriptor = {
+        var descriptor = SourceCatalogue.eiaRetailFuel
+        descriptor.policy.timeout = .seconds(300)
+        return descriptor
+    }()
+
     struct Rig {
         let http = StubHTTPClient()
         let clock: ManualSourceClock
+        let lines = EIALogLines()
+        /// Between the provider and `http` when the rig `holds`: each request waits there until the test releases it. Without
+        /// `holds` it is not in the provider's path and nothing reaches it (its `untilHeld` would wait out the time limit).
+        let gate: EIARequestGate
         let provider: EIAFuelPriceProvider
 
-        init(at now: Date) {
+        init(at now: Date, holds: Bool = false) {
             clock = ManualSourceClock(now: now)
-            provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock)
+            gate = EIARequestGate(answeringFrom: http)
+            let client: any HTTPClient
+            if holds { client = gate } else { client = http }
+            provider = EIAFuelPriceProvider(http: client, cache: InMemoryBlobCache(clock: clock), clock: clock,
+                                            report: { [lines] in lines.append($0) })
         }
     }
 
     @Test func theFetchRuleAtItsBoundaries() {
         let p = EIAFuelPriceProvider(http: StubHTTPClient(), cache: InMemoryBlobCache())
+        #expect(p.descriptor == SourceCatalogue.eiaRetailFuel)                                  // the app's init
+        #expect(Rig(at: Self.tuesday).provider.descriptor == SourceCatalogue.eiaRetailFuel)     // the init with a report
         let monday = EIAFixture.week, failed = Self.tuesday
         #expect(p.shouldFetch(newestWeek: nil, lastFailure: nil, lastOffline: nil, now: failed))
-        #expect(!p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400)))
-        #expect(p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400 + 1)))
+        #expect(!p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400 - 1)))
+        #expect(p.shouldFetch(newestWeek: monday, lastFailure: nil, lastOffline: nil, now: monday.addingTimeInterval(7 * 86_400)))
         #expect(!p.shouldFetch(newestWeek: nil, lastFailure: failed, lastOffline: nil, now: failed.addingTimeInterval(6 * 3600 - 1)))
         #expect(p.shouldFetch(newestWeek: nil, lastFailure: failed, lastOffline: nil, now: failed.addingTimeInterval(6 * 3600)))
         #expect(!p.shouldFetch(newestWeek: nil, lastFailure: nil, lastOffline: failed, now: failed.addingTimeInterval(59)))
@@ -304,14 +325,14 @@ struct EIAProviderTests {
         #expect(r.http.requests.map(\.method) == ["GET"])
     }
 
-    @Test func aWeekIsCurrentUntilSevenDaysAfterItsMonday() async throws {
+    @Test func aNewerWeekIsDueAtMondayMidnightUTC() async throws {
         let r = Rig(at: Self.tuesday)
         r.http.on(urlContaining: EIAFixture.rss, reply: .ok(try EIAFixture.data(EIAFixture.rss)))
         _ = await r.provider.prices(for: .regular)
-        r.clock.set(w4ISODate("2026-12-21T00:00:00Z"))
+        r.clock.set(w4ISODate("2026-12-20T23:59:59Z"))
         #expect(await r.provider.prices(for: .regular).count == 19)
         #expect(r.http.requests.count == 1)
-        r.clock.set(w4ISODate("2026-12-21T00:00:01Z"))
+        r.clock.set(w4ISODate("2026-12-21T00:00:00Z"))
         #expect(await r.provider.prices(for: .regular).count == 19)
         #expect(r.http.requests.count == 2)
     }
@@ -356,27 +377,44 @@ struct EIAProviderTests {
         #expect(r.http.requests.count == 2)
     }
 
-    @Test func twoCallersAtOnceMakeOneAttempt() async throws {
-        let r = Rig(at: Self.tuesday)
-        r.http.on(urlContaining: EIAFixture.rss, reply: .status(503))
-        let provider = r.provider
-        async let regular = provider.prices(for: .regular)
-        async let diesel = provider.prices(for: .diesel)
-        let (a, b) = await (regular, diesel)
-        #expect(a.isEmpty && b.isEmpty && r.http.requests.count == 1)
+    @Test(.timeLimit(.minutes(5))) func twoCallersAtOnceMakeOneAttempt() async throws {
+        // The first caller's request is held, and the week goes stale while it is: a caller that came after the attempt ended
+        // would find no current week and ask again. The second caller reaches the provider before the answer is released, so one
+        // request means it joined the first caller's attempt.
+        let r = Rig(at: Self.tuesday, holds: true)
+        r.http.on(urlContaining: EIAFixture.rss, reply: .ok(try EIAFixture.data(EIAFixture.rss)))
+        let provider = r.provider, gate = r.gate
+        let first = Task { await provider.prices(for: .regular) }
+        await gate.untilHeld()
+        r.clock.set(w4ISODate("2026-12-22T16:00:00Z"))                         // the attempt read the time before it asked
+        let second = Task { await gate.arriveAndAsk(provider, for: .diesel) }
+        await gate.untilArrived()
+        gate.release()
+        let regular = await gate.result(of: first)
+        let diesel = await gate.result(of: second)                             // the diesel figures of the first caller's attempt
+        #expect(regular.count == 19 && diesel.count == 11 && r.http.requests.count == 1)
     }
 
-    @Test func aCallerThatGoesAwayLeavesTheAttemptToFinishAndCount() async throws {
-        let r = Rig(at: Self.tuesday)
+    @Test(.timeLimit(.minutes(5))) func aCallerThatGoesAwayLeavesTheAttemptToFinishAndCount() async throws {
+        // The leaving caller starts the attempt and its request is held; the staying caller joins it; only then does the leaving
+        // caller go away, and only then is the answer released. Had going away cancelled the attempt, its held request would have
+        // gone on cancelled, been answered as a cancelled request is, and left no wait, so the later caller would ask again.
+        let r = Rig(at: Self.tuesday, holds: true)
         r.http.on({ _ in Task.isCancelled }, reply: .error(.cancelled))       // what a request from a cancelled caller would get
         r.http.on(urlContaining: EIAFixture.rss, reply: .status(503))
-        let provider = r.provider
-        let leaving = Task { await provider.prices(for: .regular) }
+        let provider = r.provider, gate = r.gate
+        let leaving = Task { await EIARequestGate.$caller.withValue("leaving") { await provider.prices(for: .regular) } }
+        await gate.untilHeld()
+        let staying = Task { await EIARequestGate.$caller.withValue("staying") { await gate.arriveAndAsk(provider, for: .regular) } }
+        await gate.untilArrived()
         leaving.cancel()
-        let staying = await provider.prices(for: .regular)
-        _ = await leaving.value
+        gate.release()
+        let stayed = await gate.result(of: staying)
+        let left = await gate.result(of: leaving)
         let later = await provider.prices(for: .diesel)                        // the 503 was counted for both grades
-        #expect(staying.isEmpty && later.isEmpty && r.http.requests.count == 1)
+        #expect(gate.callers == ["leaving"])                                   // the one request was the leaving caller's attempt
+        #expect(stayed.isEmpty && left.isEmpty && later.isEmpty && r.http.requests.count == 1)
+        #expect(r.lines.all == ["EIA gas_diesel_rss.xml: HTTP 503"])
     }
 
     @Test func eachRSSGradeIsCurrentOnItsOwn() async throws {
@@ -417,27 +455,136 @@ struct EIAProviderTests {
         #expect(after.count == 19 && r.http.requests.count == 3)
     }
 
-    @Test func aTimeoutStartsTheSixHourWait() async throws {
+    @Test func aTimeoutWaitsAMinute() async throws {
+        // Before or after connecting: the transport throws the same timeout, and no answer arrived.
         let r = Rig(at: Self.tuesday)
         r.http.on(urlContaining: EIAFixture.rss, reply: .error(.timedOut), .ok(try EIAFixture.data(EIAFixture.rss)))
-        _ = await r.provider.prices(for: .regular)
-        r.clock.advance(by: .seconds(60))
-        let later = await r.provider.prices(for: .regular)
-        #expect(later.isEmpty && r.http.requests.count == 1)
+        let timedOut = await r.provider.prices(for: .regular)
+        r.clock.advance(by: .seconds(59))
+        let at59 = await r.provider.prices(for: .regular)
+        #expect(timedOut.isEmpty && at59.isEmpty && r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        let at60 = await r.provider.prices(for: .regular)
+        #expect(at60.count == 19 && r.http.requests.count == 2 && r.lines.all.isEmpty)
     }
 
-    @Test func aBodyOverTheCapIsUnusableAndWaitsSixHours() async throws {
+    @Test func aCancelOfTheAttemptItselfLeavesNoWait() async throws {
+        // Nothing in the provider cancels its attempt today; this pins the branch kept for a caller that will.
+        let r = Rig(at: Self.tuesday)
+        r.http.on({ _ in Task.isCancelled }, reply: .error(.cancelled))       // what a request from a cancelled task gets
+        r.http.on(urlContaining: EIAFixture.rss, reply: .ok(try EIAFixture.data(EIAFixture.rss)))
+        let provider = r.provider
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }                            // cancelled before it asks, so always the same path
+            return await provider.attempt(for: .regular)
+        }.value
+        let next = await provider.prices(for: .regular)                       // at once, no time passed
+        #expect(cancelled.isEmpty && next.count == 19 && r.http.requests.count == 2 && r.lines.all.isEmpty)
+    }
+
+    @Test func aCancelFromTheSystemWaitsAMinute() async throws {
+        // A cancel the provider did not ask for (an authentication challenge the session cancels, a limiter waiter dropped) is
+        // no answer: re-costing on every keystroke while it keeps happening asks at most once a minute.
+        let r = Rig(at: Self.tuesday)
+        r.http.on(urlContaining: EIAFixture.rss, reply: .error(.cancelled))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        r.clock.advance(by: .seconds(59))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        #expect(r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        for _ in 0..<5 { _ = await r.provider.prices(for: .regular) }
+        #expect(r.http.requests.count == 2 && r.lines.all.isEmpty)
+    }
+
+    @Test func aFailureWithNoStatusWaitsAMinuteAndAStatusSixHours() async throws {
+        // `SourceError.wrap` turns a URLError with no HTTP status (a captive portal's certificate failure, -1200) into
+        // `.http(status: -1)`: no answer arrived. A status EIA's server sent is an answer.
+        let r = Rig(at: Self.tuesday)
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: .error(.http(status: -1, excerpt: "-1200")), .status(503), .ok(try EIAFixture.data(EIAFixture.rss)))
+        let noStatus = await r.provider.prices(for: .regular)
+        r.clock.advance(by: .seconds(59))
+        let at59 = await r.provider.prices(for: .regular)
+        #expect(noStatus.isEmpty && at59.isEmpty && r.http.requests.count == 1)
+        r.clock.advance(by: .seconds(1))
+        let at60 = await r.provider.prices(for: .regular)                     // the server answers 503
+        r.clock.advance(by: .seconds(6 * 3600 - 1))
+        let inside = await r.provider.prices(for: .regular)
+        #expect(at60.isEmpty && inside.isEmpty && r.http.requests.count == 2)
+        r.clock.advance(by: .seconds(1))
+        let after = await r.provider.prices(for: .regular)
+        #expect(after.count == 19 && r.http.requests.count == 3)
+        #expect(r.lines.all == ["EIA gas_diesel_rss.xml: no HTTP status, URLError -1200", "EIA gas_diesel_rss.xml: HTTP 503"])
+    }
+
+    @Test func aFailureWithNoStatusIsLoggedOncePerCodePerLaunch() async throws {
+        // A captive portal fails the same way a minute apart: one line per distinct code, not one per attempt. A status the
+        // server sent is logged every time it is the answer.
+        let r = Rig(at: Self.tuesday)
+        func noStatus(_ excerpt: String?) -> StubHTTPClient.Reply { .error(.http(status: -1, excerpt: excerpt)) }
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: noStatus("-1200"), noStatus("-1200"), noStatus("-1202"), noStatus("not a code"), noStatus(nil), .status(503), .status(503))
+        for _ in 0..<5 {                                                      // five failures with no status, a minute apart
+            _ = await r.provider.prices(for: .regular)
+            r.clock.advance(by: .seconds(60))
+        }
+        _ = await r.provider.prices(for: .regular)                            // 503
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // 503 again
+        #expect(r.http.requests.count == 7)
+        #expect(r.lines.all == [
+            "EIA gas_diesel_rss.xml: no HTTP status, URLError -1200",
+            "EIA gas_diesel_rss.xml: no HTTP status, URLError -1202",
+            "EIA gas_diesel_rss.xml: no HTTP status",
+            "EIA gas_diesel_rss.xml: HTTP 503",
+            "EIA gas_diesel_rss.xml: HTTP 503",
+        ])
+    }
+
+    @Test func eachUnusableAnswerLeavesOneLineNamingTheFileAndTheKind() async throws {
+        let r = Rig(at: w4ISODate("2026-12-22T16:00:00Z"))
+        r.http.on(urlContaining: EIAFixture.rss,
+                  reply: .status(503), .ok(try EIAFixture.data("rss-next-week-regular-broken.xml")), .status(429), .error(.timedOut),
+                  .ok(try EIAFixture.data("rss-truncated.xml")))
+        r.http.on(urlContaining: "_epmm_", reply: .ok(try EIAFixture.data("midgrade-truncated.htm")))
+        _ = await r.provider.prices(for: .regular)                            // HTTP 503
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // a 200 whose regular block does not parse; diesel does
+        r.clock.advance(by: .seconds(6 * 3600))
+        _ = await r.provider.prices(for: .regular)                            // 429: an answer, so the 6 hours
+        r.clock.advance(by: .seconds(6 * 3600 - 1))
+        _ = await r.provider.prices(for: .regular)
+        #expect(r.http.requests.count == 3)
+        r.clock.advance(by: .seconds(1))
+        _ = await r.provider.prices(for: .regular)                            // a timeout: no answer, no line
+        r.clock.advance(by: .seconds(60))
+        _ = await r.provider.prices(for: .regular)                            // a 200 cut short: one line for both grades
+        _ = await r.provider.prices(for: .midgrade)                           // a 200 cut short
+        #expect(r.http.requests.count == 6)
+        #expect(r.lines.all == [
+            "EIA gas_diesel_rss.xml: HTTP 503",
+            "EIA gas_diesel_rss.xml: no regular figures parsed",
+            "EIA gas_diesel_rss.xml: rate limited",
+            "EIA gas_diesel_rss.xml: no regular, diesel figures parsed",
+            "EIA pet_pri_gnd_a_epmm_pte_dpgal_w.htm: no midgrade figures parsed",
+        ])
+    }
+
+    @Test(.timeLimit(.minutes(5))) func aBodyOverTheCapIsUnusableAndWaitsSixHours() async throws {
         // Through the real `SourceHTTP` and the registered cap. `RecordingTransport` implements only `data(for:)`, so the layer's
         // own capped default (`HTTPTransport.data(for:maxBodyBytes:)`) refuses the 131,073-byte file with the layer's own error.
+        // Each attempt has five minutes to answer (`unhurried`), so the layer's real timer does not end one before that refusal.
         let oversized = try EIAFixture.data("rss-oversized.xml")
         let clock = ManualSourceClock(now: Self.tuesday)
         let probe = SourceHTTP(transport: RecordingTransport(body: oversized), clock: clock, userAgent: .current, jitter: { 1 })
         await #expect(throws: SourceError.decoding("response body is larger than 131072 bytes")) {
-            _ = try await probe.send(.get(EIAFuelPriceProvider.url(for: .regular), from: SourceCatalogue.eiaRetailFuel))
+            _ = try await probe.send(.get(EIAFuelPriceProvider.url(for: .regular), from: Self.unhurried))
         }
         let transport = RecordingTransport(body: oversized)
         let http = SourceHTTP(transport: transport, clock: clock, userAgent: .current, jitter: { 1 })
-        let provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock)
+        let lines = EIALogLines()
+        let provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock, descriptor: Self.unhurried,
+                                            report: { lines.append($0) })
         let refused = await provider.prices(for: .regular)
         clock.advance(by: .seconds(60))                                       // an unusable answer, not "no answer": no try after a minute
         let atAMinute = await provider.prices(for: .regular)
@@ -447,6 +594,8 @@ struct EIAProviderTests {
         clock.advance(by: .seconds(1))                                        // 6 hours on: one more try, refused again
         let after = await provider.prices(for: .regular)
         #expect(after.isEmpty && transport.requests.count == 2)
+        #expect(lines.all.count == 2 && lines.all.allSatisfy { $0.hasPrefix("EIA gas_diesel_rss.xml: ") })   // one per refusal, by file
+        #expect(transport.requests.allSatisfy { $0.timeoutInterval == Self.unhurried.timeout.timeInterval })   // five minutes each
     }
 
     @Test func anAreaTheNewFileLacksKeepsItsLastFigureAndWeek() async throws {
@@ -477,18 +626,164 @@ struct EIAProviderTests {
         #expect(r.http.requests.map(\.url) == [EIAFuelPriceProvider.url(for: .midgrade), EIAFuelPriceProvider.url(for: .premium)])
     }
 
-    @Test func requestsCarryOnlyTheAppNameAndVersion() async throws {
+    @Test(.timeLimit(.minutes(5))) func requestsCarryOnlyTheAppNameAndVersion() async throws {
         let transport = RecordingTransport(body: try EIAFixture.data(EIAFixture.rss))
         let clock = ManualSourceClock(now: Self.tuesday)
         let http = SourceHTTP(transport: transport, clock: clock, userAgent: .current, jitter: { 1 })
-        let p = await EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock).prices(for: .regular)
+        let provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock, descriptor: Self.unhurried)
+        let p = await provider.prices(for: .regular)                          // five minutes to answer (`unhurried`)
         #expect(p.count == 19)
         let request = try #require(transport.requests.first)
         #expect(transport.requests.count == 1)
+        #expect(request.timeoutInterval == Self.unhurried.timeout.timeInterval)
         #expect(request.httpMethod == "GET" && request.url?.query == nil)
         #expect(request.allHTTPHeaderFields == ["User-Agent": "Iter/\(UserAgent.current.version)"])
         #expect(UserAgent.configuredContact.isEmpty)
         #expect(request.value(forHTTPHeaderField: "User-Agent")?.contains("@") == false)
+    }
+}
+
+/// The lines a provider would log, kept for a test.
+final class EIALogLines: Sendable {
+    private let lines = Mutex<[String]>([])
+
+    var all: [String] { lines.withLock { $0 } }
+
+    func append(_ line: String) { lines.withLock { $0.append(line) } }
+}
+
+/// An `HTTPClient` between a provider and a `StubHTTPClient`: it holds each request until `release()`, then lets the stub answer
+/// it. A request whose task is cancelled, while held or before, goes on to the stub at once (where a route can answer it as
+/// cancelled), and after `release()` nothing is held, so no request through it can hang a test. A test waits for the state it needs
+/// with `untilHeld` and `untilArrived`, never for a clock: each returns once that state has come, or at once when the test is
+/// cancelled (its time limit passed). A test awaits its callers with `result(of:)`, which releases everything held if the test is
+/// cancelled, so every caller ends.
+final class EIARequestGate: HTTPClient {
+    /// The caller a request is asked for, as a test names it. A provider's attempt asks from a task of its own, which takes the
+    /// name of the caller that started it.
+    @TaskLocal static var caller: String = "unnamed"
+
+    private struct State {
+        var released = false
+        var held: [UUID: CheckedContinuation<Void, Never>] = [:]
+        var cancelledHolds: Set<UUID> = []
+        var callers: [String] = []
+        var arrived = 0
+        var watchers: [UUID: Watcher] = [:]
+        var cancelledWatchers: Set<UUID> = []
+    }
+
+    /// A test waiting for `ready(held, arrived)`: the requests held now, and the callers marked as at the provider in all.
+    private struct Watcher {
+        let ready: @Sendable (_ held: Int, _ arrived: Int) -> Bool
+        let continuation: CheckedContinuation<Void, Never>
+    }
+
+    private let stub: StubHTTPClient
+    private let state = Mutex(State())
+
+    init(answeringFrom stub: StubHTTPClient) { self.stub = stub }
+
+    /// The caller each request was asked for, in the order the requests came.
+    var callers: [String] { state.withLock { $0.callers } }
+
+    func send(_ request: SourceRequest) async throws -> SourceResponse {
+        let id = UUID()
+        let caller = Self.caller
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let (goesOn, woken): (Bool, [CheckedContinuation<Void, Never>]) = state.withLock { s in
+                    s.callers.append(caller)
+                    if s.released || s.cancelledHolds.contains(id) { return (true, []) }
+                    s.held[id] = continuation
+                    return (false, Self.readyWatchers(&s))
+                }
+                for watcher in woken { watcher.resume() }
+                if goesOn { continuation.resume() }
+            }
+        } onCancel: {
+            let found: CheckedContinuation<Void, Never>? = state.withLock { s in
+                s.cancelledHolds.insert(id)
+                return s.held.removeValue(forKey: id)
+            }
+            found?.resume()
+        }
+        return try await stub.send(request)
+    }
+
+    /// Lets every held request go on to the stub, and every later one straight through.
+    func release() {
+        let found: [CheckedContinuation<Void, Never>] = state.withLock { s in
+            s.released = true
+            let all = Array(s.held.values)
+            s.held = [:]
+            return all
+        }
+        for continuation in found { continuation.resume() }
+    }
+
+    /// A caller's answer. If the test is cancelled while it waits (its time limit passed), everything held is released, so the
+    /// caller ends and the test goes on to fail on what it reads rather than hang.
+    func result<T: Sendable>(of task: Task<T, Never>) async -> T {
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            release()
+        }
+    }
+
+    /// Marks a caller as at the provider and asks the provider for `grade`, both on the provider's own executor. The ask is a call
+    /// to the actor this already runs on, so it goes on in place, and the provider looks for a read of the file already running
+    /// before its first suspension: nothing else runs on the provider between the mark and that look, so an answer released once
+    /// `untilArrived` has returned cannot end that read before this caller has joined it. Were the ask ever to suspend there, a
+    /// test would see a second request and fail; it could not pass falsely.
+    func arriveAndAsk(_ provider: isolated EIAFuelPriceProvider, for grade: FuelPriceGrade) async -> [FuelPrice] {
+        let woken: [CheckedContinuation<Void, Never>] = state.withLock { s in
+            s.arrived += 1
+            return Self.readyWatchers(&s)
+        }
+        for watcher in woken { watcher.resume() }
+        return await provider.prices(for: grade)
+    }
+
+    /// Returns once `count` requests are held at the same moment, however long the provider takes to ask. Returns at once if the
+    /// test is cancelled.
+    func untilHeld(_ count: Int = 1) async {
+        await until { held, _ in held >= count }
+    }
+
+    /// Returns once `count` callers have been marked as at the provider (`arriveAndAsk`). Returns at once if the test is cancelled.
+    func untilArrived(_ count: Int = 1) async {
+        await until { _, arrived in arrived >= count }
+    }
+
+    private func until(_ ready: @escaping @Sendable (_ held: Int, _ arrived: Int) -> Bool) async {
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let now: Bool = state.withLock { s in
+                    if s.cancelledWatchers.contains(id) || ready(s.held.count, s.arrived) { return true }
+                    s.watchers[id] = Watcher(ready: ready, continuation: continuation)
+                    return false
+                }
+                if now { continuation.resume() }
+            }
+        } onCancel: {
+            let found: CheckedContinuation<Void, Never>? = state.withLock { s in
+                s.cancelledWatchers.insert(id)
+                return s.watchers.removeValue(forKey: id)?.continuation
+            }
+            found?.resume()
+        }
+    }
+
+    /// With the lock held: takes out every watcher whose state has come, to be resumed once the lock is let go. A request held or
+    /// a caller marked is the only change that can make one ready (a cancel or a release only lowers the held count).
+    private static func readyWatchers(_ s: inout State) -> [CheckedContinuation<Void, Never>] {
+        let held = s.held.count, arrived = s.arrived
+        let ready = s.watchers.filter { $0.value.ready(held, arrived) }
+        for id in ready.keys { s.watchers[id] = nil }
+        return ready.values.map(\.continuation)
     }
 }
 

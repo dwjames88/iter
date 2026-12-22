@@ -393,6 +393,7 @@ public final class FindModel {
             raw = list
             refreshRowZones()
             rebuildRows()
+            refreshSelectedCard()
         case .finished(let result):
             raw = result.places
             refreshRowZones()
@@ -405,6 +406,7 @@ public final class FindModel {
             droppedCount = result.dropped.count
             if let failure = result.failure { phase = .failed(failure.description) } else { phase = .finished }
             finishRun()
+            refreshSelectedCard()
         }
     }
 

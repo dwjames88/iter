@@ -17,7 +17,7 @@ swift test -j 2 --filter EPABundleTests
 ```swift
 // Garage/
 struct Vehicle: Hashable, Sendable, Identifiable      // Kind {gas, diesel, hybrid, plugInHybrid, electric}, FuelGrade: String raw values
-enum RefillKind: String { fuel, charge }             // static func of(_ kind: Vehicle.Kind?) -> RefillKind: electric charges, every other kind and no vehicle take fuel (A41)
+enum RefillKind: String { fuel, charge }             // static func of(_ kind: Vehicle.Kind?) -> RefillKind: electric charges, every other kind and no vehicle take fuel
   // id, name, year, make, model, trim, kind, fuelGrade, cityMPG, highwayMPG, combinedMPG (never MPGe),
   // kWhPer100Miles, rangeMiles, tankGallons, epaID (nil = manual vehicle)
 struct EPAEntry: Hashable, Sendable, Identifiable     // one dataset row + year/make/model; func vehicle(id:) -> Vehicle
@@ -41,7 +41,8 @@ struct LegCosts   { tenthsOfMiles, energyTenths, fuelCents, priceMilli }        
 struct DayCosts   { tenthsOfMiles, energyTenths, fuelCents: Int?; nights: Int; lodgingCents: Int?; totalCents: Int? }
 struct TripTotals { tenthsOfMiles, energyTenths, fuelCents: Int?; lodgingCents: Int; unpricedNights: Int; totalCents: Int?; nights: Int }
 // Costs/ again: what Iter's values become (TripCostInputs, ThreeDistances) and what each leg is priced at (FuelPriceResolver)
-struct TripCostInputs { dayCount, calendarNights, nightsWithAStay, daysWithoutStay: [Int], legs: [CostLeg], prices: [LegPrice], lodging: [LodgingCost], vehicle, fuel: FuelSettings, outside: [UUID: Outside],
+// CostsText.drivingTotal(minutes:locale:) "52 h 10 min" and drivingTotalSpoken(minutes:) "52 hours 10 minutes": a sum of driving time, never days (R13-1)
+struct TripCostInputs { dayCount, calendarNights, nightsWithAStay, unpricedNightsWithAStay, stopOrder: [UUID], daysWithoutStay: [Int], legs: [CostLeg], prices: [LegPrice], lodging: [LodgingCost], vehicle, fuel: FuelSettings, outside: [UUID: Outside],
                         stays: [UUID: StayNights]                                // per stay: firstNight, nights, inTrip, cents (the Day panes' shares summed)
                         var summary: TripCostSummary                              // TripCosts.compute on exactly these
                         func legsPriced(onDay:) -> (priced:, of:)
@@ -54,7 +55,7 @@ enum FuelPriceResolver { static func resolve(legEnds:, legStates:, stopOrder:, s
 struct LegPrice { priceMilli: Int?; source: Source {fuelStop, trip, regional, pending, none}; skippedForGrade: [SkippedPrice] }
 struct StopPrice, RegionalAverage, SkippedPrice, SourceLegs; enum EIAArea; enum FuelRegions { static func areas(stateCode:, grade:) -> [EIAArea] }
 enum DistanceUnit { miles, kilometers; init(locale:) }
-enum CostsText { distance(miles:kilometers:unit:), energy, money, price(milli:per:), mpg, customMPG, economy, sourceText(now:), gasPrice(legs), sourceRow, nightsInTrip, eiaCredit, legRanges,
+enum CostsText { distance(miles:kilometers:unit:), energy, money, price(milli:per:), mpg, customMPG, economy, sourceText(now:), sourceParts(now:), gasPrice(legs), sourceRow, nightsInTrip, eiaCredit, legRanges,
                  driveFuel, skippedText, lodgingCaption, legsPriced, threeDistances }  // DESIGN's words; "–" is unknown
 ```
 
