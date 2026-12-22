@@ -180,7 +180,8 @@ extension AppContainer {
             discovery: services.discoveryFactory(), placeSearch: services.placeSearch, geocoder: services.geocoder,
             routing: services.routing, streetLevel: services.streetLevel, magnetic: services.magnetic,
             gridReference: services.gridReference, location: location, keyVault: keys, preferences: preferences,
-            sources: services.sources, regionalPrices: regionalPrices)
+            sources: services.sources, regionalPrices: regionalPrices,
+            costsStore: dataMode == .sample && options.inMemoryStore ? InMemoryCostsStore(now: now) : nil)
         // "Learn From My Library": the profile is summed from the library at search time (cheap), only when the toggle is on.
         let library = built.library
         container.discoveryFactory = { [preferences] in

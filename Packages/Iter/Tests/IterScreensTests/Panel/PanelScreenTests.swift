@@ -603,16 +603,19 @@ import IterUI
         #expect(await f.settleTrip())
         let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
         let lines = TripTimeline.items(day: 3, rows: model.rows, locale: Self.us).map { p(describe($0, zone: PanelFixture.denver)) }
+        // With the container's costs store attached (item 1 of the road-trip hosts) the day starts at its Day start, 8:00 AM, as `DayStartCanyonCountry`
+        // pins it (DESIGN 2.5 acceptance 9): 8:00 + the 2 h 6 min drive = 10:06 AM at Hanksville, where the fuel stop has no fixed time ("about"); its
+        // 20 min stop ends at 10:26 AM; the day's last fixed time, Leave Fuel in Hanksville at 3:28 PM, is unchanged, so the spare is 3:28 - 10:26 = 5 h 02 min.
+        // Before the store was attached the plan ran back from that 3:28 PM: 12:44 PM Leave Delicate Arch, 2:50 PM Park (18 min margin), 3:08 PM Fuel + 20 min.
         #expect(lines.prefix(6) == [
-            "12:44 PM Leave Delicate Arch · Latest time to leave",
+            "8:00 AM Leave Delicate Arch · No fixed arrival",
             "2 h 6 min · 92 mi · Estimated",
-            "2:50 PM Park · 18 min margin",
-            "3:08 PM Fuel in Hanksville · 20 min stop",
-            "3:28 PM Leave Fuel in Hanksville · Latest time to leave",
-            "24 min · 18 mi · Estimated",
+            "10:06 AM Park · arrive about",
+            "about 10:06 AM Fuel in Hanksville",
+            "10:26 AM Spare 5 h 02 min",
+            "3:28 PM Leave Fuel in Hanksville · Fits",
         ], "\(lines)")
-        #expect(!lines.contains { $0.contains("about") || $0.contains("No fixed arrival") })
-        // 2:50 + 18 = 3:08; + 20 min stop = 3:28.
+        #expect(lines.dropFirst(6).first == "24 min · 18 mi · Estimated", "\(lines)")
     }
 
     // MARK: D10, N8: drives still being worked out

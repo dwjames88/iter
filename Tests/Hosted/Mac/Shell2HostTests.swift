@@ -44,4 +44,16 @@ import IterShell
             #expect(!command.isEnabled && command.owner != nil, "\(command.title)")
         }
     }
+
+    @Test func theWindowsCostModelsUndoInThatWindow() async throws {
+        let h = try Window2Harness(CGSize(width: 1280, height: 820), [])
+        #expect(await h.wait { h.shell.models.undoManager != nil }, "the window handed its models its manager when it appeared")
+        let trip = try #require(h.shell.models.library.trips.first)
+        let costs = try #require(h.shell.models.costsModel(for: trip.id), "the sample's container has a costs store")
+        #expect(costs.undoManager === h.window.undoManager && costs.undoManager != nil, "the cost model's manager is the window's own")
+        let manager = try #require(h.window.undoManager)
+        #expect(!manager.canUndo)
+        #expect(costs.setYourPrice("3.25") == .saved)
+        #expect(manager.canUndo, "a cost edit is on this window's Undo")
+    }
 }

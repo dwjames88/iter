@@ -29,6 +29,10 @@ public final class AppNavigator {
     public private(set) var searchHereRequest = 0
     /// Bumped to ask Find to enter Add Spot (drop a pin) mode (⇧⌘N).
     public private(set) var addSpotRequest = 0
+    /// Bumped to ask the trip's Costs bar to come into view and take focus in Your price: a drive's Add Price (tc4b/API.md). The host scrolls to the
+    /// bar, then focuses the field on the next turn of the main actor; `addPriceTrip` is the trip it is for.
+    public private(set) var addPriceRequest = 0
+    public private(set) var addPriceTrip: UUID?
 
     // MARK: The new panel (E13). The old shell never reads these.
 
@@ -36,7 +40,16 @@ public final class AppNavigator {
     public var root: PanelRoot = .home
     /// The levels pushed over `root`, bottom first. Empty is the root itself. The sheet's `NavigationStack(path:)` and the
     /// Mac and iPad sidebar bind to it; Back removes exactly one level and swiping the sheet never touches it.
-    public var path: [PanelRoute] = []
+    public var path: [PanelRoute] = [] {
+        didSet { announceClosedTrip(oldValue) }
+    }
+    /// Told, on the main actor, with the id of the open trip each time it leaves the path (closed, replaced by another trip, or popped by Back).
+    /// The window's models let go of what they held for it.
+    @ObservationIgnored public var tripDidClose: (@MainActor (UUID) -> Void)?
+    private func announceClosedTrip(_ old: [PanelRoute]) {
+        guard let was = PanelPathSplit(old).trip, PanelPathSplit(path).trip != was else { return }
+        tripDidClose?(was)
+    }
     /// The iPhone sheet's height. Launch is medium; the methods below move it by the rules of DESIGN.md 1.2, and the user's own
     /// drag writes it directly and is never overridden afterwards (nothing here sets it except on those events).
     public var detent: PanelDetent = .medium
@@ -71,6 +84,7 @@ public final class AppNavigator {
     public func focusSearch() { route = .find; searchFocusRequest += 1 }
     public func searchHere() { route = .find; searchHereRequest += 1 }
     public func addSpot() { route = .find; addSpotRequest += 1 }
+    public func addPrice(trip: UUID) { addPriceTrip = trip; addPriceRequest += 1 }
 
     // MARK: Panel moves (DESIGN.md 1.2, "How you move" and "Which detent when")
 

@@ -27,6 +27,8 @@ import IterModel
 /// | `-IterInspector YES\|NO` | Mac and iPad: the trip inspector open or closed (`inspector`; nil when absent). |
 /// | `-IterClock 12\|24` | Overrides the clock format for a render (`clock`). |
 /// | `-IterFindQuery <text>` | The rig's existing query switch, read by the panel for Suggestions and Results (`findQuery`). |
+/// | `-IterTripDay <n>` | The day the trip shows when `-IterPanel trip` opens (`tripDay`), 1-based as "Day 2" reads. A day the trip does not have is ignored. |
+/// | `-IterOpenStop <n>` | The card of the trip's nth stop (`openStop`), 1-based as its plate reads, opened with `-IterPanel trip`. Out of range is ignored. |
 /// | `-IterSheet newTrip` | Presents a sheet at launch (`sheet`): New Trip, whose first place is the one `-IterPanel place` opened, else none. An unknown value is ignored. |
 public struct LaunchOptions: Sendable, Equatable {
     /// `-IterShell`. The old shell is the default for the whole of phase 1.
@@ -50,13 +52,17 @@ public struct LaunchOptions: Sendable, Equatable {
     public var findQuery: String?
     /// `-IterSheet`: the sheet the launch presents. Nil when absent or not a value this build knows.
     public var sheet: LaunchSheet?
+    /// `-IterTripDay`: 1-based. Nil when absent, not a number, or under 1.
+    public var tripDay: Int?
+    /// `-IterOpenStop`: 1-based. Nil when absent, not a number, or under 1.
+    public var openStop: Int?
     /// Every argument, for switches a shell adds of its own.
     public var arguments: [String]
 
     public init(inMemoryStore: Bool = false, storePath: String? = nil, sampleData: Bool = false, fixedLocation: Coordinate? = nil,
                 section: String? = nil, seedTrip: Bool = false, shell: ShellChoice = .old, panel: PanelState? = nil,
                 sheetDetent: PanelDetent? = nil, goSample: String? = nil, inspector: Bool? = nil, clock: ClockOverride? = nil,
-                findQuery: String? = nil, sheet: LaunchSheet? = nil, arguments: [String] = []) {
+                findQuery: String? = nil, sheet: LaunchSheet? = nil, tripDay: Int? = nil, openStop: Int? = nil, arguments: [String] = []) {
         self.inMemoryStore = inMemoryStore
         self.storePath = storePath
         self.sampleData = sampleData
@@ -71,6 +77,8 @@ public struct LaunchOptions: Sendable, Equatable {
         self.clock = clock
         self.findQuery = findQuery
         self.sheet = sheet
+        self.tripDay = tripDay
+        self.openStop = openStop
         self.arguments = arguments
     }
 
@@ -103,6 +111,8 @@ public struct LaunchOptions: Sendable, Equatable {
                   clock: value("-IterClock").flatMap(Int.init).flatMap(ClockOverride.init(rawValue:)),
                   findQuery: value("-IterFindQuery").flatMap { $0.isEmpty ? nil : $0 },
                   sheet: value("-IterSheet").flatMap(LaunchSheet.init(launchValue:)),
+                  tripDay: value("-IterTripDay").flatMap(Int.init).flatMap { $0 >= 1 ? $0 : nil },
+                  openStop: value("-IterOpenStop").flatMap(Int.init).flatMap { $0 >= 1 ? $0 : nil },
                   arguments: arguments)
     }
 
