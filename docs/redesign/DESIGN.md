@@ -2713,3 +2713,32 @@ O47 widened: whether Siri may say a booking's confirmation number aloud. V6's fi
 
 **Redrawn**: 19 (Trip Settings, Vehicle and fuel first, with the Fuel range check row). **Drawn**: 21 (the vehicle chooser over Summary, iPhone). **Frames to draw**: unchanged from round 14 less the chooser.
 
+---
+
+## Round 16
+
+22 December 2026, 07:10 UTC. Sources: COORDINATION.md section 9 from 06:42Z to 07:01Z (A47 to A51; A49 withdraws A47's arithmetic, A51 withdraws A50's "Set as Default Vehicle"), briefs-2R/RULINGS.md rulings 1 to 20 (ruling 18 replaces ruling 1's merge order), the scout's list of contradicted lines (briefs-2R/REFRESH.md section 4, as the lead corrected it), and `g21/ALTERNATIVE.md`. What merged since round 15: 204f30fe (round 15) and e75b9619 (the trip-costs team's G11, G19 and G20). Where an earlier ruling says otherwise, this section is the newer one and overrides it. Every section named is corrected in place.
+
+### Decisions
+
+| # | Decision | Reason | Overrides | Where |
+|---|---|---|---|---|
+| R16-1 | **The Garage is Settings', the chooser is the trip's**: `.garage` is a Settings section (iOS) and pane (Mac) in phase 2 and the switch `-IterPanel garage`, never a level of a trip's stack; a trip reaches its vehicles through `.tripVehicle(UUID)`, the chooser. Existing trips' flexible days start at 8:00 AM from TC8's merge (C5), not TC7's | Ruling 4; V6 decision 8 | 2.14's "a level in the trip's stack", E13's `.garage` in the trip's stack, the showing note's "from TC7's merge" | 2.14, 1.6 (E13), round 14's showing list |
+| R16-2 | **The fuel range check is measured first, with two states**: a measured stretch past the range warns where it passes, whatever follows; a loading drive is an estimated one; "· fuel range not checked" appears exactly with the day's "Drives estimated"; a later day of an unvouched stretch whose drives are measured reads "Fuel range not checked · an earlier drive is estimated"; the bound comes from an estimated drive's two coordinates, never its stored metres; a reserve outside 0 to 50 reads as off, the figure kept; "Needs the vehicle's economy" pushes the vehicle form | A48: a loading drive that warns nothing hid a 600 mi day against a range of about 505 | A35's "a drive still loading warns nothing" (never written into DESIGN; withdrawn) | 6.7, 2.13 (Fuel range check) |
+| R16-3 | **The vehicle form**: "Default vehicle" stays a toggle in every state, written on Save; the foot gains "Delete Vehicle" on a saved vehicle only, which does not ask first, closes the form and is one undo step restoring the vehicle with its default flag and place. No "Set as Default Vehicle" button | A51: a button acting at once inside a draft breaks Cancel | A50's "Set as Default Vehicle" (withdrawn) | 2.14 (the form) |
+| R16-4 | **A vehicle of an unknown kind**: "Kind not known to this version" under Fuel; Save off until he picks a kind; it stays chosen on its trip; TC7 lands the kept-and-written-back half with this visible half | A49 (2) | Nothing | 1.7, 2.14 |
+| R16-5 | **A stop dropped into a routed drive** is timed, until both its drives answer, as that drive split where the stop leaves the road plus exactly the find-stops row's detour (`DetourEstimate`, one rule); both halves estimates, never kept for Go; one figure in the row, the confirmation and the timeline. Worked on an invented drive. Open: what the day reads between the first and the second answer | A49 (1); A47's triangle arithmetic was wrong in shape and is withdrawn | Nothing written before | 6.1 (new row); BUILD-PLAN G21, B2-split |
+| R16-6 | **Build plan as ruled**: G11, G19, G20 landed; G15 is `PolylineProjection`; G21 drawn; R part B widened by `GoTripInput.swift` and `GoTripInputBuilder.swift`; K first on `PanelScreenTests.swift`, then J and TL in either order; J's first commit (`Shell2Ready.swift`'s two lines, `.disabled(true)` for unwired commands, `library.undoManager`); the catalogue-in-app test only once the Garage model is on `rebuild`; E2's hosted tests through IterFeatures only; HT; the old helpers' record-on-missing fixed by the Find-race worker's last commit | Rulings 1 to 20; REFRESH.md section 4 | BUILD-PLAN's earlier rows | BUILD-PLAN |
+
+### Open, recorded and not ruled
+
+Carried from round 15, unchanged: the snapshot comparison's 0.5% tolerance; the library's whole-record undo across two Mac windows; `SourceError.wrap` turning an unlisted `URLError` into status −1. New: what a day reads between the first and second answer for a stop split into a routed drive (R16-5).
+
+### Open, for the owner
+
+Carried from round 15, unchanged (O43, O46, O47 with the confirmation number, V6's five questions in 1.7).
+
+### Frames
+
+None changes. Frame 21's note (each row's own Edit, Add Vehicle under the rows) is still true; the vehicle form with Delete Vehicle is not drawn (Frames to draw).
+
