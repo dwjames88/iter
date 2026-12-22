@@ -65,6 +65,8 @@ final class MontanaTrip {
     let record: TripRecord
     let start: Place
     let routing = MontanaRouting()
+    /// A router a test supplies in place of the fixture's (one that waits to be released, say); `model()` takes it when set.
+    var routingOverride: (any RoutingProvider)?
     let sleeper = TestSleeper()
     let conditions = FakeConditions()
     /// Every place by name, the start included.
@@ -112,11 +114,11 @@ final class MontanaTrip {
     /// Every model made is closed when the test ends.
     isolated deinit { for model in made { model.close() } }
 
-    func model(unit: DistanceUnit = .miles) -> BuildModel {
+    func model(unit: DistanceUnit = .miles, legStore: (any PlannedLegStoring)? = nil) -> BuildModel {
         let sleeper = self.sleeper
-        let model = BuildModel(tripID: record.id, library: library, conditions: conditions, packs: nil, routing: routing, now: { montanaNow },
+        let model = BuildModel(tripID: record.id, library: library, conditions: conditions, packs: nil, routing: routingOverride ?? routing, now: { montanaNow },
                                engine: LightEngine(ephemeris: MemoizedEphemeris.shared), timing: BuildTiming(sleep: { try await sleeper.sleep($0) }),
-                               distanceUnit: unit)
+                               legStore: legStore, distanceUnit: unit)
         made.append(model)
         return model
     }
