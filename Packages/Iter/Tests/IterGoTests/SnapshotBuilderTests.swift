@@ -222,7 +222,7 @@ private func snapshot(_ f: FinishedRun, _ run: TripRun, now: Date, bigDrives: Bo
     var origin: Coordinate?
     var facts = GoETAFacts(fetchedAt: RunFixture.h(11.9))
     if bigDrives {
-        let ordered = RunOrder.ordered(f.trip.stops)
+        let ordered = f.trip.stops   // every stop is on day 0, in trip order
         legs[LegKey(f.home.id, ordered[0].id)] = Leg(from: f.home.coordinate, to: ordered[0].place.coordinate, seconds: 41_000, meters: 900_000, isEstimate: false)
         for (a, b) in zip(ordered, ordered.dropFirst()) {
             legs[LegKey(a.id, b.id)] = Leg(from: a.place.coordinate, to: b.place.coordinate, seconds: 33_333, meters: 777_777, isEstimate: false)
