@@ -138,6 +138,7 @@ enum Snapshot {
                 continue
             }
             let result = tolerance.compare(actual, reference)
+            result.reportCount("\(name)-\(appearance.rawValue)")
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("IterSnapshotFailures/\(name)-\(appearance.rawValue)-\(UUID().uuidString.prefix(8))", isDirectory: true)

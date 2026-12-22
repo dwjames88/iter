@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Tolerance comparison of two images. A pixel "differs" when any channel (R, G, B, A, straight 8-bit sRGB) is more
 /// than `channelThreshold` away. The images match when the fraction of differing pixels is at most `maxFraction`.
@@ -56,5 +57,14 @@ struct ImageDiff: Sendable {
         }
         return Result(sizeMismatch: false, differing: differing, total: total, maxChannelDelta: maxDelta,
                       fraction: fraction, passed: fraction <= maxFraction, diffImage: image)
+    }
+}
+
+extension ImageDiff.Result {
+    /// With `ITER_SNAPSHOT_COUNTS=1` every comparison prints how many pixels differed, whether it passed or not (the measurement of
+    /// SNAPSHOT-TOLERANCE.md, kept as a switch): `SNAPSHOT-COUNT <name> <pixels>`.
+    func reportCount(_ name: String) {
+        guard ProcessInfo.processInfo.environment["ITER_SNAPSHOT_COUNTS"] == "1" else { return }
+        print("SNAPSHOT-COUNT \(name) \(sizeMismatch ? "size-mismatch" : String(differing))")
     }
 }

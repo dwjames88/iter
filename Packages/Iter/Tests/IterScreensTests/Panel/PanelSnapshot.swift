@@ -63,6 +63,7 @@ enum PanelSnapshot {
                 continue
             }
             let result = tolerance.compare(actual, reference)
+            result.reportCount("\(name)-\(variant.label)")
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("IterSnapshotFailures/\(name)-\(variant.label)-\(UUID().uuidString.prefix(8))", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
