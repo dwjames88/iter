@@ -1,0 +1,354 @@
+import Foundation
+import Testing
+import IterCosts
+import IterModel
+import IterPlan
+import IterUI
+@testable import IterFeatures
+@testable import IterScreens
+
+// The trip's timeline as the road day reads (DESIGN 4.4, wave 3, worker TL): the mapping from the builder's rows to the kit's rows. Each test
+// reads `TripTimeline.items`, the function `TripView` draws from, on Montana (SAMPLE-DATA section 6) or on a small plan of its own, so a line
+// asserted here is a line drawn. Pure: no router, no clock, no wait (see `TripTimelineMontana.swift`).
+
+private let montana = TimelineMontana()
+private let lines = TimelineLines.lines
+
+private func leaves(_ items: [TimelineItem]) -> [TimelineItem.Leave] {
+    items.compactMap { if case .leave(let leave) = $0.kind { leave } else { nil } }
+}
+
+private func isPark(_ item: TimelineItem) -> Bool { if case .park = item.kind { true } else { false } }
+private func isLeave(_ item: TimelineItem) -> Bool { if case .leave = item.kind { true } else { false } }
+private func isDrive(_ item: TimelineItem) -> Bool { if case .drive = item.kind { true } else { false } }
+private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.kind { true } else { false } }
+
+// MARK: 1. One instant, one row
+
+@Suite("Timeline: one instant, one row (R7-3)") struct TripTimelineOneInstantTests {
+    @Test func saturdayReadsOneRowPerInstant() {
+        // Great Falls at 8:00 AM, Logan Pass about 11:45 AM and left 1:45 PM (120 min there), the lodge about 3:14 PM: no Park row before a stop
+        // with no fixed time, each arrival once.
+        #expect(lines(montana.run().items(day: 0)) == [
+            "8:00 AM Leave Great Falls · Day start",
+            "3 h 45 min · 175.0 mi · Sample",
+            "about 11:45 AM · 1 Logan Pass",
+            "1:45 PM Leave Logan Pass · No fixed arrival",
+            "1 h 29 min · 58.4 mi · Sample",
+            "about 3:14 PM · 2 Lodge at Whitefish Lake",
+        ])
+    }
+
+    @Test func sundayReadsOneRowPerInstantWithNoLeaveRowAfterSandpoint() {
+        // SAMPLE-DATA section 6, frame 15: Sandpoint "about 10:53 AM PDT", no time spent at it, so the drive to Spokane follows its module.
+        #expect(lines(montana.run().items(day: 1)) == [
+            "8:00 AM Leave Lodge at Whitefish Lake · Day start",
+            "1 h 37 min · 89.6 mi · Sample",
+            "about 9:37 AM · 3 Libby",
+            "9:52 AM Leave Libby · No fixed arrival",
+            "2 h 1 min · 105.3 mi · Sample",
+            "about 10:53 AM · 4 Sandpoint",
+            "1 h 25 min · 72.9 mi · Sample",
+            "about 12:18 PM · 5 Spokane",
+        ])
+    }
+
+    @Test func noDriveIntoAFlexibleStopTimedForwardHasAParkRow() {
+        let run = montana.run()
+        for day in 0..<2 { #expect(!run.items(day: day).contains(where: isPark), "day \(day + 1)") }
+    }
+
+    @Test func aStopWithNoTimeSpentAtItIsFollowedByTheNextDriveAndNoLeave() throws {
+        let items = montana.run().items(day: 1)
+        let sandpoint = try #require(items.firstIndex { $0.id == "\(montana.id("Sandpoint"))-stop" })
+        #expect(isDrive(items[sandpoint + 1]), "the Drive row follows its module")
+        #expect(!leaves(items).contains { $0.title == "Leave Sandpoint" })
+        // A stop with time spent at it keeps its Leave row (Libby, 15 min) and so does a long one (Logan Pass, 120 min).
+        #expect(leaves(items).contains { $0.title == "Leave Libby" })
+        #expect(leaves(montana.run().items(day: 0)).contains { $0.title == "Leave Logan Pass" })
+    }
+}
+
+// MARK: 2. The Leave captions and the weekday
+
+@Suite("Timeline: Leave captions and the weekday (E25)") struct TripTimelineCaptionTests {
+    @Test func montanaOpensEachDayOnDayStart() {
+        let run = montana.run()
+        for day in 0..<2 { #expect(leaves(run.items(day: day)).first?.detail == .dayStart, "day \(day + 1)") }
+    }
+
+    @Test func aLeaveThatWaitedForThePreviousStopReadsNoRest() throws {
+        // BuildLeaveCaptionTests' case: a 25 h drive to the lodge arrives at 9:00 AM Sunday, an hour after Sunday's start, so Libby is left on
+        // arrival, at 9:00 AM, with no margin.
+        let m = TimelineMontana(["Lodge at Whitefish Lake", "Libby"])
+        let run = m.run(overrides: ["Great Falls>Lodge at Whitefish Lake": 1500 * 60])
+        let leave = try #require(leaves(run.items(day: 1)).first)
+        #expect(leave.title == "Leave Lodge at Whitefish Lake" && leave.detail == .noRest)
+        #expect(TimelineLines.time(try #require(leave.leaveBy), in: TimelineMontana.denver) == "9:00 AM")
+        // Arriving at 8:00 sharp is not "no rest": the leave is the start.
+        let sharp = m.run(overrides: ["Great Falls>Lodge at Whitefish Lake": 1440 * 60])
+        #expect(leaves(sharp.items(day: 1)).first?.detail == .dayStart)
+    }
+
+    /// BuildLeaveCaptionTests' timed-back case: a hotel reached at 9:00 AM on day 1 (a 25 h drive), then a fuel stop (30 min on, 10 there) and a
+    /// waypoint due at 10:00. From the hotel the run misses it, so it is timed back to a leave-by of 8:34 AM.
+    @Test func aRunTimedBackFromABoundStopReadsItsOwnWordsAndNoCaption() throws {
+        func place(_ name: String, _ latitude: Double) -> Place {
+            Place(name: name, coordinate: Coordinate(latitude: latitude, longitude: -110), timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
+        }
+        func leg(_ a: Place, _ b: Place, minutes: Double) -> Leg { Leg(from: a.coordinate, to: b.coordinate, seconds: minutes * 60, meters: 50_000, isEstimate: false) }
+        let home = place("Home", 40.0)
+        let hotel = Stop(place: place("Hotel", 40.1), dayIndex: 0, session: .night, kind: .lodging)
+        let fuel = Stop(place: place("Fuel", 40.2), dayIndex: 1, session: .goldenMorning, dwellMinutes: 10, kind: .waypoint)
+        let due = Stop(place: place("Due", 40.3), dayIndex: 1, session: .goldenMorning, fixedArrival: LocalTime(hour: 10, minute: 0), kind: .waypoint)
+        let trip = Trip(name: "Timed back", startDay: LocalDay(year: 2027, month: 6, day: 12), dayCount: 2, stops: [hotel, fuel, due], startPlaceID: home.id)
+        let run = TimelineRun(trip, start: home, legs: [LegKey(home.id, hotel.id): leg(home, hotel.place, minutes: 1500),
+                                                        LegKey(hotel.id, fuel.id): leg(hotel.place, fuel.place, minutes: 30),
+                                                        LegKey(fuel.id, due.id): leg(fuel.place, due.place, minutes: 30)],
+                              settings: DaySettings(start: LocalTime(hour: 8, minute: 0)))
+        let day = leaves(run.items(day: 1))
+        #expect(day.map(\.title) == ["Leave Hotel", "Leave Fuel"])
+        // The opener was timed back with a margin: its own words, neither caption. The bound stop's leave carries its fit word.
+        #expect(day[0].detail == .latestTimeToLeave)
+        if case .status? = day[1].detail {} else { Issue.record("a leave into a bound stop reads a fit word, not \(String(describing: day[1].detail))") }
+        #expect(day.allSatisfy { $0.detail != .dayStart && $0.detail != .noRest })
+    }
+
+    @Test func aLeaveOnAnotherDateThanTheDaysCarriesItsWeekday() throws {
+        // A day start of 11:30 PM puts Logan Pass's leave at 5:15 AM on Sunday, on Saturday's timeline.
+        let late = DaySettings(start: LocalTime(hour: 23, minute: 30))
+        let items = montana.run(settings: late).items(day: 0, today: TimelineMontana.firstDay)
+        let day = leaves(items)
+        let saturday = TimelineMontana.firstDay
+        #expect(day.map(\.paneDay) == [saturday, saturday] && day.map(\.today) == [saturday, saturday])
+        let first = try #require(day.first), second = try #require(day.last)
+        #expect(TimelineDay.word(of: try #require(first.leaveBy), in: first.zone, paneDay: saturday, today: saturday, locale: TimelineLines.us) == nil)
+        #expect(TimelineDay.word(of: try #require(second.leaveBy), in: second.zone, paneDay: saturday, today: saturday, locale: TimelineLines.us) == "Sun")
+        // Drawn and spoken alike: the sentence says "5:15 AM Sun".
+        #expect(TimelineLines.plain(second.spoken).hasPrefix("Leave Logan Pass by 5:15 AM Sun."), "\(second.spoken)")
+        #expect(!TimelineLines.plain(first.spoken).contains("Sat") && !TimelineLines.plain(first.spoken).contains("Sun"))
+    }
+}
+
+// MARK: 3. Skipped stops
+
+@Suite("Timeline: skipped stops (E25 g)") struct TripTimelineSkippedTests {
+    private let withKootenai = TimelineMontana(["Logan Pass", "Lodge at Whitefish Lake", "Libby", "Kootenai Falls", "Sandpoint", "Spokane"])
+
+    @Test func kootenaiFallsSkippedBridgesLibbyToSandpointAndKeepsItsRowInItsPlace() {
+        // BuildSkippedStopsTests' trip: one drive Libby to Sandpoint, the skipped row after the Leave row that bridges it, no number, and the
+        // stops after it count only kept stops (Sandpoint is 4).
+        let run = withKootenai.run(skipped: ["Kootenai Falls"])
+        #expect(lines(run.items(day: 1)) == [
+            "8:00 AM Leave Lodge at Whitefish Lake · Day start",
+            "1 h 37 min · 89.6 mi · Sample",
+            "about 9:37 AM · 3 Libby",
+            "9:52 AM Leave Libby · No fixed arrival",
+            "Kootenai Falls · Skipped",
+            "2 h 1 min · 105.3 mi · Sample",
+            "about 10:53 AM · 4 Sandpoint",
+            "1 h 25 min · 72.9 mi · Sample",
+            "about 12:18 PM · 5 Spokane",
+        ])
+    }
+
+    @Test func aSkippedStopIsOneRowAndDoesNotChangeTheLegOrTheNextLeave() throws {
+        let items = withKootenai.run(skipped: ["Kootenai Falls"]).items(day: 1)
+        #expect(items.filter(isSkipped).count == 1 && items.filter(isDrive).count == 3)
+        // The leg bridges it: Libby's Leave is the one Leave of the stretch and no Leave row is made for the skipped stop.
+        #expect(!leaves(items).contains { $0.title == "Leave Kootenai Falls" })
+        let skipped = try #require(items.firstIndex(where: isSkipped)), leave = try #require(items.firstIndex { $0.id.hasSuffix("-leave") && $0.id.hasPrefix("\(withKootenai.id("Sandpoint"))") })
+        #expect(skipped == leave + 1, "after the bridging leg's Leave row")
+    }
+
+    @Test func aSkippedStopThatClosesItsDayIsDrawnInPlaceAfterTheDaysLastStop() {
+        // The lodge skipped: no night ends Saturday; the row stays on Saturday, after Logan Pass's leg, and Sunday's first leave is Logan Pass's.
+        let run = montana.run(overrides: ["Logan Pass>Libby": 2 * 3600], skipped: ["Lodge at Whitefish Lake"])
+        #expect(lines(run.items(day: 0)).suffix(2) == ["about 11:45 AM · 1 Logan Pass", "Lodge at Whitefish Lake · Skipped"])
+        #expect(leaves(run.items(day: 1)).first?.title == "Leave Logan Pass")
+    }
+
+    @Test func aSkippedFirstStopOfTheDayIsBridgedByTheDrivesLeave() {
+        // Logan Pass skipped: the lodge is the trip's first stop, numbered 1, driven to from Great Falls; the skipped row follows that Leave.
+        let run = montana.run(overrides: ["Great Falls>Lodge at Whitefish Lake": 314 * 60], skipped: ["Logan Pass"])
+        #expect(lines(run.items(day: 0)) == [
+            "8:00 AM Leave Great Falls · Day start",
+            "Logan Pass · Skipped",
+            "5 h 14 min · 62.1 mi · Sample",
+            "about 1:14 PM · 1 Lodge at Whitefish Lake",
+        ])
+    }
+}
+
+// MARK: 4. Numbered plates
+
+@Suite("Timeline: numbered plates (R7-4)") struct TripTimelinePlateTests {
+    private func stop(_ name: String, _ run: TimelineRun) throws -> BuildStop {
+        try #require(run.rows.compactMap { if case .stop(let s) = $0.kind, s.name == name { s } else { nil } }.first)
+    }
+
+    @Test func everyStopButTheLodgingShowsItsNumberAndTheKindsSymbolLeadsItsName() throws {
+        let run = montana.run()
+        let numbers = try ["Logan Pass", "Libby", "Sandpoint", "Spokane"].map { TripTimeline.plate(try stop($0, run)) }
+        #expect(numbers.map(\.number) == [1, 3, 4, 5])
+        #expect(numbers.allSatisfy { $0.symbol == StopRole.waypoint.symbol })
+        // The lodging shows a bed and no number.
+        let lodge = TripTimeline.plate(try stop("Lodge at Whitefish Lake", run))
+        #expect(lodge.number == nil && lodge.symbol == "bed.double.fill")
+    }
+
+    @Test func noPlateOrNameDrawsAMapPin() throws {
+        let run = montana.run()
+        for name in ["Logan Pass", "Lodge at Whitefish Lake", "Libby", "Sandpoint", "Spokane"] {
+            let plate = TripTimeline.plate(try stop(name, run))
+            #expect(plate.symbol != "mappin", "\(name)")
+        }
+    }
+
+    @Test func aNumberedStopIsSpokenWithItsNumber() throws {
+        let run = montana.run()
+        let sandpoint = try stop("Sandpoint", run)
+        #expect(TimelineSpeech.stop(number: sandpoint.number, name: sandpoint.name, locale: TimelineLines.us) == "Stop 4, Sandpoint")
+    }
+
+    @Test func aSkippedStopHasNoNumberHereOrOnTheMap() throws {
+        let m = TimelineMontana(["Logan Pass", "Lodge at Whitefish Lake", "Libby", "Kootenai Falls", "Sandpoint", "Spokane"])
+        let run = m.run(skipped: ["Kootenai Falls"])
+        #expect(try stop("Kootenai Falls", run).number == 0)
+        #expect(try stop("Sandpoint", run).number == 4)
+    }
+}
+
+// MARK: 5. Distances in tenths
+
+@MainActor @Suite("Timeline: distances in tenths (RP21)") struct TripTimelineDistanceTests {
+    private func tenths(_ items: [TimelineItem]) -> [Int] {
+        items.compactMap { if case .drive(let d) = $0.kind, case .tenths(let n, .miles) = d.distance { n } else { nil } }
+    }
+
+    @Test func eachDriveRowReadsTheLegsTenthsAndTheDaysAddUpToTheTrip() throws {
+        let run = montana.run()
+        #expect(tenths(run.items(day: 0)) == [1750, 584])
+        #expect(tenths(run.items(day: 1)) == [896, 1053, 729])
+        let days = run.rows.compactMap { row -> BuildDayHeader? in if case .dayHeader(let h) = row.kind { h } else { nil } }
+        #expect(days.map(\.distanceTenths) == [2334, 2678])
+        #expect(BuildRow.distanceTenths(of: run.rows) == 5012 && 2334 + 2678 == 5012)
+        #expect(tenths(run.items(day: 0)).reduce(0, +) == days[0].distanceTenths && tenths(run.items(day: 1)).reduce(0, +) == days[1].distanceTenths)
+    }
+
+    @Test func aKilometerTripReadsKilometersInTenths() {
+        // SAMPLE-DATA's example: 281,635 m is 281.6 km.
+        let run = montana.run(unit: .kilometers)
+        let first = run.items(day: 0).compactMap { item -> TimelineDistance? in if case .drive(let d) = item.kind { d.distance } else { nil } }.first
+        #expect(first == .tenths(2816, .kilometers) && first.map(TimelineLines.words) == "281.6 km")
+    }
+
+    @Test func aDriveWhoseDistanceIsUnknownReadsAsTheRowDoesWhileLoading() throws {
+        // `distanceTenths` is nil only for a drive with no leg; a drive that has a route but no figure says what the row says while it works.
+        var rows = montana.run().rows
+        let at = try #require(rows.firstIndex { $0.drive?.toStopID == montana.id("Sandpoint") })
+        guard case .drive(var d) = rows[at].kind else { Issue.record("a drive row"); return }
+        d.distanceTenths = nil
+        rows[at].kind = .drive(d)
+        let items = TripTimeline.items(day: 1, rows: rows, locale: TimelineLines.us)
+        #expect(lines(items).contains("Working out the drive…"))
+        #expect(!lines(items).contains { $0.hasPrefix("2 h 1 min") })
+    }
+
+    @Test func theHeaderReadsTheTripsTenthsInItsUnit() {
+        func header(_ tenths: Int?, _ unit: DistanceUnit) -> BuildHeader {
+            BuildHeader(name: "Montana Loop", startDay: TimelineMontana.firstDay, endDay: TimelineMontana.firstDay.adding(days: 1), dayCount: 2, stopCount: 5,
+                        drivingShownMinutes: 617, engineDrivingSeconds: 37_000, drivingMeters: 806_603, distanceTenths: tenths, distanceUnit: unit,
+                        drivingIncludesEstimate: false, issueCount: 0, isPinned: false)
+        }
+        let us = TimelineLines.us
+        #expect(TripView.distanceText(header(5012, .miles), isLoadingDrives: false, locale: us) == "501.2 mi")
+        #expect(TripView.distanceText(header(8066, .kilometers), isLoadingDrives: false, locale: us) == "806.6 km")
+        #expect(TripView.distanceText(header(nil, .miles), isLoadingDrives: false, locale: us) == "–")
+        #expect(TripView.distanceText(header(5012, .miles), isLoadingDrives: true, locale: us) == "–")
+    }
+}
+
+// MARK: 6. A row for each drive's lines, carrying the drive's index
+
+@Suite("Timeline: each drive carries its index (R19-11)") struct TripTimelineDriveIndexTests {
+    private func indexes(_ items: [TimelineItem]) -> [(index: Int, id: String)] {
+        items.compactMap {
+            switch $0.kind {
+            case .drive(let d): (d.index, $0.id)
+            case .driveLoading(let index): (index, $0.id)
+            default: nil
+            }
+        }
+    }
+
+    private func check(_ run: TimelineRun, _ name: String) {
+        let order = run.costOrder
+        var seen: [Int] = []
+        for day in 0..<run.stored.dayCount {
+            for (index, id) in indexes(run.items(day: day)) {
+                #expect(order.indices.contains(index) && id == "\(order[index])-drive", "\(name), day \(day + 1): drive \(index) is \(id)")
+                seen.append(index)
+            }
+        }
+        #expect(seen.sorted() == Array(order.indices), "\(name): every drive of the trip once, whichever day shows it")
+    }
+
+    @Test func theIndexOfEveryDriveIsItsPlaceInTheCostInputsOrder() {
+        check(montana.run(), "Montana")
+        check(TimelineMontana(["Logan Pass", "Lodge at Whitefish Lake", "Libby", "Kootenai Falls", "Sandpoint", "Spokane"]).run(skipped: ["Kootenai Falls"]), "Montana, Kootenai skipped")
+        check(TimelineEvening().run(), "the evening-before trip")
+    }
+
+    @Test func aDriveStillBeingWorkedOutHasItsIndexToo() {
+        check(montana.run(loading: true), "Montana, loading")
+    }
+
+    @Test func theLegsSentenceCarriesNoFuel() throws {
+        // A screen passes `fuel:` to the leg's sentence or draws the drive's lines, never both (or the fuel is read twice): this screen draws
+        // neither yet, and the sentence holds no fuel, gallons or price.
+        for day in 0..<2 {
+            for leave in leaves(montana.run().items(day: day)) {
+                let spoken = TimelineLines.plain(leave.spoken).lowercased()
+                #expect(!spoken.contains("fuel") && !spoken.contains("gal") && !spoken.contains("$") && !spoken.contains("dollar"), "\(leave.spoken)")
+            }
+        }
+    }
+}
+
+// MARK: 8. The evening-before drive belongs to the day it is driven on
+
+@Suite("Timeline: the evening-before drive (R19-3)") struct TripTimelineEveningBeforeTests {
+    private let e = TimelineEvening()
+
+    @Test func theDayBeforeEndsWithTheDrivesLeaveDriveAndPark() throws {
+        let items = e.run().items(day: 0)
+        #expect(items.suffix(3).map(\.id) == ["\(e.b.id)-leave", "\(e.b.id)-drive", "\(e.b.id)-park"])
+        guard case .leave(let leave) = items[items.count - 3].kind else { Issue.record("a leave"); return }
+        #expect(leave.title == "Leave A" && leave.detail == .eveningBefore)
+        #expect(leave.leaveBy == TimelineEvening.at(0, 19, 30), "when A's window ends")
+    }
+
+    @Test func theNextDayOpensAtItsFirstStopWithNoDriveInto() throws {
+        let items = e.run().items(day: 1)
+        let first = try #require(items.first)
+        #expect(first.id == "\(e.b.id)-stop", "\(lines(items))")
+        #expect(!items.contains { $0.id.hasPrefix("\(e.b.id)-") && $0.id != "\(e.b.id)-stop" })
+        // Its first leave is the drive on to C, on B's clock.
+        #expect(leaves(items).first?.title == "Leave B")
+    }
+
+    @Test func theTimelineAgreesWithTheDayScheduleFacts() throws {
+        let run = e.run()
+        let day0 = run.items(day: 0), day1 = run.items(day: 1)
+        let facts0 = try #require(e.facts(0)), facts1 = try #require(e.facts(1))
+        // The day's Arrive is the evening drive's park time, its Leave the day's first leave, and the route ends where the drive does.
+        let evening = try #require(day0.compactMap { item -> TimelineItem.Drive? in if case .drive(let d) = item.kind, item.id == "\(e.b.id)-drive" { d } else { nil } }.first)
+        #expect(facts0.arrive == evening.park && facts0.arriveIsAbout && facts0.routeTo == "B")
+        #expect(facts0.leave == leaves(day0).first?.leaveBy)
+        // The next day opens at B and leaves on its first drive after it.
+        #expect(facts1.routeFrom == "B" && facts1.leave == leaves(day1).first?.leaveBy)
+        // Every drive of the trip is on exactly one day's timeline.
+        #expect(day0.filter(isDrive).count + day1.filter(isDrive).count == 3)
+    }
+}

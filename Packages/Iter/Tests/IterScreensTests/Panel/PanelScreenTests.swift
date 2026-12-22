@@ -359,14 +359,14 @@ import IterUI
         let lines = items.map { p(describe($0, zone: zone)) }
         #expect(lines == [
             "6:08 AM Leave Lodging in Moab · Latest time to leave",
-            "38 min · 28 mi · Estimated",
+            "38 min · 27.8 mi · Estimated",
             "6:46 AM Park · 9 min margin",
             "6:55 AM Walk in · 10 min",
             "7:05 AM Set up · 20 min",
             "7:25 AM 6 Sunrise · until 8:07 AM Mesa Arch 82 · Ridge hides the first 9 min",
             "8:07 AM Spare 5 h 50 min",
             "1:57 PM Leave Mesa Arch · Fits",
-            "57 min · 41 mi · Estimated",
+            "57 min · 41.0 mi · Estimated",
             "2:54 PM Park · 10 min margin",
             "3:04 PM Walk in · 50 min",
             "3:54 PM Set up · 20 min",
@@ -422,7 +422,7 @@ import IterUI
         #expect(await f.settleTrip())
         let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
         let h = try #require(model.header)
-        #expect(h.stopCount == 9 && TimeText.roadDistance(meters: h.drivingMeters, locale: Self.us) == "433 mi" && h.drivingIncludesEstimate)
+        #expect(h.stopCount == 9 && TripView.distanceText(h, isLoadingDrives: false, locale: Self.us) == "432.7 mi" && h.drivingIncludesEstimate)
         #expect(model.dayItems.map(\.bestScore) == [68, 79, 82, 81] && model.dayItems.map(\.stopCount) == [2, 3, 2, 2])
         let thursday = try #require(model.rows.compactMap { row -> BuildDayHeader? in if row.day == 2, case .dayHeader(let d) = row.kind { d } else { nil } }.first)
         #expect(p(TimeText.shortDuration(thursday.drivingSeconds, locale: Self.us)) == "1 h 35 min" && NumberText.percent(thursday.moonIllumination ?? -1, locale: Self.us) == "4%")
