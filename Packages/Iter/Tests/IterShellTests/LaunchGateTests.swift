@@ -130,6 +130,38 @@ import IterFeatures
         delay.open()
     }
 
+    @Test func anEventDuringTheOpenGetsTheShellOnceTheOpenEnds() async {
+        let gate = LaunchGate<Shell>()
+        let delay = Release(), hold = Release()
+        gate.start(after: { await delay.wait() }, open: { await hold.wait(); return Shell(id: 5) })
+        let got = Count()
+        let first = Task { @MainActor in
+            let shell = await gate.readyWhenSettled()
+            got.value += 1
+            return shell
+        }
+        let second = Task { @MainActor in await gate.readyWhenSettled() }
+        await Self.settle()
+        #expect(got.value == 0, "the event waits for the open: it is not dropped and not answered early")
+        hold.open()
+        #expect(await first.value == Shell(id: 5))
+        #expect(await second.value == Shell(id: 5), "a second event gets the same shell")
+        #expect(got.value == 1, "handled once")
+        delay.open()
+    }
+
+    @Test func anEventDuringAFailedOpenGetsNothing() async {
+        let gate = LaunchGate<Shell>()
+        let delay = Release(), hold = Release()
+        gate.start(after: { await delay.wait() }, open: { await hold.wait(); throw Boom() })
+        let waiting = Task { @MainActor in await gate.readyWhenSettled() }
+        await Self.settle()
+        hold.open()
+        #expect(await waiting.value == nil, "after a failed open the event is dropped, never answered with a shell")
+        #expect(gate.isSettled)
+        delay.open()
+    }
+
     @Test func theWordsOfTheOpeningPage() {
         #expect(LaunchStatePage.openingTitle == "Opening Your Library")
         #expect(LaunchStatePage().message == nil, "Opening has no body")

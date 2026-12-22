@@ -73,6 +73,21 @@ public final class LaunchGate<Ready> {
         }
     }
 
+    /// True once the open has ended, ready or failed.
+    public var isSettled: Bool {
+        switch phase {
+        case .ready, .failed: true
+        case .starting, .opening: false
+        }
+    }
+
+    /// The shell once the open has ended, waiting for the open if it is still running; nil when it failed. What an event that arrives while
+    /// the library opens (a notification action, a background refresh) asks for: it is handled once, after the open, never dropped for the wait.
+    public func readyWhenSettled() async -> Ready? {
+        await settled()
+        return ready
+    }
+
     /// Returns when the open has ended (ready or failed). For tests and for a caller that must act on the shell.
     public func settled() async { await openTask?.value }
 
