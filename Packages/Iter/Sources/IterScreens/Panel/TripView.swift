@@ -205,16 +205,18 @@ public struct TripView: View {
     }
 
     private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
+        // A day with no Photo stop has neither the light bar nor the Moon (DESIGN 551): the bar marks stop windows and the Moon belongs to it.
+        let hasLight = TripTimeline.hasPhotoStop(day: d.index, rows: model.rows)
         var facts: [FactPairs.Fact] = [
             .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
             .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(d.drivingSeconds, locale: locale)),
         ]
-        if let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
+        if hasLight, let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
         return VStack(alignment: .leading, spacing: 8) {
             Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
                 .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
             FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "day.")
-            lightBar(d)
+            if hasLight { lightBar(d) }
         }
     }
 

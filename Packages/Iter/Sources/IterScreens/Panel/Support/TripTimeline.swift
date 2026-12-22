@@ -249,6 +249,14 @@ enum TripTimeline {
         return d.rule == .flexible && !plansBackward(d)
     }
 
+    /// A day has the light bar and the Moon only when it has a Photo stop: a kept stop of the light kind (DESIGN 551).
+    static func hasPhotoStop(day: Int, rows: [BuildRow]) -> Bool {
+        rows.contains { row in
+            guard row.day == day, case .stop(let s) = row.kind else { return false }
+            return s.kind == .light && !s.isSkipped
+        }
+    }
+
     // MARK: Words
 
     /// What a lodging or waypoint's plate shows and which symbol leads its name (DESIGN 4.4, R7-4): every stop's plate shows its number, as the map's
