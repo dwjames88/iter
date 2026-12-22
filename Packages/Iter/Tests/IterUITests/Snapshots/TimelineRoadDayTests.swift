@@ -270,7 +270,7 @@ import Testing
     }
 
     @Test func platesOfEveryKind() async throws {
-        try await ComponentSnapshot.assertMatches(PlatesOnPanel(), name: "timeline-plates", size: CGSize(width: 402, height: 215), axHeightScale: 2.6)
+        try await ComponentSnapshot.assertMatches(PlatesOnPanel(), name: "timeline-plates", size: CGSize(width: 402, height: Self.canvas(ios: 280, mac: 215)), axHeightScale: 3.2)
     }
 
     private struct PlatesOnPanel: View {
@@ -305,7 +305,16 @@ import Testing
         }
     }
 
-    // MARK: References (Mac)
+    // MARK: References
+
+    /// The canvas of a reference: tall enough for the whole column on each platform (the iOS rows are taller than the Mac's), so nothing is cut off.
+    private static func canvas(ios: CGFloat, mac: CGFloat) -> CGFloat {
+        #if os(iOS)
+        return ios
+        #else
+        return mac
+        #endif
+    }
 
     /// A road day, as wireframe 15 draws Sunday's: Day start, a drive with its lines, a numbered fuel stop, a skipped stop on the dashed
     /// stretch of the leg that bridges it, a drive with two lines, a waypoint and a rest stop with their numbers.
@@ -342,7 +351,7 @@ import Testing
     }
 
     @Test func aRoadDay() async throws {
-        try await ComponentSnapshot.assertMatches(RoadDay(), name: "timeline-road-day", size: CGSize(width: 402, height: 480), axHeightScale: 3.4)
+        try await ComponentSnapshot.assertMatches(RoadDay(), name: "timeline-road-day", size: CGSize(width: 402, height: Self.canvas(ios: 600, mac: 480)), axHeightScale: 3.4)
     }
 
     /// The row with two lines under its drive, on its own.
@@ -363,7 +372,7 @@ import Testing
     }
 
     @Test func aDriveWithTwoLines() async throws {
-        try await ComponentSnapshot.assertMatches(DriveWithTwoLines(), name: "timeline-drive-lines", size: CGSize(width: 402, height: 140), axHeightScale: 3.2)
+        try await ComponentSnapshot.assertMatches(DriveWithTwoLines(), name: "timeline-drive-lines", size: CGSize(width: 402, height: Self.canvas(ios: 195, mac: 140)), axHeightScale: 4.0)
     }
 
     /// The Leave row's captions, one under each: Latest time to leave, Day start, No rest; and a leave on another date than the pane's with its weekday.
@@ -381,6 +390,6 @@ import Testing
     }
 
     @Test func theLeaveCaptionsAndAWeekday() async throws {
-        try await ComponentSnapshot.assertMatches(Captions(), name: "timeline-leave-captions", size: CGSize(width: 402, height: 230), axHeightScale: 3.4)
+        try await ComponentSnapshot.assertMatches(Captions(), name: "timeline-leave-captions", size: CGSize(width: 402, height: Self.canvas(ios: 300, mac: 230)), axHeightScale: 4.0)
     }
 }
