@@ -5,12 +5,16 @@ extension CostsWords {
     /// `VehicleSheet` take every word from here, from `CostsWords`, or from the models, and neither they nor the models hold a literal of
     /// their own. Nested so that no sibling package's extension of `CostsWords` can collide with them. Each is DESIGN's unless it says "ours".
     public enum Garage {
-        /// The screen, a level in the trip's stack (1.3, 2.14), and the Settings pane and section (section 8).
+        /// The screen: a section of Settings on iOS and a pane of Settings on the Mac (2.14, section 8), never a level of a trip's stack.
         public static let title = "Garage"
         /// The form's toggle, and the spoken label of the checkmark on the default vehicle's row (2.14).
         public static let defaultVehicle = "Default vehicle"
         /// A row's swipe action and Control-click item (2.14: "delete by swipe or Control-click"). Its undo name is `deleteVehicle`.
         public static let delete = "Delete"
+        /// The visible button on each row of the trip's vehicle chooser that opens the vehicle's form (2.12); a tap on the row chooses it.
+        public static let edit = "Edit"
+        /// The Edit button as it is spoken, with the vehicle it opens: "Edit 2023 Toyota Camry LE/SE".
+        public static func editSpoken(_ vehicleName: String) -> String { "\(edit) \(vehicleName)" }
         /// The foot's second line, after the credit (frame 18: "EPA file of Nov 20, 2026."), the date in 6.1's Date form (2.14, R11-4).
         public static func epaFileOf(_ date: String) -> String { "EPA file of \(date)." }
 

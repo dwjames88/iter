@@ -227,14 +227,14 @@ import IterCosts
         await ended(backedOut)
         #expect(model.level == .year && model.year == nil && !model.isLoading)
         #expect(model.makes.isEmpty, "the year he backed out of publishes nothing")
-        // Choose a year, then another before the first lands. Whichever read lands first, the older publishes nothing, and the newer is
-        // what he sees.
+        // Choose a year, then another before the first lands: he ends on the later one. The catalogue reads in order, so here the older
+        // read lands first and is replaced either way; that a read he has left publishes nothing is the back-out's check above.
         let older = Task.immediate { await model.choose(year: 2024) }
         let newer = Task.immediate { await model.choose(year: 2022) }
         #expect(model.year == 2022 && model.isLoading)
         await ended(older)
         await ended(newer)
-        #expect(model.year == 2022 && model.makes == ["Other"] && !model.isLoading, "a later choice is never overwritten")
+        #expect(model.year == 2022 && model.makes == ["Other"] && !model.isLoading, "he ends on the later choice")
     }
 
     @Test(.timeLimit(.minutes(5))) func backToALevelUndoesTheChoicesBelowItAndDropsTheirReads() async throws {
@@ -302,7 +302,10 @@ import IterCosts
         #expect(model.years.isEmpty && !model.isLoading)
         #expect(model.failuresLogged == 1)
         await model.open()
-        #expect(model.failure == "Vehicle data could not be read" && model.failuresLogged == 1, "it retries, and logs once")
+        #expect(model.failure == "Vehicle data could not be read" && model.failuresLogged == 1, "a second failure is not logged again")
+        try empty.write("years.json", Data("[2023]".utf8))
+        await model.open()
+        #expect(model.years == [2023] && model.failure == nil && model.failuresLogged == 1, "it retries: the years, once they can be read")
         let manual = model.enterManually()
         manual.name = "Van"
         manual.combined = "18"
