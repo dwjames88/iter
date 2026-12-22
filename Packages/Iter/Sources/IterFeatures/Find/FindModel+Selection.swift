@@ -66,7 +66,7 @@ extension FindModel {
             rowZones[d.id] = PlaceZone(identifier: saved.timeZoneIdentifier, basis: fixed ? .estimate : .library)
             return saved
         }
-        if let p = places[d.id] { return p }
+        if let cached = places[d.id] { return followed(cached, to: d) }
         // The zone of a found place: the one a source stated for it (MapKit's own), else a catalogue place's, else the catalogue places
         // around it when they agree at the instant shown, else the longitude guess, marked as such.
         let zone = rowZones[d.id] ?? PlaceZone.stated(by: d) ?? PlaceZone.resolve(at: d.coordinate.value, name: d.name, instant: zoneInstant ?? now())
@@ -76,6 +76,36 @@ extension FindModel {
         place.createdAt = now()
         places[d.id] = place
         return place
+    }
+
+    /// The row's place, made from the first list that held the row (which can be one source's answer alone), brought up to what the result
+    /// says now: a later list merges another source into the same result, and which source answers first is a race, so a place that kept
+    /// the first list's sources, citations and verification would lose the second source's citation when it is saved. What the result
+    /// states about the place follows it (name, coordinate, kind, elevation, the reason line, sources, citations, verification); the
+    /// place itself stays: its id (so the selection and the pin do not change), the zone (the lookup and `refreshRowZones` keep it), the
+    /// locality, the times it was found and made, and whatever else was set on it since.
+    private func followed(_ cached: Place, to d: DiscoveredPlace) -> Place {
+        let fresh = d.makePlace(timeZoneIdentifier: cached.timeZoneIdentifier, locality: cached.locality, discoveredAt: cached.discoveredAt ?? self.now(),
+                              id: cached.id)
+        var place = cached
+        place.name = fresh.name
+        place.coordinate = fresh.coordinate
+        place.category = fresh.category
+        place.blurb = fresh.blurb
+        place.elevationMeters = fresh.elevationMeters
+        place.sources = fresh.sources
+        place.citations = fresh.citations
+        place.verification = fresh.verification
+        if place != cached { places[d.id] = place }
+        return place
+    }
+
+    /// A list arrived while a result's card was open: the card follows its row, so what it lists, what it says of the sources and what Save
+    /// stores (`card.place`) are the current result's, not the first list's.
+    func refreshSelectedCard() {
+        guard let id = selectedID, let current = card, current.id == id, let d = raw.first(where: { $0.id == id }) else { return }
+        let fresh = discoveredCard(d)
+        if fresh != current { card = fresh }
     }
 
     func discoveredCard(_ d: DiscoveredPlace) -> PlaceCard {
