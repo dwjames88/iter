@@ -2,46 +2,10 @@ import AppKit
 import SwiftUI
 import IterFeatures
 import IterModel
-import IterScreens
+import IterShell
 
-/// What the new Mac window owns once (DESIGN.md 1.1): the panel's models over one navigator, and the one map session. The views read it;
-/// nothing here draws. `-IterShell new` shows `MainWindow2`, which builds one of these from the app's container.
-@MainActor
-final class Shell2 {
-    let models: PanelModels
-    let session = MapSession()
-    var navigator: AppNavigator { models.navigator }
-
-    init(container: AppContainer) {
-        models = PanelModels(container: container, navigator: AppNavigator())
-        applyLaunch(container.options)
-    }
-
-    /// `-IterPanel` and `-IterFindQuery`: the panel's state at launch (a place card is the first saved place). Without `-IterPanel` it
-    /// launches at Home. The Mac has no detent, so `-IterSheetDetent` is not read.
-    private func applyLaunch(_ options: LaunchOptions) {
-        let state = options.panel ?? .home
-        let library = models.library
-        if let query = options.findQuery, [.suggest, .results, .place].contains(state) {
-            models.find.text = query
-            if state != .suggest { models.find.submit() }
-        }
-        navigator.apply(state, hasQuery: options.findQuery != nil,
-                        tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
-                        placeID: library.homePlaces.first?.id)
-    }
-
-    /// The open trip's model: the last trip on the panel's stack.
-    var openTrip: BuildModel? {
-        for route in navigator.path.reversed() {
-            switch route {
-            case .trip(let id), .stop(let id, _): return models.buildModel(for: id)
-            default: continue
-            }
-        }
-        return nil
-    }
-
+/// When the Mac window has what `-IterPanel` asked for, and what the render copy does then (the rig's lines and the smoke run's quit).
+extension Shell2 {
     // MARK: Ready
 
     /// The screen `-IterPanel` asked for has what it draws: the results, the card, the trip's rows.

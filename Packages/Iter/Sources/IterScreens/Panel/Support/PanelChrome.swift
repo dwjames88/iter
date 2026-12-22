@@ -179,13 +179,20 @@ struct PanelCircleButton: View {
     }
 }
 
-/// A round menu button of the panel, drawn like `PanelCircleButton`.
-struct PanelCircleMenu<Content: View>: View {
+/// A round menu button of the panel, drawn like `PanelCircleButton`. Public so a shell that draws its own field (the iPhone sheet's) shows
+/// the same More circle as the Panel's row.
+public struct PanelCircleMenu<Content: View>: View {
     var systemImage: String
     var label: String
     @ViewBuilder var content: Content
 
-    var body: some View {
+    public init(systemImage: String, label: String, @ViewBuilder content: () -> Content) {
+        self.systemImage = systemImage
+        self.label = label
+        self.content = content()
+    }
+
+    public var body: some View {
         Menu { content } label: { Image(systemName: systemImage) }
             .menuStyle(.button).buttonStyle(PanelCircleStyle()).menuIndicator(.hidden)
             .accessibilityLabel(label)

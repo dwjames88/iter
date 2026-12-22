@@ -1,0 +1,70 @@
+import SwiftUI
+import IterFeatures
+import IterModel
+import IterScreens
+
+/// What a window owns once (DESIGN.md 1.1), on the iPhone, the iPad and the Mac alike: the panel's models over one navigator, and the one
+/// map session. The views read it; nothing here draws. `-IterShell new` shows a root that builds one of these from the app's container.
+@MainActor
+public final class Shell2 {
+    public let models: PanelModels
+    public let session = MapSession()
+    public var navigator: AppNavigator { models.navigator }
+
+    public init(container: AppContainer) {
+        models = PanelModels(container: container, navigator: AppNavigator())
+        applyLaunch(container.options)
+    }
+
+    /// `-IterPanel`, `-IterSheetDetent` and `-IterFindQuery`: the panel's state at launch (a place card is the first saved place). Without
+    /// `-IterPanel` it launches at Home, medium (1.2). The Mac has no detent, so it does not read `-IterSheetDetent`.
+    private func applyLaunch(_ options: LaunchOptions) {
+        let state = options.panel ?? .home
+        let library = models.library
+        if let query = options.findQuery, [.suggest, .results, .place].contains(state) {
+            models.find.text = query
+            if state != .suggest { models.find.submit() }
+        }
+        #if os(macOS)
+        let detent: PanelDetent? = nil
+        #else
+        let detent = options.sheetDetent
+        #endif
+        navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
+                        tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
+                        placeID: library.homePlaces.first?.id)
+    }
+
+    /// The open trip's model: the last trip on the panel's stack.
+    public var openTrip: BuildModel? {
+        for route in navigator.path.reversed() {
+            switch route {
+            case .trip(let id), .stop(let id, _): return models.buildModel(for: id)
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// One part of the navigator's path (`PanelPathSplit`) as a binding for a stack: a push or a pop is written back into the whole path,
+    /// and nothing is written when the part did not change.
+    public func levels(_ part: WritableKeyPath<PanelPathSplit, [PanelRoute]>) -> Binding<[PanelRoute]> {
+        Binding(get: { self.navigator.split[keyPath: part] },
+                set: { new in
+                    var split = self.navigator.split
+                    split[keyPath: part] = new
+                    if split.path != self.navigator.path { self.navigator.path = split.path }
+                })
+    }
+}
+
+public extension LaunchOptions {
+    /// `-IterClock 12|24`: the same units, the other clock (the panel's tests do the same). Without the switch, the system's.
+    var clockLocale: Locale {
+        switch clock {
+        case .twelveHour?: Locale(identifier: "en_US")
+        case .twentyFourHour?: Locale(identifier: "en_US@hours=h23")
+        case nil: .autoupdatingCurrent
+        }
+    }
+}
