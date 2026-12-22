@@ -41,4 +41,26 @@ import Testing
         }
         try await Snapshot.assertMatches(Text(verbatim: "Iter"), name: "recorded-here", size: size, referencesIn: dir, records: false)
     }
+
+    /// A recording into a folder the test gives says nothing a script could read as "a reference was recorded unasked"; only a recording
+    /// into the real reference folder (no folder given) does. The first two tests are the rule itself; the third runs the helper.
+    @Test func aFolderGivenByArgumentIsNeverAnnounced() {
+        let folder = URL(fileURLWithPath: "/tmp/IterMissingReference-0000")
+        let url = Snapshot.referenceURL(name: "x", appearance: .light, in: folder)
+        #expect(Snapshot.recordedAnnouncement(url, folder: folder) == nil, "a throw-away folder: no 'Snapshot: recorded' line")
+    }
+
+    @Test func theRealReferenceFolderIsStillAnnounced() {
+        let url = Snapshot.referenceURL(name: "x", appearance: .light, in: nil)
+        #expect(Snapshot.recordedAnnouncement(url, folder: nil) == "Snapshot: recorded \(url.path)")
+    }
+
+    @Test func recordingIntoAGivenFolderPrintsNothingThroughTheHelper() async throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var said: [String] = []
+        try await Snapshot.assertMatches(Text(verbatim: "Iter"), name: "quiet", size: size, referencesIn: dir, records: true, announce: { said.append($0) })
+        #expect(said.isEmpty, "announced: \(said)")
+        #expect(files(in: dir).count == 2, "both appearances were still written: \(files(in: dir))")
+    }
 }

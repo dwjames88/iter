@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import IterScreens
 
-// The Costs references are drawn on the Mac only, until TC8 records the iOS ones: the iOS run of this target would otherwise look for
+// The Costs references are drawn on the Mac only, until the iOS ones are recorded: the iOS run of this target would otherwise look for
 // `…-ios.png` files nobody has recorded. The suite's trait reads this, so every extension of the suite is gated with it.
 #if os(macOS)
 let costsReferencesDrawn = true
@@ -14,7 +14,7 @@ let costsReferencesDrawn = false
 
 /// The Costs references, drawn on the Mac and compared with `Design/snapshots/redesign/costs/` (see `CostsSnapshot`): 440 pt, the
 /// inspector, and 402 and 375 only where wrapping or dropping columns can show there (the captioned pairs, By Leg); the dark ones at 440. Recording is `ITER_COSTS_SNAPSHOT_RECORD=1` with this suite's filter
-/// and nothing wider. TC4a's are the kit's: `FactPairs` with captions and taps (G9), `StatTable`, `InlineValueField`. The later views add
+/// and nothing wider. These are the kit's: `FactPairs` with captions and taps, `StatTable`, `InlineValueField`. The later views add
 /// theirs from their own files (`extension CostsReferenceTests { … }`); the suite is declared here, once.
 /// A host that owns the focus the field is given, as the Costs bar's view owns Your price's.
 private struct FocusedFromOutside: View {
@@ -27,7 +27,7 @@ private struct FocusedFromOutside: View {
 }
 
 @MainActor
-@Suite(.serialized, .enabled(if: costsReferencesDrawn, "The Costs references are Mac-only until TC8"))
+@Suite(.serialized, .enabled(if: costsReferencesDrawn, "The Costs references are Mac-only until the iOS ones are recorded"))
 struct CostsReferenceTests {
     private typealias Fact = FactPairs.Fact
 
@@ -35,10 +35,12 @@ struct CostsReferenceTests {
         Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary)
     }
 
-    // MARK: FactPairs with captions and taps (G9)
+    // MARK: FactPairs with captions and taps
 
     /// DESIGN 2.5 in the kit's own words: the Costs bar's three pairs with captions, with no vehicle (Choose Vehicle is the caption of Fuel,
-    /// a button) and with a leg unpriced, and the Day pane's two rows of four. Built here by hand; the real mapping is TC4b's.
+    /// a button) and with a leg unpriced, and the Day pane's two rows of four. Built here by hand; the real mapping is the Costs bar's. Each row is
+    /// one real sample's figures: Montana; Canyon Country with no vehicle; Montana with its last leg unpriced (its drives routed, so its
+    /// Total "–" carries no "drives estimated"); Montana's day 2.
     private func captioned(tappable: Bool = false) -> some View {
         let tap: ((String) -> Void)? = tappable ? { _ in } : nil
         let none = Fact(CostsWords.fuel, "–", caption: CostsWords.chooseVehicle, captionIsAction: true)
@@ -51,7 +53,7 @@ struct CostsReferenceTests {
                       columns: 3, onCaption: { _ in }, onTap: tap)
             heading("A leg with no price")
             FactPairs([Fact(CostsWords.fuel, "–", caption: "15.7 gal · 4 of 5 legs priced"), Fact(CostsWords.lodging, "$189.00", caption: "1 night"),
-                       Fact(CostsWords.total, "–", caption: CostsWords.drivesEstimated)], columns: 3, onTap: tap)
+                       Fact(CostsWords.total, "–")], columns: 3, onTap: tap)
             heading("Day pane")
             FactPairs([Fact(CostsWords.leave, "8:00 AM"), Fact(CostsWords.arriveAbout, "12:18 PM PDT"), Fact(CostsWords.driving, "5 h 3 min"),
                        Fact(CostsWords.distance, "267.8 mi"), Fact(CostsWords.stops, "3", caption: "1 skipped"), Fact(CostsWords.fuel, "$26.02", caption: "8.4 gal"),
@@ -81,11 +83,16 @@ struct CostsReferenceTests {
         try await CostsSnapshot.assertMatches(captioned(tappable: true).environment(\.iterShowsFocusRing, true), name: "kit-fact-pairs-tappable-focused")
     }
 
-    /// DESIGN 2.3's trip header: Days opens Summary, Dates, Driving and Distance do not. One row holding both kinds.
+    /// DESIGN 2.3's trip header: Days opens Summary, Dates, Driving and Distance do not. One row holding both kinds, on ONE sample whose
+    /// figures agree with each other: Montana (SAMPLE-DATA 6), its dates and days from the sample, its driving and distance from the
+    /// trip-cost model on it, "Jun 12 – 13 · 2 · 10 h 17 min · 501.2 mi".
     private func header(tappable: Bool) -> some View {
         let tap: ((String) -> Void)? = tappable ? { _ in } : nil
-        return FactPairs([Fact("Dates", "Dec 8 – 11", isTappable: false), Fact("Days", "5"), Fact(CostsWords.driving, "10 h 17 min", isTappable: false),
-                          Fact(CostsWords.distance, "501.2 mi", isTappable: false)], columns: 4, onTap: tap)
+        let montana = CostsPreviewValues.montana, locale = CostsPreviewValues.locale, totals = montana.summary!.totals
+        let dates = TimeText.dateRange(from: montana.schedule.first!.date, to: montana.schedule.last!.date, today: montana.today, locale: locale)
+        return FactPairs([Fact("Dates", dates, isTappable: false), Fact("Days", montana.days.count.formatted(.number.locale(locale))),
+                          Fact(CostsWords.driving, totals.driving, isTappable: false), Fact(CostsWords.distance, totals.distance, isTappable: false)],
+                         columns: 4, onTap: tap)
     }
 
     /// A row of tappable and plain pairs: every label on one line and every value on one line, tappable or not.
@@ -153,6 +160,8 @@ struct CostsReferenceTests {
         try await CostsSnapshot.assertMatches(field(InlineValueFieldSamples.typed, averages: true), name: "inline-field-typed", variants: [.dark])
     }
 
+    /// What the image shows: the STORED price ("$3.199", entered Jun 11) kept on show after a refused entry, under the model's sentence;
+    /// DESIGN 4.6 leaves the old value after a refusal and the field drops the refused text.
     @Test func inlineFieldInvalid() async throws {
         let invalid = field(InlineValueFieldSamples.typed, averages: true, error: InlineValueFieldSamples.refused)
         try await CostsSnapshot.assertMatches(invalid, name: "inline-field-invalid")

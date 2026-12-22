@@ -17,7 +17,7 @@ import IterModel
         #expect(logan.values?.role == .sight)
         logan.setRole(.food)
         #expect(logan.values?.role == .food && h.stop(h.logan)?.dwellMinutes == 45 && h.stop(h.logan)?.kind == .waypoint)
-        #expect(h.undo.undoActionName == "Change Stop Type")
+        #expect(h.undo.undoActionName == "Change Kind")
         // One step: the role and the dwell together.
         h.undo.undo()
         #expect(logan.values?.role == .sight && h.stop(h.logan)?.dwellMinutes == 60)
@@ -131,8 +131,8 @@ import IterModel
         #expect(try h.road(h.sandpoint).values?.threeDistances == "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls")
     }
 
-    /// Fuel and Charge against the trip's vehicle (`RefillKind.of`): Price here only at a Fuel stop of a trip whose vehicle takes
-    /// fuel, never at Charge; with no vehicle Choose Vehicle at either, and no line; a role that does not refill the vehicle says so.
+    /// Fuel and Charge against the trip's vehicle (`RefillKind.of`): Price here only at a Fuel stop of a trip that is not electric,
+    /// never at Charge; with no vehicle Choose Vehicle at either, and no line; a role that does not refill the vehicle says so.
     @Test func fuelAndChargeAgainstTheTripsVehicle() throws {
         let leaf = Vehicle(name: "2024 Nissan Leaf", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 30)
         let note = "Does not count as a refill for this trip's vehicle"
@@ -153,9 +153,9 @@ import IterModel
         let evFuel = try libby(.fuel, [leaf]), evCharge = try libby(.charge, [leaf])
         #expect(evFuel.priceHere == nil && !evFuel.showsChooseVehicle && evFuel.refillNote == note)
         #expect(evCharge.priceHere == nil && !evCharge.showsChooseVehicle && evCharge.refillNote == nil)
-        // No vehicle: Choose Vehicle at both, no field and no line (never `RefillKind.of(nil)` here).
+        // No vehicle: Choose Vehicle at both and no line (never `RefillKind.of(nil)` for the line); the field at Fuel, with no grade.
         let noneFuel = try libby(.fuel, []), noneCharge = try libby(.charge, [])
-        #expect(noneFuel.priceHere == nil && noneFuel.showsChooseVehicle && noneFuel.refillNote == nil)
+        #expect(noneFuel.priceHere?.label == "Price here" && noneFuel.showsChooseVehicle && noneFuel.refillNote == nil)
         #expect(noneCharge.priceHere == nil && noneCharge.showsChooseVehicle && noneCharge.refillNote == nil)
         // Any other role: none of the three.
         let rest = try libby(.rest, [])
@@ -182,7 +182,7 @@ import IterModel
         #expect(libby.setPriceHere("3.199") == .saved)
         libby.setRole(.charge)
         #expect(h.store.stopCosts(h.libby).role == .charge && h.store.stopCosts(h.libby).fuelPrice == nil)
-        #expect(h.undo.undoActionName == "Change Stop Type")
+        #expect(h.undo.undoActionName == "Change Kind")
         h.undo.undo()
         #expect(h.store.stopCosts(h.libby).role == .fuel && h.store.stopCosts(h.libby).fuelPrice?.milli == 3199)
         #expect(h.stop(h.libby)?.dwellMinutes == 15 && libby.values?.priceHere?.text == "$3.199")
@@ -243,16 +243,15 @@ import IterModel
     }
 
     /// Where the field is not shown nothing is written or cleared, whatever the text, with no step and no message: at a Charge stop, at a
-    /// Fuel stop of an electric trip or of a trip with no vehicle, and at a stop that keeps a price under another role, where emptying
-    /// the field or its Clear must not clear the kept price.
+    /// Fuel stop of an electric trip, and at a stop that keeps a price under another role, where emptying the field or its Clear must not
+    /// clear the kept price.
     @Test func whereTheFieldIsHiddenNothingIsWrittenOrCleared() throws {
         let leaf = Vehicle(name: "2024 Nissan Leaf", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 30)
         let charge = try CostsSettingsHarness { seed, montana in seed.stops[montana.stopIDs[2]]?.role = .charge }
         let electric = try CostsSettingsHarness { seed, _ in
             seed.vehicles = [GarageVehicle(vehicle: leaf, isDefault: true, createdAt: .distantPast, updatedAt: .distantPast)]
         }
-        let none = try CostsSettingsHarness { seed, _ in seed.vehicles = [] }
-        for (h, name) in [(charge, "Charge"), (electric, "electric"), (none, "no vehicle")] {
+        for (h, name) in [(charge, "Charge"), (electric, "electric")] {
             let libby = try h.road(h.libby)
             #expect(libby.setPriceHere("3.199") == .saved && libby.setPriceHere("35") == .saved, "\(name)")
             #expect(h.store.stopCosts(h.libby).fuelPrice == nil && h.store.revision == 0 && !h.undo.canUndo, "\(name)")
@@ -266,7 +265,69 @@ import IterModel
         #expect(libby.setPriceHere("") == .saved && libby.setPriceHere("3.299") == .saved)
         libby.clearPriceHere()
         #expect(h.store.stopCosts(h.libby).fuelPrice?.milli == 3199 && h.store.revision == revision)
-        #expect(h.undo.undoActionName == "Change Stop Type")
+        #expect(h.undo.undoActionName == "Change Kind")
+    }
+
+    /// With no vehicle yet, a Fuel stop takes its price: the field reads "Price here", per gallon, with no grade, beside Choose Vehicle,
+    /// and the price is recorded with no grade, so the vehicle chosen later is priced from it. It prices nothing until then, so its
+    /// caption stays the empty field's. It is seen and cleared at its stop.
+    @Test func withNoVehicleAFuelStopTakesItsPriceWithNoGrade() throws {
+        let h = try CostsSettingsHarness { seed, _ in seed.vehicles = [] }
+        let libby = try h.road(h.libby)
+        let empty = try #require(libby.values?.priceHere)
+        #expect(empty.label == "Price here" && empty.unit == "per gallon" && empty.text == nil)
+        #expect(empty.spokenValue == "none entered, per gallon")
+        #expect(libby.values?.showsChooseVehicle == true && libby.values?.refillNote == nil)
+        #expect(libby.setPriceHere("3.199") == .saved)
+        #expect(h.store.stopCosts(h.libby).fuelPrice == TypedPrice(milli: 3199, setAt: h.montana.typedAt, grade: nil))
+        #expect(libby.values?.priceHere?.text == "$3.199" && libby.values?.priceHere?.gradeNote == nil)
+        #expect(libby.values?.priceHere?.caption == "Prices every leg from here to your next priced fuel stop")
+        #expect(h.undo.undoActionName == "Change Price Here")
+        // The Camry chosen afterwards: the two drives after Libby take its $3.199, as when it was typed for Regular.
+        let camry = h.montana.seed.vehicles[0].vehicle
+        h.act { h.store.saveVehicle(camry, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: h.undo) }
+        h.costs.refresh()
+        #expect(h.costs.bar?.fuel.value == "$49.21" && libby.values?.priceHere?.label == "Regular")
+        libby.clearPriceHere()
+        #expect(h.store.stopCosts(h.libby).fuelPrice == nil && h.costs.bar?.fuel.value == "$48.64")
+    }
+
+    /// One rule offers Price here, in the road section and in Go's Fuel module alike (`StopRoadModel.offersPriceHere(for:)`): at a Fuel
+    /// stop of a trip with no vehicle, a gas one or a plug-in hybrid, never an electric one, and never at a Charge stop. Go shows the
+    /// field the road section builds, or none, with Choose Vehicle beside it while there is no vehicle.
+    @Test func goAndTheRoadSectionOfferPriceHereAlike() throws {
+        let camry = CostsPreviewData.montana().seed.vehicles[0].vehicle
+        let prius = Vehicle(name: "2024 Toyota Prius Prime", kind: .plugInHybrid, fuelGrade: .regular, combinedMPG: 52, kWhPer100Miles: 26)
+        let ev = Vehicle(name: "Test EV", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 25.0)
+        for (vehicle, offered) in [(nil, true), (camry, true), (prius, true), (ev, false)] as [(Vehicle?, Bool)] {
+            for role in [StopRole.fuel, .charge] {
+                let h = try CostsSettingsHarness { seed, montana in
+                    seed.vehicles = vehicle.map {
+                        [GarageVehicle(vehicle: $0, isDefault: true, createdAt: montana.now, updatedAt: montana.now)]
+                    } ?? []
+                    seed.stops[montana.stopIDs[2]]?.role = role
+                }
+                let field = try h.road(h.libby).values?.priceHere
+                let go = try #require(h.costs.fuel(forDriveAt: 3, priceHere: field))
+                let name = "\(vehicle?.name ?? "no vehicle"), \(role)"
+                #expect((field != nil) == (offered && role == .fuel) && go.priceHere == field, "\(name)")
+                #expect(go.showsChooseVehicle == (vehicle == nil), "\(name)")
+            }
+        }
+    }
+
+    /// A skipped Fuel stop prices nothing: he will not buy there, so the legs after it take the next price in 6.6's order, and unskipped
+    /// they are priced from it again. Its price is kept. Skipping is "Skip Stop" and unskipping "Unskip Stop".
+    @Test func aSkippedFuelStopPricesNothing() throws {
+        let h = try CostsSettingsHarness()
+        let libby = try h.road(h.libby)
+        #expect(libby.setPriceHere("3.199") == .saved)
+        #expect(h.costs.bar?.fuel.value == "$49.21")
+        libby.setSkipped(true)
+        #expect(h.costs.bar?.fuel.value == "$48.64" && h.costs.prices.allSatisfy { $0.priceMilli == 3098 })
+        #expect(h.store.stopCosts(h.libby).fuelPrice?.milli == 3199 && h.undo.undoActionName == "Skip Stop")
+        libby.setSkipped(false)
+        #expect(h.costs.bar?.fuel.value == "$49.21" && h.undo.undoActionName == "Unskip Stop")
     }
 
     @Test func aKindChangedElsewhereWinsOverTheStoredRole() throws {

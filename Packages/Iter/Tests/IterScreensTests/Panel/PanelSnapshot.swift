@@ -63,6 +63,7 @@ enum PanelSnapshot {
                 continue
             }
             let result = tolerance.compare(actual, reference)
+            result.reportCount("\(name)-\(variant.label)")
             // ITER_SNAPSHOT_REPORT=1 prints the measured difference of every reference, passed or not: how far from the tolerance each one is.
             if ProcessInfo.processInfo.environment["ITER_SNAPSHOT_REPORT"] != nil { print("snapshot-diff \(name)-\(variant.label): \(result.summary)") }
             if result.passed { continue }

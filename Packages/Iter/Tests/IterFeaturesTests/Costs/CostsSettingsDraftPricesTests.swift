@@ -44,7 +44,8 @@ import IterModel
     }
 
     /// The accepted limit, named so nobody takes it for a bug: with live averages the model asks only for the saved trip's
-    /// grade, so a grade chosen in the draft reads as still being found (no row, no last-price offer) until Done, when it is asked.
+    /// grade, so a grade chosen in the draft reads as still being found ("Finding the regional price…", no last-price offer) until Done,
+    /// when it is asked.
     @Test(.timeLimit(.minutes(5))) func aDraftGradeTheModelWasNeverAskedForReadsAsFindingUntilDone() async throws {
         let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098), CostsModelFixture.weekOfJune7(3598, grade: .premium)])
         let h = try CostsSettingsHarness(regional: .live(prices)) { seed, _ in seed.lastPrices = LastPrices(gasMilli: 3150) }
@@ -55,7 +56,7 @@ import IterModel
         let settings = try h.settings()
         #expect(settings.values.regionalRows == ["EIA Rocky Mountain average, week of Jun 7"])
         settings.setFuelGrade(.premium)
-        #expect(settings.values.regionalRows.isEmpty && settings.values.yourPrice.suggestion == nil)
+        #expect(settings.values.regionalRows == ["Finding the regional price…"] && settings.values.yourPrice.suggestion == nil)
         #expect(prices.calls == [.regular])
         settings.done()
         // Done refreshes the trip's cost model in the same turn (`TripSettingsModel.done`), and that recompute asks for the new grade.
@@ -64,6 +65,25 @@ import IterModel
         #expect(h.costs.bar?.fuel.value == "$56.49")
         #expect(prices.calls == [.regular, .premium])
         #expect(settings.values.regionalRows == ["EIA Rocky Mountain average, week of Jun 7"])
+        h.costs.close()
+    }
+
+    /// While the trip's average is being found, the sheet says so as the Costs bar does: its Regional averages row reads "Finding the
+    /// regional price…" and no last price is offered, so he does not type over an average a moment away. Once it is found, the row names
+    /// its week, and still nothing is offered.
+    @Test(.timeLimit(.minutes(5))) func whileTheAverageIsBeingFoundTheSheetSaysSo() async throws {
+        let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)], holds: true)
+        let h = try CostsSettingsHarness(regional: .live(prices)) { seed, _ in seed.lastPrices = LastPrices(gasMilli: 3150) }
+        h.costs.open()
+        let question = try #require(h.costs.fetchTask)
+        await prices.untilHeld()
+        let settings = try h.settings()
+        #expect(h.costs.bar?.gasLine?.value == "Finding the regional price…")
+        #expect(settings.values.regionalRows == ["Finding the regional price…"] && settings.values.yourPrice.suggestion == nil)
+        prices.release()
+        await costsAwaitQuestion(question)
+        #expect(settings.values.regionalRows == ["EIA Rocky Mountain average, week of Jun 7"])
+        #expect(settings.values.yourPrice.suggestion == nil)
         h.costs.close()
     }
 

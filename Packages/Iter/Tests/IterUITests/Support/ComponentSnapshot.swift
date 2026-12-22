@@ -73,6 +73,7 @@ enum ComponentSnapshot {
                 continue
             }
             let result = tolerance.compare(actual, reference)
+            result.reportCount("\(name)-\(variant.name)")
             if result.passed { continue }
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("IterSnapshotFailures/\(name)-\(variant.name)-\(UUID().uuidString.prefix(8))", isDirectory: true)

@@ -92,6 +92,7 @@ extension CostsWords {
     public static let kindRow = "Kind"
 
     public static let skipStop = "Skip Stop"
+    public static let unskipStop = "Unskip Stop"
     public static let changePriceHere = "Change Price Here"
 
     // MARK: Stay (2.4, 2b)

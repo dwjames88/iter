@@ -54,35 +54,38 @@ public final class StopRoadModel {
                               refillNote: Self.refillsNothing(role, for: vehicle) ? CostsText.notARefill : nil)
     }
 
-    /// The role, the kind the scheduler reads, and the dwell as one step (2.4): the dwell takes the new role's default when it still
-    /// equals the old role's, and a Waypoint's is 0 whatever it was, because it is locked there. A stop that becomes Charge holds no typed
-    /// price: the store keeps that rule on every write, so the price goes in this same step and one Undo brings back the role and price.
+    /// The role, the kind the scheduler reads, and the dwell as one step named "Change Kind", the house's name for a change of kind
+    /// (`StoreActionNames`), whichever of them is written, as the trip builder's Kind menu names it (2.4). The dwell takes the new role's
+    /// default when it still equals the old role's, and a Waypoint's is 0 whatever it was, because it is locked there. A stop that
+    /// becomes Charge holds no typed price: the store keeps that rule on every write, so the price goes in this same step and one Undo
+    /// brings back the role and price.
     public func setRole(_ role: StopRole) {
         guard let current = values?.role, role != current,
               let record = library.trips.trip(id: tripID)?.orderedStops.first(where: { $0.id == stopID }) else { return }
         let resetsDwell = role.isDwellLocked || record.dwellMinutes == Self.storedDwell(current)
-        costsUndoStep(on: undoManager) {
+        let name = StoreActionNames.english(.setStopKind)
+        costsUndoStep(on: undoManager, library: library, named: name) {
             library.trips.setKind(record, to: role.stopKind)
             if resetsDwell { library.trips.setDwell(record, minutes: Self.storedDwell(role)) }
-            // Written last, so the step carries this name and not the library's.
-            store.setStopCosts(updated { $0.role = role }, for: stopID, actionName: StoreActionNames.english(.setStopKind),
-                               undoManager: undoManager)
+            store.setStopCosts(updated { $0.role = role }, for: stopID, actionName: name, undoManager: undoManager)
         }
         costs.refresh()
     }
 
-    /// Skip this stop: stored and shown here; the schedule does not read it yet.
+    /// Skip this stop: stored and shown here; the schedule does not read it yet. A skipped stop prices no leg. Named "Skip Stop", and
+    /// "Unskip Stop" back.
     public func setSkipped(_ skipped: Bool) {
-        edit(CostsWords.skipStop) { $0.isSkipped = skipped }
+        edit(skipped ? CostsWords.skipStop : CostsWords.unskipStop) { $0.isSkipped = skipped }
     }
 
-    /// Price here, recorded with the grade the trip is costed at. A value outside $0.500 to $20.000 keeps the old one (4.6). An emptied
-    /// field clears the price, as its Clear button does (every price field: an empty entry clears). While the field is not shown (the
-    /// stop is gone, its role is not Fuel, or the trip's vehicle does not take fuel) nothing is written or cleared, whatever the text, and
-    /// the result is `.saved`, so the field, which is going too, shows no message: no price is ever typed at a Charge stop, and a price
-    /// kept under another role stays as it is.
+    /// Price here, recorded with the grade the trip is costed at, or with none when the trip has no vehicle yet, so the vehicle chosen
+    /// later is priced from it whatever its grade. A value outside $0.500 to $20.000 keeps the old one (4.6). An emptied field clears the
+    /// price, as its Clear button does (every price field: an empty entry clears). While the field is not shown (the stop is gone, its
+    /// role is not Fuel, or the trip is electric) nothing is written or cleared, whatever the text, and the result is `.saved`, so the
+    /// field, which is going too, shows no message: no price is ever typed at a Charge stop, and a price kept under another role stays as
+    /// it is.
     public func setPriceHere(_ text: String) -> PriceEntryResult {
-        guard values?.priceHere != nil, let grade = gasGrade else { return .saved }
+        guard values?.priceHere != nil else { return .saved }
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
             clearPriceHere()
             return .saved
@@ -90,7 +93,7 @@ public final class StopRoadModel {
         switch PriceInput.parse(text, unit: .gallons, locale: locale) {
         case .failure(let error): return .invalid(error.message)
         case .success(let milli):
-            let typed = TypedPrice(milli: milli, setAt: now(), grade: grade)
+            let typed = TypedPrice(milli: milli, setAt: now(), grade: gasGrade)
             edit(CostsWords.changePriceHere) { $0.fuelPrice = typed }
             return .saved
         }
@@ -119,11 +122,15 @@ public final class StopRoadModel {
         return fields
     }
 
-    /// The grade the trip is costed at, for a vehicle that takes fuel (`RefillKind.of(vehicle.kind) == .fuel`, never `of(nil)`); nil with
-    /// no vehicle, whose grade is unknown, and for an electric vehicle, whose costs never take a pump price.
+    /// Price here is offered at a Fuel stop of any trip that is not electric, with no vehicle yet too (per gallon, no grade): the one
+    /// rule the road section and Go's Fuel module both read (`TripCostsModel.fuel(forDriveAt:priceHere:)`).
+    public static func offersPriceHere(for vehicle: Vehicle?) -> Bool { RefillKind.of(vehicle?.kind) == .fuel }
+
+    /// The grade the trip is costed at, where Price here is offered; nil with no vehicle, whose grade is unknown, and for an electric
+    /// vehicle, whose costs never take a pump price.
     private var gasGrade: Vehicle.FuelGrade? {
-        guard let vehicle = store.costingVehicle(forTrip: tripID), RefillKind.of(vehicle.kind) == .fuel else { return nil }
-        return vehicle.fuelGrade
+        let vehicle = store.costingVehicle(forTrip: tripID)
+        return Self.offersPriceHere(for: vehicle) ? vehicle?.fuelGrade : nil
     }
 
     /// A Fuel or Charge stop that does not refill the trip's vehicle: Fuel on an electric trip, Charge on one that takes fuel. Only with a
@@ -133,10 +140,12 @@ public final class StopRoadModel {
         return refill != RefillKind.of(vehicle.kind)
     }
 
-    /// The field is labelled with the grade (2.4), so there is none without a gas vehicle: with no vehicle the row offers Choose Vehicle
-    /// in its place (`showsChooseVehicle`), and an electric vehicle's costs never take a pump price.
+    /// At a Fuel stop of a trip that is not electric (2.4), labelled with the grade, "Regular, per gallon"; with no vehicle yet, "Price
+    /// here, per gallon" with no grade, beside Choose Vehicle (`showsChooseVehicle`), its caption "Prices every leg from here to your next
+    /// priced fuel stop" even once typed, since nothing is priced without a vehicle. An electric vehicle's costs never take a pump price.
     private func priceHere(_ typed: TypedPrice?, name: String) -> PriceFieldValue? {
-        guard let grade = gasGrade else { return nil }
+        guard Self.offersPriceHere(for: store.costingVehicle(forTrip: tripID)) else { return nil }
+        let grade = gasGrade
         let legs = costs.prices.filter {
             if case .fuelStop(let id, _, _) = $0.source { return id == stopID }
             return false
@@ -147,14 +156,14 @@ public final class StopRoadModel {
         let spoken = CostsWords.priceFieldSpoken(milli: typed?.milli, unit: .gallons)
         // The grade is the label and the unit follows the field: "Regular [$3.199] per gallon", DESIGN's "Regular, per gallon".
         return PriceFieldValue(
-            label: CostsText.gradeName(grade),
+            label: grade.map { CostsText.gradeName($0) } ?? CostsWords.priceHere,
             text: typed.map { CostsText.price(milli: $0.milli, locale: locale) },
             prompt: CostsWords.addPrompt,
             unit: CostsText.perUnit(.gallons),
-            caption: caption ?? CostsWords.priceHereCaptionEmpty,
+            caption: grade == nil ? CostsWords.priceHereCaptionEmpty : (caption ?? CostsWords.priceHereCaptionEmpty),
             showsUseAverages: false,
             suggestion: nil,
-            gradeNote: gradeNote(typed, grade, name),
+            gradeNote: grade.flatMap { gradeNote(typed, $0, name) },
             spokenLabel: spoken.label,
             spokenValue: spoken.value)
     }
@@ -194,7 +203,8 @@ extension LibraryStore {
 
 extension AppContainer {
     /// A stop's road section over this container's library; nil when the trip or the stop is gone.
-    /// `undoManager`: the window's (`@Environment(\.undoManager)`), the one the library writes to in that window.
+    /// `undoManager`: the window's (`@Environment(\.undoManager)`). Each edit's step goes on it, a Kind change's library writes included,
+    /// whichever manager the library holds.
     public func makeStopRoadModel(tripID: UUID, stopID: UUID, store: any CostsStoring, costs: TripCostsModel,
                                   undoManager: UndoManager?) -> StopRoadModel? {
         StopRoadModel(tripID: tripID, stopID: stopID, library: library, store: store, costs: costs, now: now, timeZone: .autoupdatingCurrent,
