@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import IterScreens
 
-/// What the Costs views draw and do, for each state DESIGN names. TC4a's are the kit's: `StatTable`, `InlineValueField` and the captioned,
+/// What the Costs views draw and do, for each state DESIGN names. These are the kit's: `StatTable`, `InlineValueField` and the captioned,
 /// tappable `FactPairs`. The later views add theirs to this suite from their own files (`extension CostsViewTests { … }`); the type is
 /// declared here, once.
 @MainActor
@@ -155,6 +155,36 @@ import Testing
     @Test func theFieldKeepsItsOwnFocusUnlessGivenOne() {
         let own = InlineValueField(InlineValueFieldSamples.empty, onCommit: { _ in })
         #expect(own.focus == nil)
+    }
+
+    // MARK: Targets, on every platform
+
+    /// DESIGN 4.6 and A1: every control of the kit is a target of 44 [28], on the Mac now and on the iOS simulator later (no `#if`; the
+    /// layout checks below stay the Mac's, because their widths are the Mac's type sizes): a tappable pair, the caption button, the field's
+    /// box, Use Averages, the suggestion, and a StatTable row that can be tapped.
+    @Test func everyControlOfTheKitIsATarget() async throws {
+        let minimum = IterSize.hitTargetPlatform - 0.5
+        let facts = [FactPairs.Fact(CostsWords.fuel, "–", caption: CostsWords.chooseVehicle, captionIsAction: true),
+                     FactPairs.Fact(CostsWords.lodging, "$189.00"), FactPairs.Fact(CostsWords.total, "$189.00")]
+        let pairs = try await CostsSnapshot.frames(FactPairs(facts, columns: 3, onCaption: { _ in }, onTap: { _ in }), width: 416)
+        for probe in ["pair.Fuel", "pair.Lodging", "pair.Total", "pair.Fuel.caption"] {
+            let frame = try #require(pairs.frame(probe), "\(probe) drawn")
+            #expect(frame.height >= minimum, "\(probe) \(frame)")
+        }
+        let field = try await CostsSnapshot.frames(InlineValueField(InlineValueFieldSamples.typed, onCommit: { _ in }, onUseAverages: {}), width: 416)
+        for probe in ["field.box", "field.useAverages"] {
+            let frame = try #require(field.frame(probe), "\(probe) drawn")
+            #expect(frame.height >= minimum, "\(probe) \(frame)")
+        }
+        let suggested = try await CostsSnapshot.frames(InlineValueField(InlineValueFieldSamples.suggested, onCommit: { _ in }, onUseSuggestion: {}),
+                                                       width: 416)
+        let suggestion = try #require(suggested.frame("field.suggestion"))
+        #expect(suggestion.height >= minimum, "suggestion \(suggestion)")
+        let rows = StatTableSamples.byLeg.map { StatRow(cells: $0.cells, caption: $0.caption, onTap: {}) }
+        let table = try await CostsSnapshot.frames(StatTable(columns: StatTableSamples.byLegColumns, rows: rows, totals: StatTableSamples.byLegTotals),
+                                                   width: 416)
+        let row = try #require(table.frame("stat.0.0"))
+        #expect(row.height >= minimum, "a tappable row \(row)")
     }
 
     #if os(macOS)

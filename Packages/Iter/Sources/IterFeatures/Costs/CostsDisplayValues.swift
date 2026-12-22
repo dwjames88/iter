@@ -46,8 +46,8 @@ public struct GasLineValue: Hashable, Sendable {
 
 /// An InlineValueField's content (DESIGN 4.6): Your price, Price here, the electricity price.
 public struct PriceFieldValue: Hashable, Sendable {
-    /// "Your price"; for a Fuel stop's Price here, the grade, "Regular" (`CostsText.gradeName`): DESIGN's "Regular, per gallon" is this
-    /// label with `unit` after the field.
+    /// "Your price"; for a Fuel stop's Price here, the grade, "Regular" (`CostsText.gradeName`), or "Price here" on a trip with no
+    /// vehicle yet: DESIGN's "Regular, per gallon" is this label with `unit` after the field.
     public var label: String
     /// "$3.098"; nil when nothing is typed.
     public var text: String?
@@ -468,7 +468,7 @@ public struct TonightValue: Hashable, Sendable {
     /// "Lodge at Whitefish Lake · WF-2231 · $189.00", "… · WF-2231 · 3 nights · $567.00" (DESIGN 7.1); nil with no stay.
     public var booking: String?
     public var noPlaceToStay: Bool
-    /// The plan's arrival there, which G supplies; the view formats it in `arrivalZone`.
+    /// The plan's arrival there, which Go supplies; the view formats it in `arrivalZone`.
     public var arrival: Date?
     public var arrivalZone: TimeZone?
     /// The arrival is a forward-timed estimate (a flexible stop's, 2.5 "Arrive about", D3; `DayScheduleFacts.arriveIsAbout`): the view
@@ -523,10 +523,10 @@ public struct StopRoadValues: Hashable, Sendable {
     public var isSkipped: Bool
     /// "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls".
     public var threeDistances: String?
-    /// A Fuel stop's field, only when the trip has a vehicle that takes fuel; nil for every other role (never at a Charge stop), with
-    /// no vehicle, and with an electric one.
+    /// A Fuel stop's field, on a trip that is not electric (with no vehicle yet too, labelled "Price here" with no grade); nil for every
+    /// other role (never at a Charge stop) and with an electric vehicle.
     public var priceHere: PriceFieldValue?
-    /// A Fuel or Charge stop with no vehicle: Choose Vehicle where the field would be, as the Costs bar does.
+    /// A Fuel or Charge stop with no vehicle: Choose Vehicle, as the Costs bar does (at a Fuel stop, beside Price here).
     public var showsChooseVehicle: Bool
     /// "Does not count as a refill for this trip's vehicle": a Fuel stop on an electric trip, or a Charge stop on a trip whose vehicle
     /// takes fuel (`RefillKind.of`); nil otherwise, and with no vehicle. The text is read as it is shown.
@@ -565,7 +565,7 @@ public struct StayValues: Hashable, Sendable {
     public var budgetWarning: String?
     /// The stay has a Place ID: More from Apple Maps shows.
     public var hasMapItem: Bool
-    /// Remove Booking would remove something (nights other than one, a total, the confirmation, the link or the notes).
+    /// Remove Booking would remove something (a total, the confirmation, the link or the notes; the nights are not the booking).
     public var hasBooking: Bool
 
     public init(nights: Int, datesLine: String, inTripNote: String?, total: PriceFieldValue, confirmation: String,

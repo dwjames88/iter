@@ -200,12 +200,17 @@ import IterSources
                         showsUseAverages: false, suggestion: nil, gradeNote: nil, spokenLabel: "Gas price", spokenValue: "none entered, per gallon")
     }
 
-    /// With no vehicle the module is Choose Vehicle alone: a Price here handed in is dropped.
+    /// With no vehicle the module is the Choose Vehicle form with Price here beside it, per gallon with no grade, as the stop's road
+    /// section offers it (one rule, `StopRoadModel.offersPriceHere(for:)`): he can type the pump's price before choosing a vehicle.
     @Test func fuelChooseVehicle() {
         var seed = montana.seed
         seed.vehicles = []
-        #expect(makeModel(seed).fuel(forDriveAt: 1, priceHere: regularPriceHere)
-                == FuelModuleValue(title: "Fuel", line: nil, source: nil, sourceLines: [], spoken: nil, priceHere: nil, showsChooseVehicle: true))
+        let field = PriceFieldValue(label: "Price here", text: nil, prompt: "Add", unit: "per gallon",
+                                    caption: "Prices every leg from here to your next priced fuel stop", showsUseAverages: false,
+                                    suggestion: nil, gradeNote: nil, spokenLabel: "Gas price", spokenValue: "none entered, per gallon")
+        #expect(makeModel(seed).fuel(forDriveAt: 1, priceHere: field)
+                == FuelModuleValue(title: "Fuel", line: nil, source: nil, sourceLines: [], spoken: nil, priceHere: field,
+                                   showsChooseVehicle: true))
     }
 
     /// A host that does not open the model sees "Finding the regional price…" for as long as it shows the line, and nothing is asked
@@ -248,15 +253,15 @@ import IterSources
                                    priceHere: nil, showsChooseVehicle: false))
     }
 
-    /// A plug-in hybrid is costed on gas: a gas line and its source.
+    /// A plug-in hybrid is costed on gas: a gas line and its source, and at a Fuel stop its Price here.
     @Test func fuelPlugInHybrid() {
         let prime = Vehicle(name: "2024 Toyota Prius Prime", kind: .plugInHybrid, fuelGrade: .regular, combinedMPG: 52, kWhPer100Miles: 26)
         var seed = montana.seed
         seed.vehicles = CostsModelFixture.garage(prime, at: montana.typedAt)
-        #expect(makeModel(seed).fuel(forDriveAt: 0, priceHere: nil)
+        #expect(makeModel(seed).fuel(forDriveAt: 0, priceHere: regularPriceHere)
                 == FuelModuleValue(title: "Fuel", line: "3.4 gal · $10.53 at $3.098", source: "EIA Rocky Mountain average, week of Jun 7", sourceLines: ["EIA Rocky Mountain average,", "week of Jun 7"],
                                    spoken: "Fuel 3.4 gallons, 10 dollars 53 cents, at 3 dollars 9.8 cents per gallon, EIA Rocky Mountain average, week of Jun 7",
-                                   priceHere: nil, showsChooseVehicle: false))
+                                   priceHere: regularPriceHere, showsChooseVehicle: false))
     }
 
     /// A drive still loading has no figure: "–", with the source of the price it will take.
