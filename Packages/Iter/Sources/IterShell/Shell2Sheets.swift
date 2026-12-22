@@ -40,25 +40,3 @@ struct Shell2Sheets: ViewModifier {
         }
     }
 }
-
-/// New Trip on the iPhone: the form fills the panel's own sheet, over the panel, with its own navigation bar (Cancel, Create). The panel's
-/// sheet is always presented and cannot be dismissed, and a second sheet cannot be presented from it where a test (or a person) can see it,
-/// so the one sheet changes what it holds, large (`AppNavigator.present` takes the detent there), and goes back to the panel when the request
-/// does.
-public struct Shell2NewTripCover: View {
-    let shell: Shell2
-    public init(shell: Shell2) { self.shell = shell }
-
-    public var body: some View {
-        if case .newTrip(let template, let place)? = shell.navigator.sheet {
-            NavigationStack {
-                NewTripSheet(library: shell.models.library, templateID: template, firstPlace: place) { id in
-                    shell.navigator.sheet = nil
-                    shell.navigator.showTrip(id)
-                }
-            }
-            .background(.background)
-            .transition(.move(edge: .bottom))
-        }
-    }
-}

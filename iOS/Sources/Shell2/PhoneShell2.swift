@@ -38,7 +38,7 @@ struct PhoneShell2: View {
 
     private func sheet(_ screen: Screen) -> some View {
         SheetPanel(shell: shell)
-            .overlay { Shell2NewTripCover(shell: shell) }   // New Trip fills the panel's own sheet: the one sheet is always up, and a second cannot be presented from it
+            .shell2Sheets(shell)   // New Trip is presented from inside the panel's sheet (a view cannot present two): NOT yet proven on a simulator
             .environment(\.isOnGlass, true)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheetFrame = $0 }
             .onPreferenceChange(GoTrayHeightKey.self) { trayHeight = $0 }
