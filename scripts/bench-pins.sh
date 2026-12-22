@@ -27,6 +27,13 @@
 # display link while MapKit moves; no GPU time). The Mac window is 1280x820 points on a display whose scale is 1.0 here; refresh up
 # to 120 Hz. With --probe the seeding is the map handle's own (no store is written; `seed ms` is the time to hand the pins to the
 # map) and each run also prints the map's counters (`iter-probe: stats ...`). docs/redesign/MAP-PERF.md has the numbers.
+# EXIT STATUS (the closing line of a --gate run, "GATE PASS|FAIL|DISTURBED|NO VERDICT", says the same):
+#   0  a plain run finished; or --gate and every gate in every configuration PASSED on an undisturbed machine
+#   1  --gate and a gate FAILED on an undisturbed machine; or a run could not be measured (the app did not start, no pan line); or --gate
+#      could not compute a verdict (a row it compares is missing)
+#   2  a usage error (unknown option)
+#   3  --gate, no clean FAIL, but a verdict was taken with the 1-minute load above ITER_BENCH_MAX_LOAD: DISTURBED, the measurement is void,
+#      neither a pass nor a fail; run it again when the machine is quiet. So `bench-pins.sh --gate && ...` continues only after a real PASS.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -149,7 +156,7 @@ for step in "${PLAN[@]}"; do
 done
 echo
 BENCH_FILE="$OUTFILE" BENCH_LABEL="$LABEL" BENCH_MODE="$MODE" /usr/bin/python3 - <<'EOF'
-import os, re, statistics
+import os, re, statistics, sys
 rows = {}
 for l in open(os.environ["BENCH_FILE"]):
     variant, n, seed, load, line, _ = l.rstrip("\n").split("|", 5)
@@ -173,14 +180,21 @@ load = lambda *keys: max((r["load"] for k in keys for r in rows.get(k, [])), def
 if os.environ["BENCH_MODE"] == "gate":
     old40 = med.get(("current", 40))
     print()
+    verdicts = []   # (passed, disturbed) for every printed gate line
     for v, what in (("new", "with overlays"), ("bare", "no overlays")):
         new40, new2k = med.get((v, 40)), med.get((v, 2000))
         if None in (old40, new40, new2k): continue
         a = new2k <= old40
         b = new2k <= 1.5 * new40
         busiest = load(("current", 40), (v, 40), (v, 2000))
+        verdicts += [(a, busiest > limit), (b, busiest > limit)]
         note = f" [DISTURBED: 1-minute load up to {busiest:.1f}, above {limit:g}; not a gate result]" if busiest > limit else f" [1-minute load up to {busiest:.1f}]"
         print(f"gate (a), {what}: new map at 2,000 pins p95 {new2k:.1f} ms vs current app at 40 pins {old40:.1f} ms: {'PASS' if a else 'FAIL'}{note}")
         print(f"gate (b), {what}: new map at 2,000 pins p95 {new2k:.1f} ms vs 1.5 x its own at 40 pins ({new40:.1f} x 1.5 = {1.5 * new40:.1f} ms): "
               f"{'PASS' if b else 'FAIL'} ({new2k / new40:.2f} x){note}")
+    clean_fail = any(not ok and not disturbed for ok, disturbed in verdicts)
+    if not verdicts: print("GATE NO VERDICT: the rows the gates compare (current app at 40; the new map at 40 and 2,000) are missing"); sys.exit(1)
+    if clean_fail: print("GATE FAIL"); sys.exit(1)
+    if any(disturbed for _, disturbed in verdicts): print(f"GATE DISTURBED: the 1-minute load went above {limit:g}; the figures are void, run again on a quiet machine"); sys.exit(3)
+    print("GATE PASS")
 EOF

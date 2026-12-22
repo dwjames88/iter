@@ -5,7 +5,8 @@
 # signs 2.0.0 with a throwaway key, serves a feed from a local web server, launches 1.0.0 hidden and checks that it
 # finds, verifies and installs 2.0.0 (stripping the quarantine flag), relaunches as 2.0.0 and cleans up after itself.
 # A second phase serves a feed signed with the wrong key and checks that nothing gets installed.
-# Environment: ITER_E2E_DIR = work folder (default $TMPDIR/iter-updater-e2e-<pid>); ITER_E2E_KEEP=1 keeps it.
+# Environment: ITER_E2E_DIR = the folder to work in (default $TMPDIR); the run makes its own iter-updater-e2e-<pid> inside it and deletes
+# only that one; ITER_E2E_KEEP=1 keeps it.
 # Exits non-zero if any assertion fails. The fixture's own cache (~/Library/Caches/com.dwjames.iter.updatertest) is used and removed.
 set -euo pipefail
 JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
@@ -13,9 +14,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 PKG="$ROOT/Packages/IterUpdater"
+# cleanup() deletes $E2E, so $E2E is always a fresh folder this run makes (mkdir without -p fails if it exists) inside ITER_E2E_DIR or $TMPDIR.
+[ "${ITER_E2E_DIR-x}" != "" ] || { echo "ITER_E2E_DIR must not be empty (got: '')" >&2; exit 2; }
 E2E="${ITER_E2E_DIR:-${TMPDIR:-/tmp}}"
-[ -n "${ITER_E2E_DIR:-}" ] || E2E="${E2E%/}/iter-updater-e2e-$$"
-mkdir -p "$E2E"; E2E="$(cd "$E2E" && pwd -P)"
+mkdir -p "$E2E"; E2E="$(cd "$E2E" && pwd -P)/iter-updater-e2e-$$"; mkdir "$E2E"
 FIXTURE_ID="com.dwjames.iter.updatertest"
 CACHE="$HOME/Library/Caches/$FIXTURE_ID/Updates"
 SERVERS=()
