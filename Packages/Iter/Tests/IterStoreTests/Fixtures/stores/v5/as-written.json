@@ -1,0 +1,1336 @@
+{
+  "deletions" : [
+    {
+      "deletedAt" : 817732880,
+      "entityID" : "F5000003-0000-4000-8000-000000000005",
+      "entityRaw" : "trip",
+      "id" : "F5000007-0000-4000-8000-000000000001"
+    },
+    {
+      "deletedAt" : 817732881,
+      "entityID" : "F5000002-0000-4000-8000-000000000007",
+      "entityRaw" : "place",
+      "id" : "F5000007-0000-4000-8000-000000000002"
+    },
+    {
+      "deletedAt" : 817732882,
+      "entityID" : "F5000001-0000-4000-8000-000000000006",
+      "entityRaw" : "folder",
+      "id" : "F5000007-0000-4000-8000-000000000003"
+    }
+  ],
+  "fixture" : "v5",
+  "flattenedFolderIDs" : [
+    "F5000001-0000-4000-8000-000000000003",
+    "F5000001-0000-4000-8000-000000000005"
+  ],
+  "folders" : [
+    {
+      "childIDs" : [
+        "F5000001-0000-4000-8000-000000000003"
+      ],
+      "createdAt" : 817732801,
+      "id" : "F5000001-0000-4000-8000-000000000001",
+      "isPinned" : true,
+      "kindRaw" : "trips",
+      "name" : "Fall Trips 🍂",
+      "pinnedAt" : 817732807,
+      "placeIDs" : [
+
+      ],
+      "sortOrder" : 0,
+      "tripIDs" : [
+        "F5000003-0000-4000-8000-000000000002"
+      ],
+      "updatedAt" : 817732807
+    },
+    {
+      "childIDs" : [
+
+      ],
+      "createdAt" : 817732802,
+      "id" : "F5000001-0000-4000-8000-000000000002",
+      "isPinned" : false,
+      "kindRaw" : "trips",
+      "name" : "Zebra Trips",
+      "placeIDs" : [
+
+      ],
+      "sortOrder" : 1,
+      "tripIDs" : [
+
+      ],
+      "updatedAt" : 817732802
+    },
+    {
+      "childIDs" : [
+
+      ],
+      "createdAt" : 817732803,
+      "id" : "F5000001-0000-4000-8000-000000000003",
+      "isPinned" : false,
+      "kindRaw" : "trips",
+      "name" : "Älpine Archive",
+      "parentID" : "F5000001-0000-4000-8000-000000000001",
+      "placeIDs" : [
+
+      ],
+      "sortOrder" : 2,
+      "tripIDs" : [
+        "F5000003-0000-4000-8000-000000000004"
+      ],
+      "updatedAt" : 817732803
+    },
+    {
+      "childIDs" : [
+        "F5000001-0000-4000-8000-000000000005"
+      ],
+      "createdAt" : 817732804,
+      "id" : "F5000001-0000-4000-8000-000000000004",
+      "isPinned" : false,
+      "kindRaw" : "locations",
+      "name" : "Favourite Spots 📍",
+      "placeIDs" : [
+        "F5000002-0000-4000-8000-000000000001",
+        "F5000002-0000-4000-8000-000000000003",
+        "F5000002-0000-4000-8000-000000000006"
+      ],
+      "sortOrder" : 0,
+      "tripIDs" : [
+
+      ],
+      "updatedAt" : 817732804
+    },
+    {
+      "childIDs" : [
+
+      ],
+      "createdAt" : 817732805,
+      "id" : "F5000001-0000-4000-8000-000000000005",
+      "isPinned" : false,
+      "kindRaw" : "locations",
+      "name" : "Lookouts",
+      "parentID" : "F5000001-0000-4000-8000-000000000004",
+      "placeIDs" : [
+        "F5000002-0000-4000-8000-000000000004"
+      ],
+      "sortOrder" : 1,
+      "tripIDs" : [
+
+      ],
+      "updatedAt" : 817732805
+    }
+  ],
+  "generator" : "V5FixtureWriter: the live IterSchemaV5 classes through LibraryStore's public API (rebuild eb15d892); fixed ids F5xxxxxx-0000-4000-8000-..., fixed clock from 2026-11-30T12:00:00Z; written once",
+  "places" : [
+    {
+      "bestLightRaw" : "sunrise",
+      "blurb" : "The underside of the arch glows orange for about ten minutes after sunrise. Bring a wide lens and patience.",
+      "categoryRaw" : "desert",
+      "citationsJSON" : "[{\"licence\":{\"key\":\"cc-by-sa\",\"mayStore\":true},\"retrievedAt\":\"2026-11-02T09:30:00Z\",\"source\":\"wikipedia\",\"title\":\"Invented article\",\"url\":\"https:\\\/\\\/example.org\\\/fixture\\\/mesa\"},{\"retrievedAt\":\"2026-11-02T09:31:00Z\",\"source\":\"nps\",\"title\":\"Invented park page without a link\"}]",
+      "createdAt" : 817732812,
+      "curatedID" : "mesa-arch",
+      "discoveredAt" : 815304540,
+      "elevationMeters" : 1860,
+      "facing" : 100,
+      "folderID" : "F5000001-0000-4000-8000-000000000004",
+      "horizonJSON" : "{\"azimuthStepDegrees\":5,\"elevationsDegrees\":[0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5]}",
+      "id" : "F5000002-0000-4000-8000-000000000001",
+      "isPinned" : true,
+      "isSaved" : true,
+      "latitude" : 38.389,
+      "locality" : "Canyonlands National Park, UT",
+      "longitude" : -109.8677,
+      "name" : "Mesa Arch",
+      "notes" : "0.5 mi loop from the lot. 20+ photographers most mornings — be there 60 min before sunrise. Starburst at f\/16 as the sun clears the La Sals.",
+      "originRaw" : "curated",
+      "pinnedAt" : 817732860,
+      "popularity" : 92,
+      "sortOrder" : 0,
+      "sourcesRaw" : "nps,wikipedia",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000001",
+        "F5000004-0000-4000-8000-000000000007",
+        "F5000004-0000-4000-8000-000000000008",
+        "F5000004-0000-4000-8000-00000000000D"
+      ],
+      "tagsRaw" : "iconic,arch,sunrise,short-hike",
+      "timeZoneIdentifier" : "America\/Denver",
+      "updatedAt" : 817732871,
+      "verificationRaw" : "confirmed",
+      "walkInMinutes" : 10
+    },
+    {
+      "bestLightRaw" : "sunset,night",
+      "blurb" : "A freestanding 16 m arch on the lip of a slickrock bowl, burning red against the snow-capped La Sals at sunset.",
+      "categoryRaw" : "desert",
+      "citationsJSON" : "",
+      "createdAt" : 817732817,
+      "curatedID" : "delicate-arch",
+      "elevationMeters" : 1480,
+      "facing" : 110,
+      "horizonJSON" : "",
+      "id" : "F5000002-0000-4000-8000-000000000002",
+      "isPinned" : false,
+      "isSaved" : false,
+      "latitude" : 38.7436,
+      "locality" : "Arches National Park, UT",
+      "longitude" : -109.4993,
+      "name" : "Delicate Arch",
+      "notes" : "3 mi round trip, 146 m climb on exposed slickrock. Timed-entry reservation needed Apr–Oct. Expect 100+ people at sunset; stay for blue hour and a clean frame. Headlamp for the descent.",
+      "originRaw" : "curated",
+      "popularity" : 94,
+      "sortOrder" : 0,
+      "sourcesRaw" : "",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000004",
+        "F5000004-0000-4000-8000-00000000000A",
+        "F5000004-0000-4000-8000-000000000010"
+      ],
+      "tagsRaw" : "iconic,arch,hike,la-sal-mountains",
+      "timeZoneIdentifier" : "America\/Denver",
+      "updatedAt" : 817732817,
+      "verificationRaw" : "",
+      "walkInMinutes" : 50
+    },
+    {
+      "bestLightRaw" : "night,sunset",
+      "blurb" : "Invented blurb typed by the user.",
+      "categoryRaw" : "astro",
+      "citationsJSON" : "",
+      "createdAt" : 817732808,
+      "folderID" : "F5000001-0000-4000-8000-000000000004",
+      "horizonJSON" : "",
+      "id" : "F5000002-0000-4000-8000-000000000003",
+      "isPinned" : false,
+      "isSaved" : true,
+      "latitude" : 38.6123,
+      "locality" : "Sample County, UT",
+      "longitude" : -109.5011,
+      "name" : "Zürich Überblick 北极光 🌌",
+      "notes" : "Invented viewpoint for the fixture.\nSecond line, with a tab\tand ünïcode.",
+      "originRaw" : "user",
+      "popularity" : 50,
+      "sortOrder" : 1,
+      "sourcesRaw" : "",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000003",
+        "F5000004-0000-4000-8000-000000000009",
+        "F5000004-0000-4000-8000-00000000000F"
+      ],
+      "tagsRaw" : "",
+      "timeZoneIdentifier" : "America\/Denver",
+      "updatedAt" : 817732871,
+      "verificationRaw" : "userPlaced",
+      "walkInMinutes" : 15
+    },
+    {
+      "bestLightRaw" : "sunset,night",
+      "blurb" : "A made-up roadside pullout.",
+      "categoryRaw" : "coast",
+      "citationsJSON" : "",
+      "createdAt" : 817732814,
+      "elevationMeters" : 87.25,
+      "externalID" : "FIXTURE-MAPITEM-0001",
+      "facing" : 262.5,
+      "folderID" : "F5000001-0000-4000-8000-000000000005",
+      "horizonJSON" : "",
+      "id" : "F5000002-0000-4000-8000-000000000004",
+      "isPinned" : true,
+      "isSaved" : true,
+      "latitude" : 36.5702,
+      "locality" : "Sample County, CA",
+      "longitude" : -121.9488,
+      "name" : "Hollow Pine Pullout 🌲",
+      "notes" : "Invented. No real address or booking.",
+      "originRaw" : "appleMaps",
+      "pinnedAt" : 817732872,
+      "popularity" : 77,
+      "sortOrder" : 1,
+      "sourcesRaw" : "apple.mapkit",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000002",
+        "F5000004-0000-4000-8000-000000000006",
+        "F5000004-0000-4000-8000-00000000000B",
+        "F5000004-0000-4000-8000-00000000000E"
+      ],
+      "tagsRaw" : "pullout,fixture,coast,filed",
+      "timeZoneIdentifier" : "America\/Los_Angeles",
+      "updatedAt" : 817732873,
+      "verificationRaw" : "",
+      "walkInMinutes" : 12
+    },
+    {
+      "bestLightRaw" : "blueHour,midday",
+      "blurb" : "An invented rooftop.",
+      "categoryRaw" : "urban",
+      "citationsJSON" : "[{\"licence\":{\"key\":\"odbl\",\"mayStore\":true},\"retrievedAt\":\"2026-11-03T18:00:00Z\",\"source\":\"osm\",\"title\":\"Invented map entry\",\"url\":\"https:\\\/\\\/example.org\\\/fixture\\\/rooftop\"}]",
+      "createdAt" : 817732819,
+      "discoveredAt" : 815421300,
+      "elevationMeters" : 35,
+      "externalID" : "scout-fixture-0042",
+      "facing" : 12,
+      "horizonJSON" : "",
+      "id" : "F5000002-0000-4000-8000-000000000005",
+      "isPinned" : false,
+      "isSaved" : false,
+      "latitude" : 48.8584,
+      "locality" : "Sample City, FR",
+      "longitude" : 2.2945,
+      "name" : "Café Lumière Rooftop ☕️",
+      "notes" : "",
+      "originRaw" : "scout",
+      "popularity" : 31,
+      "sortOrder" : 0,
+      "sourcesRaw" : "osm,wikivoyage",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000005",
+        "F5000004-0000-4000-8000-000000000011"
+      ],
+      "tagsRaw" : "rooftop,fixture",
+      "timeZoneIdentifier" : "Europe\/Paris",
+      "updatedAt" : 817732867,
+      "verificationRaw" : "singleSource",
+      "walkInMinutes" : 5
+    },
+    {
+      "bestLightRaw" : "sunrise",
+      "blurb" : "",
+      "categoryRaw" : "desert",
+      "citationsJSON" : "",
+      "createdAt" : 817732809,
+      "folderID" : "F5000001-0000-4000-8000-000000000004",
+      "horizonJSON" : "",
+      "id" : "F5000002-0000-4000-8000-000000000006",
+      "isPinned" : false,
+      "isSaved" : true,
+      "latitude" : 36.9041,
+      "locality" : "Sample County, AZ",
+      "longitude" : -111.4558,
+      "name" : "Ünterwegs Rast",
+      "notes" : "Invented rest stop.",
+      "originRaw" : "user",
+      "popularity" : 50,
+      "sortOrder" : 2,
+      "sourcesRaw" : "",
+      "stopIDs" : [
+
+      ],
+      "tagsRaw" : "",
+      "timeZoneIdentifier" : "America\/Phoenix",
+      "updatedAt" : 817732871,
+      "verificationRaw" : "",
+      "walkInMinutes" : 3
+    }
+  ],
+  "stopVisits" : [
+    {
+      "arrivedAt" : 813332400,
+      "departedForAt" : 813330300,
+      "id" : "F5000006-0000-4000-8000-000000000001",
+      "leftAt" : 813335400,
+      "plannedArrival" : 813332100,
+      "plannedLeaveBy" : 813330000,
+      "runID" : "F5000005-0000-4000-8000-000000000001",
+      "statusRaw" : "done",
+      "stopID" : "F5000004-0000-4000-8000-000000000001",
+      "updatedAt" : 817732886
+    },
+    {
+      "id" : "F5000006-0000-4000-8000-000000000002",
+      "plannedArrival" : 813337200,
+      "runID" : "F5000005-0000-4000-8000-000000000001",
+      "statusRaw" : "skipped",
+      "stopID" : "F5000004-0000-4000-8000-000000000002",
+      "updatedAt" : 817732887
+    }
+  ],
+  "stops" : [
+    {
+      "dayIndex" : 0,
+      "driveNote" : "Park at the north lot; about 20 minutes from the junction.",
+      "dwellMinutes" : 45,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000001",
+      "kindRaw" : "light",
+      "note" : "Arrive 30 min early 🌅",
+      "placeID" : "F5000002-0000-4000-8000-000000000001",
+      "sessionRaw" : "goldenMorning",
+      "setUpBufferMinutes" : 35,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000001"
+    },
+    {
+      "dayIndex" : 0,
+      "driveNote" : "Fuel up before the pullout.",
+      "dwellMinutes" : 20,
+      "fixedArrivalISO" : "11:30",
+      "id" : "F5000004-0000-4000-8000-000000000002",
+      "kindRaw" : "waypoint",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000004",
+      "sessionRaw" : "blueEvening",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 1,
+      "tripID" : "F5000003-0000-4000-8000-000000000001"
+    },
+    {
+      "dayIndex" : 1,
+      "driveNote" : "",
+      "dwellMinutes" : 600,
+      "fixedArrivalISO" : "18:00",
+      "id" : "F5000004-0000-4000-8000-000000000003",
+      "kindRaw" : "lodging",
+      "note" : "Check-in is invented; nothing is booked.",
+      "placeID" : "F5000002-0000-4000-8000-000000000003",
+      "sessionRaw" : "night",
+      "setUpBufferMinutes" : 0,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000001"
+    },
+    {
+      "dayIndex" : 1,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000004",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000002",
+      "sessionRaw" : "blueEvening",
+      "setUpBufferMinutes" : 5,
+      "sortOrder" : 1,
+      "tripID" : "F5000003-0000-4000-8000-000000000001"
+    },
+    {
+      "dayIndex" : 3,
+      "driveNote" : "Tram from the old town.",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000005",
+      "kindRaw" : "light",
+      "note" : "Rooftop, 北京时间 not used.",
+      "placeID" : "F5000002-0000-4000-8000-000000000005",
+      "sessionRaw" : "blueMorning",
+      "setUpBufferMinutes" : 45,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000001"
+    },
+    {
+      "dayIndex" : 0,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000006",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000004",
+      "sessionRaw" : "goldenEvening",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000002"
+    },
+    {
+      "dayIndex" : 2,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000007",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000001",
+      "sessionRaw" : "goldenMorning",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000002"
+    },
+    {
+      "dayIndex" : 0,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000008",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000001",
+      "sessionRaw" : "goldenMorning",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000004"
+    },
+    {
+      "dayIndex" : 6,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000009",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000003",
+      "sessionRaw" : "night",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000004"
+    },
+    {
+      "dayIndex" : 13,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-00000000000A",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000002",
+      "sessionRaw" : "goldenEvening",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000004"
+    },
+    {
+      "dayIndex" : 13,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-00000000000B",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000004",
+      "sessionRaw" : "goldenEvening",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 1,
+      "tripID" : "F5000003-0000-4000-8000-000000000004"
+    },
+    {
+      "dayIndex" : 0,
+      "driveNote" : "Park at the north lot; about 20 minutes from the junction.",
+      "dwellMinutes" : 45,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-00000000000D",
+      "kindRaw" : "light",
+      "note" : "Arrive 30 min early 🌅",
+      "placeID" : "F5000002-0000-4000-8000-000000000001",
+      "sessionRaw" : "goldenMorning",
+      "setUpBufferMinutes" : 35,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000006"
+    },
+    {
+      "dayIndex" : 0,
+      "driveNote" : "Fuel up before the pullout.",
+      "dwellMinutes" : 20,
+      "fixedArrivalISO" : "11:30",
+      "id" : "F5000004-0000-4000-8000-00000000000E",
+      "kindRaw" : "waypoint",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000004",
+      "sessionRaw" : "blueEvening",
+      "setUpBufferMinutes" : 20,
+      "sortOrder" : 1,
+      "tripID" : "F5000003-0000-4000-8000-000000000006"
+    },
+    {
+      "dayIndex" : 1,
+      "driveNote" : "",
+      "dwellMinutes" : 600,
+      "fixedArrivalISO" : "18:00",
+      "id" : "F5000004-0000-4000-8000-00000000000F",
+      "kindRaw" : "lodging",
+      "note" : "Check-in is invented; nothing is booked.",
+      "placeID" : "F5000002-0000-4000-8000-000000000003",
+      "sessionRaw" : "night",
+      "setUpBufferMinutes" : 0,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000006"
+    },
+    {
+      "dayIndex" : 1,
+      "driveNote" : "",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000010",
+      "kindRaw" : "light",
+      "note" : "",
+      "placeID" : "F5000002-0000-4000-8000-000000000002",
+      "sessionRaw" : "blueEvening",
+      "setUpBufferMinutes" : 5,
+      "sortOrder" : 1,
+      "tripID" : "F5000003-0000-4000-8000-000000000006"
+    },
+    {
+      "dayIndex" : 3,
+      "driveNote" : "Tram from the old town.",
+      "dwellMinutes" : 0,
+      "fixedArrivalISO" : "",
+      "id" : "F5000004-0000-4000-8000-000000000011",
+      "kindRaw" : "light",
+      "note" : "Rooftop, 北京时间 not used.",
+      "placeID" : "F5000002-0000-4000-8000-000000000005",
+      "sessionRaw" : "blueMorning",
+      "setUpBufferMinutes" : 45,
+      "sortOrder" : 0,
+      "tripID" : "F5000003-0000-4000-8000-000000000006"
+    }
+  ],
+  "syncPeers" : [
+    {
+      "id" : "F5000008-0000-4000-8000-000000000001",
+      "lastSentToken" : "fixture-token-0001",
+      "lastSyncAt" : 816855300,
+      "pairingKeyRef" : "iter.pairing.fixture-peer-1",
+      "peerName" : "Fixture iPad 🧪"
+    }
+  ],
+  "tripRuns" : [
+    {
+      "currentStopID" : "F5000004-0000-4000-8000-000000000003",
+      "endedAt" : 813699000,
+      "id" : "F5000005-0000-4000-8000-000000000001",
+      "startedAt" : 813330000,
+      "stateRaw" : "finished",
+      "tripID" : "F5000003-0000-4000-8000-000000000001",
+      "updatedAt" : 817732884
+    },
+    {
+      "id" : "F5000005-0000-4000-8000-000000000002",
+      "stateRaw" : "armed",
+      "tripID" : "F5000003-0000-4000-8000-000000000002",
+      "updatedAt" : 817732885
+    }
+  ],
+  "trips" : [
+    {
+      "createdAt" : 817732811,
+      "dayCount" : 5,
+      "id" : "F5000003-0000-4000-8000-000000000001",
+      "isPinned" : true,
+      "name" : "Ünïcode Canyon Loop ✨",
+      "notes" : "Invented fixture trip.\nSecond line with ünïcode and 🧭",
+      "pinnedAt" : 817732842,
+      "plan" : {
+        "dayCount" : 5,
+        "id" : "F5000003-0000-4000-8000-000000000001",
+        "name" : "Ünïcode Canyon Loop ✨",
+        "notes" : "Invented fixture trip.\nSecond line with ünïcode and 🧭",
+        "startDay" : {
+          "day" : 10,
+          "month" : 10,
+          "year" : 2026
+        },
+        "stops" : [
+          {
+            "dayIndex" : 0,
+            "driveNote" : "Park at the north lot; about 20 minutes from the junction.",
+            "id" : "F5000004-0000-4000-8000-000000000001",
+            "note" : "Arrive 30 min early 🌅",
+            "session" : "goldenMorning",
+            "setUpBufferMinutes" : 35,
+            "spot" : {
+              "bestLight" : [
+                "sunrise"
+              ],
+              "blurb" : "The underside of the arch glows orange for about ten minutes after sunrise. Bring a wide lens and patience.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.389,
+                "longitude" : -109.8677
+              },
+              "elevationMeters" : 1860,
+              "facing" : 100,
+              "id" : "mesa-arch",
+              "locality" : "Canyonlands National Park, UT",
+              "name" : "Mesa Arch",
+              "notes" : "0.5 mi loop from the lot. 20+ photographers most mornings — be there 60 min before sunrise. Starburst at f\/16 as the sun clears the La Sals.",
+              "origin" : "curated",
+              "popularity" : 92,
+              "tags" : [
+                "iconic",
+                "arch",
+                "sunrise",
+                "short-hike"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 10
+            }
+          },
+          {
+            "dayIndex" : 0,
+            "driveNote" : "Fuel up before the pullout.",
+            "id" : "F5000004-0000-4000-8000-000000000002",
+            "note" : "",
+            "session" : "blueEvening",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A made-up roadside pullout.",
+              "category" : "coast",
+              "coordinate" : {
+                "latitude" : 36.5702,
+                "longitude" : -121.9488
+              },
+              "elevationMeters" : 87.25,
+              "facing" : 262.5,
+              "id" : "F5000002-0000-4000-8000-000000000004",
+              "locality" : "Sample County, CA",
+              "name" : "Hollow Pine Pullout 🌲",
+              "notes" : "Invented. No real address or booking.",
+              "origin" : "appleMaps",
+              "popularity" : 77,
+              "tags" : [
+                "pullout",
+                "fixture",
+                "coast",
+                "filed"
+              ],
+              "timeZoneIdentifier" : "America\/Los_Angeles",
+              "walkInMinutes" : 12
+            }
+          },
+          {
+            "dayIndex" : 1,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000003",
+            "note" : "Check-in is invented; nothing is booked.",
+            "session" : "night",
+            "setUpBufferMinutes" : 0,
+            "spot" : {
+              "bestLight" : [
+                "night",
+                "sunset"
+              ],
+              "blurb" : "Invented blurb typed by the user.",
+              "category" : "astro",
+              "coordinate" : {
+                "latitude" : 38.6123,
+                "longitude" : -109.5011
+              },
+              "id" : "F5000002-0000-4000-8000-000000000003",
+              "locality" : "Sample County, UT",
+              "name" : "Zürich Überblick 北极光 🌌",
+              "notes" : "Invented viewpoint for the fixture.\nSecond line, with a tab\tand ünïcode.",
+              "origin" : "user",
+              "popularity" : 50,
+              "tags" : [
+
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 15
+            }
+          },
+          {
+            "dayIndex" : 1,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000004",
+            "note" : "",
+            "session" : "blueEvening",
+            "setUpBufferMinutes" : 5,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A freestanding 16 m arch on the lip of a slickrock bowl, burning red against the snow-capped La Sals at sunset.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.7436,
+                "longitude" : -109.4993
+              },
+              "elevationMeters" : 1480,
+              "facing" : 110,
+              "id" : "delicate-arch",
+              "locality" : "Arches National Park, UT",
+              "name" : "Delicate Arch",
+              "notes" : "3 mi round trip, 146 m climb on exposed slickrock. Timed-entry reservation needed Apr–Oct. Expect 100+ people at sunset; stay for blue hour and a clean frame. Headlamp for the descent.",
+              "origin" : "curated",
+              "popularity" : 94,
+              "tags" : [
+                "iconic",
+                "arch",
+                "hike",
+                "la-sal-mountains"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 50
+            }
+          },
+          {
+            "dayIndex" : 3,
+            "driveNote" : "Tram from the old town.",
+            "id" : "F5000004-0000-4000-8000-000000000005",
+            "note" : "Rooftop, 北京时间 not used.",
+            "session" : "blueMorning",
+            "setUpBufferMinutes" : 45,
+            "spot" : {
+              "bestLight" : [
+                "blueHour",
+                "midday"
+              ],
+              "blurb" : "An invented rooftop.",
+              "category" : "urban",
+              "coordinate" : {
+                "latitude" : 48.8584,
+                "longitude" : 2.2945
+              },
+              "elevationMeters" : 35,
+              "facing" : 12,
+              "id" : "F5000002-0000-4000-8000-000000000005",
+              "locality" : "Sample City, FR",
+              "name" : "Café Lumière Rooftop ☕️",
+              "notes" : "",
+              "origin" : "scout",
+              "popularity" : 31,
+              "tags" : [
+                "rooftop",
+                "fixture"
+              ],
+              "timeZoneIdentifier" : "Europe\/Paris",
+              "walkInMinutes" : 5
+            }
+          }
+        ],
+        "transferTimings" : {
+          "2" : "eveningBefore",
+          "4" : "eveningBefore"
+        }
+      },
+      "sortOrder" : 2,
+      "startDayISO" : "2026-10-10",
+      "startPlaceID" : "F5000002-0000-4000-8000-000000000003",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000001",
+        "F5000004-0000-4000-8000-000000000002",
+        "F5000004-0000-4000-8000-000000000003",
+        "F5000004-0000-4000-8000-000000000004",
+        "F5000004-0000-4000-8000-000000000005"
+      ],
+      "timeZonePolicyRaw" : "home",
+      "transferTimingsRaw" : "2:eveningBefore,4:eveningBefore",
+      "updatedAt" : 817732878
+    },
+    {
+      "createdAt" : 817732843,
+      "dayCount" : 3,
+      "folderID" : "F5000001-0000-4000-8000-000000000001",
+      "id" : "F5000003-0000-4000-8000-000000000002",
+      "isPinned" : false,
+      "name" : "Coastal Weekend 🌊",
+      "notes" : "",
+      "plan" : {
+        "dayCount" : 3,
+        "id" : "F5000003-0000-4000-8000-000000000002",
+        "name" : "Coastal Weekend 🌊",
+        "notes" : "",
+        "startDay" : {
+          "day" : 6,
+          "month" : 11,
+          "year" : 2026
+        },
+        "stops" : [
+          {
+            "dayIndex" : 0,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000006",
+            "note" : "",
+            "session" : "goldenEvening",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A made-up roadside pullout.",
+              "category" : "coast",
+              "coordinate" : {
+                "latitude" : 36.5702,
+                "longitude" : -121.9488
+              },
+              "elevationMeters" : 87.25,
+              "facing" : 262.5,
+              "id" : "F5000002-0000-4000-8000-000000000004",
+              "locality" : "Sample County, CA",
+              "name" : "Hollow Pine Pullout 🌲",
+              "notes" : "Invented. No real address or booking.",
+              "origin" : "appleMaps",
+              "popularity" : 77,
+              "tags" : [
+                "pullout",
+                "fixture",
+                "coast",
+                "filed"
+              ],
+              "timeZoneIdentifier" : "America\/Los_Angeles",
+              "walkInMinutes" : 12
+            }
+          },
+          {
+            "dayIndex" : 2,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000007",
+            "note" : "",
+            "session" : "goldenMorning",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunrise"
+              ],
+              "blurb" : "The underside of the arch glows orange for about ten minutes after sunrise. Bring a wide lens and patience.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.389,
+                "longitude" : -109.8677
+              },
+              "elevationMeters" : 1860,
+              "facing" : 100,
+              "id" : "mesa-arch",
+              "locality" : "Canyonlands National Park, UT",
+              "name" : "Mesa Arch",
+              "notes" : "0.5 mi loop from the lot. 20+ photographers most mornings — be there 60 min before sunrise. Starburst at f\/16 as the sun clears the La Sals.",
+              "origin" : "curated",
+              "popularity" : 92,
+              "tags" : [
+                "iconic",
+                "arch",
+                "sunrise",
+                "short-hike"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 10
+            }
+          }
+        ],
+        "transferTimings" : {
+
+        }
+      },
+      "sortOrder" : 0,
+      "startDayISO" : "2026-11-06",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000006",
+        "F5000004-0000-4000-8000-000000000007"
+      ],
+      "timeZonePolicyRaw" : "spot",
+      "transferTimingsRaw" : "",
+      "updatedAt" : 817732846
+    },
+    {
+      "createdAt" : 817732847,
+      "dayCount" : 1,
+      "id" : "F5000003-0000-4000-8000-000000000003",
+      "isPinned" : false,
+      "name" : "Empty Plan",
+      "notes" : "",
+      "plan" : {
+        "dayCount" : 1,
+        "id" : "F5000003-0000-4000-8000-000000000003",
+        "name" : "Empty Plan",
+        "notes" : "",
+        "startDay" : {
+          "day" : 1,
+          "month" : 12,
+          "year" : 2026
+        },
+        "stops" : [
+
+        ],
+        "transferTimings" : {
+
+        }
+      },
+      "sortOrder" : 1,
+      "startDayISO" : "2026-12-01",
+      "stopIDs" : [
+
+      ],
+      "timeZonePolicyRaw" : "spot",
+      "transferTimingsRaw" : "",
+      "updatedAt" : 817732877
+    },
+    {
+      "createdAt" : 817732848,
+      "dayCount" : 14,
+      "folderID" : "F5000001-0000-4000-8000-000000000003",
+      "id" : "F5000003-0000-4000-8000-000000000004",
+      "isPinned" : false,
+      "name" : "Fourteen Day Odyssey",
+      "notes" : "",
+      "plan" : {
+        "dayCount" : 14,
+        "id" : "F5000003-0000-4000-8000-000000000004",
+        "name" : "Fourteen Day Odyssey",
+        "notes" : "",
+        "startDay" : {
+          "day" : 1,
+          "month" : 3,
+          "year" : 2027
+        },
+        "stops" : [
+          {
+            "dayIndex" : 0,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000008",
+            "note" : "",
+            "session" : "goldenMorning",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunrise"
+              ],
+              "blurb" : "The underside of the arch glows orange for about ten minutes after sunrise. Bring a wide lens and patience.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.389,
+                "longitude" : -109.8677
+              },
+              "elevationMeters" : 1860,
+              "facing" : 100,
+              "id" : "mesa-arch",
+              "locality" : "Canyonlands National Park, UT",
+              "name" : "Mesa Arch",
+              "notes" : "0.5 mi loop from the lot. 20+ photographers most mornings — be there 60 min before sunrise. Starburst at f\/16 as the sun clears the La Sals.",
+              "origin" : "curated",
+              "popularity" : 92,
+              "tags" : [
+                "iconic",
+                "arch",
+                "sunrise",
+                "short-hike"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 10
+            }
+          },
+          {
+            "dayIndex" : 6,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000009",
+            "note" : "",
+            "session" : "night",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "night",
+                "sunset"
+              ],
+              "blurb" : "Invented blurb typed by the user.",
+              "category" : "astro",
+              "coordinate" : {
+                "latitude" : 38.6123,
+                "longitude" : -109.5011
+              },
+              "id" : "F5000002-0000-4000-8000-000000000003",
+              "locality" : "Sample County, UT",
+              "name" : "Zürich Überblick 北极光 🌌",
+              "notes" : "Invented viewpoint for the fixture.\nSecond line, with a tab\tand ünïcode.",
+              "origin" : "user",
+              "popularity" : 50,
+              "tags" : [
+
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 15
+            }
+          },
+          {
+            "dayIndex" : 13,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-00000000000A",
+            "note" : "",
+            "session" : "goldenEvening",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A freestanding 16 m arch on the lip of a slickrock bowl, burning red against the snow-capped La Sals at sunset.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.7436,
+                "longitude" : -109.4993
+              },
+              "elevationMeters" : 1480,
+              "facing" : 110,
+              "id" : "delicate-arch",
+              "locality" : "Arches National Park, UT",
+              "name" : "Delicate Arch",
+              "notes" : "3 mi round trip, 146 m climb on exposed slickrock. Timed-entry reservation needed Apr–Oct. Expect 100+ people at sunset; stay for blue hour and a clean frame. Headlamp for the descent.",
+              "origin" : "curated",
+              "popularity" : 94,
+              "tags" : [
+                "iconic",
+                "arch",
+                "hike",
+                "la-sal-mountains"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 50
+            }
+          },
+          {
+            "dayIndex" : 13,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-00000000000B",
+            "note" : "",
+            "session" : "goldenEvening",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A made-up roadside pullout.",
+              "category" : "coast",
+              "coordinate" : {
+                "latitude" : 36.5702,
+                "longitude" : -121.9488
+              },
+              "elevationMeters" : 87.25,
+              "facing" : 262.5,
+              "id" : "F5000002-0000-4000-8000-000000000004",
+              "locality" : "Sample County, CA",
+              "name" : "Hollow Pine Pullout 🌲",
+              "notes" : "Invented. No real address or booking.",
+              "origin" : "appleMaps",
+              "popularity" : 77,
+              "tags" : [
+                "pullout",
+                "fixture",
+                "coast",
+                "filed"
+              ],
+              "timeZoneIdentifier" : "America\/Los_Angeles",
+              "walkInMinutes" : 12
+            }
+          }
+        ],
+        "transferTimings" : {
+          "13" : "eveningBefore"
+        }
+      },
+      "sortOrder" : 0,
+      "startDayISO" : "2027-03-01",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-000000000008",
+        "F5000004-0000-4000-8000-000000000009",
+        "F5000004-0000-4000-8000-00000000000A",
+        "F5000004-0000-4000-8000-00000000000B"
+      ],
+      "timeZonePolicyRaw" : "spot",
+      "transferTimingsRaw" : "13:eveningBefore",
+      "updatedAt" : 817732854
+    },
+    {
+      "createdAt" : 817732875,
+      "dayCount" : 5,
+      "id" : "F5000003-0000-4000-8000-000000000006",
+      "isPinned" : false,
+      "name" : "Ünïcode Canyon Loop ✨ (copy)",
+      "notes" : "Invented fixture trip.\nSecond line with ünïcode and 🧭",
+      "plan" : {
+        "dayCount" : 5,
+        "id" : "F5000003-0000-4000-8000-000000000006",
+        "name" : "Ünïcode Canyon Loop ✨ (copy)",
+        "notes" : "Invented fixture trip.\nSecond line with ünïcode and 🧭",
+        "startDay" : {
+          "day" : 10,
+          "month" : 10,
+          "year" : 2026
+        },
+        "stops" : [
+          {
+            "dayIndex" : 0,
+            "driveNote" : "Park at the north lot; about 20 minutes from the junction.",
+            "id" : "F5000004-0000-4000-8000-00000000000D",
+            "note" : "Arrive 30 min early 🌅",
+            "session" : "goldenMorning",
+            "setUpBufferMinutes" : 35,
+            "spot" : {
+              "bestLight" : [
+                "sunrise"
+              ],
+              "blurb" : "The underside of the arch glows orange for about ten minutes after sunrise. Bring a wide lens and patience.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.389,
+                "longitude" : -109.8677
+              },
+              "elevationMeters" : 1860,
+              "facing" : 100,
+              "id" : "mesa-arch",
+              "locality" : "Canyonlands National Park, UT",
+              "name" : "Mesa Arch",
+              "notes" : "0.5 mi loop from the lot. 20+ photographers most mornings — be there 60 min before sunrise. Starburst at f\/16 as the sun clears the La Sals.",
+              "origin" : "curated",
+              "popularity" : 92,
+              "tags" : [
+                "iconic",
+                "arch",
+                "sunrise",
+                "short-hike"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 10
+            }
+          },
+          {
+            "dayIndex" : 0,
+            "driveNote" : "Fuel up before the pullout.",
+            "id" : "F5000004-0000-4000-8000-00000000000E",
+            "note" : "",
+            "session" : "blueEvening",
+            "setUpBufferMinutes" : 20,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A made-up roadside pullout.",
+              "category" : "coast",
+              "coordinate" : {
+                "latitude" : 36.5702,
+                "longitude" : -121.9488
+              },
+              "elevationMeters" : 87.25,
+              "facing" : 262.5,
+              "id" : "F5000002-0000-4000-8000-000000000004",
+              "locality" : "Sample County, CA",
+              "name" : "Hollow Pine Pullout 🌲",
+              "notes" : "Invented. No real address or booking.",
+              "origin" : "appleMaps",
+              "popularity" : 77,
+              "tags" : [
+                "pullout",
+                "fixture",
+                "coast",
+                "filed"
+              ],
+              "timeZoneIdentifier" : "America\/Los_Angeles",
+              "walkInMinutes" : 12
+            }
+          },
+          {
+            "dayIndex" : 1,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-00000000000F",
+            "note" : "Check-in is invented; nothing is booked.",
+            "session" : "night",
+            "setUpBufferMinutes" : 0,
+            "spot" : {
+              "bestLight" : [
+                "night",
+                "sunset"
+              ],
+              "blurb" : "Invented blurb typed by the user.",
+              "category" : "astro",
+              "coordinate" : {
+                "latitude" : 38.6123,
+                "longitude" : -109.5011
+              },
+              "id" : "F5000002-0000-4000-8000-000000000003",
+              "locality" : "Sample County, UT",
+              "name" : "Zürich Überblick 北极光 🌌",
+              "notes" : "Invented viewpoint for the fixture.\nSecond line, with a tab\tand ünïcode.",
+              "origin" : "user",
+              "popularity" : 50,
+              "tags" : [
+
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 15
+            }
+          },
+          {
+            "dayIndex" : 1,
+            "driveNote" : "",
+            "id" : "F5000004-0000-4000-8000-000000000010",
+            "note" : "",
+            "session" : "blueEvening",
+            "setUpBufferMinutes" : 5,
+            "spot" : {
+              "bestLight" : [
+                "sunset",
+                "night"
+              ],
+              "blurb" : "A freestanding 16 m arch on the lip of a slickrock bowl, burning red against the snow-capped La Sals at sunset.",
+              "category" : "desert",
+              "coordinate" : {
+                "latitude" : 38.7436,
+                "longitude" : -109.4993
+              },
+              "elevationMeters" : 1480,
+              "facing" : 110,
+              "id" : "delicate-arch",
+              "locality" : "Arches National Park, UT",
+              "name" : "Delicate Arch",
+              "notes" : "3 mi round trip, 146 m climb on exposed slickrock. Timed-entry reservation needed Apr–Oct. Expect 100+ people at sunset; stay for blue hour and a clean frame. Headlamp for the descent.",
+              "origin" : "curated",
+              "popularity" : 94,
+              "tags" : [
+                "iconic",
+                "arch",
+                "hike",
+                "la-sal-mountains"
+              ],
+              "timeZoneIdentifier" : "America\/Denver",
+              "walkInMinutes" : 50
+            }
+          },
+          {
+            "dayIndex" : 3,
+            "driveNote" : "Tram from the old town.",
+            "id" : "F5000004-0000-4000-8000-000000000011",
+            "note" : "Rooftop, 北京时间 not used.",
+            "session" : "blueMorning",
+            "setUpBufferMinutes" : 45,
+            "spot" : {
+              "bestLight" : [
+                "blueHour",
+                "midday"
+              ],
+              "blurb" : "An invented rooftop.",
+              "category" : "urban",
+              "coordinate" : {
+                "latitude" : 48.8584,
+                "longitude" : 2.2945
+              },
+              "elevationMeters" : 35,
+              "facing" : 12,
+              "id" : "F5000002-0000-4000-8000-000000000005",
+              "locality" : "Sample City, FR",
+              "name" : "Café Lumière Rooftop ☕️",
+              "notes" : "",
+              "origin" : "scout",
+              "popularity" : 31,
+              "tags" : [
+                "rooftop",
+                "fixture"
+              ],
+              "timeZoneIdentifier" : "Europe\/Paris",
+              "walkInMinutes" : 5
+            }
+          }
+        ],
+        "transferTimings" : {
+          "2" : "eveningBefore",
+          "4" : "eveningBefore"
+        }
+      },
+      "sortOrder" : 3,
+      "startDayISO" : "2026-10-10",
+      "startPlaceID" : "F5000002-0000-4000-8000-000000000003",
+      "stopIDs" : [
+        "F5000004-0000-4000-8000-00000000000D",
+        "F5000004-0000-4000-8000-00000000000E",
+        "F5000004-0000-4000-8000-00000000000F",
+        "F5000004-0000-4000-8000-000000000010",
+        "F5000004-0000-4000-8000-000000000011"
+      ],
+      "timeZonePolicyRaw" : "home",
+      "transferTimingsRaw" : "2:eveningBefore,4:eveningBefore",
+      "updatedAt" : 817732879
+    }
+  ],
+  "writtenSchemaVersion" : "5.0.0"
+}
