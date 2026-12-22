@@ -24,8 +24,8 @@ struct PanelStack<Root: View>: View {
 }
 
 /// A pushed level: its page, with the system's Back at the leading edge (and its edge swipe) and the trailing buttons the panel's own bar
-/// carries (Share on a card, Share and More on a trip). There is no Close: it did what Back does (D8). At the small detent a card's name
-/// is the title, as the panel's bar shows it.
+/// carries (Share on a card, Share and More on a trip). There is no Close: it did what Back does (D8). At the small detent the level's name
+/// (a card's place, a trip's name) is the title, as the panel's bar shows it (`PanelModels.barTitle`).
 struct PanelPage: View {
     let shell: Shell2
     let route: PanelRoute
@@ -36,7 +36,7 @@ struct PanelPage: View {
     var body: some View {
         IterScreens.PanelRoot(models: models, level: route, showsSearchRow: false, showsBars: false)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationTitle(isCard && models.navigator.detent == .small ? models.find.card?.name ?? "" : "")
+            .navigationTitle(models.barTitle(for: route) ?? "")
             .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { trailing } }
     }
 

@@ -66,15 +66,15 @@ public struct PanelRoot: View {
             searchRow(.more)
             ResultsView(models: models, detent: detent)
         case .place(let id):
-            bar(title: detent == .small ? find.card?.name : nil, trailing: { share }) {
+            bar(title: models.barTitle(for: .place(id)), trailing: { share }) {
                 PlaceCardView(models: models, detent: detent).onAppear { models.openPlace(id) }
             }
-        case .stop:
-            bar(title: detent == .small ? find.card?.name : nil, trailing: { share }) {
+        case .stop(let trip, let stop):
+            bar(title: models.barTitle(for: .stop(trip: trip, stop: stop)), trailing: { share }) {
                 PlaceCardView(models: models, detent: detent, isStop: true)
             }
         case .trip(let id):
-            bar(closes: true, trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
+            bar(title: models.barTitle(for: .trip(id)), closes: true, trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
         }
     }
 

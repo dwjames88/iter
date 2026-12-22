@@ -98,4 +98,16 @@ public final class PanelModels {
         if find.card?.place.id == id { return }
         if let place = library.place(id: id) { find.selectPlace(place) }
     }
+
+    /// The name a pushed level carries in the bar at the iPhone's small detent, where the sheet leaves no room for the level's own large name
+    /// (DESIGN 2.4 chrome and 2.5): the place's name on a card or a stop, the trip's on a trip. Nil at every larger detent (the name is on
+    /// screen) and on levels whose bar has no title. The system bar and the Panel's own bar both read it, so they say the same.
+    public func barTitle(for route: PanelRoute) -> String? {
+        guard navigator.detent == .small else { return nil }
+        switch route {
+        case .place, .stop: return find.card?.name
+        case .trip(let id): return library.trips.first { $0.id == id }?.name
+        default: return nil
+        }
+    }
 }
