@@ -30,6 +30,25 @@ extension CostsReferenceTests {
         try await CostsSnapshot.assertMatches(narrow, name: "light-here-compact", widths: [280])
     }
 
+    /// 10:00 PM, nothing chosen, Tuesday held: today's sunrise window is over, so the module is about Tuesday's: "Sunrise in 9 h 26 min",
+    /// "tomorrow, Tue, Oct 13", the chip and the score line Tuesday's own, Tuesday's bar with no now tick, and no "golden until" or terrain
+    /// line (their detail is another day's).
+    @Test func lightHereTomorrowHeld() async throws {
+        let clock = MovingClock(NextWindowConditions.at(22)), model = NextWindowConditions.model(clock: clock, tomorrow: .held)
+        let view = LightHereView(lightHereValues(model, at: clock.now, isSample: false), place: "Mesa Arch", form: .compact)
+        try await CostsSnapshot.assertMatches(view, name: "light-here-compact-tomorrow")
+    }
+
+    /// The sunrise window chosen and over at 8:30 AM: the window's name alone and how long ago it began, "Sunrise 1 h 5 min ago", its start,
+    /// today, its own score and "golden until 8:01 AM"; the now tick after the outline.
+    @Test func lightHereChosenAndOver() async throws {
+        let clock = MovingClock(NextWindowConditions.at(6)), model = NextWindowConditions.model(clock: clock, tomorrow: .held)
+        try NextWindowConditions.choose(.goldenMorning, on: model)
+        clock.now = NextWindowConditions.at(8.5)
+        let view = LightHereView(lightHereValues(model, at: clock.now, isSample: false), place: "Mesa Arch", form: .compact)
+        try await CostsSnapshot.assertMatches(view, name: "light-here-compact-chosen-over")
+    }
+
     /// Halfway through the fixture's sunrise window: "Sunrise ends in", the now tick inside the outline.
     @Test func lightHereInWindow() async throws {
         let now = try await LightHereConditions.insideSunrise()
