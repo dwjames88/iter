@@ -17,6 +17,7 @@ import IterDiscovery
         var osmOnly: [DiscoveredPlace]
         var appleOnly: [DiscoveredPlace]
         var merged: DiscoveryResult
+        var area: ResolvedArea
         var id: String
 
         /// The two orders the sources can answer in: the first list that holds the place, named for the source that made it.
@@ -46,17 +47,18 @@ import IterDiscovery
         #expect(osmPlace.citations.count == 1 && applePlace.citations.count == 1 && mergedPlace.citations.count == 2)
         // Apple Maps alone is one source; OpenStreetMap alone already counts as confirmed (a structured source with a stable id); both are confirmed.
         #expect(applePlace.verification == .singleSource && mergedPlace.verification == .confirmed)
-        return Lists(osmOnly: osm.places, appleOnly: apple.places, merged: merged, id: mergedPlace.id)
+        return Lists(osmOnly: osm.places, appleOnly: apple.places, merged: merged, area: try #require(merged.area), id: mergedPlace.id)
     }
 
-    /// The model after a first list of one source made the row, with the run still going.
-    private func rigWithPartial(_ list: [DiscoveredPlace], id: String) async throws -> (Rig, ControlledRunner) {
+    /// The model after a first list of one source made the row, with the run still going. The area is resolved first, as the engine does.
+    private func rigWithPartial(_ list: [DiscoveredPlace], _ l: Lists) async throws -> (Rig, ControlledRunner) {
         let runner = ControlledRunner()
         let rig = try Rig(runner: runner)
         rig.model.text = FindFixtures.query
         rig.model.askIter()
+        runner.send(.areaResolved(l.area), to: 0)
         runner.send(.partial(list), to: 0)
-        #expect(await waitUntil { rig.model.rows.contains { $0.id == id } })
+        #expect(await waitUntil { rig.model.rows.contains { $0.id == l.id } })
         return (rig, runner)
     }
 
@@ -77,7 +79,7 @@ import IterDiscovery
     @Test func aRowMadeFromAPartialListHasBothCitationsOnceTheMergedResultArrives() async throws {
         let l = try await Self.lists()
         for (order, list) in l.orders {
-            let (rig, runner) = try await rigWithPartial(list, id: l.id)
+            let (rig, runner) = try await rigWithPartial(list, l)
             let made = l.partialPlace(list)
             let first = try #require(rig.model.places[l.id])
             #expect(first.citations == made.citations && first.sources == made.sources && first.verification == made.verification,
@@ -98,7 +100,7 @@ import IterDiscovery
     @Test func theCardOpenedAfterTheMergeSaysTheSameAsItsPlace() async throws {
         let l = try await Self.lists()
         for (order, list) in l.orders {
-            let (rig, runner) = try await rigWithPartial(list, id: l.id)
+            let (rig, runner) = try await rigWithPartial(list, l)
             await finish(rig, runner, l.merged)
             rig.model.select(l.id)
             let card = try #require(rig.model.card)
@@ -114,7 +116,7 @@ import IterDiscovery
 
     @Test func theRefreshKeepsThePlacesIdentitySoTheSelectionAndThePinStay() async throws {
         let l = try await Self.lists()
-        let (rig, runner) = try await rigWithPartial(l.osmOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.osmOnly, l)
         rig.model.select(l.id)
         let before = try #require(rig.model.places[l.id])
         let pinBefore = try #require(rig.model.mapContent.pins.first { $0.id == l.id })
@@ -132,7 +134,7 @@ import IterDiscovery
 
     @Test func theRefreshLeavesWhatTheRowAlreadyKnewOfThePlaceAlone() async throws {
         let l = try await Self.lists()
-        let (rig, runner) = try await rigWithPartial(l.osmOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.osmOnly, l)
         var before = try #require(rig.model.places[l.id])
         // What the model learned since the first list, and what the user did: a looked-up time zone and a note.
         before.timeZoneIdentifier = "America/Phoenix"
@@ -147,7 +149,7 @@ import IterDiscovery
 
     @Test func aRefinementInTheMergedResultReachesThePlaceToo() async throws {
         let l = try await Self.lists()
-        let (rig, runner) = try await rigWithPartial(l.osmOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.osmOnly, l)
         let before = try #require(rig.model.places[l.id])
         // The later answer states what the first one did not: an elevation and an explanation (the explanation is the place's blurb).
         var result = l.merged
@@ -166,7 +168,7 @@ import IterDiscovery
         // Apple Maps answered first, with its own, less exact point; the merge takes OpenStreetMap's.
         let first = try #require(l.appleOnly.first { $0.id == l.id })
         #expect(first.coordinate.value != l.mergedPlace.coordinate.value && first.coordinate.value.cacheKey == l.mergedPlace.coordinate.value.cacheKey)
-        let (rig, runner) = try await rigWithPartial(l.appleOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.appleOnly, l)
         #expect(rig.model.places[l.id]?.coordinate == first.coordinate.value)
         await finish(rig, runner, l.merged)
         #expect(rig.model.places[l.id]?.coordinate == l.mergedPlace.coordinate.value)
@@ -178,7 +180,7 @@ import IterDiscovery
     @Test func savingAfterTheMergeStoresBothCitations() async throws {
         let l = try await Self.lists()
         for (order, list) in l.orders {
-            let (rig, runner) = try await rigWithPartial(list, id: l.id)
+            let (rig, runner) = try await rigWithPartial(list, l)
             await finish(rig, runner, l.merged)
             rig.model.select(l.id)
             await rig.model.setSaved(true)
@@ -193,7 +195,7 @@ import IterDiscovery
     @Test func aCardOpenedFromThePartialListFollowsTheMergeSoSaveStoresBothCitations() async throws {
         let l = try await Self.lists()
         for (order, list) in l.orders {
-            let (rig, runner) = try await rigWithPartial(list, id: l.id)
+            let (rig, runner) = try await rigWithPartial(list, l)
             rig.model.select(l.id)
             let opened = try #require(rig.model.card)
             #expect(opened.citations.count == 1 && opened.place.citations.count == 1, "\(order)")
@@ -218,7 +220,7 @@ import IterDiscovery
 
     @Test func aSavedPlaceStaysTheLibrarysRecordWhenTheMergeArrivesAfterTheSave() async throws {
         let l = try await Self.lists()
-        let (rig, runner) = try await rigWithPartial(l.osmOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.osmOnly, l)
         rig.model.select(l.id)
         await rig.model.setSaved(true)
         let record = try #require(rig.library.places.savedValues().first { $0.name == Self.both })
@@ -235,7 +237,7 @@ import IterDiscovery
         let l = try await Self.lists()
         var finals: [Place] = []
         for partial in [l.osmOnly, l.appleOnly] {
-            let (rig, runner) = try await rigWithPartial(partial, id: l.id)
+            let (rig, runner) = try await rigWithPartial(partial, l)
             await finish(rig, runner, l.merged)
             let d = try #require(rig.model.raw.first { $0.id == l.id })
             finals.append(content(rig.model.placeForRow(d)))
@@ -245,6 +247,7 @@ import IterDiscovery
         let rig = try Rig(runner: runner)
         rig.model.text = FindFixtures.query
         rig.model.askIter()
+        runner.send(.areaResolved(l.area), to: 0)
         await finish(rig, runner, l.merged)
         let d = try #require(rig.model.raw.first { $0.id == l.id })
         finals.append(content(rig.model.placeForRow(d)))
@@ -256,7 +259,7 @@ import IterDiscovery
     @Test func theCitationsAreOneListInTheOrderTheResultGivesWhicheverArrivedFirst() async throws {
         let l = try await Self.lists()
         for partial in [l.osmOnly, l.appleOnly] {
-            let (rig, runner) = try await rigWithPartial(partial, id: l.id)
+            let (rig, runner) = try await rigWithPartial(partial, l)
             await finish(rig, runner, l.merged)
             #expect(rig.model.places[l.id]?.citations.map(\.title) == l.mergedPlace.citations.map(\.title))
         }
@@ -264,7 +267,7 @@ import IterDiscovery
 
     @Test func aLaterPartialListRefreshesAgainAndAShorterOneNeverLeavesAStalePlace() async throws {
         let l = try await Self.lists()
-        let (rig, runner) = try await rigWithPartial(l.osmOnly, id: l.id)
+        let (rig, runner) = try await rigWithPartial(l.osmOnly, l)
         runner.send(.partial(l.merged.places), to: 0)
         #expect(await waitUntil { rig.model.places[l.id]?.citations.count == 2 })
         // The row is still the same place, and a later list that names one source again says one source again: the place follows the
