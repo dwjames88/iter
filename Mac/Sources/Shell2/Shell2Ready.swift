@@ -8,22 +8,12 @@ import IterShell
 extension Shell2 {
     // MARK: Ready
 
-    /// The screen `-IterPanel` asked for has what it draws: the results, the card, the trip's rows.
-    private var isReady: Bool {
-        switch navigator.top {
-        case .results?: models.find.phase == .finished
-        case .place?: models.find.card != nil
-        case .trip?: openTrip?.rows.isEmpty == false
-        default: true
-        }
-    }
-
     /// Says so when the window has its content: the rig's `content-ready` line (`scripts/shot-mac.sh` waits for it), and the smoke run's
     /// `smoke: ready` with its quit (`-IterSmokeQuitAfter`), which the old window's `SmokeRun` gives the old shell.
     func announceReady(app: AppShell) async {
         let clock = ContinuousClock()
         let deadline = clock.now + SmokeRun.loadTimeout
-        while !isReady, clock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        while !isContentReady, clock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         #if DEBUG || ITER_RIG
         openRequestedStop()
         #endif
@@ -33,7 +23,7 @@ extension Shell2 {
         LaunchTimer.contentReady(detail: "panel=\(panel) trips=\(trips.count) results=\(models.find.rows.count)")
         #endif
         guard let quitAfter = app.smoke.quitAfter, app.smokeState == .idle else { return }
-        guard isReady else { SmokeRun.fail(app, "the window did not finish loading in \(SmokeRun.loadTimeout.components.seconds) s"); return }
+        guard isContentReady else { SmokeRun.fail(app, "the window did not finish loading in \(SmokeRun.loadTimeout.components.seconds) s"); return }
         let stops = openTrip?.stops.count ?? trips.reduce(0) { $0 + $1.stopCount }
         SmokeRun.emit(SmokeRun.readyLine(trips: trips.count, stops: stops, route: panel))
         app.smokeState = .ready

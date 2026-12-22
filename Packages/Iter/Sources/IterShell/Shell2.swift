@@ -36,6 +36,18 @@ public final class Shell2 {
         navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 
+    /// The screen `-IterPanel` asked for has what it draws, so a render or a smoke run can be taken: the results are in (or, with no query,
+    /// Results is its empty state, which is all it will ever draw), the card has its place, the trip its rows. Home and the tray are drawn
+    /// as soon as they exist.
+    public var isContentReady: Bool {
+        switch navigator.top {
+        case .results?: models.find.phase != .discovering && models.find.phase != .lookingUp
+        case .place?: models.find.card != nil
+        case .trip?: openTrip?.rows.isEmpty == false
+        default: true
+        }
+    }
+
     /// The open trip's model: the one trip on the panel's path (`PanelPathSplit.trip`), so the map, the title and the inspector agree.
     public var openTrip: BuildModel? { navigator.split.trip.map { models.buildModel(for: $0) } }
 
