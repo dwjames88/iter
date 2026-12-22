@@ -46,6 +46,8 @@ Builds one package test target for iOS and runs it on a simulator with `simctl s
 
 The last line it prints is its own verdict, `test-ios-package: PASS, N Swift Testing tests, M XCTest tests` or `test-ios-package: FAIL, <why> ...`, and it exits 0 only on PASS, by the rule of `test-ios.sh`: this run's build succeeded (the target's earlier bundle is removed first and a failed build stops before any test, so an old bundle is never run), the runner ended normally, neither framework reported a failure, no reference was recorded unasked (a `Snapshot: recorded` line while no `ITER_*RECORD*` variable is 1), and N plus M is above zero. Quote that line, with N, when you report a run. `scripts/test-ios-package.sh --verdict LOG [STATUS]` judges a log left by an earlier run the same way and runs nothing. `ITER_IOS_PKG_DERIVED` must lie inside `build/`.
 
+Only named Swift Testing suites: `ITER_SWIFT_TESTING_SUITES="CostsViewTests CostsAccessibilityTests" scripts/test-ios-package.sh IterScreensTests` (type names, spaces or commas). Before the target is built, a canary package under `build/` must show that the agent runs only the suites it is given; after the run the script exits 3 if any other suite ran or a file appeared under `Design/snapshots/`, and 1 if a named suite did not run. Never run `IterScreensTests` whole on iOS: many of its older screen tests have no `-ios` reference and fail.
+
 ### 3. Hosted iOS tests and the whole check: `scripts/test-ios.sh`
 
 ```
