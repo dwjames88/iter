@@ -106,4 +106,55 @@ import Testing
         await s.framingSettled()
         #expect(s.command == first)
     }
+
+    // MARK: The first search of a session (the launch with a query)
+
+    @Test(arguments: [0, 1, 7]) func theFirstSearchOfASessionIsFramedWhateverItsIdentity(_ identity: Int) async throws {
+        let s = searching()
+        let a = at(100, 200), b = at(200, 300)
+        deliver(s, [a, b], search: identity)
+        await s.framingSettled()
+        #expect(s.command?.reason == .searchSubmitted && Set(pictures(s.command)) == Set([a, b]), "framed")
+    }
+
+    @Test(arguments: [0, 1, 7]) func theFirstSearchAfterTheUserMovedTheMapIsFramedToo(_ identity: Int) async throws {
+        let s = searching()
+        gesture(s)
+        let a = at(100, 200), b = at(200, 300)
+        deliver(s, [a, b], search: identity)
+        await s.framingSettled()
+        #expect(s.command?.reason == .searchSubmitted && Set(pictures(s.command)) == Set([a, b]), "framed, though the camera had been moved")
+    }
+
+    /// The launch of the rig and of the app with `-IterFindQuery`: the first camera is asked for at once and held, the results come in
+    /// before the map has a size or the shell its insets, and the map becomes ready while the results framing waits out its settle.
+    /// The held first camera is older than the framing; it must neither end it nor replace it.
+    @Test func resultsFramedWhileTheMapIsNotReadyAreFramedWhenItBecomesReady() async throws {
+        let s = MapSession()
+        s.framingSettleInterval = .milliseconds(400)
+        s.firstLaunch(storedRegion: nil, userLocation: Self.moab)
+        #expect(s.command == nil, "held: the map has no size")
+        let a = at(100, 200), b = at(200, 300)
+        deliver(s, [a, b], search: 1)   // the settle starts: the map is not ready
+        s.viewportChanged(Self.viewport)
+        s.setInsets(MapInsets(mark: MapEdgeInsets(bottom: 104), framing: Self.framing))   // ready, inside the settle: the held camera runs
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false))
+        await s.framingSettled()
+        let command = try #require(s.command)
+        #expect(command.reason == .searchSubmitted, "the results are framed, the camera is not left where the first launch put it: \(command.reason)")
+        #expect(Set(pictures(command)) == Set([a, b]))
+    }
+
+    @Test func resultsFramedBeforeTheMapIsReadyAndSettledAfterAreFramedOnce() async throws {
+        let s = MapSession()
+        s.framingSettleInterval = .milliseconds(30)
+        s.firstLaunch(storedRegion: nil, userLocation: Self.moab)
+        let a = at(100, 200), b = at(200, 300)
+        deliver(s, [a, b], search: 1)
+        await s.framingSettled()   // the settle is over, the map is still not ready: the framing is held
+        s.viewportChanged(Self.viewport)
+        s.setInsets(MapInsets(mark: MapEdgeInsets(bottom: 104), framing: Self.framing))
+        let command = try #require(s.command)
+        #expect(command.reason == .searchSubmitted && Set(pictures(command)) == Set([a, b]), "the held framing wins over the older first camera")
+    }
 }
