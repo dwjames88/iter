@@ -190,13 +190,15 @@ enum TripTimeline {
 
     // MARK: Words
 
-    /// What a lodging or waypoint's plate shows and which symbol leads its name (DESIGN 4.4, R7-4): every stop's plate shows its number; only
-    /// the lodging shows a bed instead, and then there is no number.
+    /// What a lodging or waypoint's plate shows and which symbol leads its name (DESIGN 4.4, R7-4): every stop's plate shows its number, as the map's
+    /// pin does, and the kind's symbol leads the name in the module (DESIGN 2.4's: a waypoint's `smallcircle.filled.circle`, a photo stop's camera);
+    /// only the lodging shows a bed instead, and then there is no number. A stop's road role (Fuel, Food, Sight) would choose its own symbol; the builder's
+    /// stop does not carry it yet.
     static func plate(_ s: BuildStop) -> (number: Int?, symbol: String) {
         switch s.kind {
         case .lodging: (nil, "bed.double.fill")
-        case .waypoint: (nil, "mappin")
-        case .light: (nil, "sun.max")
+        case .waypoint: (s.number, StopRole.waypoint.symbol)
+        case .light: (s.number, StopRole.photo.symbol)
         }
     }
 
