@@ -1,0 +1,302 @@
+{
+  "formatVersion": 2,
+  "exportedAt": "2026-12-22T05:30:00.000Z",
+  "kind": "library",
+  "folders": [
+    {
+      "id": "C6000000-0000-4000-8000-000000000100",
+      "name": "Fixture Road Trips",
+      "kind": "trips",
+      "sortOrder": 0,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "isPinned": false
+    }
+  ],
+  "places": [
+    {
+      "id": "C6000000-0000-4000-8000-000000000001",
+      "name": "Prairie Pullout Lookout",
+      "locality": "Sample County, MT",
+      "coordinate": {
+        "latitude": 47.2201,
+        "longitude": -109.4102
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "landscape",
+      "bestLight": [
+        "sunset"
+      ],
+      "blurb": "",
+      "notes": "Invented.",
+      "popularity": 50,
+      "tags": [],
+      "origin": "user",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "sources": []
+    },
+    {
+      "id": "C6000000-0000-4000-8000-000000000002",
+      "name": "Fixture Fuel & Food 🥧",
+      "locality": "Sample City, MT",
+      "coordinate": {
+        "latitude": 47.0615,
+        "longitude": -109.9313
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "urban",
+      "bestLight": [],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "appleMaps",
+      "isSaved": false,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "externalID": "FIXTURE-MAPITEM-0101",
+      "sources": [
+        "apple.mapkit"
+      ]
+    },
+    {
+      "id": "C6000000-0000-4000-8000-000000000003",
+      "name": "Hollow Pine Lodge (invented) 🌲",
+      "locality": "Sample County, MT",
+      "coordinate": {
+        "latitude": 46.8822,
+        "longitude": -110.3604
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "forest",
+      "bestLight": [
+        "blueHour"
+      ],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "appleMaps",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "externalID": "FIXTURE-MAPITEM-0007",
+      "sources": []
+    }
+  ],
+  "trips": [
+    {
+      "id": "C6000000-0000-4000-8000-000000000201",
+      "name": "Prairie Loop Road Trip (fixture)",
+      "startDay": "2027-06-12",
+      "dayCount": 4,
+      "notes": "Invented road trip with every V6 cost key set.",
+      "transferTimings": {
+        "2": "eveningBefore"
+      },
+      "stops": [
+        {
+          "id": "C6000000-0000-4000-8000-000000000301",
+          "placeID": "C6000000-0000-4000-8000-000000000001",
+          "dayIndex": 0,
+          "session": "goldenEvening",
+          "setUpBufferMinutes": 20,
+          "note": "Sunset from the pullout.",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "role": "photo",
+            "isSkipped": false,
+            "stayNights": 1,
+            "stayTotalCents": 0,
+            "stayURL": "",
+            "stayConfirmation": "",
+            "stayNotes": "",
+            "stayMapItemID": "",
+            "fuelPriceMilli": 3459,
+            "fuelPriceSetAt": "2026-12-02T16:20:00.000Z",
+            "fuelPriceGrade": "regular"
+          }
+        },
+        {
+          "id": "C6000000-0000-4000-8000-000000000302",
+          "placeID": "C6000000-0000-4000-8000-000000000002",
+          "dayIndex": 0,
+          "session": "blueEvening",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "Fuel before the lodge.",
+          "dwellMinutes": 20,
+          "fixedArrival": "17:30",
+          "kind": "waypoint",
+          "costs": {
+            "role": "fuel",
+            "isSkipped": false,
+            "stayNights": 1,
+            "stayTotalCents": 0,
+            "stayURL": "",
+            "stayConfirmation": "",
+            "stayNotes": "",
+            "stayMapItemID": "FIXTURE-MAPITEM-0101",
+            "fuelPriceMilli": 3499,
+            "fuelPriceSetAt": "2026-12-02T17:05:00.000Z",
+            "fuelPriceGrade": "regular"
+          }
+        },
+        {
+          "id": "C6000000-0000-4000-8000-000000000303",
+          "placeID": "C6000000-0000-4000-8000-000000000003",
+          "dayIndex": 1,
+          "session": "night",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 600,
+          "fixedArrival": "21:00",
+          "kind": "lodging",
+          "costs": {
+            "role": "lodging",
+            "isSkipped": false,
+            "stayNights": 2,
+            "stayTotalCents": 18950,
+            "stayURL": "https://example.invalid/stay/fixture-001",
+            "stayConfirmation": "FIXTURE-CONF-0001",
+            "stayNotes": "Late check-in after 9 PM. Invented, nothing is booked.",
+            "stayMapItemID": "FIXTURE-MAPITEM-0007",
+            "fuelPriceMilli": 3799,
+            "fuelPriceSetAt": "2026-12-03T08:10:00.000Z",
+            "fuelPriceGrade": "premium"
+          }
+        },
+        {
+          "id": "C6000000-0000-4000-8000-000000000304",
+          "placeID": "C6000000-0000-4000-8000-000000000001",
+          "dayIndex": 2,
+          "session": "goldenMorning",
+          "setUpBufferMinutes": 35,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "role": "sight",
+            "isSkipped": true,
+            "stayNights": 1,
+            "stayTotalCents": 0,
+            "stayURL": "",
+            "stayConfirmation": "",
+            "stayNotes": "",
+            "stayMapItemID": "",
+            "fuelPriceMilli": 3459,
+            "fuelPriceSetAt": "2026-12-02T16:20:00.000Z",
+            "fuelPriceGrade": "diesel"
+          }
+        }
+      ],
+      "folderID": "C6000000-0000-4000-8000-000000000100",
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "timeZonePolicy": "spot",
+      "costs": {
+        "vehicleID": "C6000000-0000-4000-8000-0000000000AA",
+        "fuelBasis": "custom",
+        "customMPG": 27.5,
+        "gasPriceMilli": 3459,
+        "gasPriceSetAt": "2026-12-02T16:20:00.000Z",
+        "gasPriceGrade": "regular",
+        "electricityPriceMilli": 162,
+        "dayStartMinutes": 450,
+        "dayStartOverrides": {
+          "0": 420,
+          "2": 360
+        },
+        "drivingLimitMinutes": 480,
+        "latestArrivalMinutes": 1200,
+        "fuelGrade": "midgrade",
+        "transferTimingDefault": "eveningBefore",
+        "nightlyBudgetCents": 14000,
+        "avoidTolls": true,
+        "avoidHighways": true,
+        "fuelReservePercent": 15
+      }
+    },
+    {
+      "id": "C6000000-0000-4000-8000-000000000202",
+      "name": "Quick Weekend (fixture) 🥧",
+      "startDay": "2027-07-02",
+      "dayCount": 2,
+      "notes": "Second invented trip, other values.",
+      "transferTimings": {},
+      "stops": [
+        {
+          "id": "C6000000-0000-4000-8000-000000000305",
+          "placeID": "C6000000-0000-4000-8000-000000000002",
+          "dayIndex": 0,
+          "session": "goldenEvening",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "role": "food",
+            "isSkipped": false,
+            "stayNights": 3,
+            "stayTotalCents": 31200,
+            "stayURL": "https://example.invalid/stay/fixture-002",
+            "stayConfirmation": "FIXTURE-CONF-0002",
+            "stayNotes": "Second invented note.",
+            "stayMapItemID": "FIXTURE-MAPITEM-0102",
+            "fuelPriceMilli": 3999,
+            "fuelPriceSetAt": "2026-12-05T08:00:00.500Z",
+            "fuelPriceGrade": "diesel"
+          }
+        }
+      ],
+      "sortOrder": 1,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "timeZonePolicy": "spot",
+      "costs": {
+        "vehicleID": "C6000000-0000-4000-8000-0000000000AB",
+        "fuelBasis": "highway",
+        "customMPG": 31.25,
+        "gasPriceMilli": 3799,
+        "gasPriceSetAt": "2026-12-05T08:00:00.500Z",
+        "gasPriceGrade": "premium",
+        "electricityPriceMilli": 140,
+        "dayStartMinutes": 540,
+        "dayStartOverrides": {
+          "1": 600
+        },
+        "drivingLimitMinutes": 0,
+        "latestArrivalMinutes": 1140,
+        "fuelGrade": "premium",
+        "transferTimingDefault": "morning",
+        "nightlyBudgetCents": 9500,
+        "avoidTolls": false,
+        "avoidHighways": false,
+        "fuelReservePercent": 0
+      }
+    }
+  ],
+  "tombstones": [
+    {
+      "entity": "trip",
+      "id": "C6000000-0000-4000-8000-0000000002F0",
+      "deletedAt": "2026-12-04T12:00:00.000Z"
+    }
+  ]
+}
