@@ -202,7 +202,7 @@ struct InlineValueField: View {
                     ToolbarItemGroup(placement: .keyboard) {
                         if isFocused {
                             Spacer()
-                            Button("Done") { focusBinding.wrappedValue = false }
+                            Button(CostsWords.done) { focusBinding.wrappedValue = false }
                         }
                     }
                 }
