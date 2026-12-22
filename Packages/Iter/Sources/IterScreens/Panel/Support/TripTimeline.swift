@@ -88,7 +88,10 @@ enum TripTimeline {
             if case .transfer(let t) = row.kind { t.effectiveTiming == .eveningBefore && t.drive != nil } else { false }
         }
         let paneDay = rows.lazy.compactMap { row -> LocalDay? in if row.day == day, case .dayHeader(let h) = row.kind { h.date } else { nil } }.first
-        let mapping = Mapping(unit: unit, paneDay: paneDay, today: today ?? paneDay, indexes: [:], locale: locale)
+        // Each drive's place in the trip's drives: the order of `TripCostInputs.drives(layout)`, which the rows keep (a day's transfer, then its drives).
+        var indexes: [UUID: Int] = [:]
+        for (index, drive) in rows.compactMap(\.drive).enumerated() { indexes[drive.toStopID] = index }
+        let mapping = Mapping(unit: unit, paneDay: paneDay, today: today ?? paneDay, indexes: indexes, locale: locale)
 
         var out: [TimelineItem] = []
         var previous: BuildStop?
