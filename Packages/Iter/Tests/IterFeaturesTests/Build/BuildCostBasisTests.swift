@@ -90,7 +90,7 @@ private func costModel(for m: MontanaTrip, store: InMemoryCostsStore) -> TripCos
         }
         // The preview's layout is scheduled with the trip's own day settings now (8:00 AM, 8 h), so its leave-bys are this plan's too.
         #expect(shape(basis.layout) == shape(expected.layout))
-        #expect(shape(basis.layout).count == 5 && shape(basis.layout)[3] == "Libby false 169464.0 7260.0 1 08:00")
+        #expect(shape(basis.layout).count == 5 && shape(basis.layout)[3] == "Libby false 169464.0 7260.0 1 09:52")
         // The layout carries the light of its days, which the preview's (made with no light) does not: its groups agree in what the cost core reads.
         #expect(basis.layout.groups.map(\.stopCount) == expected.layout.groups.map(\.stopCount) && basis.layout.groups.map(\.drivingSeconds) == expected.layout.groups.map(\.drivingSeconds))
     }
