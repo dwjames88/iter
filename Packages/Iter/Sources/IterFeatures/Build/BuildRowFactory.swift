@@ -41,11 +41,7 @@ struct BuildLayoutFacts {
                 case .stop, .addStop: continue
                 }
                 guard let leg = drive.leg else { continue }
-                if let leaveBy = drive.leaveBy {
-                    shownMinutes[drive.drivenOnDay, default: 0] += BuildClock.minutes(from: leaveBy, to: leaveBy.addingTimeInterval(leg.seconds))
-                } else {
-                    shownMinutes[drive.drivenOnDay, default: 0] += Int((leg.seconds / 60).rounded())
-                }
+                shownMinutes[drive.drivenOnDay, default: 0] += Scheduler.shownMinutes(seconds: leg.seconds, leaveBy: drive.leaveBy)
             }
         }
     }
