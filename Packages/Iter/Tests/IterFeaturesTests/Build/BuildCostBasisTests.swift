@@ -35,7 +35,7 @@ private func costModel(for m: MontanaTrip, store: InMemoryCostsStore) -> TripCos
         #expect(model.costsUpdateCount == 2)
         var fields = store.tripCosts(m.record.id)
         fields.dayStartMinutes = 7 * 60
-        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start", undoManager: nil)
         model.refreshIfChanged()
         #expect(model.costsUpdateCount == 3)
         let before = model.recomputeCount
@@ -65,7 +65,7 @@ private func costModel(for m: MontanaTrip, store: InMemoryCostsStore) -> TripCos
         let store = InMemoryCostsStore(now: { montanaNow })
         var fields = store.stopCosts(m.stopID("Kootenai Falls"))
         fields.isSkipped = true
-        store.setStopCosts(fields, for: m.stopID("Kootenai Falls"), actionName: "Skip Stop")
+        store.setStopCosts(fields, for: m.stopID("Kootenai Falls"), actionName: "Skip Stop", undoManager: nil)
         let costs = costModel(for: m, store: store)
         model.attachCosts(store: store, model: costs)
         #expect(await m.load(model))

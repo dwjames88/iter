@@ -12,7 +12,7 @@ private func skip(_ name: String, in trip: MontanaTrip, store: InMemoryCostsStor
     let id = trip.stopID(name)
     var fields = store.stopCosts(id)
     fields.isSkipped = skipped
-    store.setStopCosts(fields, for: id, actionName: "Skip Stop")
+    store.setStopCosts(fields, for: id, actionName: "Skip Stop", undoManager: nil)
 }
 
 @MainActor

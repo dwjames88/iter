@@ -146,7 +146,7 @@ private func timeline(_ model: BuildModel) -> [String] {
         #expect(model.drive(into: "Libby")?.leaveCaption == .dayStart)
         var fields = store.tripCosts(m.record.id)
         fields.dayStartOverrides = [1: 450]
-        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start", undoManager: nil)
         model.refreshIfChanged()
         // Day 2 (index 1) leaves at 7:30 AM (1,812,893,400); Saturday still leaves at 8:00 AM.
         #expect(model.drive(into: "Libby")?.leaveBy == Date(timeIntervalSince1970: 1_812_893_400))
@@ -154,7 +154,7 @@ private func timeline(_ model: BuildModel) -> [String] {
         // The trip's own start moves every day without an override of its own.
         fields.dayStartOverrides = [:]
         fields.dayStartMinutes = 420
-        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start", undoManager: nil)
         model.refreshIfChanged()
         #expect(hm(model.drive(into: "Logan Pass")?.leaveBy) == "07:00" && hm(model.drive(into: "Libby")?.leaveBy) == "07:00")
     }
@@ -169,18 +169,18 @@ private func timeline(_ model: BuildModel) -> [String] {
         #expect(model.lastSchedule?.dayFlags == [:])
         var fields = store.tripCosts(m.record.id)
         fields.drivingLimitMinutes = 60
-        store.setTripCosts(fields, for: m.record.id, actionName: "Driving Limit")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Driving Limit", undoManager: nil)
         model.refreshIfChanged()
         #expect(model.lastSchedule?.dayFlags == [0: [.overDrivingLimit], 1: [.overDrivingLimit]])
         // No limit at all (stored 0): the same days are not flagged.
         fields.drivingLimitMinutes = DrivingLimit.noLimit.stored
-        store.setTripCosts(fields, for: m.record.id, actionName: "Driving Limit")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Driving Limit", undoManager: nil)
         model.refreshIfChanged()
         #expect(model.lastSchedule?.dayFlags == [:])
         // A 3:00 PM latest arrival: Saturday's 3:14 PM MDT is after it, Sunday's 12:18 PM PDT is not.
         fields.drivingLimitMinutes = nil
         fields.latestArrivalMinutes = 15 * 60
-        store.setTripCosts(fields, for: m.record.id, actionName: "Latest Arrival")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Latest Arrival", undoManager: nil)
         model.refreshIfChanged()
         #expect(model.lastSchedule?.dayFlags == [0: [.pastLatestArrival]])
     }
@@ -193,7 +193,7 @@ private func timeline(_ model: BuildModel) -> [String] {
         #expect(await m.load(model))
         var fields = store.tripCosts(m.record.id)
         fields.dayStartMinutes = 6 * 60
-        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start")
+        store.setTripCosts(fields, for: m.record.id, actionName: "Day Start", undoManager: nil)
         let moved = await settle { hm(model.drive(into: "Logan Pass")?.leaveBy) == "06:00" }
         #expect(moved, "the store's revision is watched like the library's")
     }
