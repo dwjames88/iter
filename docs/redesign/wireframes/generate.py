@@ -353,7 +353,10 @@ def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
     Trip shows, Trip Settings moves to the start of the readiness line's row, so the name is never shortened for a button."""
     m = 12 if mac else 16
     s.text(x + m, y + (22 if mac else 30), t["name"], size=22 if mac else 28, weight=600 if mac else 700, serif=True)
-    if start:
+    if start and mac:
+        # The Mac's large control size in the inspector (DESIGN 2.5, R11-12).
+        s.button(x + w - m - 92, y + 4, 92, 28, "Start Trip", primary=True, size=12)
+    elif start:
         s.button(x + w - m - 112, y + 2, 112, 44, "Start Trip", primary=True, size=15)
     elif mac:
         s.button(x + w - m - 118, y + 4, 118, 24, "Trip Settings", icon="sliders", size=11, weight=500)
@@ -390,6 +393,14 @@ def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
         s.text(tx + 20, y + 19, t["ready_lines"][0], size=13, fill=SEC)
         s.text(tx + 20, y + 37, t["ready_lines"][1], size=13, fill=SEC)
         return y + 52
+    if start and mac:
+        # Trip Settings moves to the start of the readiness row while Start Trip shows (DESIGN 2.5).
+        s.button(x + m, y - 2, 118, 24, "Trip Settings", icon="sliders", size=11, weight=500)
+        tx = x + m + 128
+        s.icon("flask", tx + 6, y + 9, 10, SEC)
+        s.text(tx + 15, y + 6, t["ready_lines"][0], size=10, fill=SEC)
+        s.text(tx + 15, y + 19, t["ready_lines"][1], size=10, fill=SEC)
+        return y + 32
     s.icon("flask", x + m + 6, y + (7 if mac else 9), 10 if mac else 13, SEC)
     s.text(x + m + (15 if mac else 20), y + (10 if mac else 13), t["ready"], size=10 if mac else 13, fill=SEC)
     return y + (20 if mac else 26)
@@ -1062,7 +1073,7 @@ def mac_trip():
     # 28 pt plain circle and xmark.
     s.circle(insp + 26, 74, 14, fill=FILL)
     s.icon("close", insp + 26, 74, 11)
-    y = trip_header(s, insp, 96, 440, mac=True, start=False)
+    y = trip_header(s, insp, 96, 440, mac=True, start=True)
     s.clip_begin(insp, y, 440, 820 - y)
     day_block(s, insp, y + 8, 440, mac=True, bottom=820)
     s.clip_end()
