@@ -255,4 +255,58 @@ private struct Evening {
         #expect(facts.routeFrom == nil && facts.routeTo == "B")
         #expect(facts.leave == nil && facts.leaveZone == nil && facts.arrive == nil && facts.arriveIsAbout == false)
     }
+
+    // MARK: The day's Leave is its first drive's (the lead's ruling of 18:49Z, item 1.4)
+
+    /// A sunset stop with no window ("A2": its drive from home has a leg and no time) and then the fixture's A as a bound stop with its
+    /// window (its drive from A2 is left by its own deadline: 5:00 PM less 30 min less an 8 min margin is 4:22 PM). Day 0 of `[A2, A]`.
+    private func untimedThenTimed(_ e: Evening, days: [Stop]) -> (trip: Trip, schedule: TripSchedule, a2: Stop) {
+        let a2 = Stop(place: place("A2", 40.05, denver), dayIndex: 0, session: .goldenEvening, setUpBufferMinutes: 0, kind: .light)
+        let trip = e.trip([a2, e.a] + days)
+        var legs = e.legs
+        legs[LegKey(e.home.id, a2.id)] = leg(e.home, a2.place, minutes: 60, meters: 90_000)
+        legs[LegKey(a2.id, e.a.id)] = leg(a2.place, e.a.place, minutes: 30, meters: 40_000)
+        let schedule = Scheduler().schedule(trip: trip, start: e.home, windows: e.windows, legs: legs, days: DaySettings(start: LocalTime(hour: 8, minute: 0)))
+        return (trip, schedule, a2)
+    }
+
+    @Test func aDayWhoseFirstDriveHasNoTimeHasNoLeaveEvenWhenALaterDriveIsTimed() throws {
+        let e = Evening()
+        let (trip, schedule, a2) = untimedThenTimed(e, days: [])
+        // The fixture says what it claims: a drive into A2 with no leave-by, then a timed drive into A.
+        let first = try #require(schedule.schedule(for: a2.id)), second = try #require(schedule.schedule(for: e.a.id))
+        #expect(first.legFromPrevious != nil && first.leaveBy == nil && second.leaveBy == at(0, 16, 22))
+        let facts = try #require(DayScheduleFacts.make(day: 0, trip: trip, start: e.home, skipped: [], schedule: schedule,
+                                                       settings: DaySettings(start: LocalTime(hour: 8, minute: 0))))
+        #expect(facts.leave == nil && facts.leaveZone == nil)
+        #expect(facts.routeFrom == "Home" && facts.routeTo == "A" && facts.arrive != nil)
+    }
+
+    @Test func anEveningDriveAfterAnUntimedFirstDriveDoesNotFillTheLeaveIn() throws {
+        // The same day also ends with a timed evening-before drive into B (A frees you at 7:30 PM, so it leaves then): it is the day's last
+        // drive, not its first, and the day's Leave stays unknown.
+        let e = Evening()
+        let (trip, schedule, _) = untimedThenTimed(e, days: [e.b])
+        let into = try #require(schedule.schedule(for: e.b.id))
+        #expect(into.transferTiming == .eveningBefore && into.leaveBy == at(0, 19, 30))
+        let facts = try #require(DayScheduleFacts.make(day: 0, trip: trip, start: e.home, skipped: [], schedule: schedule,
+                                                       settings: DaySettings(start: LocalTime(hour: 8, minute: 0))))
+        #expect(facts.leave == nil && facts.leaveZone == nil)
+        #expect(facts.routeTo == "B" && facts.arrive == at(0, 22, 30) && facts.arriveIsAbout)
+    }
+
+    @Test func aStopWithNoDriveIntoItIsNotTheDaysFirstDriveSoTheNextTimedOneIsTheLeave() throws {
+        // No start place: P has no drive into it. The drive on to A is the first drive of the day, timed (4:22 PM, from P's clock).
+        let e = Evening()
+        let p = Stop(place: place("P", 40.05, denver), dayIndex: 0, session: .goldenMorning, dwellMinutes: 30, kind: .waypoint)
+        let trip = e.trip([p, e.a], startPlace: false)
+        var legs = e.legs
+        legs[LegKey(p.id, e.a.id)] = leg(p.place, e.a.place, minutes: 30, meters: 40_000)
+        let settings = DaySettings(start: LocalTime(hour: 8, minute: 0))
+        let schedule = Scheduler().schedule(trip: trip, start: nil, windows: e.windows, legs: legs, days: settings)
+        let first = try #require(schedule.schedule(for: p.id))
+        #expect(first.legFromPrevious == nil)
+        let facts = try #require(DayScheduleFacts.make(day: 0, trip: trip, start: nil, skipped: [], schedule: schedule, settings: settings))
+        #expect(facts.leave == at(0, 16, 22) && facts.leaveZone == denver)
+    }
 }
