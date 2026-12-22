@@ -3,8 +3,19 @@ import IterFeatures
 import IterModel
 import IterUI
 
-/// Home, the Library (DESIGN 2.1; wireframes 01 to 03, and the sidebar of 10). The panel's root: the Next Trip card, Saved Places, Trips and
-/// Recents under the search row, which `PanelRoot` draws above it. Read-only over `LibraryModel` and `RecentSearches`: a number on it is the
+/// The sections of the iPhone sheet, top to bottom (DESIGN 2.1, acceptance 7): the Next Trip card, Trips (with New Trip), Saved Places,
+/// Recents. A section with nothing to show is left out, except Trips while the library has anything in it: its New Trip is how a trip
+/// starts, so it stays with no trips under it.
+enum HomeSection: Hashable {
+    case nextTrip, trips, savedPlaces, recents
+
+    static func order(hasNextTrip: Bool, hasPlaces: Bool, hasRecents: Bool) -> [HomeSection] {
+        [hasNextTrip ? .nextTrip : nil, .trips, hasPlaces ? .savedPlaces : nil, hasRecents ? .recents : nil].compactMap { $0 }
+    }
+}
+
+/// Home, the Library (DESIGN 2.1; wireframes 01 to 03, and the sidebar of 10). The panel's root: the Next Trip card, Trips, Saved Places and
+/// Recents under the search row, which `PanelRoot` draws above it (the trip comes first: RP4). Read-only over `LibraryModel` and `RecentSearches`: a number on it is the
 /// model's, a row that has no number yet says so (a loading chip, never a 0), and a tap asks `AppNavigator` to move.
 ///
 /// **Detents.** Small shows the top row only, so this view draws nothing there. Medium and large show the same list; the sheet decides how
@@ -115,38 +126,61 @@ public struct HomeView: View {
                 Image(systemName: "map")
             }
         } description: {
-            Text("Search for a place, or touch and hold the map to drop a pin.")
+            Text("Plan a trip, search for a place, or touch and hold the map to drop a pin.")
+        } actions: {
+            Button(String(localized: "New Trip", locale: locale), systemImage: "plus") { Self.newTrip(navigator) }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
         }
         .padding(.top, 24)
     }
 
+    /// New Trip: the existing request for the New Trip sheet (the shell presents it; the Place card's "New Trip…" asks the same).
+    static func newTrip(_ navigator: AppNavigator) { navigator.present(.newTrip(templateID: nil, firstPlace: nil)) }
+
     // MARK: Sheet
 
+    var sheetOrder: [HomeSection] {
+        HomeSection.order(hasNextTrip: library.nextTrip != nil, hasPlaces: !library.homePlaces.isEmpty, hasRecents: !models.recents.entries.isEmpty)
+    }
+
     @ViewBuilder private var sheetSections: some View {
+        ForEach(sheetOrder, id: \.self) { section in
+            switch section {
+            case .nextTrip: nextTripCard
+            case .trips: tripsSection
+            case .savedPlaces: savedPlacesSection
+            case .recents: recents(headerTop: 28)
+            }
+        }
+    }
+
+    @ViewBuilder private var nextTripCard: some View {
         if let trip = library.nextTrip {
             NextTripCard(trip: trip, start: library.nextTripStart, now: models.now, today: library.today, action: { navigator.showTrip(trip.id) })
                 .padding(.horizontal, PanelMetrics.margin)
                 .padding(.top, 16)
         }
-        if !library.homePlaces.isEmpty {
-            PanelSectionHeader(title: String(localized: "Saved Places", locale: locale), trailing: String(localized: "See All", locale: locale),
-                               trailingLabel: String(localized: "See all saved places", locale: locale), action: { navigator.showAllSavedPlaces() })
-                .padding(.top, 28)
-            ForEach(Array(visiblePlaces.enumerated()), id: \.element.id) { _, row in
-                placeRow(row).panelRowMargins()
-                RowDivider(afterPlaceRow: true)
-            }
+    }
+
+    @ViewBuilder private var tripsSection: some View {
+        PanelSectionHeader(title: String(localized: "Trips", locale: locale), trailing: tripItems.isEmpty ? nil : String(localized: "See All", locale: locale),
+                           trailingLabel: String(localized: "See all trips", locale: locale), action: { navigator.showAllTrips() },
+                           capsule: .init(title: String(localized: "New Trip", locale: locale), systemImage: "plus", perform: { Self.newTrip(navigator) }))
+            .padding(.top, 28)
+        ForEach(Array(tripItems.prefix(3))) { item in
+            tripLine(item).panelRowMargins()
+            RowDivider()
         }
-        if !tripItems.isEmpty {
-            PanelSectionHeader(title: String(localized: "Trips", locale: locale), trailing: String(localized: "See All", locale: locale),
-                               trailingLabel: String(localized: "See all trips", locale: locale), action: { navigator.showAllTrips() })
-                .padding(.top, 28)
-            ForEach(Array(tripItems.prefix(3))) { item in
-                tripLine(item).panelRowMargins()
-                RowDivider()
-            }
+    }
+
+    @ViewBuilder private var savedPlacesSection: some View {
+        PanelSectionHeader(title: String(localized: "Saved Places", locale: locale), trailing: String(localized: "See All", locale: locale),
+                           trailingLabel: String(localized: "See all saved places", locale: locale), action: { navigator.showAllSavedPlaces() })
+            .padding(.top, 28)
+        ForEach(Array(visiblePlaces.enumerated()), id: \.element.id) { _, row in
+            placeRow(row).panelRowMargins()
+            RowDivider(afterPlaceRow: true)
         }
-        recents(headerTop: 28)
     }
 
     private func placeRow(_ row: PlaceRow) -> some View {

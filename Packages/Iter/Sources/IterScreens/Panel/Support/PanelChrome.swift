@@ -296,23 +296,36 @@ struct PanelStateNotes: View {
     }
 }
 
-/// A section's header with an optional text button trailing ("See All", "Clear"). On the iPhone Home it is `headline` over `subheadline`
-/// (`.section`); in a list (the sidebar, Suggestions) it is `footnote` semibold in secondary, 28 high (`.list`). The button's touch area
-/// is the full target whatever the line's height.
+/// A section's header with an optional text button trailing ("See All", "Clear") and, before it, an optional capsule button (Trips' New
+/// Trip). On the iPhone Home it is `headline` over `subheadline` (`.section`); in a list (the sidebar, Suggestions) it is `footnote`
+/// semibold in secondary, 28 high (`.list`). The text button's touch area is the full target whatever the line's height.
 struct PanelSectionHeader: View {
     enum Style { case section, list }
+
+    /// A labelled capsule beside the title's trailing text: a symbol and its words, `.bordered`, small (DESIGN 2.1, Trips' New Trip).
+    struct Action {
+        var title: String
+        var systemImage: String
+        var perform: () -> Void
+    }
 
     var title: String
     var style: Style = .section
     var trailing: String?
     var trailingLabel: String?
     var action: () -> Void = {}
+    var capsule: Action?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
                 .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
+            if let capsule {
+                Button(action: capsule.perform) { Label(capsule.title, systemImage: capsule.systemImage).font(IterFont.subheadline) }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                    .padding(.trailing, trailing == nil ? 0 : 4)
+            }
             if let trailing {
                 Button(action: action) {
                     Text(trailing).font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary).panelHitArea()
