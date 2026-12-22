@@ -176,6 +176,7 @@ done
 [ -n "$READY" ] || { echo "The app was not ready after ${TIMEOUT}s; log:" >&2; tail -8 "$LOG" >&2; exit 1; }
 if [ "$SHOT" = 0 ]; then echo "$READY"; xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1; exit 0; fi
 sleep "$SETTLE"
+rm -f "$OUT"   # a screenshot call that fails to write must not leave an older picture that would pass the check below
 if ! xcrun simctl io "$UDID" screenshot --display=1 "$OUT" >/dev/null 2>"$LOG.shot"; then
   # A single-display device may not know --display=1.
   xcrun simctl io "$UDID" screenshot "$OUT" >/dev/null 2>>"$LOG.shot" || { cat "$LOG.shot" >&2; echo "screenshot failed" >&2; exit 1; }
