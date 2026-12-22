@@ -487,6 +487,20 @@ import IterUI
         #expect(l.facts.first { $0.label == "Arrive" }.map { p($0.value) } == "5:48 PM")
     }
 
+    /// The drive's label says what it rests on: a router's live answer, a routed leg Build planned ("typical"), or a straight-line estimate
+    /// with no route, offline or not routed yet ("estimated"). A straight-line figure is never called typical, and no word says "offline".
+    @Test func theDrivesLabelSaysWhatItRestsOn() {
+        let sample = GoSample.leaveSoon
+        var s = sample.snapshot(now: sample.renderNow)
+        for (source, label) in [(GoETASource.live, "Drive · live"), (.planned, "Drive · typical"), (.offlineEstimate, "Drive · estimated")] {
+            s.drive?.source = source
+            let l = GoTrayText.lines(s, now: sample.renderNow, device: PanelFixture.denver, locale: Self.us)
+            #expect(l.facts.first.map { p($0.label) } == label, "\(source): \(l.facts)")
+            #expect(!l.facts.contains { p($0.label).localizedCaseInsensitiveContains("offline") })
+            #expect(l.facts.first.map { p($0.value) } == "1 h 20 min", "the figure is the same whatever it rests on")
+        }
+    }
+
     /// D14: line 4 breaks only between its parts and drops its window part first.
     @Test func lineFourKeepsItsPhrasesAndDropsTheWindowFirst() {
         let late = tray(.drivingLate).line

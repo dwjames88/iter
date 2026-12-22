@@ -4,6 +4,8 @@ How to test each layer, how to look at the Mac app without touching your data, a
 
 Script names below are the ones in `scripts/` today. If a script is renamed or removed, this page is wrong until it is updated.
 
+Every script that compiles builds with two parallel jobs by default (`xcodebuild -jobs 2`, `swift build`/`test`/`run -j 2`), so a build leaves the rest of the Mac usable. `ITER_JOBS=n` overrides it for one run, for example `ITER_JOBS=4 scripts/test-mac.sh`; a value that is not a positive whole number is refused (exit status 2).
+
 ## The two Mac apps
 
 | | Real app | Render copy |
@@ -154,7 +156,7 @@ Start a hidden render copy with `scripts/render.sh --run`, or build it and open 
 3. Reorder stops, change the transfer timing between days (Morning or Evening Before), edit a drive note, Undo each (Command-Z, the menu names the action).
 4. Export the trip, import it again (a copy), and check it matches.
 
-**Go (iPhone only).** Go starts from the legs Build planned (kept in `<tripID>.legs` beside the offline pack) and works offline. With sample data it says so: Sample drive times, Sample Sky Index, "Sample" on the widget and Live Activity, and Trip Builder shows "Sample data, no offline pack". The Go map frames you, the next stop and today's stops, merges close pins into one badge, shows your own blue dot and has a recentre button.  In the simulator, start it with `-IterTab go -IterGoSampleRun YES`. The Go tab shows the next stop, leave-by, the drive time, conditions and the live sky card. Real Go behaviour (background location, notifications, Live Activity) is on the first-look checklist.
+**Go (iPhone only).** Go starts from the legs Build worked out in this session (kept in memory only; after a relaunch with no signal it uses straight-line estimates, labelled) and works offline. With sample data it says so: Sample drive times, Sample Sky Index, "Sample" on the widget and Live Activity, and Trip Builder shows "Sample data, no offline pack". The Go map frames you, the next stop and today's stops, merges close pins into one badge, shows your own blue dot and has a recentre button.  In the simulator, start it with `-IterTab go -IterGoSampleRun YES`. The Go tab shows the next stop, leave-by, the drive time, conditions and the live sky card. Real Go behaviour (background location, notifications, Live Activity) is on the first-look checklist.
 
 ## First-look checklist
 

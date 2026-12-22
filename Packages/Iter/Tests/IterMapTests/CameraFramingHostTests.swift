@@ -18,7 +18,8 @@ import AppKit
 /// MapKit does in the app; a map in no window ignores them. So every test hosts the map in a window and gives it the same insets the
 /// shells give (`MapInsetsPolicy`): the phone's mark margin as layout margins, the Mac's sidebar, card and inspector as additional
 /// safe-area insets. The framing area is the view less the session's framing insets, and a fit must put the pictures, as the map
-/// draws them, inside it with 8 pt to spare, centred, and tight (`CameraFit`).
+/// draws them, inside it with `MapPicture.fitRoom` (40 pt) to spare on every side, centred, and tight (`CameraFit`). What only pans, or
+/// skips a fit, keeps `MapPicture.spare` (8 pt).
 @MainActor
 @Suite(.serialized) struct CameraFramingHostTests {
     // MARK: Hosting
@@ -95,7 +96,9 @@ import AppKit
 
         /// The framing area in the view's points.
         var area: CGRect { controller.framingArea(session) }
-        var room: CGRect { area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare) }
+        /// What a fit leaves free all round, and what "visible" asks of a pin.
+        var room: CGRect { area.insetBy(dx: MapPicture.fitRoom, dy: MapPicture.fitRoom) }
+        var visibleRoom: CGRect { area.insetBy(dx: MapPicture.spare, dy: MapPicture.spare) }
 
         /// The union of the pictures of the places that cluster, as the map draws them: where its own projection puts each coordinate,
         /// less its bitmap's anchor.
@@ -143,12 +146,19 @@ import AppKit
         return (min(slackX, slackY), off)
     }
 
-    /// Whether the pictures at the finest end of the next zoom bucket up would still fit the room: if they do not, the fit is as tight as
-    /// the clustering lets it be (what is drawn changes at a bucket's edge, so a zoom between the two does not exist).
+    /// Whether the pictures at the finest end of the next zoom bucket up would still fit the room, at a zoom the fit may go to: if they
+    /// do not, the fit is as tight as the clustering lets it be (what is drawn changes at a bucket's edge, so a zoom between the two does
+    /// not exist). A fit never zooms in past `fitCap`, where the box round its coordinates alone fills the room: a cluster's picture can
+    /// be narrower than the places in it, so a bucket past the cap may fit as drawn and still not be one the fit may use (seen on iOS
+    /// 27.2: trip 6 of the random trips, on the phone, with the room 40 pt in: 70 pt loose, the next bucket's scale 0.000290 against
+    /// a cap of 0.000266).
     func nextBucketFits(_ h: Host, _ fit: CameraFit) -> Bool {
         let bucket = h.controller.clusterCamera()!.key.bucket + 1
-        let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: PinClusterer.scale(ofBucket: bucket))
-        return e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
+        let scale = PinClusterer.scale(ofBucket: bucket), cap = MapController.fitCap(fit, room: h.room)
+        let e = MapController.extent(of: h.controller.fitItems(fit, bucket: bucket, turned: false), at: scale)
+        let fits = scale <= cap && e.maxX - e.minX <= Double(h.room.width) + 0.01 && e.maxY - e.minY <= Double(h.room.height) + 0.01
+        print("camera-fit: next bucket \(bucket): scale \(scale), the cap \(cap), extent \(e.maxX - e.minX) x \(e.maxY - e.minY) in \(h.room.size): fits \(fits)")
+        return fits
     }
 
     /// The pictures are inside the room, centred, and tight: no more than 24 pt to spare where the zoom is decided, unless the next zoom
@@ -156,7 +166,7 @@ import AppKit
     func expectFramed(_ h: Host, _ pictures: CGRect, _ what: String, fit: CameraFit? = nil) {
         #expect(!pictures.isNull, "\(what): nothing is drawn")
         let room = h.room.insetBy(dx: -0.75, dy: -0.75)
-        #expect(room.contains(pictures), "\(what): the pictures \(pictures) are not inside the framing area with 8 pt to spare \(h.room)")
+        #expect(room.contains(pictures), "\(what): the pictures \(pictures) are not inside the framing area with 40 pt to spare \(h.room)")
         let (slack, off) = report(h, pictures, what)
         if slack > 24, let fit {
             #expect(!nextBucketFits(h, fit), "\(what): \(slack) pt to spare and the next zoom bucket would have fit")
@@ -233,6 +243,107 @@ import AppKit
                 expectFramed(h, h.pictures(h.isStop), "trip \(round) of \(n) stops, spread \(String(format: "%.2f", spread)), \(name)", fit: fit)
             }
         }
+    }
+
+    // MARK: A fit leaves room
+
+    /// The owner's shot: two results on the Mac sat 32 / 28 / 81 / 35 pt from the free map's edges, a plate against the control column and
+    /// one above the Apple Maps mark. A fit now leaves `MapPicture.fitRoom` between the pictures and every edge of the framing area, on a
+    /// search, a trip and a leg alike, on both platforms.
+    @Test func aFitLeavesFortyPointsOfTheFramingAreaOnEverySide() {
+        #expect(MapPicture.fitRoom == 40 && MapPicture.spare == 8)
+        func expectRoom(_ h: Host, _ p: CGRect, _ what: String) {
+            let a = h.area
+            let margins = [("left", p.minX - a.minX), ("top", p.minY - a.minY), ("right", a.maxX - p.maxX), ("bottom", a.maxY - p.maxY)]
+            for (side, m) in margins { #expect(m >= MapPicture.fitRoom - 0.75, "\(what): \(m) pt from the framing area's \(side) edge, not 40") }
+            print("camera-room: \(what): margins to the framing area \(margins.map { "\($0.0) \($0.1)" })")
+        }
+        let results = [Fixtures.result(UUID(), rank: 1, at: Coordinate(latitude: 38.4708, longitude: -109.7405)),
+                       Fixtures.result(UUID(), rank: 2, at: Coordinate(latitude: 38.389, longitude: -109.8677))]
+        for (name, size, insets) in [("phone", phone, phoneInsets()), ("Mac", mac, macInsets())] {
+            let h = Host(size: size, insets: insets, systemSafeArea: name == "phone" ? Self.phoneSafeArea : .zero)
+            defer { h.close() }
+            h.session.layers.results = results
+            h.session.searchSubmitted()
+            h.run()
+            expectRoom(h, h.pictures(h.isResult), "\(name): two results")
+            expectFramed(h, h.pictures(h.isResult), "\(name): two results")
+        }
+        let h = Host(size: mac, insets: macInsets(inspector: 440))
+        defer { h.close() }
+        h.session.layers.trip = appTrip()
+        h.session.tripOpened()
+        h.run()
+        expectRoom(h, h.pictures(h.isStop), "Mac: the app's trip, inspector open")
+    }
+
+    /// "Visible" stays 8 pt wherever a rule only asks whether a picture is in: the skip in rule 7 (a day whose pictures are all in is not
+    /// framed) is judged on `MapPicture.spare`, not on the 40 pt a fit that does run leaves. A stop 20 pt inside the framing area is in,
+    /// so the day is left; one 4 pt inside is cut by the 8 pt, so the day is framed, and leaves 40.
+    @Test func aDaysFitIsSkippedOnEightPointsAndNotOnTheFortyAFitLeaves() {
+        for (inside, moves) in [(20.0, false), (4.0, true)] {
+            let h = Host(size: mac, insets: macInsets())
+            defer { h.close() }
+            let map = h.controller.mapView
+            map.setRegion(MKCoordinateRegion(center: MapKitBridge.coordinate(Fixtures.moab), span: MKCoordinateSpan(latitudeDelta: 0.3, longitudeDelta: 0.45)), animated: false)
+            h.settle()
+            let id = UUID()
+            func put(atX x: Double) {
+                let c = MapKitBridge.coordinate(map.convert(CGPoint(x: x, y: h.area.midY), toCoordinateFrom: map))
+                h.session.layers.trip = TripLayer(tripID: id, activeDay: 0, stops: [StopPin(tripID: id, stopID: UUID(), coordinate: c, name: "S", number: 1, role: .stop, day: 0)], legs: [])
+                h.controller.sync()
+            }
+            put(atX: h.area.minX + 80)
+            let reach = h.area.minX + 80 - h.pictures(h.isStop).minX   // how far the stop's picture reaches left of its coordinate
+            put(atX: h.area.minX + inside + reach)
+            let edge = h.pictures(h.isStop).minX - h.area.minX
+            #expect(abs(edge - inside) < 1, "setup: the picture's left edge is \(edge) pt inside the framing area, not \(inside)")
+            let commands = h.controller.statistics.commandsRun
+            h.session.tripDayChosen(0)
+            h.run()
+            #expect(h.controller.statistics.commandsRun == commands + (moves ? 1 : 0), "inside by \(inside): the day is \(moves ? "framed" : "left alone")")
+            if moves {
+                let p = h.pictures(h.isStop)   // one stop: the zoom is the closest a fit goes, so the slack is not the point here
+                #expect(h.room.insetBy(dx: -0.75, dy: -0.75).contains(p), "the day's stop \(p) is inside the room \(h.room)")
+                #expect(abs(p.midX - h.area.midX) <= 1.5 && abs(p.midY - h.area.midY) <= 1.5, "and centred in the framing area \(h.area): \(p)")
+            }
+        }
+    }
+
+    /// `fitCap` is the oracle of `nextBucketFits` and the ceiling of every fit, so its values are pinned here against numbers worked out
+    /// by hand, not against the function. Map points: the world is 2^28 = 268,435,456 map points wide for 360 degrees, so a degree of
+    /// longitude is 2^28 / 360 = 745,654.04 map points at every latitude (x is linear in longitude). The metre is the one input taken from
+    /// MapKit: `MKMapPointsPerMeterAtLatitude(38.5733)` (Moab) = 8.5920 map points to the metre, which is 0.28% above the 8.5677 of a
+    /// spherical earth (2^28 / (2 pi 6,378,137 m cos 38.5733 degrees), cos = 0.781811): MapKit does not use the spherical figure, so it is
+    /// asserted below, within 1e-4, and the caps follow from it. The 1,100 m minimum span is then 1,100 x 8.5920 = 9,451.2 map points,
+    /// and a cap is the room's size in points over the size in map points that must fill it, whichever dimension is the tighter.
+    /// - A lone coordinate (the box is a point, so the minimum decides in both dimensions), in the phone's 234 x 604.5 room at the small
+    ///   sheet: 234 / 9,451.2 = 0.0247586 (the height would allow 604.5 / 9,451.2 = 0.0639598). The ground in view is then 1,100 m
+    ///   across the room's 234 pt.
+    /// - Two coordinates 0.5 degrees of longitude apart at the same latitude (the box is 0.5 x 745,654.04 = 372,827.02 map points wide
+    ///   and has no height, so its own width decides and the height falls to the minimum), in the Mac's 840 x 656 room:
+    ///   840 / 372,827.02 = 0.00225306 (the height would allow 656 / 9,451.2 = 0.0694103). This one needs no metre at all.
+    /// - A box smaller than the minimum (two places 100 m apart) is grown to it about its middle, so it caps the same as the lone one.
+    /// - A minimum of 2,200 m halves the lone cap (0.0123793) and leaves the wide box alone.
+    @Test func theFitCapIsTheScaleAtWhichTheBoxOrTheMinimumSpanFillsTheRoom() {
+        func rel(_ a: Double, _ b: Double) -> Double { abs(a - b) / b }
+        #expect(rel(MKMapPointsPerMeterAtLatitude(38.5733), 8.5920) < 1e-4, "MapKit's metres to map points, the one input")
+        #expect(abs(MKMapPointsPerMeterAtLatitude(38.5733) / 8.5677 - 1) < 0.005, "and it is within half a percent of the spherical earth")
+        let moab = Coordinate(latitude: 38.5733, longitude: -109.5498)
+        let phoneRoom = CGRect(x: 56, y: 118, width: 234, height: 604.5)
+        let lone = MapController.fitCap(CameraFit(pictures: [moab]), room: phoneRoom)
+        #expect(rel(lone, 0.0247586) < 1e-4, "the minimum span decides: \(lone)")
+        let neighbours = MapController.fitCap(CameraFit(pictures: [moab, Coordinate(latitude: 38.5733 + 100 / 111_195.0, longitude: -109.5498)]), room: phoneRoom)
+        #expect(rel(neighbours, 0.0247586) < 1e-3, "two places 100 m apart cap like one: \(neighbours)")
+        let macRoom = CGRect(x: 40, y: 40, width: 840, height: 656)
+        let edge = [Coordinate(latitude: 38.5733, longitude: -109.5), Coordinate(latitude: 38.5733, longitude: -109.0)]
+        let wide = MapController.fitCap(CameraFit(pictures: edge), room: macRoom)
+        #expect(rel(wide, 0.00225306) < 1e-5, "the box's own width decides: \(wide)")
+        // A different minimum moves only the cases it decides.
+        let twice = MapController.fitCap(CameraFit(pictures: [moab], minimumSpanMeters: 2_200), room: phoneRoom)
+        #expect(rel(twice, 0.0123793) < 1e-4)
+        let wideTwice = MapController.fitCap(CameraFit(pictures: edge, minimumSpanMeters: 2_200), room: macRoom)
+        #expect(rel(wideTwice, 0.00225306) < 1e-5)
     }
 
     // MARK: C2: where a fit lands
@@ -412,7 +523,7 @@ import AppKit
             h.controller.sync()
             let view = CGRect(origin: .zero, size: h.size)
             let before = h.controller.drawnFrames(requiredOnly: false).filter { h.isResult($0.id) }.map(\.frame)
-            #expect(!before.isEmpty && before.allSatisfy { h.room.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
+            #expect(!before.isEmpty && before.allSatisfy { h.visibleRoom.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
             #expect(view.contains(before.reduce(CGRect.null) { $0.union($1) }))
             let commands = h.controller.statistics.commandsRun
             h.session.searchSubmitted()

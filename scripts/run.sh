@@ -9,6 +9,7 @@
 # copy, in-memory store) or scripts/test-mac.sh.
 # Environment: ITER_DD = derived data path (default build/DerivedData).
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -25,7 +26,7 @@ VERSION_ARGS=($("$ROOT/scripts/version.sh"))   # build number and git hash (scri
 DD="${ITER_DD:-build/DerivedData}"
 set +e   # keep going so the build status can be reported (PIPESTATUS below)
 xcodebuild -project Iter.xcodeproj -scheme Iter -configuration Debug -derivedDataPath "$DD" \
-  "${VERSION_ARGS[@]}" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
+  "${VERSION_ARGS[@]}" -jobs "$JOBS" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
 BUILD_STATUS=${PIPESTATUS[0]}
 set -e
 APP="$DD/Build/Products/Debug/Iter.app"

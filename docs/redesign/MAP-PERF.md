@@ -569,14 +569,14 @@ degrees, then 0.166). The session absorbs the first (below); the second is answe
 
 ### C1, the fit: the rule, the stopping rule, and what bounds the slack
 
-After a fit the union of the pictures **as they are drawn at the resulting zoom** lies inside the framing area with 8 pt to spare, the
-fit is tight (no more than about 24 pt of slack beyond that in the dimension that decides the zoom), and the pictures are centred in
+After a fit the union of the pictures **as they are drawn at the resulting zoom** lies inside the framing area with 8 pt to spare
+(40 pt since C10, below; 8 stays the room of "visible"), the fit is tight (no more than about 24 pt of slack beyond that in the dimension that decides the zoom), and the pictures are centred in
 the framing area. What a picture is depends on the zoom (stops that stand alone at one zoom are in a wider capsule at the next), so
 reserving room for the widest capsule round every stop zoomed out, which merged the stops into the capsules it had made room for.
 `fitTarget` iterates instead, on the clusterer's own levels, with the bitmaps the map draws:
 
 1. **Start** at the zoom the coordinates alone allow: the box round the fit's coordinates (at least `minimumSpanMeters` across, 1.1 km
-   by default, 20 km for rule 3's zoom) fills the room, the framing area less 8 pt. The zoom bucket (a quarter of a level) it falls in
+   by default, 20 km for rule 3's zoom) fills the room, the framing area less 8 pt (40 since C10). The zoom bucket (a quarter of a level) it falls in
    is the first tried.
 2. **Cluster at that zoom, measure the real pictures.** The pictures are `ClusterEngine.pictures(bucket:)`: the groups the map would
    hand MapKit at that bucket that hold one of the fit's places, and the annotations that never cluster (the selected pin), each as its
@@ -736,6 +736,132 @@ iOS 26.5 only (no iOS 27.2 picture), the Mac only at 1280 x 820 with the inspect
 only at the two launch detents (above), and the quiet-machine gate is still open (the Mac's load was 6 to 25 while another worker
 tested).
 
+## Two more changes (21 December, night): drive legs are not kept on disk, and a fit leaves 40 pt
+
+Branch `redesign-legs`, cut from `rebuild` at 12a1349d and merged with `rebuild` at 302b7bb0 before the final runs. The first is not
+about the map's speed; it is a terms fix recorded here because it was made in the same pass. The second is C10.
+
+### Drive legs from Apple Maps are not kept on disk
+
+**What was wrong.** Since 23 November Build saved each trip's planned legs (stop ids, mode, `computedAt`, the start and end coordinates,
+`seconds`, `meters` and the full road polyline) to `<OfflinePacks>/<tripID>.legs` (`PlannedLegFileStore`), and nothing deleted the file:
+not deleting the trip, not finishing it, not age. Apple's Developer Program License Agreement (2026-10-29), Attachment 6, clause 2.5,
+says Map Data "may not be cached, pre-fetched, or stored ... other than on a temporary and limited basis solely as necessary", after
+which it must be deleted, and 2.2 forbids making it part of a secondary or derived database. DATA-PROVIDERS.md already said Apple Maps
+results are kept in memory only; ARCHITECTURE.md said the opposite. **Decision (the lead's): planned legs are kept in memory only.**
+
+| Item | What changed (file) | The test |
+|---|---|---|
+| a. memory only, the old path out | `AppContainer.plannedLegStore` is `InMemoryPlannedLegStore()`, no switch (`App/AppContainer.swift`); `PlannedLegFileStore`, `PlannedLegs`' `Codable` and its `format` are deleted (`Build/PlannedLegStore.swift`: a type that cannot be encoded cannot be written by accident); `GoController.input(forTrip:)`'s comment (`iOS/Sources/Go/GoController.swift`). `BuildModel`, `BuildModel+Conditions` and `GoWiring` read and write through `PlannedLegStoring` and needed nothing | `BuildPlannedLegsTests.aLiveContainerKeepsItsPlannedLegsInMemoryAndBuildAndGoShareThem`: a live container on a scratch store plans the six-stop trip, `container.plannedLegStore` holds its 5 legs and gives Go the same 5 that `GoController` reads, and no `.legs` file exists anywhere under the container's folder. The old file-store test is gone |
+| b. files already on disks | `AppContainer.removeSavedLegs(in:)`, called by `AppContainer.live` in live mode with `services.conditionsService.packsDirectory` (`App/AppContainer+Live.swift`): every `*.legs` file in the offline-packs folder, nothing else; no folder (sample data, in memory) or a missing one does nothing | `AppContainerTests.aLiveLaunchDeletesOldLegsFilesAndLeavesTheOfflinePacksAlone` (a scratch folder: two `.legs`, a pack `.json`, `notes.txt`, a file named `legs`, and a `.legs` beside the packs folder; only the two go), `theLegsSweepDoesNothingInSampleDataOrWithoutAFolder` |
+| c. Go's run state | `GoEngineState.routePath` is gone (`IterGo/Engine/GoEngineState.swift`, `GoEngine.swift`): the ETA numbers stay for the active run, the polyline does not, and an older file with the key still decodes. At launch `StoreRunPersistence.removeAbandonedEngineState(from:)` deletes the `go-engine-<run>.json` of every run that is not `activeRun(forTrip:)` of a trip (`FileEngineStateStore.removeFiles(except:)`), called once from `GoController.liveDependencies` | `EngineStateTests.theStateFileHoldsTheEtaAndNoRoadLine`, `anOldStateFileWithARoadLineStillDecodes`, `removeFilesKeepsTheActiveRunsStateAndEverythingElse`; `GoStorePersistenceTests.anAbandonedRunsEngineStateIsSweptAtLaunchAndAnActiveRunsIsKept` (an unfinished run replaced by a later one, a finished run and a run with no record are swept; the active run's file and a sidecar beside them are not) |
+| d. `go-snapshot.json` | **Not cleared at finish.** `SnapshotPublisher` overwrites the file on every publish, and a finished run's snapshot was just another one. A run that finished by itself has no next stop, so no drive; a run **ended with stops still to do** (`.end`) kept its next stop, so the finished snapshot still carried the drive's arrival, seconds, meters, the leave-by and the "Apple Maps" credit. `GoSnapshotBuilder` now gives a finished run no `leave`, `drive` or `alternative` (the stop it was heading to is still named, so the widget's text does not change) | `PlannedLegsGoTests.theSnapshotFileKeepsNoAppleMapsDriveOnceTheRunIsFinished` (a live ETA is in the file while the run goes; after `.end` it has none, and the engine's state file is gone) |
+| e. relaunched with no signal | With no stored legs the next stop's drive is `Leg.estimate`. **First built so that it was labelled "Planned drive" / "typical" before the first fix, which was untrue** (the old code showed routed legs it had saved); fixed at the source: `LiveSchedule.make` (`IterPlan/Live/LiveSchedule.swift`, for the next stop, every later stop and the alternative) gives `.planned` only when the leg it used exists and is not an estimate, and `.offlineEstimate` otherwise (a leg Build marked estimated, none stored, no start place). `.offlineEstimate` is reused with its meaning widened to "a straight-line estimate, no route (offline, or not routed yet)"; no case added. Go's words follow: the tray "Drive · estimated", the old Go screen "Offline estimate" | `PlannedLegsGoTests.withNoStoredLegsAndNoSignalGoShowsTheStraightLineEstimateAndLabelsIt` (before the first fix, after a skip, from a fix), `aRoutedPlannedLegStillReadsAsPlannedAndAnEstimatedOneDoesNot`; `SnapshotBuilderTests.snapshotArmedFillsStopsLeaveAndDrive` (no legs: `.offlineEstimate`) and `snapshotArmedWithARoutedLegReadsPlanned`; `LiveScheduleGoTests.aLegThatWasNeverRoutedIsLabelledAnEstimateAndARoutedOneStaysPlanned`, `theAlternativesPlannedDriveIsLabelledByTheLegItCameFrom`; `PanelScreenTests.theDrivesLabelSaysWhatItRestsOn` |
+| f. the words | `docs/ARCHITECTURE.md` (Legs), `docs/DATA-PROVIDERS.md` (the Place ID exception after the Apple paragraph; "Memory only" with the duration on the three Apple rows that said "Cache"), `TESTING.md` (Go), the comments in `SourceCatalogue.swift` and `PlannedLegStore.swift`. `Attribution.swift`'s "Results are kept in memory only and are not stored." was checked and left: true for routes, drive times, search results and geocoding; the exceptions are the ones below | |
+
+**Not in this fix, left.** The planned leave-by and arrival times kept with a run's history (`StopVisitRecord.plannedLeaveBy` /
+`plannedArrival`, `IterStore/Schema/IterSchemaV5.swift:183-184`, written by `StoreRunPersistence.swift`); Apple citations inside a saved
+place's `citationsJSON` (`IterSchemaV5.swift:85`). **Other places that write something derived from a MapKit result, seen and not
+fixed:** a saved place's `locality`, which Find fills from the result's snippet (`IterSchemaV5.swift:58`, `FindModel+Lookup.swift:48`)
+and which is in `.iter` exports (`ITERFileV2.swift:328`); the name of a place opened from a suggestion in Recents, in `UserDefaults`
+(`Find/RecentSearches.swift:19-25`); the drive's minutes and leave-by in the text of a scheduled or delivered local notification
+(`IterGo/Notifications/NotificationPlanner.swift:200-211`, held by the system); the leave-by and arrival in a Live Activity's content
+(`IterGoActivity/GoActivityContent.swift:72`, held by the system until the activity ends); the last live ETA's seconds and meters in
+`go-engine-<run>.json`, kept on purpose for the active run and deleted at its end; and `docs/redesign/AUDIT.md:182`, which still
+describes the old `.legs` file (a dated audit, left).
+
+### C10: a fit leaves 40 pt, "visible" stays 8
+
+**The fault** (`build/camera2/mac-results.png`, 1280 x 820, the Mac Results shot): two results framed so tightly that the plates sat in
+opposite corners of the free map, one beside the control cluster at the top right and one just above the Apple Maps mark: margins to
+the free map 32 / 28 / 81 / 35 pt (left / top / right / bottom, `pictures.py`). The fit kept the pictures inside the framing area
+with `MapPicture.spare`, 8 pt. That figure is right for deciding whether a pin is *visible* (the pans of rules 3, 4 and 5, and the skip
+in rule 7), and too small as the room of a *fit*.
+
+**What changed.** Two named constants in `IterFeatures/Map/MapPictures.swift` (the file has no `CameraCommand.pictureMargin`, the
+brief's name for the first; it is `MapPicture.spare`):
+
+| Constant | Value | Where it is used |
+|---|---|---|
+| `MapPicture.spare` | 8 pt (unchanged) | `MapSession.reveal` (`MapPicture.withSpare(selectedFootprint)`, rules 3, 4, 5); `MapController.fitTarget`'s skip for `onlyIfNeeded` (rule 7: `picturesAreInside(fit, room: visible)`) |
+| `MapPicture.fitRoom` | 40 pt (new) | `MapController.fitTarget`: `room = area.insetBy(dx: fitRoom, dy: fitRoom)`, which is the room the iteration of C1 fills and centres the pictures in |
+
+`CameraFit` has no new field: nothing passes a room. The framing area itself (the map less the shell's insets, 16 pt from what covers
+the map and the 56 or 48 pt control column) is as before, so the margins from the free map are the framing area's own plus the 40.
+`MapPicture.spare` is also still the room round a selected pin's footprint when a pan reveals it.
+
+**Tests** (`CameraFramingHostTests`, a real map in a window; `MapSessionFramingTests`): `Host.room` is now the 40 pt room and every
+`expectFramed` (inside the room, centred to 1.5 pt, no more than 24 pt of slack in the deciding dimension unless the next bucket does
+not fit) runs against it: the trips on the phone and the Mac, sixteen random trips, the card floating, the iPad's inspector, the two
+results from the first launch camera. New: `aFitLeavesFortyPointsOfTheFramingAreaOnEverySide` (two results on both platforms and the
+app's trip: each of the four margins to the framing area is at least 40 pt) and `aDaysFitIsSkippedOnEightPointsAndNotOnTheFortyAFitLeaves`
+(a stop whose picture is 20 pt inside the framing area is not framed by rule 7; one that is 4 pt inside is, and ends 40 pt in). A pan
+for a selected pin still asks 8: `MapSessionFramingTests.aSelectedPinMustBeInsideWithTheRoomToSpare` (a pin 97 pt from the edge is left,
+90 is panned: 88 of footprint plus 8), `MapSessionTests` (the name ends 8 pt inside the framing edge).
+
+**What the new room found, on iOS 27.2.** `manyTripsAreFramedTightAndInside` failed once there (iOS 27.2, trip 6 of the random trips, the
+phone): 69.8 pt of slack in the deciding dimension (the pictures 164 pt wide in a 234 pt room) and the test's "the next zoom bucket
+would have fit". It fits as drawn (174 x 204 pt at the bucket's finest scale, 0.000290) but that scale is past `fitCap` (0.000266),
+the zoom at which the box round the fit's coordinates alone fills the room: a cluster's picture is narrower than the places in it, and
+a fit never zooms in past the point where a coordinate would leave the room. So the fit was as tight as it may be and the test's
+model was wrong: `nextBucketFits` now counts a bucket only if its scale is within `fitCap` (extracted from `fitTarget`, no change
+in what it computes). The Mac did not show it (the same trip is 74.8 pt loose there and its next bucket does not fit); the pin
+bitmaps differ in size between the platforms, so the random trips land on different edges. The 40 pt room is what brought the trip to
+that edge: with the 8 pt room the same trips passed on iOS 27.2 and 26.5 (222 tests).
+
+**The closest zoom of a fit, reported and not changed.** A lone result, or two a few metres apart (the box round them is a point),
+is fitted at the zoom where a box of **`CameraFit.defaultMinimumSpanMeters` = 1,100 m** across fills the *smaller* dimension of the
+room: `CameraCommand.swift:66` is the number, and `MapController+Camera.swift:219` to `222` (`minimum`, `width`/`height`, `cap`,
+`top`) turn it into the scale a fit may not exceed (`high = min(cap, ...)`, line 232), so no fit goes closer. Two results a few
+metres apart are two plates the clusterer cannot separate at that zoom, so what is measured and drawn is one cluster, which fits at
+once. Rule 3's zoom (`MapSession.rowZoomMeters`) is 20 km. With the 40 pt room the ground in view at the closest fit is the framing
+area's smaller dimension over the room's, times 1,100 m (computed from the code, not shot): the Mac Results window (framing area
+920 x 736 pt, room 840 x 656) shows **1,234 m** across the height at the closest fit, from 1,124 m with the 8 pt room; the iPhone at
+the small sheet (framing area 314 pt wide, room 234) shows **1,476 m** across, from 1,159 m. The fit is never closer than that.
+
+**Shots** (switches `SAMPLE="-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES -IterShell new
+-IterClock 12"`, results `-IterPanel results -IterFindQuery "viewpoints near Canyonlands"`; the Mac render copy at 1280 x 820, iPhone
+17 Pro on iOS 26.5; `build/legs/` against `build/camera2/`, neither tracked). Margins from the box round the plates or pins
+(`pictures.py`) to the free map, left / top / right / bottom, in points:
+
+| Shot (the free map, in points) | Before (`build/camera2`) | After (`build/legs`) |
+|---|---|---|
+| iPhone Results, small sheet (y 59 to 780.6) | two plates 290.0 x 213.3; margins 27.3 / 252.0 / 84.7 / 256.3 | two plates **225.3 x 160.0**; margins **60.0 / 278.7 / 116.7 / 282.9**; 2.1 off vertically. The trace: `fit 2 items, 3 buckets from -35`, room (56, 118, 234 x 604.5), one command (`#2 searchSubmitted`) |
+| iPhone trip, small sheet | pins 289.0 x 290.7; 28.3 / 215.7 / 84.7 / 215.3; "1", "3" and "4-9" with a bed | pins **226.3 x 219.0**; **59.7 / 251.7 / 116.0 / 250.9**; 0.4 off vertically. **What changed on screen: the room is 234 pt wide, not 298, so the fit is one zoom bucket coarser and stop 3 is now inside the capsule: "1" and "3-9" with a bed.** Nothing is cut and the leg runs from the capsule to "1" |
+| iPhone Results, medium sheet (y 59 to 417) | two plates 290.3 x 212.7; 27.3 / 69.3 / 84.3 / 76.0 | two plates **225.3 x 159.3**; **60.0 / 96.7 / 116.7 / 102.0**; 2.7 off vertically |
+| iPhone Go, small sheet (y 59 to 661, the sheet's top) | you at the room's right edge, x 322; the puck's ring 12 pt from the control column; the leg and Mesa Arch's name inside | the trace: `fit 2 items, 4 buckets from -40`, room (56, 118, 234 x 483.5), pictures 234 x 165.1. You at x about 291, the ring's edge about 45 pt from the control column; "2" Mesa Arch and its name end at y 415, 246 pt above the sheet. Nothing cut or covered |
+| iPhone Go, medium sheet (sheet's top at 417) | you at x 322, y 132 | room (56, 118, 234 x 241): you and the stop are in the map above the sheet, the stop's name 99 pt or more clear of it; nothing cut |
+| Mac Results (x 280 to 1280, y 52 to 820) | 887 x 705; 32 / 28 / 81 / 35 | **not shot: the Mac session locked at about 23:25 UTC** (`CGSSessionScreenIsLocked = Yes`; `screencapture` says "could not create image from window"). The render copy is built (`build/render/Iter.app`). From the host test on a real map in a window (1280 x 820, the shell's insets): margins to the framing area 50.0 / 40.0 / 50.0 / 40.0, which is **66 / 56 / 114 / 56** to the free map, the box 20 pt narrower than the room, centred |
+| Mac trip, inspector open (x 280 to 840) | 457 x 521; 27 / 123 / 76 / 124 | **not shot** (as above). Host test: 40.0 / 140.7 / 40.0 / 140.7 to the framing area, which is **56 / 156.7 / 104 / 156.7** to the free map |
+
+The iPhone shots above were re-taken on the tree merged with `rebuild` at 37776c6f (`build/legs2/`) and measure the same as the first
+set (`build/legs/`). The Mac shots are `scripts/shot-mac.sh --no-build --light build/legs/mac-results.png -- -IterNow 2026-12-07T18:20:00-07:00 -IterLocation
+38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterClock 12 -IterPanel results -IterFindQuery "viewpoints near Canyonlands"` and the
+same with `-IterPanel trip`, on an unlocked screen.
+
+**Test runs, `redesign-legs` merged with `rebuild` at 37776c6f** (the merge commit 653a5102; V's shell consolidation and the other team's
+scheduler commit are both in it): Mac `swift test -j 2 --filter 'IterMapTests|IterFeaturesTests|IterShellTests|IterGoTests|IterPlanTests'`:
+IterMapTests **224** passed, IterFeaturesTests **670**, IterShellTests **9**, IterGoTests **259**, IterPlanTests **191** (27 suites).
+iOS 27.2 and iOS 26.5 (`scripts/test-ios-package.sh` with `-jobs 2`): IterMapTests **224** and IterFeaturesTests **670** passed on both.
+The hosted iOS suite on 27.2 (`ITER_IOS_SKIP_PACKAGE=1 scripts/test-ios.sh`): **99 tests in 17 suites** passed. The iOS app builds
+(`xcodebuild ... -scheme "Iter iOS" -jobs 2`, exit 0). **Not verified:** the Mac shots (the session was locked), the hosted suite on
+iOS 26.5 (not run, by the lead's rule), the Mac hosted suite.
+
+**Second pass (22 December, after the estimate-label fix and the `fitCap` test), on the merge with `rebuild` at 4094b81c (31c8807a):**
+Mac `swift test -j 2`: IterGoTests **261**, IterFeaturesTests **670**, IterMapTests **225**, IterShellTests **9**, IterPlanTests **193** (27 suites),
+IterCostsTests **148**, IterSourcesTests **66**, IterUITests **199**, IterGoActivityTests **17**, IterScreensTests **214** with **3 failures that are
+not this branch's** (below). The hosted Mac suite (`scripts/test-mac.sh`, `-jobs 2`): **59 passed, 0 failed**. Hosted iOS: **99 in 17 suites** on iOS
+26.5 (0 `AttributeGraph: cycle` lines) and on 27.2 (0). iOS 27.2 package tests (`scripts/test-ios-package.sh`, which does filter by bundle):
+IterGoTests **261**, IterPlanTests **193**, IterMapTests **225**, IterFeaturesTests **670**. The iOS app builds.
+
+**Not this branch's: `FindSnapshotTests.placeCard` (light and dark) and `placeCardOwnSpot` (dark) fail in the whole-bundle IterScreensTests run,
+and fail the same way on `rebuild` 4094b81c untouched** (its sources and tests checked out into this tree, one run: 213 tests, the same three
+issues, "288217 / 1,760,000 pixels differ (16.376%)" on `find-place-card-light`, 288,770 / 1,920,000 on `find-place-card-own-spot-dark`, 288,218 on
+`find-place-card-dark`). The same three tests **pass alone** (`--filter FindSnapshotTests`: 13 tests in 46 s) on this branch. In the failing run the
+render has a grid placeholder where the reference has the satellite tile, "18:09" where the reference reads "17:09", and "Retrieved Oct 12, 2026" on
+the Apple Maps source line where the reference has none; each test takes 125 to 146 s there against 30 to 44 s alone. Not investigated further: it
+is order or load dependent, in the Find screens, which this branch does not touch.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
@@ -782,11 +908,13 @@ show MapKit's own layout of the views (a test process does not move a view for a
 
 - **What DESIGN.md should say after the camera work of 21 December (C1 to C6).** Section 3.6 and 3.7 are the lead's to edit; this is
   the wording the code builds.
-  - **3.6, "Visible means the whole picture", its last sentence:** "Every fit (rules 2, 6, 7, 8, 9 and 13) is solved against the
-    pictures as they are drawn at the zoom it ends on (a pin, or the cluster that holds it, 3.3). Afterwards the union of those
-    pictures lies wholly inside the framing area with 8 pt to spare; in the dimension that decides the zoom no more than about 24 pt
-    remain beyond that (more only where the next finer zoom would change what is drawn so that it no longer fits); and the union is
-    centred in the framing area. The skip in rule 7 is judged on the pictures as drawn now (rule 2 has none)."
+  - **3.6, "Visible means the whole picture", its last sentence** (changed by C10, 21 December, evening: a fit leaves 40 pt, visible
+    stays 8): "Every fit (rules 2, 6, 7, 8, 9 and 13) is solved against the pictures as they are drawn at the zoom it ends on (a pin,
+    or the cluster that holds it, 3.3). Afterwards the union of those pictures lies wholly inside the framing area with 40 pt to
+    spare on every side; in the dimension that decides the zoom no more than about 24 pt remain beyond that (more only where the
+    next finer zoom would change what is drawn so that it no longer fits); and the union is centred in the framing area. The skip in
+    rule 7 is judged on the pictures as drawn now, inside the framing area with 8 pt to spare (rule 2 has none)." The same paragraph's
+    first sentence, for rules 3, 4 and 5 (a pan that reveals a pin), keeps the 8 pt.
   - **3.6, a new paragraph after the table, "A framing holds":** "A fit is the camera's framing until the user pans, zooms or rotates
     the map or another command moves it; a new fit replaces it. While it holds, when the framing area changes (a sheet's detent, the
     Mac card floating or docking, an inspector opening or closing, the window resized) the framing is applied again to the new area,
@@ -873,8 +1001,8 @@ show MapKit's own layout of the views (a test process does not move a view for a
     first member), and a leg whose two stops are in one cluster is not drawn, nor are its direction mark and its label."
   - **F3**, 3.6, after the table: "**Visible means the whole picture.** In rules 3, 4, 5 and 7 a pin is visible when its whole
     picture, or the picture of the cluster that holds it, lies inside the framing area with at least 8 pt to spare: a coordinate on
-    screen is not a pin on screen. Every fit (rules 6, 7, 8, 9 and 13) keeps the same room free at the edges, so the pictures end
-    inside the framing area." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
+    screen is not a pin on screen. Every fit (rules 2, 6, 7, 8, 9 and 13) leaves 40 pt free at every edge of the framing area (C10), so the pictures end
+    well inside it and clear of the controls and the Apple Maps mark." And in 3.7 acceptance 2, "the selected pin and its name" stays as it is.
   - **F6**, 3.6, the first paragraph: "A command sent before the map has a size and the shell has said what covers it is held, and the
     latest command of each reason is sent when it has both. A shell with nothing over the map says so with zero insets."
   - **F5**, 3.7, the iPhone row, now that the figures are in (C5): "the mark's ink sits 10 pt above the sheet's lowest resting position;

@@ -63,6 +63,36 @@ private struct Day {
         #expect(offlineNoOrigin.etaSource == .offlineEstimate && offlineNoOrigin.driveSeconds == minutes(42))
     }
 
+    /// `.planned` is a drive a router worked out. A leg that was never routed (Build's own estimate, or none stored after a relaunch)
+    /// is the straight line between the places, and is labelled as such wherever it sits in the day.
+    @Test func aLegThatWasNeverRoutedIsLabelledAnEstimateAndARoutedOneStaysPlanned() {
+        let now = at(3.5)
+        var d = Day()
+        // Routed: every leg is a planned drive, next and later.
+        let routed = d.live(now: now)
+        #expect(routed.next!.etaSource == .planned && routed.remaining.map(\.etaSource) == [.planned, .planned])
+        // Build's own estimate between Arch and Mesa: later stop 1 is an estimate, its seconds are the leg's own.
+        d.planned[LegKey(d.s1.id, d.s2.id)] = Leg(from: d.s1.place.coordinate, to: d.s2.place.coordinate, seconds: minutes(77), meters: 1, isEstimate: true)
+        let marked = d.live(now: now)
+        #expect(marked.remaining[0].etaSource == .offlineEstimate && marked.remaining[0].driveSeconds == minutes(77))
+        #expect(marked.next!.etaSource == .planned && marked.remaining[1].etaSource == .planned, "the routed ones around it are untouched")
+        // No leg stored for Mesa -> Dark: the straight line between them.
+        d.planned[LegKey(d.s2.id, d.s3.id)] = nil
+        let missing = d.live(now: now)
+        #expect(missing.remaining[1].etaSource == .offlineEstimate)
+        #expect(missing.remaining[1].driveSeconds == Leg.estimate(from: d.s2.place.coordinate, to: d.s3.place.coordinate).seconds)
+        // Nothing stored into the first stop (a relaunch): the straight line from the start place, labelled.
+        d.planned[LegKey(d.home.id, d.s1.id)] = nil
+        let first = d.live(now: now).next!
+        #expect(first.etaSource == .offlineEstimate && first.driveSeconds == Leg.estimate(from: d.home.coordinate, to: d.s1.place.coordinate).seconds)
+        // A live ETA is still live.
+        let live = d.live(now: now, origin: d.home.coordinate, etas: [d.s1.id: eta(50, from: now)])
+        #expect(live.next!.etaSource == .live)
+        // With no start place either there is no leg at all: nothing is known, and it is not called a planned drive.
+        let unknown = LiveSchedule.make(trip: d.trip, start: nil, windows: d.windows, plannedLegs: [:], progress: TripProgress(), now: now, origin: nil, liveETAs: [:])
+        #expect(unknown.next!.driveSeconds == 0 && unknown.next!.etaSource == .offlineEstimate)
+    }
+
     @Test func offlineETAOnlyAppliesToTheNextStop() {
         let d = Day()
         let now = at(3.5)
@@ -86,6 +116,19 @@ private struct Day {
         #expect(live.next!.alternative?.driveSeconds == minutes(30))
         let line = d.live(now: now, origin: origin)
         #expect(line.next!.alternative?.driveSeconds == Leg.estimate(from: origin, to: d.s2.place.coordinate).seconds)
+    }
+
+    /// The next-best stop's drive from the stop you were heading for: a routed leg is `.planned`, an estimate is labelled one.
+    @Test func theAlternativesPlannedDriveIsLabelledByTheLegItCameFrom() {
+        var d = Day()
+        let now = at(7.5)     // Arch's window ended at 07:00
+        let routed = d.live(now: now)
+        #expect(routed.next!.status == .missed && routed.next!.alternative?.stopID == d.s2.id)
+        #expect(routed.next!.alternative?.etaSource == .planned && routed.next!.alternative?.driveSeconds == minutes(90))
+        d.planned[LegKey(d.s1.id, d.s2.id)] = nil
+        let estimated = d.live(now: now).next!.alternative
+        #expect(estimated?.stopID == d.s2.id && estimated?.etaSource == .offlineEstimate)
+        #expect(estimated?.driveSeconds == Leg.estimate(from: d.s1.place.coordinate, to: d.s2.place.coordinate).seconds)
     }
 
     // MARK: Stay cost

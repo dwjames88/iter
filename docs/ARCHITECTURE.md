@@ -162,7 +162,7 @@ Both indexes score a shooting window from 0 to 100 with the same scorer, so the 
 
 `IterGo` runs a trip on the phone. Everything platform-specific (location, notifications, Live Activity, background refresh, power) is behind a protocol, so the whole engine runs on macOS in tests with a scripted location trace and a fake clock.
 
-- **Legs.** Go starts from the drive legs Build planned. Build keeps them in `<tripID>.legs` beside the offline pack, and Go routes only a leg that is missing, so a planned trip works offline. Sample-data mode builds no pack and says so.
+- **Legs.** Go starts from the drive legs Build worked out in this session. They are kept in memory only (Apple Maps terms, Attachment 6, 2.5). After a relaunch with no signal, Go uses straight-line estimates and labels them as estimates.
 - **State.** A run is armed, active, paused or finished and is saved (`TripRunRecord`, `StopVisitRecord`), so it survives a relaunch. Each stop is pending, en route, arrived, done or skipped. Leave-by and arrival times are frozen when you set off, so notifications stay stable.
 - **One step.** Every event (a tick, a location fix, an action, a foreground, a background refresh) goes through the same step: recompute the live schedule, feed the state machine, set the location mode, ask for an ETA only if due, start the conditions loop if due, build the snapshot, plan and sync notifications, publish the snapshot, update the Live Activity, save, and ask for the next background refresh.
 - **Location.** Off when nothing is running; region monitoring while waiting; continuous updates with backup regions while driving; back down at arrival. Choosing the mode is a pure function of the phase.

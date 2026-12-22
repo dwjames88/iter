@@ -19,22 +19,22 @@ public struct GoLiveETA: Codable, Hashable, Sendable {
     }
 }
 
-/// What the engine restores after a relaunch besides the store's run (the run, visits and sidecar live in `RunPersisting`).
+/// What the engine restores after a relaunch besides the store's run (the run, visits and sidecar live in `RunPersisting`). The
+/// file lives only while its run is active. It holds no road line: the line of the latest route is an Apple Maps result that may
+/// not be stored (Attachment 6, 2.5), so after a relaunch there is none until a route answers (the deviation check then has only a
+/// planned leg's line, if the session has one). An older file with a `routePath` key still decodes; the key is ignored.
 public struct GoEngineState: Codable, Hashable, Sendable {
     public var ledger: NotificationLedger
     public var conditions: GoConditionsState
     public var lastETA: GoLiveETA?
     public var lastFix: LocationFix?
-    /// The route line of the latest route request, for the deviation check.
-    public var routePath: [Coordinate]
 
     public init(ledger: NotificationLedger = NotificationLedger(), conditions: GoConditionsState = GoConditionsState(),
-                lastETA: GoLiveETA? = nil, lastFix: LocationFix? = nil, routePath: [Coordinate] = []) {
+                lastETA: GoLiveETA? = nil, lastFix: LocationFix? = nil) {
         self.ledger = ledger
         self.conditions = conditions
         self.lastETA = lastETA
         self.lastFix = lastFix
-        self.routePath = routePath
     }
 }
 
@@ -63,6 +63,16 @@ public struct FileEngineStateStore: GoEngineStateStoring {
     }
 
     public func clear(runID: UUID) { try? FileManager.default.removeItem(at: fileURL(runID: runID)) }
+
+    /// Deletes the file of every run not in `active`, and nothing else in `directory`. A run that was abandoned (its trip deleted, or
+    /// another run started) never reaches the finish that clears its file, so a launch sweeps them.
+    public func removeFiles(except active: Set<UUID>) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix("go-engine-") && name.hasSuffix(".json") {
+            guard let id = UUID(uuidString: String(name.dropFirst("go-engine-".count).dropLast(".json".count))), !active.contains(id) else { continue }
+            clear(runID: id)
+        }
+    }
 }
 
 public final class InMemoryEngineStateStore: GoEngineStateStoring, @unchecked Sendable {

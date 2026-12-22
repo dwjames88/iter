@@ -322,7 +322,8 @@ public enum SourceCatalogue {
 
     // MARK: Apple
 
-    // MapKit results are kept in memory only (`mayStore: false`); a place the user saves is the user's data, not a cache.
+    // MapKit results are kept in memory only (`mayStore: false`; Apple Maps terms, Attachment 6, 2.5). A place the user saves is the
+    // user's data, not a cache: its name, coordinate and time zone are kept in the library, and so is its Place ID, which Apple exempts.
     private static let appleLicence = LicenceTag(key: LicenceKey.apple, mayStore: false)
     private static let applePolicy = RequestPolicy(spacing: .milliseconds(250), maxConcurrent: 2, perMinute: 50,
                                                    timeout: .seconds(20), maxRetries: 1, conditional: false)

@@ -65,6 +65,15 @@ public final class StoreRunPersistence: RunPersisting {
         try? data.write(to: fileURL(runID: runID), options: .atomic)
     }
 
+    // MARK: Launch housekeeping
+
+    /// Deletes the engine-state file of every run a relaunch would not resume. A run that was abandoned never
+    /// reaches the finish that clears its file, and the file holds the last Apple Maps drive time for that run. A run is active when
+    /// it is the one `activeRun(tripID:)` returns for its trip.
+    public func removeAbandonedEngineState(from states: FileEngineStateStore) {
+        states.removeFiles(except: Set(store.trips.all().compactMap { store.runs.activeRun(forTrip: $0.id)?.id }))
+    }
+
     // MARK: Mapping
 
     private func upsert(_ visit: PersistedVisit, runID: UUID) {
