@@ -31,7 +31,8 @@ import IterFeatures
         func fuelLines(_ basis: TripCostBasis) -> [String?] {
             let store = InMemoryCostsStore(now: { now }, seed: montana.seed)
             let model = container.makeTripCostsModel(tripID: montana.trip.id, store: store, regional: .seeded([montana.seededAverage]),
-                                                     timeZone: TimeZone(identifier: "America/Denver")!, locale: Locale(identifier: "en_US"))
+                                                     timeZone: TimeZone(identifier: "America/Denver")!, locale: Locale(identifier: "en_US"),
+                                                     undoManager: nil)   // the test writes nothing, so it has no window and no undo
             model?.update(basis)
             return model?.driveFuel.map(\.fuelLine) ?? []
         }
