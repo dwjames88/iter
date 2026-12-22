@@ -28,22 +28,54 @@ import IterModel
         })
     }
 
-    func wait(_ condition: @MainActor () -> Bool) async -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
-        while ContinuousClock.now < end, !condition() { try? await Task.sleep(for: .milliseconds(5)) }
-        return condition()
+    /// A test's budget of turns of the main actor, shared by all its waits. It is a hang detector and not a pace (BUILD-PLAN rule 16: no
+    /// wall clock): a wait of 60 s failed at load 23, and one without an end held a builder slot for as long as it was left. A turn is a
+    /// 5 ms `Task.sleep`, which measures 7.6 ms here (1,000 turns took 7.6 s, twice, at a load of 8 and 7; a 10 ms sleep measured 13.3 ms
+    /// at a higher one). 25,000 turns is 25,000 x 7.6 ms = 190 s, about 3.2 minutes, and the budget is still spent before the test's
+    /// `.timeLimit(.minutes(5))` unless a turn takes more than 12 ms, 1.6 times what was measured. So a thing that never arrives
+    /// fails at the test's own `#require` with its own message (turns, seconds, ms a turn) and not as "Time limit was exceeded".
+    /// `ITER_TEST_WAIT_TURNS` replaces the budget (a mutation run that wants to see the failure in seconds); nothing in Sources reads it.
+    @MainActor final class StopMatchTurnBudget {
+        static let defaultTurns = 25_000
+        private(set) var left = ProcessInfo.processInfo.environment["ITER_TEST_WAIT_TURNS"].flatMap { Int($0) } ?? defaultTurns
+        private(set) var spent = 0
+        private var started: ContinuousClock.Instant?
+        private var ended: ContinuousClock.Instant?
+
+        /// Waits for `condition`; false when the budget ran out first.
+        func wait(_ condition: @MainActor () -> Bool) async -> Bool {
+            started = started ?? .now
+            while !condition(), left > 0 {
+                left -= 1
+                spent += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            let done = condition()
+            if !done { ended = .now }
+            return done
+        }
+
+        /// What a failed wait says: the turns spent and what they measured (for the message only: nothing waits on it).
+        var report: String {
+            guard let started, let ended else { return "the wait is still within its budget" }
+            let seconds = Double((ended - started).components.seconds) + Double((ended - started).components.attoseconds) / 1e18
+            return "gave up after \(spent) turns, \(String(format: "%.1f", seconds)) s (\(String(format: "%.2f", seconds * 1000 / Double(max(spent, 1)))) ms a turn)"
+        }
     }
+    let turns = StopMatchTurnBudget()
 
     // MARK: The sample: "viewpoints near Canyonlands" over Canyon Country
 
-    @Test func theSampleSearchOverTheSampleTripDrawsDeadHorsePointAndMesaArchOnlyAsTheirStops() async throws {
+    @Test(.timeLimit(.minutes(5))) func theSampleSearchOverTheSampleTripDrawsDeadHorsePointAndMesaArchOnlyAsTheirStops() async throws {
         let canyon = try #require(library.trips.first { $0.name == "Canyon Country" })
         let build = container.makeBuildModel(tripID: canyon.id)
         build.open()
-        #expect(await wait { !build.rows.isEmpty && !build.isLoadingDrives && !build.mapContent.waypoints.isEmpty })
+        try #require(await turns.wait { !build.rows.isEmpty && !build.isLoadingDrives && !build.mapContent.waypoints.isEmpty },
+                     "the sample trip never finished loading its rows and drives: \(turns.report)")
         find.text = "viewpoints near Canyonlands"
         find.submit()
-        #expect(await wait { find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.score?.value != nil } })
+        try #require(await turns.wait { find.phase == .finished && find.rows.count == 2 && find.rows.allSatisfy { $0.score?.value != nil } },
+                     "the sample search never finished with two scored rows: \(turns.report)")
 
         let layers = mapLayers(trip: build)
         let trip = try #require(layers.trip)
