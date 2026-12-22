@@ -1,4 +1,5 @@
 import Foundation
+import IterModel
 
 /// The unit a trip's distances are shown in: a metric region shows kilometers (DESIGN 6.1); fuel keeps US units either way.
 public enum DistanceUnit: Hashable, Sendable {
@@ -42,18 +43,19 @@ public enum CostsText {
         return unit.map { "\(figure) per \($0 == .gallons ? "gallon" : "kWh")" } ?? figure
     }
 
-    /// Miles per gallon, or kWh per 100 miles, exactly as the arithmetic uses it: up to two decimals, trailing zeros dropped ("32", "31.5",
-    /// "4.32"), so the screen never shows a figure the arithmetic did not use. DESIGN's one decimal is met at the input (the custom field
-    /// takes one). A figure the arithmetic would call unknown (not above 0, or above 10,000) is "–" here too.
+    /// Miles per gallon exactly as the arithmetic uses it: up to two decimals, trailing zeros dropped ("32", "31.5", "4.32"), so the screen
+    /// never shows a figure the arithmetic did not use. DESIGN's one decimal is met at the input (the custom field takes one). A figure the
+    /// arithmetic would call unknown (not above 0, or above 10,000) is "–" here too. kWh per 100 mi is `economy`'s.
     public static func mpg(_ value: Double?, locale: Locale = .current) -> String {
-        guard let value, value > 0, value <= 10_000, (value * 100).rounded() > 0 else { return unknown }
-        return (Decimal((value * 100).rounded()) / 100).formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+        economyFigure(value, places: 0...2, locale)
     }
 
-    /// "32 mpg" or "25.5 kWh/100 mi" (DESIGN 6.1, Fuel); "–" without a figure or a vehicle.
+    /// "32 mpg", or "25.5 kWh/100 mi" and "25.0 kWh/100 mi": kWh per 100 mi always to one decimal (DESIGN 6.1, Fuel), which is all the
+    /// EPA catalogue and the vehicle form give it, so it too is the figure the arithmetic uses. "–" without a figure or a vehicle.
     public static func economy(_ value: Double?, unit: EnergyUnit?, locale: Locale = .current) -> String {
         guard let unit, value != nil else { return unknown }
-        return "\(mpg(value, locale: locale)) \(unit == .gallons ? "mpg" : "kWh/100 mi")"
+        guard unit == .kilowattHours else { return "\(mpg(value, locale: locale)) mpg" }
+        return "\(economyFigure(value, places: 1...1, locale)) kWh/100 mi"
     }
 
     /// Where a leg's price comes from, in the words of DESIGN 6.6: "Libby, entered Jun 11", "Your price, entered Jun 11", "EIA Rocky Mountain
@@ -126,7 +128,7 @@ public enum CostsText {
 
     /// "2 nights · 2 unpriced": the nights with a stay, and how many of them have no price yet.
     public static func lodgingCaption(nights: Int, unpriced: Int) -> String {
-        let count = "\(nights) \(nights == 1 ? "night" : "nights")"
+        let count = Self.nights(nights)
         return unpriced > 0 ? "\(count) · \(unpriced) unpriced" : count
     }
 
@@ -144,8 +146,89 @@ public enum CostsText {
                 distances.startName.map { "\(shown(distances.fromStart)) from \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "entered Jun 11": when he typed a price (DESIGN 6.1, Date as a stamp), read in `timeZone`, with the year when it is not `now`'s.
+    public static func entered(_ setAt: Date, now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        "entered \(day(setAt, now: now, in: timeZone, locale))"
+    }
+
+    /// "Regular", "Midgrade", "Premium", "Diesel": a grade as the Fuel grade row and `skippedText` print it (DESIGN 2.13).
+    public static func gradeName(_ grade: Vehicle.FuelGrade) -> String {
+        grade.rawValue.capitalized
+    }
+
+    /// "per gallon" or "per kWh", after a price field (DESIGN 6.1, Price).
+    public static func perUnit(_ unit: EnergyUnit) -> String {
+        unit == .gallons ? "per gallon" : "per kWh"
+    }
+
+    /// The thousandths a price field takes (DESIGN 4.6): $0.500 to $20.000 a gallon, $0.010 to $2.000 a kWh.
+    public static func priceRange(_ unit: EnergyUnit) -> ClosedRange<Int> {
+        unit == .gallons ? 500...20_000 : 10...2_000
+    }
+
+    /// "Enter a price from $0.500 to $20.000": what a price field says under a value it did not take (DESIGN 4.6).
+    public static func priceRangeMessage(_ unit: EnergyUnit, locale: Locale = .current) -> String {
+        let range = priceRange(unit)
+        return "Enter a price from \(price(milli: range.lowerBound, locale: locale)) to \(price(milli: range.upperBound, locale: locale))"
+    }
+
+    /// "Use $3.098 (last used)": the price he typed last, offered where no average serves (DESIGN 2.13, 4.6); nil with none.
+    public static func lastUsed(milli: Int?, locale: Locale = .current) -> String? {
+        milli.map { "Use \(price(milli: $0, locale: locale)) (last used)" }
+    }
+
+    /// A stay's price beside its total (DESIGN 2.4, 2b): "$189.00 per night" when the total divides evenly by the nights, else the
+    /// total with its nights, "$500.00 for 3 nights". Every money figure is exact in cents (A20): no per-night figure is rounded.
+    public static func stayPrice(totalCents: Int, nights: Int, locale: Locale = .current) -> String {
+        guard nights >= 1 else { return unknown }
+        guard totalCents % nights == 0 else { return "\(money(cents: totalCents, locale: locale)) for \(Self.nights(nights))" }
+        return "\(money(cents: totalCents / nights, locale: locale)) per night"
+    }
+
+    /// The Stay module's budget warning, exact in cents for the whole stay (DESIGN 2.4, 2b; R11-3): "Over your $200.00 a night budget by
+    /// $12.00" for one night, "Over your $200.00 a night budget by $36.00 for 3 nights" for more, the total less the budget times the
+    /// nights; nil when not over, and with no budget (0 or less, which Trip Settings stores as none).
+    public static func overBudget(totalCents: Int, nights: Int, budgetCents: Int, locale: Locale = .current) -> String? {
+        let (allowed, overflow) = budgetCents.multipliedReportingOverflow(by: nights)
+        guard nights >= 1, budgetCents > 0, !overflow, totalCents > allowed else { return nil }
+        let over = money(cents: totalCents - allowed, locale: locale)
+        let sentence = "Over your \(money(cents: budgetCents, locale: locale)) a night budget by \(over)"
+        return nights == 1 ? sentence : "\(sentence) for \(Self.nights(nights))"
+    }
+
+    /// "Fri, Nov 20" or "Fri, Nov 20, 2026": a date as DESIGN 6.1 writes one, read in `timeZone`, with the year when it is not `now`'s.
+    /// The Garage foot's EPA file date (2.14, a calendar date: read it in UTC) and the Stay module's dates.
+    public static func date(_ date: Date, now: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        day(date, now: now, in: timeZone, locale, weekday: true)
+    }
+
+    /// The nights a stay covers (DESIGN 2.4, 2b): "Sat, Jun 12 → Sun, Jun 13 · 1 night", the first night's date to the morning after the
+    /// last, each with its year when that is not `now`'s (6.1, Date).
+    public static func stayDates(firstNight: LocalDay, nights: Int, now: Date, timeZone: TimeZone = .current,
+                                 locale: Locale = .current) -> String {
+        let first = date(firstNight.noon(in: timeZone), now: now, timeZone: timeZone, locale: locale)
+        let morningAfter = date(firstNight.adding(days: nights).noon(in: timeZone), now: now, timeZone: timeZone, locale: locale)
+        return "\(first) → \(morningAfter) · \(Self.nights(nights))"
+    }
+
+    /// The header's Days pair (DESIGN 2.5): "2 · 1 night", "4 · 3 nights" (`TripCostInputs.calendarNights`).
+    public static func daysValue(days: Int, nights: Int) -> String {
+        "\(days) · \(Self.nights(nights))"
+    }
+
+    /// "1 night", "3 nights": every count of nights the cost screens print (DESIGN 2.4, 2.5, 2.12, 7.1).
+    public static func nights(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "night" : "nights")"
+    }
+
     private static func distance(tenths: Int?, unit: DistanceUnit, locale: Locale) -> String {
         tenths.map { "\(scaled($0, places: 1, locale)) \(unit == .miles ? "mi" : "km")" } ?? unknown
+    }
+
+    /// An economy figure from its hundredths, with `places` decimals; "–" for one the arithmetic would call unknown.
+    private static func economyFigure(_ value: Double?, places: ClosedRange<Int>, _ locale: Locale) -> String {
+        guard let value, value > 0, value <= 10_000, (value * 100).rounded() > 0 else { return unknown }
+        return (Decimal((value * 100).rounded()) / 100).formatted(.number.precision(.fractionLength(places)).locale(locale))
     }
 
     /// `value` / 10^places as an exact decimal. Decimal division by a power of ten has no binary rounding; a Double would.
