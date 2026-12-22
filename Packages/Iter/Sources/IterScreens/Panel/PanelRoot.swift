@@ -74,7 +74,7 @@ public struct PanelRoot: View {
                 PlaceCardView(models: models, detent: detent, isStop: true)
             }
         case .trip(let id):
-            bar(trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
+            bar(closes: true, trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
         }
     }
 
@@ -100,11 +100,15 @@ public struct PanelRoot: View {
     // MARK: Bar
 
     /// The bar of a stacked level (the sheet, the sidebar, the inspector): Back at the leading edge, the level's own buttons at the trailing
-    /// edge, and no Close on a card, which would do what Back does (R3, DESIGN 2.4 chrome). The Mac's floating card is in no stack and draws
+    /// edge, and no Close on a card, which would do what Back does (R3, DESIGN 2.4 chrome). The trip is the inspector's root page: it has
+    /// no stack to go back in, so its bar shows Close in Back's place (`closes`), which closes the trip. The Mac's floating card is in no stack and draws
     /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
-    private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
+    private func bar<Content: View, Trailing: View>(title: String? = nil, closes: Bool = false, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) }, trailing: trailing) }
+            if showsBars {
+                PanelBar(showsBack: navigator.canGoBack && !closes, showsClose: closes, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) },
+                         onClose: { navigator.closeTrip() }, trailing: trailing)
+            }
             content()
         }
     }

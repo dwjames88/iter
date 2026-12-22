@@ -147,20 +147,26 @@ public struct PanelTripMenuItems: View {
 // MARK: - Bar of a pushed level
 
 /// The bar of a pushed level: Back at the leading edge, the level's own buttons at the trailing edge, as 44 pt circles (28 on the Mac)
-/// filled with the control fill. A title shows between them when the detent leaves no room for the card's own name (the place card at
-/// small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the inspector, so the screens draw the same
-/// everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
+/// filled with the control fill. The root page of a trip in the inspector has no stack to go back in, so it shows Close in Back's place
+/// and never both (R3's own reasoning, DESIGN 2.4 chrome). A title shows between them when the detent leaves no room for the level's own
+/// name (the place card and the trip at small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the
+/// inspector, so the screens draw the same everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
 struct PanelBar<Trailing: View>: View {
     var showsBack: Bool = true
+    /// Close, in Back's place, for the page that is the root of its stack.
+    var showsClose = false
     var title: String?
     var onBack: () -> Void
+    var onClose: () -> Void = {}
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(spacing: 8) {
-            if showsBack {
+            if showsClose {
+                PanelCircleButton(systemImage: "xmark", label: String(localized: "Close", locale: locale, comment: "VoiceOver: close the open trip"), action: onClose)
+            } else if showsBack {
                 PanelCircleButton(systemImage: "chevron.left", label: String(localized: "Back", locale: locale, comment: "VoiceOver: back one level"), action: onBack)
             }
             if let title {

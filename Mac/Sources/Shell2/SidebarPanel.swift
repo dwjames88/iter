@@ -58,7 +58,7 @@ struct SidebarSearch: ViewModifier {
             .onSubmit(of: .search) { navigator.submitSearch(find) }
             // Focusing the field brings Suggestions up over what is showing; leaving it empty-handed puts Home back.
             .onChange(of: focused) { _, isFocused in
-                if isFocused { navigator.beginSearch() } else if navigator.top == .suggestions, find.text.isEmpty { navigator.clearSearch(find) }
+                if isFocused { navigator.beginSearch() } else if navigator.isSearching, find.text.isEmpty { navigator.clearSearch(find) }
             }
             // The clear button (and Esc in the field) on Results ends the search.
             .onChange(of: find.text) { old, new in

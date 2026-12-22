@@ -21,8 +21,10 @@ struct PadShell2: View {
 
     private var navigator: AppNavigator { shell.navigator }
 
+    /// The inspector shows while a trip is open and its toggle has not hidden it. Hiding is not closing: the trip stays on the path, the map
+    /// and the bar (`AppNavigator.inspectorHidden`); Close, on the trip's page, is what closes it.
     private var inspectorShows: Binding<Bool> {
-        Binding(get: { navigator.split.trip != nil }, set: { if !$0 { var split = navigator.split; split.closeTrip(); navigator.path = split.path } })
+        Binding(get: { navigator.split.trip != nil && !navigator.inspectorHidden }, set: { navigator.inspectorHidden = !$0 })
     }
 
     /// A sidebar of 360 and an inspector of 400 leave under 420 pt of map below 1180 pt: the sidebar steps aside while a trip is open (1.3).
@@ -47,6 +49,7 @@ struct PadShell2: View {
             // window's, the inspector's frame overlaps its trailing 400 pt, with the sidebar hidden or shown). The system's safe area moves
             // the mark and Legal past them, so the mark's inset is nothing; the camera frames between them.
             try? await Task.sleep(for: Shell2Layout.settle)
+            guard !Task.isCancelled else { return }   // a cancelled wait is a superseded cover: the latest one sets the insets (3.6: one move)
             guard visibility == .detailOnly || sidebarWidth > 0 else { return }   // until the sidebar has a width the map is not framed
             shell.session.setInsets(MapInsets(mark: .zero, framing: MapInsetsPolicy.pad(sidebarWidth: sidebarWidth, inspectorWidth: inspectorOverlap).framing))
         }
@@ -81,8 +84,18 @@ struct PadShell2: View {
                 if visibility == .detailOnly {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         Button("Show Sidebar", systemImage: "sidebar.leading") { visibility = .all }
-                        Button { visibility = .all; navigator.focusSearch() } label: { Label("Search", systemImage: "magnifyingglass").labelStyle(.titleAndIcon) }
-                            .keyboardShortcut("f")
+                        // The word beside the glyph (1.3, frame 11): a toolbar draws a `Label` as its glyph alone, so the two are drawn here.
+                        Button { visibility = .all; navigator.focusSearch() } label: {
+                            HStack(spacing: 4) { Image(systemName: "magnifyingglass"); Text("Search") }
+                        }
+                        .keyboardShortcut("f")
+                    }
+                }
+                // With the inspector hidden and a trip open, the toggle is not in the inspector any more: it is here, where it reads as the
+                // same control (hide is not close).
+                if navigator.split.trip != nil, navigator.inspectorHidden {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Show Trip Inspector", systemImage: "sidebar.trailing") { navigator.inspectorHidden = false }
                     }
                 }
             }
@@ -95,9 +108,11 @@ struct PadShell2: View {
             if let id = navigator.split.trip {
                 TripView(models: shell.models, tripID: id)
                     .toolbar {
+                        // The trip is the inspector's root page: no stack to go back in, so Close stands where a pushed level has Back.
+                        ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { navigator.closeTrip() } }
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             PageBarItems.trip
-                            Button("Hide Inspector", systemImage: "sidebar.trailing") { inspectorShows.wrappedValue = false }
+                            Button("Hide Trip Inspector", systemImage: "sidebar.trailing") { inspectorShows.wrappedValue = false }
                         }
                     }
                     .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
