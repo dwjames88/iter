@@ -98,7 +98,8 @@ private func lateHotel(due: String, driveMinutes: Double = 1_500, settings: DayS
 
     @Test func aPreviousStopThatLeavesIsFreedAtItsDepartureAndAgainstTheLeaveBy() throws {
         // IterPlanTests' night-then-sunrise day: `a` frees you at 23:10:01 on the evening before, the fuel stop must be left by 22:18:30,
-        // and an 8:00 start cannot make the sunrise stop either. "Leaves 11:10 PM, after the 10:18 PM leave-by", then "Leaves before 8:00 AM".
+        // and an 8:00 start cannot make the sunrise stop either: the drive does not fit (23:10 is after 22:18), "Leaves 11:10 PM, after the
+        // 10:18 PM leave-by", then "Leaves before 8:00 AM".
         let a = Stop(place: place("a", 40.0), dayIndex: 0, session: .night)
         let fuel = Stop(place: place("fuel", 40.5), dayIndex: 1, session: .goldenMorning, dwellMinutes: 20, kind: .waypoint)
         let b = Stop(place: place("b", 40.6), dayIndex: 1, session: .goldenMorning)
@@ -108,7 +109,7 @@ private func lateHotel(due: String, driveMinutes: Double = 1_500, settings: DayS
                         windows: windows)
         #expect(plan.schedule.dayFlags[1] == [.noRest, .beforeDayStart])
         #expect(try #require(plan.facts(1)).flags
-                == [.noRest(.init(freedAt: at(0, 23, 10, 1), freed: .departure, against: .leaveBy, againstAt: at(0, 22, 18, 30), zone: denver)),
+                == [.doesNotFit, .noRest(.init(freedAt: at(0, 23, 10, 1), freed: .departure, against: .leaveBy, againstAt: at(0, 22, 18, 30), zone: denver)),
                     .leavesBeforeDayStart(eightAM)])
     }
 
@@ -181,7 +182,7 @@ private func lateHotel(due: String, driveMinutes: Double = 1_500, settings: DayS
         // (never a default, never a crash); No rest, which needs only the schedule, stays.
         let (plan, _, _) = lateHotel(due: "09:00")
         #expect(plan.schedule.dayFlags[1] == [.noRest, .beforeDayStart])
-        let bare = try #require(plan.facts(1, settings: .none)).flags
+        let bare = try #require(plan.facts(1, settings: DaySettings())).flags
         #expect(bare.count == 1)
         if case .noRest? = bare.first {} else { Issue.record("No rest needs only the schedule, got \(bare)") }
         // Day-start, driving-limit and latest-arrival flags need their setting: none is invented.
