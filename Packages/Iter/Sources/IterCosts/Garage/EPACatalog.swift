@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// One row of the EPA fuel-economy dataset (docs/research/EPA-DATA.md of the web planner), with the year, make and model it is filed
@@ -46,14 +47,15 @@ public struct EPAEntry: Hashable, Sendable, Identifiable {
 }
 
 public enum EPACatalogError: Error, Equatable, Sendable {
-    /// There is no `{year}.json` in the dataset directory.
+    /// There is no `{year}.json.lzfse` in the dataset directory.
     case missingYear(Int)
-    /// This file is unreadable, is not the shape the dataset documents, or holds another year than its name says.
+    /// This file is unreadable, does not decompress to at most `maxYearBytes`, is not the shape the dataset documents, or holds another year
+    /// than its name says.
     case malformed(file: String)
 }
 
-/// The web planner's EPA dataset read as it is: `years.json` plus one `{year}.json` per year. A year is read the first time it is
-/// asked for and kept; the other years are never touched.
+/// The web planner's EPA dataset as Tools/epa/pack-epa.sh packs it: `years.json` plus one LZFSE-compressed `{year}.json.lzfse` per year.
+/// A year is read the first time it is asked for and kept; the other years are never touched.
 public actor EPACatalog {
     private let directory: URL
     private var yearList: [Int]?
@@ -62,6 +64,14 @@ public actor EPACatalog {
     public init(directory: URL) {
         self.directory = directory
     }
+
+    /// The catalogue bundled with the app (`Resources/EPA`).
+    public init() {
+        self.directory = Self.bundledDirectory
+    }
+
+    /// Internal so the tests can copy files from it.
+    static let bundledDirectory = (Bundle.module.resourceURL ?? Bundle.module.bundleURL).appending(path: "EPA")
 
     /// Newest first, as `years.json` lists them.
     public func years() throws -> [Int] {
@@ -90,10 +100,11 @@ public actor EPACatalog {
 
     private func table(_ year: Int) throws -> [String: [String: [EPAEntry]]] {
         if let cached = tables[year] { return cached }
-        let file = "\(year).json", url = directory.appending(path: file)
+        let file = "\(year).json.lzfse", url = directory.appending(path: file)
         guard FileManager.default.fileExists(atPath: url.path) else { throw EPACatalogError.missingYear(year) }
         do {
-            let raw = try JSONDecoder().decode(RawYear.self, from: Data(contentsOf: url))
+            guard let json = try decompress(Data(contentsOf: url)) else { throw EPACatalogError.malformed(file: file) }
+            let raw = try JSONDecoder().decode(RawYear.self, from: json)
             guard raw.year == year else { throw EPACatalogError.malformed(file: file) }
             var table: [String: [String: [EPAEntry]]] = [:]
             for (make, models) in raw.makes {
@@ -110,6 +121,18 @@ public actor EPACatalog {
             throw EPACatalogError.malformed(file: file)
         }
     }
+}
+
+/// The most a year file may decompress to. The biggest, 1984, is 316,474 bytes of JSON; a file that decompresses to more is not the
+/// dataset's, and is refused without growing a buffer for it.
+let maxYearBytes = 1_000_000
+
+/// `packed` decompressed, or nil when it is empty, corrupt, truncated or decompresses to more than `maxYearBytes`.
+private func decompress(_ packed: Data) -> Data? {
+    let source = [UInt8](packed)
+    var json = [UInt8](repeating: 0, count: maxYearBytes + 1)
+    let count = compression_decode_buffer(&json, maxYearBytes + 1, source, source.count, nil, COMPRESSION_LZFSE)
+    return (1...maxYearBytes).contains(count) ? Data(json[..<count]) : nil
 }
 
 private let english = Locale(identifier: "en")

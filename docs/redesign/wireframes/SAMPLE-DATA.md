@@ -53,9 +53,11 @@ Saved places, with the place's own window tomorrow (the day chip reads "Tomorrow
 |---|---|---|---|---|---:|---|---|
 | Mesa Arch (pinned; folder Desert Favourites) | Canyonlands National Park, UT | desert | Sunrise (golden morning) | 7:24 AM | 58 | 38 min | 44.8 km = 28 mi |
 | Delicate Arch (folder) | Arches National Park, UT | desert | Golden hour (golden evening) | 4:14 PM | 31 | 22 min | 25.3 km = 16 mi |
-| Goblin Valley | Goblin Valley State Park, UT | desert | Sunset | 4:20 PM | 46 | 1 h 52 min | 130.8 km = 81 mi |
-| Horseshoe Bend (folder) | Page, AZ | landscape | Sunrise | 7:26 AM | 85 | 4 h 45 min | 332.0 km = 206 mi |
-| Tunnel View | Yosemite National Park, CA | landscape | Sunset | 3:59 PM PST | 58 | 16 h 32 min | 1,157 km = 719 mi |
+| Goblin Valley | Goblin Valley State Park, UT | desert | Golden hour (golden evening) | 4:20 PM | 46 | 1 h 52 min | 130.8 km = 81 mi |
+| Horseshoe Bend (folder) | Page, AZ | landscape | Sunrise (golden morning) | 7:26 AM | 85 | 4 h 45 min | 332.0 km = 206 mi |
+| Tunnel View | Yosemite National Park, CA | landscape | Golden hour (golden evening) | 3:59 PM PST | 58 | 16 h 32 min | 1,157 km = 719 mi |
+
+The window column names the window as the app does (`LightText`): a place whose session is golden evening reads **Golden hour**, whatever its intent ("Sunset" is the intent, and the sun event on the place card's Sun and moon module). Goblin Valley's and Tunnel View's rows read "Sunset" until 22 December (REVIEW-5 note 8); no frame printed it, since a row's chip shows the window's symbol, not its name.
 
 The library also holds three own spots made by the seed (Lodging in Page, Lodging in Moab, Fuel in Hanksville): eight rows in all ("Show All 8"). The location dot is at Moab, exactly under the Lodging in Moab pin.
 
@@ -154,7 +156,7 @@ The eight legs of the trip under E21 and E8 (leave-by, park time at leave-by, mi
 | Delicate Arch → Fuel in Hanksville | 7,573 s | Fri 12:44 PM | 2:50 PM | 126 min | 147,269 | 91.5 |
 | Fuel in Hanksville → Goblin Valley | 1,485 s | Fri 3:28 PM | 3:52 PM | 24 min | 28,876 | 17.9 |
 
-Fri 11 Dec under E8 (a) and E21, from Goblin Valley's set-up (16:00:17; no walk-in recorded) backward. No frame draws it; K5 renders it. **When wave 2R passes the day settings into the scheduler (E25 c), Friday is re-timed forward from the 8:00 AM day start: leave Delicate Arch 8:00 AM ("Day start"), Fuel in Hanksville about 10:06 AM, leave about 10:26 AM; nothing has computed these yet, so they are "about". The exact figures are the trip-costs tests' then, and this sheet is regenerated in that wave.**
+Fri 11 Dec under E8 (a) and E21, from Goblin Valley's set-up (16:00:17; no walk-in recorded) backward. No frame draws it; K5 renders it. **When wave 2R passes the day settings into the scheduler (E25), Friday is re-timed forward from the 8:00 AM day start, as the trip-costs test `SchedulerDayStartTests` pins it: leave Delicate Arch 8:00 AM ("Day start"), 2 h 6 min, Fuel in Hanksville 10:06 AM (8:00 + 126 min; shown "about 10:06 AM"), 20 min stop, free from 10:26 AM; Goblin Valley's leave-by stays 3:28 PM, so the spare is 5 h 2 min (10:26 AM to 3:28 PM). A second test pins today's backward day (12:44 PM, 3:08 PM, 3:28 PM) when no start is passed. This sheet is regenerated in that wave.**
 
 | # | Row | With E8 (a) and E21 | Drawn |
 |---|---|---|---|

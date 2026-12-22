@@ -110,8 +110,9 @@ let package = Package(
         .testTarget(name: "IterScreensTests", dependencies: ["IterScreens", "IterFeatures", "IterGo", "IterGoActivity", "IterModel", "IterUI"], swiftSettings: strict),
 
         // Vehicles and the EPA fuel-economy lookup (Garage/), and fuel, lodging and trip cost arithmetic in display units (Costs/), ported
-        // from the web planner. Pure; Foundation only; depends on no other target yet.
-        .target(name: "IterCosts", exclude: ["README.md"], swiftSettings: strict),
-        .testTarget(name: "IterCostsTests", dependencies: ["IterCosts"], resources: [.copy("Fixtures")], swiftSettings: strict),
+        // from the web planner. Pure: no network, store or UI. It depends on IterModel and IterPlan only for the adapter from the day layout
+        // (Costs/TripCostInputs.swift, Costs/ThreeDistances.swift).
+        .target(name: "IterCosts", dependencies: ["IterModel", "IterPlan"], exclude: ["README.md"], resources: [.copy("Resources/EPA")], swiftSettings: strict),
+        .testTarget(name: "IterCostsTests", dependencies: ["IterCosts", "IterModel", "IterPlan"], resources: [.copy("Fixtures")], swiftSettings: strict),
     ]
 )
