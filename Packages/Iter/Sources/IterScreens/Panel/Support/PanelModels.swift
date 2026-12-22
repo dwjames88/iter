@@ -106,6 +106,13 @@ public final class PanelModels {
         openPlace(placeID)
     }
 
+    /// A tap on a stop's row (DESIGN 2.5): the stop's place becomes the card and the stop's card is pushed. The row's button runs this and
+    /// nothing else, so a test can run what the tap runs.
+    public func selectStop(trip: UUID, stop: UUID) {
+        openStop(trip: trip, stop: stop)
+        navigator.showStop(trip: trip, stop: stop)
+    }
+
     /// The name a pushed level carries in the bar at the iPhone's small detent, where the sheet leaves no room for the level's own large name
     /// (DESIGN 2.4 chrome and 2.5): the place's name on a card or a stop, the trip's on a trip. Nil at every larger detent (the name is on
     /// screen) and on levels whose bar has no title. The system bar and the Panel's own bar both read it, so they say the same.

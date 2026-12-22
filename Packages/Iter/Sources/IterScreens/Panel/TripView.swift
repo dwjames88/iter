@@ -265,12 +265,9 @@ public struct TripView: View {
         }
     }
 
-    /// A tap on a stop's row selects the stop (DESIGN 2.5): its place becomes the card and its card is pushed in the stop's stack (the sheet,
-    /// the iPad sidebar, the Mac inspector). The shell's map then selects the plate and reveals it (`Shell2Map`).
-    private func open(_ s: BuildStop) {
-        models.openStop(trip: tripID, stop: s.id)
-        models.navigator.showStop(trip: tripID, stop: s.id)
-    }
+    /// A tap on a stop's row selects the stop (DESIGN 2.5): its place becomes the card and its card is pushed in the stop's stack (the
+    /// sheet, the iPad sidebar, the Mac inspector). The shell's map then selects the plate and reveals it (`Shell2Map`).
+    private func open(_ s: BuildStop) { models.selectStop(trip: tripID, stop: s.id) }
 
     /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, dashed while it is a quick one.
     private func chip(_ s: BuildStop, start: Date) -> PlaceRowView.Chip {
