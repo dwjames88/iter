@@ -137,7 +137,6 @@ public final class GoEngine {
                 loop.restore(saved.conditions)
                 lastETA = saved.lastETA
                 lastFix = saved.lastFix
-                routePath = saved.routePath
             }
             await step(.tick, startWork: true, force: false, outputs: .always)
             return true
@@ -593,7 +592,7 @@ public final class GoEngine {
         if phase == .finished {
             deps.engineState.clear(runID: run.id)
         } else {
-            deps.engineState.save(GoEngineState(ledger: ledger, conditions: conditions, lastETA: lastETA, lastFix: lastFix, routePath: routePath),
+            deps.engineState.save(GoEngineState(ledger: ledger, conditions: conditions, lastETA: lastETA, lastFix: lastFix),
                                   runID: run.id)
         }
         scheduleBackground(run: run, live: live, now: now)

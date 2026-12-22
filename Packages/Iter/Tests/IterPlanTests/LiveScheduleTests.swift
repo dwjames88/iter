@@ -139,10 +139,12 @@ private func eta(_ m: Double, from now: Date) -> ETA { ETA(seconds: m * 60, arri
         let offline = d.live(now: now, origin: here, progress: progress)
         #expect(offline.next?.etaSource == .offlineEstimate)
         #expect(offline.next?.driveSeconds == Leg.estimate(from: here, to: d.s3.place.coordinate).seconds)
-        // With no position either, the planned leg from the last non-skipped stop (Arch -> Dark, estimated: none was planned).
+        // With no position either, the leg from the last non-skipped stop (Arch -> Dark): none was planned, so it is the straight line,
+        // and it says so. The Dark -> Hotel leg after it was routed: it is still a planned drive.
         let planned = d.live(now: now, progress: progress)
-        #expect(planned.next?.etaSource == .planned)
+        #expect(planned.next?.etaSource == .offlineEstimate)
         #expect(planned.next?.driveSeconds == Leg.estimate(from: d.s1.place.coordinate, to: d.s3.place.coordinate).seconds)
+        #expect(planned.remaining.first?.stopID == d.hotel.id && planned.remaining.first?.etaSource == .planned)
     }
 
     @Test func withNoRouteTheOfflineEstimateIsLabelled() {

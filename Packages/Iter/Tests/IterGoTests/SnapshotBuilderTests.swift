@@ -8,9 +8,9 @@ import IterSky
 import IterConditions
 
 private func input(_ rig: RunRig, now: Date, conditions: GoConditionsState = GoConditionsState(), eta: GoETAFacts = GoETAFacts(),
-                   fix: LocationFix? = nil, power: PowerState = .normal, etaLive: ETA? = nil) -> GoSnapshotInput {
+                   fix: LocationFix? = nil, power: PowerState = .normal, etaLive: ETA? = nil, plannedLegs: [LegKey: Leg] = [:]) -> GoSnapshotInput {
     let origin = fix?.coordinate
-    let live = LiveSchedule.make(trip: rig.fx.trip, start: rig.fx.home, windows: rig.fx.windows, plannedLegs: [:], progress: rig.run.progress, now: now,
+    let live = LiveSchedule.make(trip: rig.fx.trip, start: rig.fx.home, windows: rig.fx.windows, plannedLegs: plannedLegs, progress: rig.run.progress, now: now,
                                  origin: origin, liveETAs: etaLive.map { [rig.fx.s1.id: $0] } ?? [:])
     return GoSnapshotInput(now: now, trip: rig.fx.trip, run: rig.run, live: live, windows: rig.fx.windows, conditions: conditions, eta: eta, lastFix: fix,
                            power: power)
@@ -37,11 +37,21 @@ private func input(_ rig: RunRig, now: Date, conditions: GoConditionsState = GoC
     #expect(s.current == nil && s.remainingCount == 4)
     let leave = try #require(s.leave)
     #expect(leave.leaveBy != nil && leave.status == .early && leave.lateBySeconds == nil && leave.suggestedDeparture == nil)
+    // No leg was stored for this trip, so the drive is the straight line between the places: an estimate, and the snapshot says so.
     let drive = try #require(s.drive)
-    #expect(drive.source == .planned && drive.driveMeters == nil && drive.driveSeconds > 0)
+    #expect(drive.source == .offlineEstimate && drive.driveMeters == nil && drive.driveSeconds > 0)
     #expect(s.stay == nil && s.undo == nil && s.alternative == nil)
     // No live ETA yet: the ETA is stale; the location is not (not driving).
     #expect(s.freshness.etaIsStale && !s.freshness.locationIsStale && !s.freshness.isOffline)
+}
+
+/// The same armed snapshot with the leg a router worked out (and Build handed over): the planned drive, with its own seconds.
+@Test func snapshotArmedWithARoutedLegReadsPlanned() throws {
+    let rig = RunRig()
+    let routed = Leg(from: rig.fx.home.coordinate, to: rig.fx.s1.place.coordinate, seconds: 2_345, meters: 51_000, isEstimate: false)
+    let s = GoSnapshotBuilder.build(input(rig, now: RunFixture.h(8), plannedLegs: [LegKey(rig.fx.home.id, rig.fx.s1.id): routed]))
+    let drive = try #require(s.drive)
+    #expect(drive.source == .planned && drive.driveSeconds == 2_345)
 }
 
 @Test func snapshotDrivingArrivesNowPlusDriveAndFlagsStaleLocation() throws {

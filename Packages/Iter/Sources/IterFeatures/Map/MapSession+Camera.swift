@@ -6,9 +6,9 @@ import IterModel
 /// with a time in it (13) takes `now`.
 ///
 /// **Visible means the whole picture.** A fit (2, 6, 7, 8, 9, 13) is a `CameraFit`: the coordinates and the pictures to bring inside the
-/// framing area, which the host solves against the pictures as they are drawn at the zoom it ends on, with `MapPicture.spare` to spare
-/// (a coordinate on screen is not a pin on screen). A rule that pans to reveal the selected pin (3, 4, 5) asks the same of its
-/// picture, `selectedFootprint`.
+/// framing area, which the host solves against the pictures as they are drawn at the zoom it ends on, leaving `MapPicture.fitRoom` all
+/// round (a coordinate on screen is not a pin on screen). A rule that only pans to reveal the selected pin (3, 4, 5) asks that its
+/// picture, `selectedFootprint`, be inside with `MapPicture.spare`, and the skip in rule 7 is judged on the same 8 pt.
 extension MapSession {
     /// Over this span (metres), choosing a row zooms to `rowZoomMeters` instead of panning (rule 3).
     static let farSpanMeters = 200_000.0

@@ -85,9 +85,21 @@ extension AppContainer {
             let version = appVersion.map { UserAgent(version: $0) } ?? UserAgent.current
             services = LiveServices.make(userAgent: version, preferences: preferences, keys: keys, now: now,
                                          persistent: isRealStore, storeDirectory: placement.directory)
+            removeSavedLegs(in: services.conditionsService.packsDirectory)
         }
         return assemble(options: options, dataMode: dataMode, now: now, built: built, services: services, location: location,
                         keys: keys, preferences: preferences, seed: options.seedTrip && !isRealStore)
+    }
+
+    /// Earlier builds kept each trip's drive legs in `<OfflinePacks>/<tripID>.legs`. They are Apple Maps results, which may not be
+    /// stored beyond a temporary use (Apple Maps terms, Attachment 6, 2.5), so every live launch deletes what is left of them. Only
+    /// `*.legs` files go; the packs beside them are not touched. No directory (sample data, in memory) or no such folder: nothing to do.
+    static func removeSavedLegs(in packsDirectory: URL?) {
+        guard let packsDirectory,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: packsDirectory.path) else { return }
+        for name in names where name.hasSuffix(".legs") {
+            try? FileManager.default.removeItem(at: packsDirectory.appendingPathComponent(name))
+        }
     }
 
     /// The common last step of every composition.

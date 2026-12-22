@@ -38,10 +38,10 @@ public enum CameraReason: Int, CaseIterable, Sendable {
 /// pictures as they are at the zoom it ends on (a pin, or the stop cluster or result cluster that holds it, 3.3), and the part of
 /// the map MapKit itself measures the camera in (`MapController.visibleArea`).
 ///
-/// After the fit the union of those pictures lies inside the framing area with `MapPicture.spare` to spare, wholly, with no more
-/// than about 24 pt to spare beyond that in the dimension that decides the zoom, and centred in the framing area.
+/// After the fit the union of those pictures lies inside the framing area with `MapPicture.fitRoom` (40 pt) to spare on every side,
+/// wholly, with no more than about 24 pt to spare beyond that in the dimension that decides the zoom, and centred in the framing area.
 public struct CameraFit: Equatable, Sendable {
-    /// Coordinates that must lie inside the framing area with the room to spare and have no picture of their own to frame: the
+    /// Coordinates that must lie inside the framing area with the fit's room and have no picture of their own to frame: the
     /// road path of a leg, where you are.
     public var points: [Coordinate]
     /// The coordinates of the places whose pictures must lie wholly inside it: each is the picture of the pin at that coordinate, or
@@ -51,7 +51,7 @@ public struct CameraFit: Equatable, Sendable {
     /// is grown to it around its centre.
     public var minimumSpanMeters: Double
     /// Frame only when a picture of `pictures` (the `points`, if there are none) is not wholly inside the framing area already, with
-    /// the room to spare (rule 7).
+    /// `MapPicture.spare` to spare (rule 7: visible, which is less than the room a fit leaves).
     public var onlyIfNeeded: Bool
 
     public init(points: [Coordinate] = [], pictures: [Coordinate] = [], minimumSpanMeters: Double = CameraFit.defaultMinimumSpanMeters,

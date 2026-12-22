@@ -125,7 +125,9 @@ public enum GoSnapshotBuilder {
         var leave: GoLeaveInfo?
         var drive: GoDriveInfo?
         var alternative: GoAlternativeInfo?
-        if let l = nextLive {
+        // A finished run has no drive: the snapshot file outlives the run, and the drive time, distance and leave-by come from Apple Maps
+        // (Attachment 6, 2.5). A run ended with stops left would otherwise keep the drive to the first of them.
+        if let l = nextLive, phase != .finished {
             var late: TimeInterval?
             switch l.status {
             case .late(_, let after): late = after
