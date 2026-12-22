@@ -316,7 +316,7 @@ public enum SourceCatalogue {
         tier: .government, origin: SourceOrigin(tier: .government, producer: "U.S. Energy Information Administration"),
         kinds: [.fuelPrice], coverage: CoverageShapes.unitedStates,
         // One attempt is one request: the provider's 6-hour wait after a failed attempt is the retry (ruling RP32).
-        policy: RequestPolicy(spacing: .seconds(1), maxConcurrent: 1, timeout: .seconds(20), maxRetries: 0),
+        policy: RequestPolicy(spacing: .seconds(1), maxConcurrent: 1, timeout: .seconds(20), maxRetries: 0, maxBodyBytes: 131_072),
         cacheTTL: .seconds(7 * 86_400), licence: LicenceTag(key: LicenceKey.eia, mayStore: true),
         termsURL: url("https://www.eia.gov/about/copyrights_reuse.php"), ranks: [.fuelPrice: 10])
 
