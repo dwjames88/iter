@@ -66,7 +66,7 @@ import Testing
 
     @Test func whileCardsFloatASecondCardReplacesTheFirstAndAListClosesIt() {
         let n = AppNavigator()
-        n.cardsFloat = true
+        n.setCardsFloat(true)
         n.beginSearch(); n.showResults()
         n.showPlace(place)
         n.showPlace(other)
@@ -91,10 +91,49 @@ import Testing
 
     @Test func aCardThatCannotFloatIsStillPushedInTheInspectorWhenTheSidebarIsHidden() {
         let n = AppNavigator()
-        n.cardsFloat = true
+        n.setCardsFloat(true)
         n.cardsInInspector = true
         n.showTrip(trip)
         n.showPlace(place)
         #expect(n.split.inspector == [.place(place)] && n.split.sidebar.isEmpty)
+    }
+
+    // MARK: RV2-M1, RV2-S5
+
+    @Test func focusingTheFieldOverAFloatingCardClosesItAndSubmittingShowsOneResultsPage() throws {
+        let n = AppNavigator(), rig = try Rig()
+        n.setCardsFloat(true)
+        n.beginSearch(); n.showResults()
+        n.showPlace(place)
+        #expect(n.split.sidebar == [.results, .place(place)])
+        n.beginSearch()   // a click in the field, or ⌘F
+        #expect(n.split.sidebar == [.results, .suggestions], "the floating card is closed, not pushed under Suggestions: \(n.split.sidebar)")
+        rig.model.text = "arches"
+        n.submitSearch(rig.model)
+        #expect(n.split.sidebar == [.results], "Return shows the one Results page: \(n.split.sidebar)")
+        n.back()
+        #expect(n.path.isEmpty, "and Back leaves the search, with no old card to come back to")
+    }
+
+    @Test func theFieldsRowOfAFloatingCardStillSubmitsFromResultsWithoutAnotherSuggestions() throws {
+        let n = AppNavigator()
+        n.setCardsFloat(true)
+        n.showResults()
+        n.showPlace(place)
+        n.showResults()   // Return in the field with a card up and no focus change in between
+        #expect(n.split.sidebar == [.results])
+    }
+
+    @Test func whenCardsStartToFloatTheStackedCardsCollapseToTheLastOne() {
+        let n = AppNavigator()
+        n.showResults()
+        n.showPlace(place); n.showPlace(other)   // docked: a stack
+        #expect(n.split.sidebar == [.results, .place(place), .place(other)])
+        n.setCardsFloat(true)   // the window widened
+        #expect(n.split.sidebar == [.results, .place(other)], "one slot: no second copy of the card under it: \(n.split.sidebar)")
+        n.setCardsFloat(false)   // and narrowed again: nothing comes back
+        #expect(n.split.sidebar == [.results, .place(other)])
+        n.setCardsFloat(true)
+        #expect(n.split.sidebar == [.results, .place(other)])
     }
 }

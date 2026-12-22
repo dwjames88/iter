@@ -46,7 +46,20 @@ public final class AppNavigator {
     /// A place card floats over the map (the Mac, while the free map is wide enough for it, DESIGN.md 1.4): it is one slot. A second place
     /// from the sidebar replaces the card, and a list pushed over it closes it, instead of the first card going down into the sidebar's
     /// stack. Set by the Mac shell from its layout; everywhere else cards are levels of a stack and nothing changes.
-    public var cardsFloat = false
+    public private(set) var cardsFloat = false
+
+    /// The Mac shell's layout says whether cards float. When they start to (the window widened past the docking width), the sidebar's
+    /// trailing run of place levels, which stacked while they were docked, collapses to the last one: a floating card is one slot, and
+    /// the page under it would otherwise be a second copy of it.
+    public func setCardsFloat(_ on: Bool) {
+        guard on != cardsFloat else { return }
+        cardsFloat = on
+        guard on else { return }
+        var split = self.split
+        var sidebar = split.sidebar
+        while sidebar.count >= 2, case .place = sidebar[sidebar.count - 1], case .place = sidebar[sidebar.count - 2] { sidebar.remove(at: sidebar.count - 2) }
+        if sidebar != split.sidebar { split.sidebar = sidebar; path = split.path }
+    }
     /// The trip's inspector is hidden by its toggle (the Mac's toolbar, the iPad's bar), though the trip stays open on the path, the map and
     /// the title (hide is not close). Opening a trip shows the inspector again.
     public var inspectorHidden = false
@@ -73,12 +86,14 @@ public final class AppNavigator {
 
     /// Focusing the search field: Suggestions over what is showing, and the sheet goes large. Repeat calls change nothing more.
     public func beginSearch() {
+        closeFloatingCard()
         if sidebarTop != .suggestions { path.append(.suggestions) }
         if detent != .large { detent = .large }
     }
 
     /// Return, or tapping the Ask row: Results replaces Suggestions (or lands on top of Home) and the sheet goes medium.
     public func showResults() {
+        closeFloatingCard()
         if sidebarTop == .suggestions, let index = path.lastIndex(of: .suggestions) { path.remove(at: index) }
         if sidebarTop != .results { path.append(.results) }
         if detent != .medium { detent = .medium }

@@ -39,6 +39,7 @@ struct MainWindow2: View {
         } detail: {
             detail(shell, docked: docked, inspectorOpen: inspectorOpen)
         }
+        .shell2Sheets(shell)
         .frame(minWidth: Window2Layout.minSize.width, minHeight: Window2Layout.minSize.height)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .environment(\.locale, app.container.options.clockLocale)
@@ -46,7 +47,7 @@ struct MainWindow2: View {
             if windowWidth > 0 { visibility = Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth) }
         }
         // A card floats while the free map is wide enough for it; it is then one slot (`AppNavigator.cardsFloat`, R5-M3).
-        .onChange(of: !docked, initial: true) { _, floats in shell.navigator.cardsFloat = floats }
+        .onChange(of: !docked, initial: true) { _, floats in shell.navigator.setCardsFloat(floats) }
         // With the sidebar hidden, a card that cannot float (the free map is under 620 pt) is pushed in the inspector's stack, never in the
         // hidden sidebar's (R11).
         .onChange(of: visibility == .detailOnly && docked, initial: true) { _, inInspector in shell.navigator.cardsInInspector = inInspector }

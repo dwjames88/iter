@@ -38,6 +38,7 @@ struct PadShell2: View {
         } detail: {
             map
         }
+        .shell2Sheets(shell)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         // With the sidebar hidden a place card is pushed in the inspector's stack, never in the sidebar's (R11).
         .onChange(of: visibility == .detailOnly, initial: true) { _, hidden in navigator.cardsInInspector = hidden }

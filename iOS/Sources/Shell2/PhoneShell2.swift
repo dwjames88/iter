@@ -38,6 +38,7 @@ struct PhoneShell2: View {
 
     private func sheet(_ screen: Screen) -> some View {
         SheetPanel(shell: shell)
+            .shell2Sheets(shell)   // New Trip is presented from inside the panel's sheet: a view cannot present two
             .environment(\.isOnGlass, true)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheetFrame = $0 }
             .onPreferenceChange(GoTrayHeightKey.self) { trayHeight = $0 }
