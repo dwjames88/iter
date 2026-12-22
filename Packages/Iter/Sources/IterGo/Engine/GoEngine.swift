@@ -90,9 +90,10 @@ public final class GoEngine {
 
     private enum OutputMode { case always, onChange }
 
-    public init(_ dependencies: GoEngineDependencies) {
+    /// `routePreferences` are what the live routing calls ask of the road (avoid tolls, avoid highways); none by default.
+    public init(_ dependencies: GoEngineDependencies, routePreferences: RoutePreferences = .none) {
         deps = dependencies
-        refresher = ETARefresher(routing: dependencies.routing, clock: dependencies.clock)
+        refresher = ETARefresher(routing: dependencies.routing, clock: dependencies.clock, preferences: routePreferences)
         loop = ConditionsLoop(provider: dependencies.conditions, clock: dependencies.clock)
         publisher = SnapshotPublisher(store: dependencies.snapshotStore, reloader: dependencies.widgetReloader)
         coordinator = LiveActivityCoordinator(controller: dependencies.activity)

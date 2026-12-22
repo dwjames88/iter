@@ -66,6 +66,7 @@ final class GoController {
         let persistence = StoreRunPersistence(store: container.library, directory: directory)
         let engineState = FileEngineStateStore(directory: directory)
         persistence.removeAbandonedEngineState(from: engineState)   // once per launch
+        persistence.replaceAbandonedWidgetSnapshot(in: snapshotStore, at: Date())   // same pass: the widget's file after an abandoned run
         return GoEngineDependencies(
             clock: SystemSourceClock(), routing: container.routing, conditions: container.conditionsService,
             location: CoreLocationLiveLocation(), notifications: UserNotificationScheduler(), activity: ActivityKitController(),

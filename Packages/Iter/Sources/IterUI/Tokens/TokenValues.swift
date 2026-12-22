@@ -21,6 +21,7 @@ public enum TokenValues {
         ColorToken("route/active", light: "#D9431A", dark: "#FF8A5C", highContrast: .init(light: "#A82E08", dark: "#FFA883"), "The route line, trip connectors and the switchback device for the leg being looked at. Not a rating."),
         ColorToken("route/inactive", light: "#9C7B70", dark: "#8F6E62", "Route lines and connectors for legs that are not selected. Warm grey-coral, 3:1 or better on paper."),
         ColorToken("route/activeHC", light: "#A82E08", dark: "#FFA883", "Increase Contrast value of route/active: the active day's route, 6.86:1 against map/casing light, 10.27:1 dark."),
+        ColorToken("control/edge", light: "#9C7B70", dark: "#8F6E62", "The boundary of a control where its fill alone does not mark it: a text field's box. The values of route/inactive, so no new colour: 3.64:1 on background/window and 3.26:1 on background/module in light, 4.20:1 and 3.66:1 in dark, against 3:1 for a control's boundary."),
         ColorToken("brand/dot", light: "#D9431A", dark: "#FF8A5C", "The logo's dot (First Light coral). Graphic only, never text."),
         ColorToken("map/pin", light: "#D9431A", dark: "#FF8A5C", "Selected spot pin and trip stop pins for the day being looked at."),
         ColorToken("map/pinInactive", light: "#857369", dark: "#8F7D73", highContrast: .init(light: "#5E4E45", dark: "#B9A99E"), "Trip stop pins outside the day being looked at, and unselected stand-in pins."),

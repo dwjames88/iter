@@ -18,8 +18,8 @@ public enum ModelLayers {
     public static func layers(find: FindModel, library: LibraryModel, trip: BuildModel?, go: GoSnapshot? = nil,
                               symbol: (PlaceCategory) -> String, time: (Date, TimeZone) -> String) -> MapLayers {
         if let go, let running = Self.go(go) { return running }
-        let results = results(find: find, time: time)
         let trip = trip.flatMap(Self.trip(of:))
+        let results = stopPlaces(in: results(find: find, time: time), of: trip)
         let drawn = Set(results.map(\.placeID)).union(trip?.stops.compactMap(\.placeID) ?? [])
         return MapLayers(results: results, saved: saved(library: library, excluding: drawn, symbol: symbol), trip: trip,
                          areaOutline: find.mapContent.outline)
@@ -33,6 +33,35 @@ public enum ModelLayers {
             return ResultPin(placeID: place.id, coordinate: row.coordinate, name: row.name, rank: index + 1, score: row.score?.value,
                              window: row.score?.kind, timeText: row.score.map { time($0.start, $0.timeZone) },
                              isLowConfidence: row.score?.isLowConfidence ?? false, isSaved: row.isSaved)
+        }
+    }
+
+    /// A result that is the same place as a stop of the open trip draws only as that stop (DESIGN.md 3.2, R10-8). The flattener drops a
+    /// result whose place is a stop's, but a result carries the place its card opens (yours of that name, else the catalogue's), which
+    /// is not the stop's when the stop is a place that is not saved: the result then drew on top of its own stop (REVIEW-5, R5-S5). So
+    /// the result takes the stop's place, matched as a result is matched to a saved place (`FindModel.savedPlace(matching:at:)`): the
+    /// same folded name AND within `FindModel.samePlaceRadiusMeters`, the nearest stop when several qualify. A stop with no place
+    /// behind it matches nothing. Nothing else about the result changes: its rank, score and coordinate stay, so the results framing
+    /// is the one it was.
+    static func stopPlaces(in results: [ResultPin], of trip: TripLayer?) -> [ResultPin] {
+        guard let trip, !results.isEmpty else { return results }
+        let stops = trip.stops.compactMap { stop in
+            stop.placeID.map { (place: $0, name: FindModel.comparableName(stop.name), coordinate: stop.coordinate) }
+        }.filter { !$0.name.isEmpty }
+        guard !stops.isEmpty else { return results }
+        return results.map { result in
+            let wanted = FindModel.comparableName(result.name)
+            guard !wanted.isEmpty, !stops.contains(where: { $0.place == result.placeID }) else { return result }
+            var best: (place: UUID, metres: Double)?
+            for stop in stops where stop.name == wanted {
+                let metres = stop.coordinate.distance(to: result.coordinate)
+                guard metres <= FindModel.samePlaceRadiusMeters, best == nil || metres < best!.metres else { continue }
+                best = (stop.place, metres)
+            }
+            guard let best else { return result }
+            var matched = result
+            matched.placeID = best.place
+            return matched
         }
     }
 

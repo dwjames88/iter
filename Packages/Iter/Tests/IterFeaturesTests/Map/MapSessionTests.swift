@@ -77,7 +77,7 @@ import Testing
         s.framingSettleInterval = .zero   // the settle is `MapSessionFramingTests`'
         let far = Coordinate(latitude: 39.4, longitude: -109.5)
         s.layers.results = [pin(at: Self.moab), pin(at: far, rank: 2)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         #expect(s.command?.reason == .searchSubmitted)
         guard case .fit(let fit)? = s.command?.action else { Issue.record("expected fit"); return }
         #expect(fit.pictures == [Self.moab, far])
@@ -86,7 +86,7 @@ import Testing
 
     @Test func searchWithNoResultsFramesNothing() {
         let s = laidOut()
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         #expect(s.command == nil)
     }
 

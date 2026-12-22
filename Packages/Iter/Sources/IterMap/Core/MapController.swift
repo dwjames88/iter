@@ -27,6 +27,9 @@ public struct MapStatistics: Equatable, Sendable {
     public var averagePinRenderMilliseconds = 0.0
     public var overlayApplies = 0
     public var commandsRun = 0
+    /// Times the map reported a settled camera to the session (`regionDidChange`), and the last one's classification.
+    public var cameraSettles = 0
+    public var lastSettleWasByUser = false
     /// The clusterer (`PinClusterer`, `ClusterEngine`): the places it was given, the annotations it last handed to MapKit (at most
     /// 250), the levels it worked out (and how many on the main thread, the last one's time and the longest on the main thread),
     /// levels thrown away because the places changed while they were worked out, and hand-overs.
@@ -83,6 +86,8 @@ public final class MapController: NSObject {
     var executedSerial = 0
     var moveTracker = ProgrammaticMoveTracker()
     var currentMoveWasProgrammatic = false
+    /// The camera at the last settle, so a settle that only the view's size caused is not taken for the user's (`SettledCamera`).
+    var lastSettledCamera: SettledCamera?
     /// Set by the debug handle's scripted pan, so its `setCenter` calls are not taken for the user's gestures.
     var isBenchmarking = false
     var lastCommandSerial: Int?

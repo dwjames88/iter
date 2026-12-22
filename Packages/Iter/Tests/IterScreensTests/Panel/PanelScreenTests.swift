@@ -335,6 +335,8 @@ import IterUI
         case .status(let word): word.text(locale: Self.us)
         case .latestTimeToLeave: "Latest time to leave"
         case .noFixedArrival: "No fixed arrival"
+        case .dayStart: "Day start"
+        case .noRest: "No rest"
         case .eveningBefore: "Evening before"
         case .text(let t): t
         }
