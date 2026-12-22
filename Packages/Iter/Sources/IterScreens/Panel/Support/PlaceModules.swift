@@ -471,6 +471,32 @@ struct SkyAtWindowModule: View {
 
 // MARK: - 7. Hour by hour
 
+/// One hour as Hour by hour draws it (DESIGN 2.4 module 7): its time, cloud glyph, temperature and wind. Module 7 and Light here's strip of
+/// the next four hours (DESIGN 4.6, 7.1) both take their columns from here: one reading of the hours.
+struct HourByHourColumn: Equatable, Identifiable {
+    var id: Date
+    var time: String
+    var symbol: String
+    var temperature: String
+    var wind: String
+
+    init(_ h: HourRow, zone: TimeZone, locale: Locale) {
+        id = h.time
+        time = TimeText.time(h.time, in: zone, locale: locale)
+        symbol = Self.cloudSymbol(h)
+        temperature = h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–"
+        wind = h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–"
+    }
+
+    private static func cloudSymbol(_ h: HourRow) -> String {
+        switch h.cloudTotal ?? 0 {
+        case ..<0.25: "sun.max"
+        case ..<0.6: "cloud.sun"
+        default: "cloud"
+        }
+    }
+}
+
 /// One column per hour of the selected day: time, a cloud glyph, temperature and wind; the hours inside the selected window are shaded.
 /// The strip opens at the hour before the window, its first column on the module's content edge with nothing of the column before it beside
 /// it; it runs on to the module's trailing edge and is cut there (not at its padding).
@@ -491,11 +517,12 @@ struct HoursModule: View {
                     HStack(spacing: 4) {
                         ForEach(conditions.hours) { h in
                             let inside = window.map { $0.start < h.time.addingTimeInterval(3600) && h.time < $0.end } ?? false
+                            let column = HourByHourColumn(h, zone: zone, locale: locale)
                             VStack(spacing: 4) {
-                                Text(TimeText.time(h.time, in: zone, locale: locale)).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                                Image(systemName: cloudSymbol(h)).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
-                                Text(h.tempC.map { NumberText.temperature(celsius: $0, locale: locale) } ?? "–").font(IterFont.footnote.weight(.semibold).monospacedDigit())
-                                Text(h.windMs.map { NumberText.wind(metersPerSecond: $0, locale: locale) } ?? "–").font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
+                                Text(column.time).font(IterFont.caption).foregroundStyle(IterText.secondary)
+                                Image(systemName: column.symbol).font(IterFont.subheadline).foregroundStyle(IterText.primary).accessibilityHidden(true)
+                                Text(column.temperature).font(IterFont.footnote.weight(.semibold).monospacedDigit())
+                                Text(column.wind).font(IterFont.caption.monospacedDigit()).foregroundStyle(IterText.secondary)
                             }
                             .padding(PanelMetrics.hourColumnInset)
                             .background(inside ? AnyShapeStyle(ControlFill()) : AnyShapeStyle(.clear), in: .rect(cornerRadius: PanelMetrics.hourColumnCorner))
@@ -510,14 +537,6 @@ struct HoursModule: View {
                 .scrollPosition(id: $position, anchor: .leading)
                 .onAppear { position = first }
             }
-        }
-    }
-
-    private func cloudSymbol(_ h: HourRow) -> String {
-        switch h.cloudTotal ?? 0 {
-        case ..<0.25: "sun.max"
-        case ..<0.6: "cloud.sun"
-        default: "cloud"
         }
     }
 }
