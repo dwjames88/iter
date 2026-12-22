@@ -1,0 +1,152 @@
+import Foundation
+import IterCosts
+
+/// The words of the cost screens that are not figures, in DESIGN's words (the section is named on each group), and the spoken forms of
+/// DESIGN 9. English literals, as `CostsText`'s are: no string catalogue yet. A word DESIGN does not give is asked for, not added.
+public enum CostsWords {
+    // The pairs (2.5; X3: "Driving" is a total of driving time, "Drive" is one leg).
+    public static let fuel = "Fuel"
+    public static let lodging = "Lodging"
+    public static let total = "Total"
+    public static let dayTotal = "Day total"
+    public static let distance = "Distance"
+    public static let driving = "Driving"
+    public static let drive = "Drive"
+    public static let stops = "Stops"
+    public static let leave = "Leave"
+    public static let arrive = "Arrive"
+    public static let arriveAbout = "Arrive about"
+
+    // The price and the vehicle (2.5 Costs bar, 4.4, 6.3 "One word per thing", "Words settled").
+    public static let yourPrice = "Your price"
+    public static let addPrompt = "Add"
+    public static let useAverages = "Use Averages"
+    public static let chooseVehicle = "Choose Vehicle"
+    public static let addPrice = "Add Price"
+    public static let drivesEstimated = "drives estimated"
+    /// An unpriced leg's and, by A20 H11(f), an unpriced stay's.
+    public static let noPrice = "no price"
+    /// 2.12.
+    public static let regionalOffSummary = "Regional averages are off until their source is enabled"
+    /// 2.13.
+    public static let regionalOffSettings = "Off until their source is enabled"
+    /// 6.6.
+    public static let findingRegionalPrice = "Finding the regional price…"
+
+    // Flags and notes (2.5, 2.12).
+    public static let noPlaceToStay = "No place to stay"
+    public static let costedOnGasOnly = "Costed on gas only."
+
+    // A Fuel stop's Price here (2.4, 2a).
+    public static let priceHereCaptionEmpty = "Prices every leg from here to your next priced fuel stop"
+
+    /// "Entered Jun 11 · used on 2 legs": `entered` is `CostsText.entered`'s stamp, capitalised to open the caption.
+    public static func priceHereCaptionTyped(entered: String, legs: Int) -> String {
+        "\(entered.prefix(1).uppercased())\(entered.dropFirst()) · used on \(legs) \(legs == 1 ? "leg" : "legs")"
+    }
+
+    // The Garage and the vehicle sheet (2.14; A20 H11(i)).
+    public static let noVehicles = "No vehicles yet"
+    public static let noVehiclesDetail = "Add one to see fuel costs."
+    /// The button, and its undo name.
+    public static let addVehicle = "Add Vehicle"
+    // The Garage's other undo names (lead, 03:02Z).
+    public static let editVehicle = "Edit Vehicle"
+    public static let deleteVehicle = "Delete Vehicle"
+    public static let setDefaultVehicle = "Set Default Vehicle"
+    public static let enterManually = "Enter Manually"
+    public static let vehicleDataUnreadable = "Vehicle data could not be read"
+    /// 2.14, 2.12 Foot.
+    public static let epaCredit = "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy."
+
+    // Trip Settings (2.13).
+    public static let morningOf = "Morning Of"
+    public static let eveningBefore = "Evening Before"
+    public static let timeZonesNote = "Times are shown in each stop's own time zone."
+
+    // A stop's card (2.4, 2a and 2b).
+    public static let skipThisStop = "Skip this stop"
+    public static let removeBooking = "Remove Booking"
+
+    // Spoken (DESIGN 9). Each sentence follows its section's example word for word in its form.
+
+    /// What VoiceOver says for a figure shown as "–": the kit's word for a missing value (IterUI's `CloudBars`, "no data"), so the trip
+    /// speaks as the rest of the app does. Ours: DESIGN 9 gives none.
+    public static let spokenUnknown = "no data"
+
+    /// A pair, label then value then caption (9): "Fuel, 48 dollars 64 cents, 15.7 gallons at 3.098 dollars a gallon". It only joins:
+    /// the parts come spoken already (`spokenMoney`, `spokenEnergy`, `spokenPrice`, `spokenDistance`, `spokenDuration`).
+    public static func pairSpoken(label: String, value: String, caption: String?) -> String {
+        [label, value, caption].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// "48 dollars 64 cents", "189 dollars", "5 cents"; `spokenUnknown` for nil.
+    public static func spokenMoney(cents: Int?) -> String {
+        cents.map { dollarsAndCents($0 / 100, centTenths: $0 % 100 * 10) } ?? spokenUnknown
+    }
+
+    /// "15.7 gallons", "125.3 kilowatt hours"; `spokenUnknown` without a figure or a vehicle.
+    public static func spokenEnergy(tenths: Int?, unit: EnergyUnit?) -> String {
+        guard let tenths, let unit else { return spokenUnknown }
+        return "\(tenths / 10).\(tenths % 10) \(unit == .gallons ? "gallons" : "kilowatt hours")"
+    }
+
+    /// A price as the pair's caption says it (9): "3.098 dollars a gallon".
+    public static func spokenPrice(milli: Int, unit: EnergyUnit) -> String {
+        "\(milli / 1000).\(String(format: "%03d", milli % 1000)) dollars a \(unitWord(unit))"
+    }
+
+    /// A drive row's fuel line (4.4): "Fuel 5.5 gallons, 17 dollars 4 cents, at 3 dollars 9.8 cents a gallon", then `source` where the
+    /// row shows one; "Fuel 5.5 gallons, no price". nil where the row has no fuel line, as for `CostsText.driveFuel`.
+    public static func driveFuelSpoken(_ leg: LegCosts, unit: EnergyUnit?, source: String?) -> String? {
+        guard let tenths = leg.energyTenths, let unit else { return nil }
+        let amount = "\(fuel) \(spokenEnergy(tenths: tenths, unit: unit))"
+        guard let cents = leg.fuelCents, let milli = leg.priceMilli else { return "\(amount), \(noPrice)" }
+        let line = "\(amount), \(spokenMoney(cents: cents)), at \(dollarsAndCents(milli / 1000, centTenths: milli % 1000)) a \(unitWord(unit))"
+        return [line, source].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// A price field as VoiceOver reads it (4.6: "Gas price, 3 dollars 9 point 8 cents per gallon, text field"): the label is what is
+    /// priced, the value is the amount with its unit ("9.8" is heard "9 point 8"), and the TextField's trait says "text field". The field
+    /// takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the amount is read once. Empty, the value is "no price, per
+    /// gallon": one word per thing with an unpriced leg (6.3). Ours: DESIGN gives no empty wording.
+    public static func priceFieldSpoken(milli: Int?, unit: EnergyUnit) -> (label: String, value: String) {
+        let per = "per \(unitWord(unit))"
+        return (unit == .gallons ? "Gas price" : "Electricity price",
+                milli.map { "\(dollarsAndCents($0 / 1000, centTenths: $0 % 1000)) \(per)" } ?? "\(noPrice), \(per)")
+    }
+
+    /// A StatTable row read whole (DESIGN 9: a table with row and column headers, its totals row read as "Total"): the row's header, then
+    /// each column's header and its value in words. "Total, Distance 501.2 miles, Driving 10 hours 17 minutes, Fuel 48 dollars 64 cents,
+    /// Lodging 189 dollars, Total 237 dollars 64 cents". The values come spoken already, a dash as `spokenUnknown`.
+    public static func rowSpoken(_ header: String, _ cells: [(column: String, value: String)]) -> String {
+        ([header] + cells.map { "\($0.column) \($0.value)" }).joined(separator: ", ")
+    }
+
+    /// A By Leg row's header (2.12), shown "1 · Great Falls → Logan Pass": "Leg 1, Great Falls to Logan Pass".
+    public static func legSpoken(_ number: Int, from: String, to: String) -> String {
+        "Leg \(number), \(from) to \(to)"
+    }
+
+    /// "175.0 miles", "281.6 kilometers"; `spokenUnknown` for nil.
+    public static func spokenDistance(tenths: Int?, unit: DistanceUnit) -> String {
+        tenths.map { "\($0 / 10).\($0 % 10) \(unit == .miles ? "miles" : "kilometers")" } ?? spokenUnknown
+    }
+
+    /// "10 hours 17 minutes", "1 hour", "7 minutes" (9: "Drive 1 hour 20 minutes"); `spokenUnknown` for nil.
+    public static func spokenDuration(minutes: Int?) -> String {
+        guard let minutes else { return spokenUnknown }
+        let hours = minutes / 60, rest = minutes % 60
+        return [hours > 0 ? "\(hours) \(hours == 1 ? "hour" : "hours")" : nil,
+                rest > 0 || hours == 0 ? "\(rest) \(rest == 1 ? "minute" : "minutes")" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// "3 dollars 9.8 cents", "17 dollars 4 cents", "16 cents", "189 dollars": a part that is 0 is left out; both 0 is "0 dollars".
+    private static func dollarsAndCents(_ dollars: Int, centTenths: Int) -> String {
+        let cents = centTenths % 10 == 0 ? "\(centTenths / 10)" : "\(centTenths / 10).\(centTenths % 10)"
+        return [dollars > 0 || centTenths == 0 ? "\(dollars) \(dollars == 1 ? "dollar" : "dollars")" : nil,
+                centTenths > 0 ? "\(cents) \(centTenths == 10 ? "cent" : "cents")" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private static func unitWord(_ unit: EnergyUnit) -> String { unit == .gallons ? "gallon" : "kilowatt hour" }
+}
