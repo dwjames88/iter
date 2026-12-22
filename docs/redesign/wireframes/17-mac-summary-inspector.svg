@@ -55,7 +55,7 @@
 <text x="852" y="116" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="10" font-weight="600" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle and Price</text>
 <rect x="852" y="124" width="416" height="128" rx="10" fill="#ededed"/>
 <text x="864" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle</text>
-<text x="1242" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry · 32 mpg combined</text>
+<text x="1242" y="141.85" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="11" font-weight="400" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE · 32 mpg combined</text>
 <path d="M1254.5,135.0 L1257.5,138.0 L1254.5,141.0" fill="none" stroke="#5c5c5c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 <line x1="864" y1="152" x2="1268" y2="152" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <rect x="864" y="156" width="392" height="20" rx="7" fill="#e2e2e2"/>

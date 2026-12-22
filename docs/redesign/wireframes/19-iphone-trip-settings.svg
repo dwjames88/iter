@@ -74,7 +74,7 @@
 <rect x="16" y="674" width="370" height="176" rx="12" fill="#ffffff"/>
 <text x="32" y="701" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Vehicle</text>
 <path d="M364.2,692.4 L367.8,696 L364.2,699.6" fill="none" stroke="#8e8e8e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="350" y="701" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry</text>
+<text x="350" y="701" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE</text>
 <line x1="32" y1="718" x2="386" y2="718" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <text x="32" y="745" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Economy</text>
 <path d="M364.2,736.4 L367.8,740 L364.2,743.6" fill="none" stroke="#8e8e8e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
