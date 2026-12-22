@@ -1,0 +1,49 @@
+import Foundation
+import IterFeatures
+
+/// A command of the Mac toolbar's menus. A command nobody has wired is disabled, not hidden (section 8), and says who wires it.
+public struct Shell2Command: Identifiable, Sendable {
+    public let title: String
+    public let isEnabled: Bool
+    /// Who wires a disabled command (nil when it works).
+    public let owner: String?
+    private let action: (@MainActor (AppNavigator) -> Void)?
+
+    public var id: String { title }
+
+    init(_ title: String, action: @escaping @MainActor (AppNavigator) -> Void) {
+        self.title = title
+        isEnabled = true
+        owner = nil
+        self.action = action
+    }
+
+    init(disabled title: String, owner: String) {
+        self.title = title
+        isEnabled = false
+        self.owner = owner
+        action = nil
+    }
+
+    /// What choosing it does. A disabled command does nothing.
+    @MainActor public func perform(on navigator: AppNavigator) {
+        guard isEnabled else { return }
+        action?(navigator)
+    }
+}
+
+/// The menus of the Mac window's toolbar (DESIGN 2.10), one table for the toolbar and the tests.
+public enum Shell2Commands {
+    /// Add: "New Trip…, New Folder, Drop Pin".
+    public static let add: [Shell2Command] = [
+        Shell2Command("New Trip…") { $0.present(.newTrip(templateID: nil, firstPlace: nil)) },
+        Shell2Command(disabled: "New Folder", owner: "phase 2: the new shell's Library"),
+        Shell2Command(disabled: "Drop Pin", owner: "phase 3: the Maps functions"),
+    ]
+
+    /// Share, in a trip (after the system's share link).
+    public static let tripShare: [Shell2Command] = [
+        Shell2Command(disabled: "Send to iPhone…", owner: "after V6 (TC7): the send file's host"),
+        Shell2Command(disabled: "Export…", owner: "after V6 (TC7): the export's host"),
+    ]
+}

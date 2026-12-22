@@ -16,6 +16,14 @@ public final class Shell2 {
         applyLaunch(container.options)
     }
 
+    /// The window's undo manager, given to the library so that an edit made here registers on it (section 8, Edit: the library's undo manager
+    /// follows the key window; R14-3: an edit is undone in the window that made it). The store has one manager at a time, so a window calls
+    /// this when it appears, when its manager changes and when it becomes key. A nil never replaces a manager that is there.
+    public func adoptUndoManager(_ manager: UndoManager?) {
+        guard let manager, models.library.undoManager !== manager else { return }
+        models.library.undoManager = manager
+    }
+
     /// `-IterPanel`, `-IterSheetDetent` and `-IterFindQuery`: the panel's state at launch (a place card is the first saved place). Without
     /// `-IterPanel` it launches at Home, medium (1.2). The Mac has no detent, so it does not read `-IterSheetDetent`.
     private func applyLaunch(_ options: LaunchOptions) {
@@ -32,7 +40,7 @@ public final class Shell2 {
         #endif
         navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
                         tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
-                        placeID: library.homePlaces.first?.id)
+                        placeID: library.homePlaces.first?.id, sheet: options.sheet)
         navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 
