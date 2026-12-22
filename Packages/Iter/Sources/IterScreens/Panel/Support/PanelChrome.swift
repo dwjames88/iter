@@ -19,6 +19,14 @@ enum PanelSymbol {
 
 // MARK: - Top row
 
+/// The search field's prompt (DESIGN 2.1, R7-1): one string at every detent, on the iPhone, the iPad and the Mac, and in Go's search row
+/// (Home over the tray), never shortened. The Panel's own row, the iPhone sheet's hosted bar and the Mac sidebar's field all read it here.
+public enum PanelSearchPrompt {
+    public static func text(locale: Locale) -> String {
+        String(localized: "Search or plan a trip", locale: locale, comment: "The search field's prompt: one string at every detent and on every platform")
+    }
+}
+
 /// The search field and, trailing, More or Cancel (DESIGN 2.1, 2.2). The field fills the row, then 8, then a circle. On the iPhone the
 /// shell may put the system search field in the sheet instead (`.searchable`, or the hosted bar of overrule 5) and hide this one with
 /// `PanelRoot(showsSearchRow: false)`; the rest of the panel does not change.
@@ -40,7 +48,7 @@ struct PanelSearchRow: View {
     @Environment(\.rendersFieldsAsText) private var rendersAsText
     @Environment(\.locale) private var locale
 
-    private var prompt: String { String(localized: "Places, spots or a request", locale: locale, comment: "The search field's prompt") }
+    private var prompt: String { PanelSearchPrompt.text(locale: locale) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -139,20 +147,26 @@ public struct PanelTripMenuItems: View {
 // MARK: - Bar of a pushed level
 
 /// The bar of a pushed level: Back at the leading edge, the level's own buttons at the trailing edge, as 44 pt circles (28 on the Mac)
-/// filled with the control fill. A title shows between them when the detent leaves no room for the card's own name (the place card at
-/// small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the inspector, so the screens draw the same
-/// everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
+/// filled with the control fill. The root page of a trip in the inspector has no stack to go back in, so it shows Close in Back's place
+/// and never both (R3's own reasoning, DESIGN 2.4 chrome). A title shows between them when the detent leaves no room for the level's own
+/// name (the place card and the trip at small). The same bar in the iPhone sheet, the iPad sidebar, the Mac docked card and the
+/// inspector, so the screens draw the same everywhere; a shell that wants the system navigation bar hides it with `PanelRoot(showsBars: false)`.
 struct PanelBar<Trailing: View>: View {
     var showsBack: Bool = true
+    /// Close, in Back's place, for the page that is the root of its stack.
+    var showsClose = false
     var title: String?
     var onBack: () -> Void
+    var onClose: () -> Void = {}
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(spacing: 8) {
-            if showsBack {
+            if showsClose {
+                PanelCircleButton(systemImage: "xmark", label: String(localized: "Close", locale: locale, comment: "VoiceOver: close the open trip"), action: onClose)
+            } else if showsBack {
                 PanelCircleButton(systemImage: "chevron.left", label: String(localized: "Back", locale: locale, comment: "VoiceOver: back one level"), action: onBack)
             }
             if let title {
@@ -288,29 +302,82 @@ struct PanelStateNotes: View {
     }
 }
 
-/// A section's header with an optional text button trailing ("See All", "Clear"). On the iPhone Home it is `headline` over `subheadline`
-/// (`.section`); in a list (the sidebar, Suggestions) it is `footnote` semibold in secondary, 28 high (`.list`). The button's touch area
-/// is the full target whatever the line's height.
+/// A section's header with an optional text button trailing ("See All", "Clear") and, before it, an optional capsule button (Trips' New
+/// Trip). On the iPhone Home it is `headline` over `subheadline` (`.section`); in a list (the sidebar, Suggestions) it is `footnote`
+/// semibold in secondary, 28 high (`.list`). The text button's touch area is the full target whatever the line's height.
 struct PanelSectionHeader: View {
     enum Style { case section, list }
+
+    /// A labelled capsule beside the title's trailing text: a symbol and its words on the kit's chip (control fill, ink label, one line at every
+    /// type size), as the category chips beside it (DESIGN 2.1, frame 02: Trips' New Trip).
+    struct Action {
+        var title: String
+        var systemImage: String
+        var perform: () -> Void
+    }
 
     var title: String
     var style: Style = .section
     var trailing: String?
     var trailingLabel: String?
     var action: () -> Void = {}
+    var capsule: Action?
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// From the first accessibility type size the header stacks (see `body`): the capsule, if any, has a row of its own.
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var titleText: some View {
+        Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
+            .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
+    }
+
+    private var trailingButton: some View {
+        Button(action: action) {
+            Text(trailing ?? "").font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false).panelHitArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(trailingLabel ?? trailing ?? "")
+    }
+
+    private func capsuleButton(_ capsule: Action) -> some View {
+        Button(action: capsule.perform) {
+            Label(capsule.title, systemImage: capsule.systemImage).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(PanelChipStyle())
+    }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(style == .section ? IterFont.headline : IterFont.footnoteSemibold)
-                .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let trailing {
-                Button(action: action) {
-                    Text(trailing).font(style == .section ? IterFont.subheadline : IterFont.footnote).foregroundStyle(IterText.secondary).panelHitArea()
+        Group {
+            if Self.stacks(at: typeSize) {
+                // From accessibility1 the title, "See All" and the capsule do not share a line: the title and "See All" keep their row (a
+                // title never breaks inside a word, and "See All" is one line; where the two cannot share a line "See All" goes under the
+                // title), and the capsule, one line, 44 pt to touch, stands under them, leading-aligned.
+                VStack(alignment: .leading, spacing: 4) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) {
+                            titleText.lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 8)
+                            if trailing != nil { trailingButton }
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            titleText.fixedSize(horizontal: false, vertical: true)
+                            if trailing != nil { trailingButton }
+                        }
+                    }
+                    if let capsule { capsuleButton(capsule) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(trailingLabel ?? trailing)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    titleText
+                    Spacer(minLength: 8)
+                    if let capsule {
+                        capsuleButton(capsule).padding(.trailing, trailing == nil ? 0 : 4)
+                    }
+                    if trailing != nil { trailingButton }
+                }
             }
         }
         .frame(maxWidth: .infinity, minHeight: style == .list ? PanelMetrics.listHeaderHeight : nil, alignment: .leading)

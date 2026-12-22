@@ -80,12 +80,18 @@ public final class AppContainer {
     /// Every source the app knows, for Settings ▸ Sources & Credits and the per-source status lists.
     public let sources: [SourceDescriptor]
 
+    // Trip costs
+    /// What the hosts pass to `makeTripCostsModel(..., regional:)` (DESIGN 6.6, R9-4). A live container with the EIA source switched on
+    /// holds its provider (`.live`); with the switch off, `.off`: the switch is read once, when the container is built, so a change in
+    /// Settings applies the next time Iter opens. A sample container holds the sample's seeded week and never a provider.
+    public let regionalPrices: RegionalPrices
+
     public init(options: LaunchOptions, dataMode: DataMode, now: @escaping @Sendable () -> Date, library: LibraryStore,
                 store: StoreStatus, conditionsService: ConditionsService, conditions: ConditionsStore, discovery: DiscoveryEngine,
                 placeSearch: any PlaceSearchProvider, geocoder: any Geocoder, routing: any RoutingProvider,
                 streetLevel: (any StreetLevelImageryProvider)?, magnetic: any MagneticModelProvider,
                 gridReference: any GridReferenceProvider, location: any LocationProviding, keyVault: KeyVault,
-                preferences: Preferences, sources: [SourceDescriptor]) {
+                preferences: Preferences, sources: [SourceDescriptor], regionalPrices: RegionalPrices = .off) {
         self.options = options
         self.dataMode = dataMode
         self.now = now
@@ -104,6 +110,7 @@ public final class AppContainer {
         self.keyVault = keyVault
         self.preferences = preferences
         self.sources = sources
+        self.regionalPrices = regionalPrices
     }
 
     /// The shell calls this once it has shown the one-time "your library was recovered" notice. No-op when the store was

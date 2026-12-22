@@ -76,9 +76,16 @@ extension MapController: MKMapViewDelegate {
         let programmatic = currentMoveWasProgrammatic
         currentMoveWasProgrammatic = false
         let serial = moveTracker.didChange(wasProgrammatic: programmatic)
+        // A settle after which the camera is where it was at the last one was made by no gesture: the view's size, which MapKit reports
+        // as a region change and which keeps the middle and the zoom (`SettledCamera`).
+        let camera = settledCamera()
+        let unmoved = !programmatic && lastSettledCamera.flatMap { before in camera.map { before.isUnchanged(in: $0) } } == true
+        lastSettledCamera = camera
         // While a tracking mode is following the user, the system moves the map: that is not a gesture.
-        let byUser = !programmatic && mapView.userTrackingMode == .none
-        if CameraTrace.isOn { CameraTrace.log("settled \(CameraTrace.text(mapView.region)) map \(mapView.bounds.size) byUser \(byUser) serial \(serial.map(String.init) ?? "-") coordinates \(traceBoxes())") }
+        let byUser = !programmatic && !unmoved && mapView.userTrackingMode == .none
+        statistics.cameraSettles += 1
+        statistics.lastSettleWasByUser = byUser
+        if CameraTrace.isOn { CameraTrace.log("settled \(CameraTrace.text(mapView.region)) map \(mapView.bounds.size) byUser \(byUser) unmoved \(unmoved) serial \(serial.map(String.init) ?? "-") coordinates \(traceBoxes())") }
         session.cameraSettled(CameraChange(region: MapKitBridge.geoRegion(wholeViewRegion()), heading: mapView.camera.heading,
                                            byUser: byUser, commandSerial: serial))
         session.pitchChanged(mapView.camera.pitch)

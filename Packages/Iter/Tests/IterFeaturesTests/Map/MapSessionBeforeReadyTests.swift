@@ -139,7 +139,7 @@ import Testing
             ResultPin(placeID: UUID(), coordinate: Self.moab, name: "P", rank: 1, score: 50, window: .goldenEvening),
             ResultPin(placeID: UUID(), coordinate: far, name: "Q", rank: 2, score: 50, window: .goldenEvening),
         ]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         firstLayout(s)
         declareInsets(s)
         #expect(s.command?.reason == .searchSubmitted && s.releasedCommands.count == 1)

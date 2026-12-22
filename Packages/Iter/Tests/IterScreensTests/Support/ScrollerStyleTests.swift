@@ -45,7 +45,7 @@ private final class WidthBox: @unchecked Sendable { var value: CGFloat = 0 }
         #expect(normal - legacy == gutter, "with nothing overriding it the legacy gutter takes \(gutter) pt of the list's width")
     }
 
-    @Test func k1HomeOfflineStillMatchesItsReferenceWhenTheMachinePrefersLegacyScrollers() async throws {
+    @Test func offlineHomeAtMediumStillRendersAsItDoesWithOverlayScrollersWhenTheMachinePrefersLegacyOnes() async throws {
         let f = try PanelFixture()
         #expect(await f.settleHome())
         f.models.isOffline = true
@@ -57,12 +57,14 @@ private final class WidthBox: @unchecked Sendable { var value: CGFloat = 0 }
             .environment(\.locale, PanelVariant.light.locale)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
-        let reference = try #require(PNG.image(at: PanelSnapshot.url(name: "k1-home-offline", variant: .light)))
-        // As every render is: the reference as recorded, to the pixel.
+        // The k1-home-offline reference is recorded at the large detent now (its list no longer scrolls there), so what the render is held
+        // against is the render as every reference is made: the machine's behaviour with overlay scrollers pinned, in this very size.
+        let reference = try await Snapshot.image(staged, appearance: .light, size: size)
+        // As every render is: the same render, to the pixel.
         let heldImage = try await Snapshot.image(staged, appearance: .light, size: size, scrollers: .simulating(.legacy))
         let held = ImageDiff().compare(heldImage, reference)
-        #expect(held.differing == 0, "a machine preferring legacy scrollers renders the reference as recorded: \(held.summary)")
-        // The control: with nothing overriding the machine, the failure of 2026-12-21, the trailing column 17 pt left (17,274 pixels then and here).
+        #expect(!held.sizeMismatch && held.differing == 0, "a machine preferring legacy scrollers renders as every reference is rendered: \(held.summary)")
+        // The control: with nothing overriding the machine, the failure of 2026-12-21, the trailing column 17 pt left (17,274 pixels then and here: measured again on 2026-12-22 for this staging, 17274/624000).
         let legacyImage = try await Snapshot.image(staged, appearance: .light, size: size, scrollers: .simulating(.legacy, forcesOverlay: false))
         let legacy = ImageDiff().compare(legacyImage, reference)
         #expect(!legacy.passed && legacy.differing > 10_000, "the control must show the shift: \(legacy.summary)")

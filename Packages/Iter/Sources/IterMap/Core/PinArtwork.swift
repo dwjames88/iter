@@ -66,12 +66,29 @@ struct PinArtwork: View {
         }
     }
 
-    private func nameBlock(alignment: Alignment) -> some View {
-        Text(verbatim: content.name ?? "")
+    /// The name as the pin sets it: the one place its font, alignment and line limit are written, so that a fit can measure the width
+    /// the name is laid out at (`laidOutNameWidth`) on the very text the bitmap draws.
+    static func nameText(_ name: String) -> some View {
+        Text(verbatim: name)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(palette.ink)
             .multilineTextAlignment(.center)
             .lineLimit(2)
+    }
+
+    /// How wide a selected pin's name is when it is laid out in the block the bitmap reserves for it (`PinContent.nameBlock`, 160 pt):
+    /// the width of its widest line, never more than the block. What a fit counts of a name, in points at the standard size.
+    @MainActor static func laidOutNameWidth(_ name: String) -> CGFloat {
+        let resolution: CGFloat = 4
+        let renderer = ImageRenderer(content: nameText(name).dynamicTypeSize(.large))
+        renderer.proposedSize = ProposedViewSize(width: PinContent.nameBlock.width, height: nil)
+        renderer.scale = resolution
+        guard let image = renderer.cgImage, image.width > 0 else { return PinContent.nameBlock.width }
+        return min(PinContent.nameBlock.width, CGFloat(image.width) / resolution)
+    }
+
+    private func nameBlock(alignment: Alignment) -> some View {
+        Self.nameText(content.name ?? "")
+            .foregroundStyle(palette.ink)
             // A halo in the casing colour so the name reads over any map.
             .shadow(color: palette.casing, radius: 1).shadow(color: palette.casing, radius: 1).shadow(color: palette.casing, radius: 1)
             .frame(width: PinContent.nameBlock.width, height: PinContent.nameBlock.height - PinMetrics.nameGap, alignment: alignment)
