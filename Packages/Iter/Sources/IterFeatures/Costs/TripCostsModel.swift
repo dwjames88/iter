@@ -128,8 +128,13 @@ public final class TripCostsModel {
     // MARK: Actions
 
     /// Your price, in the Costs bar and Summary (DESIGN 4.6, 6.6 order 2): a gas price for the trip's effective grade, or an electric
-    /// vehicle's price per kWh. A value outside the field's range writes nothing.
+    /// vehicle's price per kWh. A value outside the field's range writes nothing. An emptied field (blank or spaces) clears the price it
+    /// edits, exactly as `clearYourPrice()` does.
     public func setYourPrice(_ text: String) -> PriceEntryResult {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            clearYourPrice()
+            return .saved
+        }
         let vehicle = store.costingVehicle(forTrip: tripID)
         let energy: EnergyUnit = vehicle?.kind == .electric ? .kilowattHours : .gallons
         switch PriceInput.parse(text, unit: energy, locale: locale) {
@@ -140,7 +145,7 @@ public final class TripCostsModel {
             if energy == .kilowattHours {
                 write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = milli }
             } else {
-                // The costing copy's grade, the effective one (A20 H5), never the trip's stored field alone. With no vehicle it is nil.
+                // The costing copy's grade, the effective one, never the trip's stored field alone. With no vehicle it is nil.
                 let typed = TypedPrice(milli: milli, setAt: now(), grade: vehicle?.fuelGrade)
                 write(actionName: CostsWords.changeGasPrice) { $0.gasPrice = typed }
             }
@@ -148,9 +153,15 @@ public final class TripCostsModel {
         }
     }
 
-    /// Use Averages: clears his gas price (6.6: "Use Averages, beside a typed trip price, clears it").
+    /// Clears the price Your price edits: an electric vehicle's price per kWh, after which its drives take 6.6's order as on any trip with
+    /// no typed price; else his gas price, which is Use Averages (6.6: "Use Averages, beside a typed trip price, clears it"). One undo step
+    /// that puts the price back; nothing is written when there is none.
     public func clearYourPrice() {
-        write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+        if store.costingVehicle(forTrip: tripID)?.kind == .electric {
+            write(actionName: CostsWords.changeElectricityPrice) { $0.electricityPriceMilli = nil }
+        } else {
+            write(actionName: CostsWords.useAverages) { $0.gasPrice = nil }
+        }
     }
 
     /// nil: the Garage's default. The trip's own grade goes with the old vehicle in the same undo step (lead 03:27Z), so a Premium trip

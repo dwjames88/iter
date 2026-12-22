@@ -23,6 +23,9 @@
 # build/ must show that the agent runs exactly the two of its three suites it is given (exit 3 if not); after the run the script
 # exits 3 if any suite outside the list started or was skipped, or if a file appeared under Design/snapshots/ while no ITER_*RECORD*
 # variable is 1, exits 1 if a named suite did not run, and otherwise gives the verdict above. It deletes or restores nothing a run wrote.
+# One simulator at a time: if any simulator other than its own device is up (Booted, Booting, or a state simctl names that is not
+# Shutdown, Shutting Down or Creating), it names each and exits 2 before it boots or builds anything; it exits 1 if it cannot read the list.
+# It shuts nothing down. A blank ITER_IOS_UDID, or no device found for the default, is refused with exit 2 before that.
 set -euo pipefail
 JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -122,12 +125,24 @@ build_for_testing() {
   [ -d "$bundle" ] || { echo "test-ios-package: FAIL, the build made no test bundle at $bundle; no test ran"; exit 1; }
 }
 UDID="${ITER_IOS_UDID:-$(ITER_IOS_RUNTIME="${ITER_IOS_RUNTIME:-iOS 27.2}" "$ROOT/scripts/test-ios.sh" --print-device | awk '/^udid:/{print $2}')}"
+UDID="${(U)${UDID//[[:space:]]/}}"   # simctl prints a UDID in capitals; any other spelling would not find its own device
+[ -n "$UDID" ] || { echo "No simulator to use: ITER_IOS_UDID is blank, or no device was found; nothing was booted or built" >&2; exit 2; }
 case "$(xcrun simctl list devices -j | python3 -c '
 import json,sys
 for rid, ds in json.load(sys.stdin)["devices"].items():
-    if any(d["udid"]==sys.argv[1] for d in ds): print(rid)' "$UDID")" in
+    if any(d["udid"]==sys.argv[1] for d in ds): print(rid)' "$UDID" 2>/dev/null)" in
   *iOS-27-0*) echo "Refusing $UDID: iOS 27.0 runtime" >&2; exit 1 ;;
 esac
+# One simulator at a time: another device that is up (or on its way up) stops the run here, before anything is booted or built.
+UP="$(xcrun simctl list devices -j | python3 -X utf8 -c '
+import json,sys
+for rid, ds in json.load(sys.stdin)["devices"].items():
+    for d in ds:
+        if d["udid"]!=sys.argv[1] and d["state"] not in ("Shutdown","Shutting Down","Creating"): print("  %s (%s, %s)" % (d.get("name"), d["udid"], d["state"]))' "$UDID" 2>/dev/null)" \
+  || { echo "Refusing $UDID: could not read the simulator list (xcrun simctl list devices -j); nothing was booted or built" >&2; exit 1; }
+[ -z "$UP" ] || { print -r -- "Refusing $UDID: another simulator is up, and only one may run at a time:
+$UP
+This script shuts nothing down: whoever booted each one listed shuts it down; then run this again." >&2; exit 2; }
 STATE="$(xcrun simctl list devices | grep "$UDID" | sed -E 's/.*\((Booted|Shutdown|[A-Za-z ]+)\) *$/\1/')"
 if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" >/dev/null; fi
 

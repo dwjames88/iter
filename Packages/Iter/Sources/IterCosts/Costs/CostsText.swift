@@ -19,7 +19,11 @@ public enum CostsText {
     /// A figure that is unknown: never a partial sum and never 0 (U+2013).
     public static let unknown = "–"
 
-    /// "175.0 mi" or "281.6 km": always the tenth inside a trip (RP21). Made from the leaves of `LegCosts`, `DayCosts` or `TripTotals`, never
+    /// A Fuel or Charge stop that does not refill the trip's vehicle (`RefillKind.of`). Read by a stop's road section and by the
+    /// find-stops confirmation, shown and spoken as it is.
+    public static let notARefill = "Does not count as a refill for this trip's vehicle"
+
+    /// "175.0 mi" or "281.6 km": always the tenth inside a trip. Made from the leaves of `LegCosts`, `DayCosts` or `TripTotals`, never
     /// from meters, which would round a second time.
     public static func distance(miles: Int?, kilometers: Int?, unit: DistanceUnit, locale: Locale = .current) -> String {
         distance(tenths: unit == .miles ? miles : kilometers, unit: unit, locale: locale)
@@ -50,7 +54,7 @@ public enum CostsText {
         economyFigure(value, places: 0...2, locale)
     }
 
-    /// The trip's Custom economy figure, always to one decimal ("30.0", "27.5"; DESIGN 6.1, R11-4), so his own figure never reads as an
+    /// The trip's Custom economy figure, always to one decimal ("30.0", "27.5"; DESIGN 6.1), so his own figure never reads as an
     /// EPA rating. The field takes tenths (`EconomyInput`), so this is the figure the arithmetic uses. "–" as `mpg`.
     public static func customMPG(_ value: Double?, locale: Locale = .current) -> String {
         economyFigure(value, places: 1...1, locale)
@@ -184,14 +188,14 @@ public enum CostsText {
     }
 
     /// A stay's price beside its total (DESIGN 2.4, 2b): "$189.00 per night" when the total divides evenly by the nights, else the
-    /// total with its nights, "$500.00 for 3 nights". Every money figure is exact in cents (A20): no per-night figure is rounded.
+    /// total with its nights, "$500.00 for 3 nights". Every money figure is exact in cents: no per-night figure is rounded.
     public static func stayPrice(totalCents: Int, nights: Int, locale: Locale = .current) -> String {
         guard nights >= 1 else { return unknown }
         guard totalCents % nights == 0 else { return "\(money(cents: totalCents, locale: locale)) for \(Self.nights(nights))" }
         return "\(money(cents: totalCents / nights, locale: locale)) per night"
     }
 
-    /// The Stay module's budget warning, exact in cents for the whole stay (DESIGN 2.4, 2b; R11-3): "Over your $200.00 a night budget by
+    /// The Stay module's budget warning, exact in cents for the whole stay (DESIGN 2.4, 2b): "Over your $200.00 a night budget by
     /// $12.00" for one night, "Over your $200.00 a night budget by $36.00 for 3 nights" for more, the total less the budget times the
     /// nights; nil when not over, and with no budget (0 or less, which Trip Settings stores as none).
     public static func overBudget(totalCents: Int, nights: Int, budgetCents: Int, locale: Locale = .current) -> String? {
