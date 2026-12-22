@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import IterCosts
 
-/// The one rule of what refills a vehicle (A41, A43): every kind, and no vehicle, written out independently of the code.
+/// The one rule of what refills a vehicle: every kind, and no vehicle, written out independently of the code.
 @Suite struct RefillKindTests {
     @Test func everyKindAndNoVehicle() {
         let expected: [Vehicle.Kind: RefillKind] = [.gas: .fuel, .diesel: .fuel, .hybrid: .fuel, .plugInHybrid: .fuel, .electric: .charge]
@@ -12,7 +12,7 @@ import IterCosts
         #expect(RefillKind.of(nil) == .fuel)
     }
 
-    /// The raw values are the stop roles' own strings, which V6 stores.
+    /// The raw values are the stop roles' own strings, as a stop's stored role holds them.
     @Test func casesAndRawValues() {
         #expect(RefillKind.allCases == [.fuel, .charge])
         #expect(RefillKind.allCases.map(\.rawValue) == ["fuel", "charge"])

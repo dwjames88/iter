@@ -174,13 +174,13 @@ import IterModel
         #expect(StopRole.from(StopRole.photo.stopKind) == .photo)
         #expect(StopRole.allCases.map { $0.rawValue }
                 == ["photo", "sight", "food", "fuel", "charge", "rest", "waypoint", "lodging"] as [String])
-        // What each role refills (A41): Fuel and Charge only.
+        // What each role refills: Fuel and Charge only.
         #expect(StopRole.allCases.map { $0.refill } == [nil, nil, nil, .fuel, .charge, nil, nil, nil] as [RefillKind?])
-        // A role's refill is its raw value read as a refill: the route a stored raw role takes elsewhere (REVIEW-ROLES N4).
+        // A role's refill is its raw value read as a refill: the route a stored raw role takes elsewhere.
         #expect(StopRole.allCases.allSatisfy { $0.refill == RefillKind(rawValue: $0.rawValue) })
     }
 
-    /// A41: an older or unmarked stop is never Fuel or Charge. Neither `from` nor `of` with nothing stored yields one; only a stored
+    /// An older or unmarked stop is never Fuel or Charge. Neither `from` nor `of` with nothing stored yields one; only a stored
     /// role does, and only while it agrees with the stop's kind.
     @Test func noStopRefillsUnlessMarked() {
         for kind in [StopKind.light, .lodging, .waypoint] {
