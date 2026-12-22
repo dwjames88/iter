@@ -25,6 +25,7 @@ Coral is used with restraint. It is for the one thing that acts or is selected, 
 | `accent/hover`, `accent/pressed`, `accent/disabled` | The matching states of a custom control's accent fill or icon | Anything but a state. |
 | `selection/fill` | The fill of a selected row, day or window in the app's own views, always with an `accent/primary` stroke | A fill for anything not selected. |
 | `route/active`, `route/inactive` | Route lines, trip connectors, the switchback device | Pin colours for data, or any rating. Coral here means "the way", never "good light". |
+| `control/edge` | The boundary of a control where its fill alone does not mark it: a text field's box (3:1 or better on paper and on a module) | A route, a divider (`separator/default`), or a fill. |
 | `map/userLocation` | The simulated user-location dot (`-IterLocation`), with a white ring; real locations use MapKit's own blue dot | Anything else; it is the one blue in the app. |
 | `map/pin`, `map/pinInactive` | The selected spot pin and the stops of the day being looked at; the other stops and unselected stand-in pins | A rating. |
 | `brand/dot` | The logo dot | Anything but the logo. |
@@ -139,6 +140,7 @@ Every token, its values and its one job. Generated from the registry.
 | `focus/ring` | `#D9431A` | `#FF8A5C` |  |  | Keyboard focus ring on custom controls (3:1 or better against the window). Standard controls keep the system ring. |
 | `route/active` | `#D9431A` | `#FF8A5C` | `#A82E08` / `#FFA883` |  | The route line, trip connectors and the switchback device for the leg being looked at. Not a rating. |
 | `route/inactive` | `#9C7B70` | `#8F6E62` |  |  | Route lines and connectors for legs that are not selected. Warm grey-coral, 3:1 or better on paper. |
+| `control/edge` | `#9C7B70` | `#8F6E62` |  |  | The boundary of a control where its fill alone does not mark it: a text field's box. The values of route/inactive, so no new colour: 3.64:1 on background/window and 3.26:1 on background/module light, 4.20:1 and 3.66:1 dark, against 3:1 for a control boundary. |
 | `route/activeHC` | `#A82E08` | `#FFA883` |  |  | Increase Contrast value of route/active: the active day's route, 6.86:1 against map/casing light, 10.27:1 dark. |
 | `brand/dot` | `#D9431A` | `#FF8A5C` |  |  | The logo's dot (First Light coral). Graphic only, never text. |
 | `map/pin` | `#D9431A` | `#FF8A5C` |  |  | Selected spot pin and trip stop pins for the day being looked at. |
