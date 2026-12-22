@@ -140,7 +140,7 @@ public final class SettingsModel {
 
     static let discoveryKinds: Set<DataKind> = [.places, .gazetteer, .textEvidence, .photoEvidence, .geocode, .boundary]
     private static let conditionsKinds: Set<DataKind> = [.forecast, .observation, .nowcast, .alerts, .aurora, .smoke, .aerosol, .elevation, .horizon,
-                                                          .imagery, .satelliteCloud]   // map overlays read the same switches when they next load
+                                                          .imagery, .satelliteCloud, .fuelPrice]   // map overlays read the same switches when they next load
 
     static let unavailableRows: [SourceRow] = [
         unavailable(FixedSources.reddit, "Reddit", "Reddit", FixedSources.redditReason),
@@ -225,6 +225,7 @@ public final class SettingsModel {
         case .boundary: "Area outlines"
         case .vehicleEconomy: "Vehicle fuel economy"
         case .stateBoundaries: "State boundaries"
+        case .fuelPrice: "Fuel prices"
         }
     }
 

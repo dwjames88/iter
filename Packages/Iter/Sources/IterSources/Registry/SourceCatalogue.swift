@@ -35,6 +35,8 @@ extension SourceID {
     public static let nasaGIBS: SourceID = "nasa.gibs"
     public static let eumetsatView: SourceID = "eumetsat.view"
     public static let iemNEXRAD: SourceID = "iem.nexrad"
+    // Fuel prices
+    public static let eiaRetailFuel: SourceID = "eia.retail-fuel"
     // On device
     public static let worldMagneticModel: SourceID = "nga.wmm2025"
     public static let mgrs: SourceID = "nga.mgrs"
@@ -50,6 +52,7 @@ public enum LicenceKey {
     public static let noaaSWPC = "noaa.swpc"
     public static let noaaHMS = "noaa.nesdis.hms"
     public static let usgs = "usgs"
+    public static let eia = "eia"
     public static let metNorway = "metno.cc-by-4.0"
     public static let osm = "osm.odbl"
     public static let wikipedia = "wikipedia.cc-by-sa-4.0"
@@ -304,6 +307,19 @@ public enum SourceCatalogue {
         termsURL: url("https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia"),
         ranks: [.photoEvidence: 10])
 
+    // MARK: Fuel prices
+
+    /// EIA weekly retail gasoline and diesel prices from keyless files (`EIAFuelPriceProvider`), fetched on demand only.
+    /// A week stays current for 7 days from its Monday.
+    public static let eiaRetailFuel = SourceDescriptor(
+        id: .eiaRetailFuel, name: "EIA weekly retail fuel prices", operatorName: "U.S. Energy Information Administration",
+        tier: .government, origin: SourceOrigin(tier: .government, producer: "U.S. Energy Information Administration"),
+        kinds: [.fuelPrice], coverage: CoverageShapes.unitedStates,
+        // One attempt is one request: the provider's 6-hour wait after a failed attempt is the retry (ruling RP32).
+        policy: RequestPolicy(spacing: .seconds(1), maxConcurrent: 1, timeout: .seconds(20), maxRetries: 0),
+        cacheTTL: .seconds(7 * 86_400), licence: LicenceTag(key: LicenceKey.eia, mayStore: true),
+        termsURL: url("https://www.eia.gov/about/copyrights_reuse.php"), ranks: [.fuelPrice: 10])
+
     // MARK: Apple
 
     // MapKit results are kept in memory only (`mayStore: false`); a place the user saves is the user's data, not a cache.
@@ -378,6 +394,7 @@ public enum SourceCatalogue {
         appleSearch, applePOI, appleGeocoder, appleDirections, appleLookAround, worldMagneticModel, mgrs,
         epaFuelEconomy,
         censusStateBoundaries,
+        eiaRetailFuel,
     ]
 
     public static func descriptor(_ id: SourceID) -> SourceDescriptor? { all.first { $0.id == id } }

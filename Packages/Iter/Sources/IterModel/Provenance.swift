@@ -36,6 +36,7 @@ public enum DataKind: String, Codable, Sendable, CaseIterable {
     case boundary
     case vehicleEconomy
     case stateBoundaries
+    case fuelPrice
 }
 
 /// The licence terms that travel with a datum.
