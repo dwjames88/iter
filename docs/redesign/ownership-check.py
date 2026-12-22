@@ -88,10 +88,10 @@ V2_GRANTED=[S+'IterFeatures/Map/MapSession+Camera.swift',T+'IterFeaturesTests/Ma
 p1z['V2']=(p1d['V2'][0]+V2_GRANTED,[])
 p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift']+V2_GRANTED)
 # Jobs merged (55c987f9). Rmguard (redesign-rmguard) holds the three scripts with deletes and TESTING.md; the trip-costs team's G13
-# holds scripts/test-ios-package.sh, and its one TESTING.md line lands after Rmguard merges.
+# holds scripts/test-ios-package.sh and TESTING-iOS.md, where its paragraphs are (ruled 05:32Z and 06:19Z); merged at 0cf63dff.
 RMGUARD=['scripts/updater-e2e.sh','scripts/render.sh','scripts/release.sh','TESTING.md']
 p1z['Rmguard']=(RMGUARD,[])
-p1z['TC-G13']=(['scripts/test-ios-package.sh'],[])
+p1z['TC-G13']=(['scripts/test-ios-package.sh','TESTING-iOS.md'],[])
 p1z['TC-G20']=([S+'IterModel/PrivateStayField.swift',T+'IterModelTests/PrivateStayFieldTests.swift'],[])   # may land before V6
 p1z['TC-G10G12']=([S+'IterScreens/Panel/Support/PlaceModules.swift'],[])   # grants G10 and G12, separate commits
 # Snapflake merged (cb3c652a); Find-race takes its test support and the Find folders.

@@ -17,16 +17,19 @@ struct ImageDiff: Sendable {
         let passed: Bool
         /// Red where pixels differ, faint grey copy of the reference elsewhere. nil on a size mismatch.
         let diffImage: CGImage?
+        /// What the machine prefers for scroll bars when the comparison ran, so a drift names its cause (`Snapshot.machineNote`).
+        let machine: String
 
         var summary: String {
-            if sizeMismatch { return "size mismatch" }
-            return "\(differing)/\(total) pixels differ (\(String(format: "%.3f", fraction * 100))%), max channel delta \(maxChannelDelta)"
+            if sizeMismatch { return "size mismatch; \(machine)" }
+            return "\(differing)/\(total) pixels differ (\(String(format: "%.3f", fraction * 100))%), max channel delta \(maxChannelDelta); \(machine)"
         }
     }
 
-    func compare(_ a: CGImage, _ b: CGImage) -> Result {
+    @MainActor func compare(_ a: CGImage, _ b: CGImage) -> Result {
+        let machine = Snapshot.machineNote
         guard a.width == b.width, a.height == b.height, let pa = Pixels(a), let pb = Pixels(b) else {
-            return Result(sizeMismatch: true, differing: 0, total: 0, maxChannelDelta: 0, fraction: 1, passed: false, diffImage: nil)
+            return Result(sizeMismatch: true, differing: 0, total: 0, maxChannelDelta: 0, fraction: 1, passed: false, diffImage: nil, machine: machine)
         }
         let w = pa.width, h = pa.height
         var out = [UInt8](repeating: 0, count: w * h * 4)
@@ -55,6 +58,6 @@ struct ImageDiff: Sendable {
                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
         }
         return Result(sizeMismatch: false, differing: differing, total: total, maxChannelDelta: maxDelta,
-                      fraction: fraction, passed: fraction <= maxFraction, diffImage: image)
+                      fraction: fraction, passed: fraction <= maxFraction, diffImage: image, machine: machine)
     }
 }

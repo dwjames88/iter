@@ -6,9 +6,10 @@ import IterSources
 ///
 /// Every reader fails closed. A body over `maxBodyBytes`, not UTF-8, or cut short gives nothing. A figure whose line or row is
 /// not exactly as expected is left out, and so is an area named twice. A price must read `d.ddd` or `dd.ddd` dollars a gallon
-/// within 0.500...20.000; a week must be a real Monday no later than the fetch and at most 35 days before it (older could never
-/// be shown). Each figure takes its grade from its own place in its own file, the RSS block's heading or the table row's series
-/// code, so one grade's price is never read as another's. The publication date is the file's own (the RSS item's `pubDate`, the
+/// within 0.500...20.000; a week must be a real Monday no later than the fetch and no more than 35 whole UTC days before it,
+/// through the end of day 35, the last day the resolver uses a figure (older could never be shown). Each figure takes its grade
+/// from its own place in its own file, the RSS block's heading or the table row's series code, so one grade's price is never
+/// read as another's. The publication date is the file's own (the RSS item's `pubDate`, the
 /// table's "Release Date"); stated twice, not plainly, before the week's Monday or more than 10 days after it, it is nil and
 /// the prices stand.
 public enum EIAMapping {
@@ -130,10 +131,11 @@ public enum EIAMapping {
         return day.date
     }
 
-    /// Not after the fetch and at most 35 days before it.
+    /// Not after the fetch and through the end of day 35 after it: the same whole-day rule `FuelPriceResolver` uses when it
+    /// shows a figure.
     static func isRecent(_ week: Date, fetchedAt: Date) -> Bool {
         let age = fetchedAt.timeIntervalSince(week)
-        return age >= 0 && age <= 35 * 86_400
+        return age >= 0 && age < 36 * 86_400
     }
 
     /// From the week's Monday to 10 days after it.
