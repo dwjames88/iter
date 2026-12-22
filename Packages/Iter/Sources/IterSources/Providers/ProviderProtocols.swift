@@ -109,10 +109,44 @@ public protocol TerrainProvider: SourceDescribing {
 
 // MARK: Routing
 
+/// What a trip asks of the road (DESIGN.md R12-1): avoid toll roads, avoid highways. Both false means no preference, which is
+/// what every call made without preferences means. A plain value: it holds nothing from a router.
+public struct RoutePreferences: Hashable, Codable, Sendable {
+    public var avoidTolls: Bool
+    public var avoidHighways: Bool
+
+    public init(avoidTolls: Bool = false, avoidHighways: Bool = false) {
+        self.avoidTolls = avoidTolls
+        self.avoidHighways = avoidHighways
+    }
+
+    /// Neither avoided.
+    public static let none = RoutePreferences()
+    /// True when either is asked for.
+    public var isRestricted: Bool { avoidTolls || avoidHighways }
+}
+
 /// MapKit directions.
+///
+/// `route(from:to:departing:)` and `eta(from:to:departing:)` are the requirements every conformer implements. The forms with
+/// `preferences:` are requirements with a default: a conformer that does not know about preferences answers through its own
+/// method and ignores them. A conformer that honours them (MapKit) implements the `preferences:` forms and answers the old
+/// forms with `.none`. The defaults call the old forms only, so two defaults can never call each other.
 public protocol RoutingProvider: SourceDescribing {
     func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route
     func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA
+    func route(from: Coordinate, to: Coordinate, departing: Date?, preferences: RoutePreferences) async throws -> Route
+    func eta(from: Coordinate, to: Coordinate, departing: Date, preferences: RoutePreferences) async throws -> ETA
+}
+
+extension RoutingProvider {
+    public func route(from: Coordinate, to: Coordinate, departing: Date?, preferences: RoutePreferences) async throws -> Route {
+        try await route(from: from, to: to, departing: departing)
+    }
+
+    public func eta(from: Coordinate, to: Coordinate, departing: Date, preferences: RoutePreferences) async throws -> ETA {
+        try await eta(from: from, to: to, departing: departing)
+    }
 }
 
 // MARK: Imagery

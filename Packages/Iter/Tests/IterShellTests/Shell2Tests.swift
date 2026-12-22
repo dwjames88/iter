@@ -32,15 +32,19 @@ private final class Flag: @unchecked Sendable { var value = false }
         #expect(shell.navigator.path.first == .results && shell.navigator.path.count == 2)
     }
 
-    @Test func theOpenTripIsTheLastTripOrStopOnThePath() throws {
+    @Test func theOpenTripIsTheOneTripOnThePath() throws {
         let shell = try ShellFixture.shell(["-IterPanel", "home"])
         #expect(shell.openTrip == nil)
-        let trip = try #require(shell.models.library.trips.first?.id)
+        let trips = shell.models.library.trips.map(\.id)
+        let trip = try #require(trips.first), other = try #require(trips.dropFirst().first)
         shell.navigator.showTrip(trip)
         #expect(shell.openTrip?.tripID == trip)
         let stop = try #require(shell.openTrip?.stopIDs.first)
         shell.navigator.showStop(trip: trip, stop: stop)
         #expect(shell.openTrip?.tripID == trip, "a stop's card belongs to its trip")
+        shell.navigator.showTrip(other)
+        #expect(shell.openTrip?.tripID == other && shell.navigator.split.trip == other, "one trip is open at a time, and the map, the title and the inspector read the same one")
+        #expect(shell.navigator.path == [.trip(other)])
         shell.navigator.path = [.results]
         #expect(shell.openTrip == nil)
     }

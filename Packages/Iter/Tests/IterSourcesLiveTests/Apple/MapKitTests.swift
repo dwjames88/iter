@@ -290,10 +290,10 @@ struct AppleMapKitProviderTests {
 
     @Test func directionsPassDepartureAndMark() async throws {
         let got = Mutex2Date()
-        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, dep in
+        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, dep, _ in
             got.set(dep)
             return .init(path: [moab], seconds: 100, meters: 200)
-        }, fetchETA: { _, _, dep in .init(seconds: 50, arrival: dep.addingTimeInterval(50)) })
+        }, fetchETA: { _, _, dep, _ in .init(seconds: 50, arrival: dep.addingTimeInterval(50)) })
         let to = Coordinate(latitude: 39, longitude: -109)
         let r = try await d.route(from: moab, to: to, departing: epoch)
         #expect(got.value == epoch)
@@ -303,10 +303,71 @@ struct AppleMapKitProviderTests {
         #expect(try await d.eta(from: moab, to: to, departing: epoch).arrival == epoch.addingTimeInterval(50))
     }
 
+    /// R12-1: the preferences reach the fetch closures, for a route and for an ETA; the three-argument calls mean "neither avoided";
+    /// every call is one request.
+    @Test func directionsPassPreferencesToTheFetch() async throws {
+        let seen = PreferenceLog()
+        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, _, preferences in
+            seen.add("route", preferences)
+            return .init(path: [moab], seconds: 100, meters: 200)
+        }, fetchETA: { _, _, dep, preferences in
+            seen.add("eta", preferences)
+            return .init(seconds: 50, arrival: dep.addingTimeInterval(50))
+        })
+        let to = Coordinate(latitude: 39, longitude: -109)
+        let tolls = RoutePreferences(avoidTolls: true)
+        let both = RoutePreferences(avoidTolls: true, avoidHighways: true)
+        _ = try await d.route(from: moab, to: to, departing: epoch, preferences: tolls)
+        _ = try await d.eta(from: moab, to: to, departing: epoch, preferences: both)
+        _ = try await d.route(from: moab, to: to, departing: nil)
+        _ = try await d.eta(from: moab, to: to, departing: epoch)
+        let held: any RoutingProvider = d
+        _ = try await held.route(from: moab, to: to, departing: epoch, preferences: RoutePreferences(avoidHighways: true))
+        #expect(seen.entries == [
+            "route:tolls", "eta:tolls+highways", "route:none", "eta:none", "route:highways",
+        ])
+    }
+
+    /// The request MapKit is asked carries the two preferences, and nothing else about them changes.
+    @Test func theRequestCarriesTheRoadPreferences() {
+        let to = Coordinate(latitude: 39, longitude: -109)
+        let plain = MapKitDirections.request(moab, to, nil, .none)
+        #expect(plain.tollPreference == .any && plain.highwayPreference == .any)
+        #expect(plain.transportType == .automobile && !plain.requestsAlternateRoutes && plain.departureDate == nil)
+
+        let tolls = MapKitDirections.request(moab, to, epoch, RoutePreferences(avoidTolls: true))
+        #expect(tolls.tollPreference == .avoid && tolls.highwayPreference == .any)
+        #expect(tolls.departureDate == epoch && tolls.transportType == .automobile)
+
+        let highways = MapKitDirections.request(moab, to, nil, RoutePreferences(avoidHighways: true))
+        #expect(highways.tollPreference == .any && highways.highwayPreference == .avoid)
+
+        let both = MapKitDirections.request(moab, to, nil, RoutePreferences(avoidTolls: true, avoidHighways: true))
+        #expect(both.tollPreference == .avoid && both.highwayPreference == .avoid)
+        #expect(both.source?.location.coordinate.latitude == moab.latitude && both.destination?.location.coordinate.latitude == to.latitude)
+    }
+
+    /// One call is one throttled request, with or without preferences.
+    @Test func preferencesAddNoRequests() async throws {
+        let counter = Counter()
+        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, _, _ in
+            counter.hit()
+            return .init(path: [moab], seconds: 100, meters: 200)
+        }, fetchETA: { _, _, dep, _ in
+            counter.hit()
+            return .init(seconds: 50, arrival: dep.addingTimeInterval(50))
+        })
+        let to = Coordinate(latitude: 39, longitude: -109)
+        _ = try await d.route(from: moab, to: to, departing: nil, preferences: RoutePreferences(avoidTolls: true, avoidHighways: true))
+        #expect(counter.count == 1)
+        _ = try await d.eta(from: moab, to: to, departing: epoch, preferences: RoutePreferences(avoidHighways: true))
+        #expect(counter.count == 2)
+    }
+
     @Test func directionsNoRouteIs404() async {
-        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, _ in
+        let d = MapKitDirections(clock: ManualSourceClock(now: epoch), fetchRoute: { _, _, _, _ in
             throw NSError(domain: MKError.errorDomain, code: Int(MKError.Code.directionsNotFound.rawValue))
-        }, fetchETA: { _, _, _ in throw URLError(.notConnectedToInternet) })
+        }, fetchETA: { _, _, _, _ in throw URLError(.notConnectedToInternet) })
         await #expect(throws: SourceError.http(status: 404, excerpt: "directions not found")) {
             _ = try await d.route(from: moab, to: Coordinate(latitude: 1, longitude: 1), departing: nil)
         }
@@ -322,6 +383,17 @@ struct AppleMapKitProviderTests {
         #expect(try await no.isAvailable(at: moab) == false)
         await #expect(throws: SourceError.invalidRequest("coordinate out of range")) { _ = try await yes.isAvailable(at: Coordinate(latitude: 0, longitude: 200)) }
     }
+}
+
+/// Keeps what the directions seam was asked, as "kind:preferences".
+private final class PreferenceLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [String] = []
+    func add(_ kind: String, _ preferences: RoutePreferences) {
+        let words = [preferences.avoidTolls ? "tolls" : nil, preferences.avoidHighways ? "highways" : nil].compactMap { $0 }
+        lock.withLock { log.append("\(kind):\(words.isEmpty ? "none" : words.joined(separator: "+"))") }
+    }
+    var entries: [String] { lock.withLock { log } }
 }
 
 private final class Mutex2: @unchecked Sendable {

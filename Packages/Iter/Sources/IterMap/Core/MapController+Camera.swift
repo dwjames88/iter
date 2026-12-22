@@ -119,6 +119,21 @@ extension MapController {
         return MapKitBridge.coordinate(mapView.convert(CGPoint(x: p.x + shift.x, y: p.y + shift.y), toCoordinateFrom: mapView))
     }
 
+    /// The camera as `SettledCamera` compares it. Nil where the map cannot say: tilted (the scale along a row is not the camera's), or
+    /// a point it cannot place. The scale is read at screen points that are the same whatever the view's size.
+    func settledCamera() -> SettledCamera? {
+        let camera = mapView.camera, b = mapView.bounds
+        guard camera.pitch < 0.5, b.width > 1, b.height > 1 else { return nil }
+        let left = mapView.convert(CGPoint(x: 20, y: 20), toCoordinateFrom: mapView), right = mapView.convert(CGPoint(x: 120, y: 20), toCoordinateFrom: mapView)
+        let view = mapView.convert(CGPoint(x: b.midX, y: b.midY), toCoordinateFrom: mapView), area = mapView.centerCoordinate
+        guard [left, right, view, area].allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return nil }
+        let (a, c, v, m) = (MKMapPoint(left), MKMapPoint(right), MKMapPoint(view), MKMapPoint(area))
+        let apart = hypot(c.x - a.x, c.y - a.y)
+        guard apart > 0 else { return nil }
+        return SettledCamera(viewMiddle: CGPoint(x: v.x, y: v.y), areaMiddle: CGPoint(x: m.x, y: m.y), pointsPerMapPoint: 100 / apart,
+                             heading: camera.heading, pitch: camera.pitch)
+    }
+
     /// What the view shows, as a region: what the session's projection (`MapProjection`) expects for the view's whole size.
     func wholeViewRegion() -> MKCoordinateRegion {
         let b = mapView.bounds
@@ -157,7 +172,7 @@ extension MapController {
         for picture in clustering.pictures(bucket: bucket, turned: turned, at: Set(fit.pictures)) {
             let pin = renderedPin(for: picture.content)
             let size = pin.image.size
-            items.append(FitItem(x: picture.point.x, y: picture.point.y, left: Double(pin.anchor.x), right: Double(size.width - pin.anchor.x),
+            items.append(FitItem(x: picture.point.x, y: picture.point.y, left: Double(pin.inkLeft), right: Double(pin.inkRight),
                                  up: Double(pin.anchor.y), down: Double(size.height - pin.anchor.y)))
             covered.formUnion(picture.covers)
         }
@@ -270,7 +285,7 @@ extension MapController {
         for picture in pictures {
             let pin = renderedPin(for: picture.content)
             let p = point(of: picture.point)
-            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            let frame = CGRect(x: p.x - pin.inkLeft, y: p.y - pin.anchor.y, width: pin.inkLeft + pin.inkRight, height: pin.image.size.height)
             if frame.minX < room.minX - 0.5 || frame.maxX > room.maxX + 0.5 || frame.minY < room.minY - 0.5 || frame.maxY > room.maxY + 0.5 { return false }
         }
         let covered = Set(pictures.flatMap(\.covers))

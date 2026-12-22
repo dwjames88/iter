@@ -19,6 +19,9 @@ struct AppServices {
     var magnetic: any MagneticModelProvider
     var gridReference: any GridReferenceProvider
     var sources: [SourceDescriptor]
+    /// Where the cost models get EIA's weekly averages (DESIGN 6.6, R9-4). The live composition sets it in `LiveServices.make`; the
+    /// sample composition leaves it, and `AppContainer.assemble` gives a sample container the seeded week.
+    var regionalPrices: RegionalPrices = .off
 }
 
 /// A source clock that reads a closure (so a sample composition's "now" is the container's).

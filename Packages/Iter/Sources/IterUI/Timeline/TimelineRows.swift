@@ -13,6 +13,10 @@ public enum LeaveDetail: Sendable, Hashable {
     case latestTimeToLeave
     /// "No fixed arrival".
     case noFixedArrival
+    /// "Day start": a departure at the day's start (the leave-by is the stop's `dayStart`, E25). The model decides when (B2).
+    case dayStart
+    /// "No rest": the day's flexible opener left after the day start, when the previous stop freed you (R10-10). The model decides when.
+    case noRest
     /// "Evening before".
     case eveningBefore
     case text(String)
@@ -23,6 +27,8 @@ public enum LeaveDetail: Sendable, Hashable {
             case .status(let word): StatusLabel(word, locale: locale)
             case .latestTimeToLeave: plain(String(localized: "Latest time to leave", bundle: .module, locale: locale, comment: "Leave row: a leave with no deadline check after an overnight stay"))
             case .noFixedArrival: plain(String(localized: "No fixed arrival", bundle: .module, locale: locale, comment: "Leave row: into a lodging or waypoint with no fixed time"))
+            case .dayStart: plain(String(localized: "Day start", bundle: .module, locale: locale, comment: "Leave row: a departure at the day's start"))
+            case .noRest: plain(String(localized: "No rest", bundle: .module, locale: locale, comment: "Leave row: the day's opener left when the previous stop freed you, after the day start"))
             case .eveningBefore: plain(String(localized: "Evening before", bundle: .module, locale: locale, comment: "Leave row: an evening-before drive"))
             case .text(let t): plain(t)
             }
@@ -36,6 +42,8 @@ public enum LeaveDetail: Sendable, Hashable {
         case .status(let word): word.text()
         case .latestTimeToLeave: "Latest time to leave"
         case .noFixedArrival: "No fixed arrival"
+        case .dayStart: "Day start"
+        case .noRest: "No rest"
         case .eveningBefore: "Evening before"
         case .text(let t): t
         }
@@ -71,31 +79,56 @@ struct TimelineTap<Content: View>: View {
     }
 }
 
+/// Which day a time on a timeline belongs to, measured from the pane's day (DESIGN 6.1, Time inside a day). Inside a day's pane or timeline
+/// the day is given by the pane, so a time on that day carries nothing; a time on another date carries the short weekday alone ("11:10 PM Sat"),
+/// never "today", "tomorrow" or "yesterday"; more than 6 days from the pane's day it takes the date line ("Fri, Jan 22"). Each time is judged on
+/// its own, not against the row above.
+public enum TimelineDay {
+    /// The word that follows the time: nil on the pane's day, "Sat" up to 6 days either side of it, the date line beyond. `today` is
+    /// only the year the date line is measured against.
+    public static func word(of instant: Date, in zone: TimeZone, paneDay: LocalDay, today: LocalDay, locale: Locale = .current) -> String? {
+        let day = LocalDay(instant, in: zone), apart = abs(paneDay.days(until: day))
+        guard apart > 0 else { return nil }
+        return apart <= 6 ? TimeText.weekday(day, locale: locale) : TimeText.dateLine(day, today: today, locale: locale)
+    }
+
+    /// "11:10 PM Sat" on another date, "11:10 PM" on the pane's day.
+    public static func time(_ instant: Date, in zone: TimeZone, paneDay: LocalDay, today: LocalDay, locale: Locale = .current) -> String {
+        let t = TimeText.time(instant, in: zone, locale: locale)
+        guard let day = word(of: instant, in: zone, paneDay: paneDay, today: today, locale: locale) else { return t }
+        return String(localized: "\(t) \(day)", bundle: .module, locale: locale, comment: "A time on another date than its day's pane, with the short weekday, e.g. 11:10 PM Sat")
+    }
+}
+
 /// Leave: the leave-by time (it includes the margin), a 10 pt ink dot, "Leave Mesa Arch" in `headline`, and under it one line.
 /// While the drive is still being worked out the lane reads "–:––" (a `TimelineTime` of that text): a leave-by on an unrouted drive
-/// would be a guess shown as a fact (DESIGN 2.5 States).
+/// would be a guess shown as a fact (DESIGN 2.5 States). A leave on another date than the pane's carries the short weekday under its time
+/// (`TimelineDay`); give `paneDay` and the row decides.
 public struct LeaveRow: View {
     private let lane: TimelineTime?
     private let leaveBy: Date?
     private let zone: TimeZone?
+    private let paneDay: LocalDay?
+    private let today: LocalDay?
     public let title: String
     public let detail: LeaveDetail?
-    /// The day word, when the day differs from the row above.
-    public var dayWord: String?
     public var spine: TimelineSpine
     /// Opens the arithmetic of the leave-by (a popover on the Mac and iPad, a disclosure on the iPhone). nil: not tappable.
     public var action: (() -> Void)?
 
     @Environment(\.locale) private var locale
 
-    public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, dayWord: String? = nil, spine: TimelineSpine = .through,
-                action: (() -> Void)? = nil) {
+    /// `paneDay` is the day of the pane or timeline the row sits in; with it a leave-by on another date shows its short weekday. `today` is
+    /// only the year of a date line beyond 6 days (it defaults to `paneDay`). Without `paneDay` no weekday is shown.
+    public init(leaveBy: Date, zone: TimeZone, title: String, detail: LeaveDetail? = nil, paneDay: LocalDay? = nil, today: LocalDay? = nil,
+                spine: TimelineSpine = .through, action: (() -> Void)? = nil) {
         self.lane = nil
         self.leaveBy = leaveBy
         self.zone = zone
+        self.paneDay = paneDay
+        self.today = today ?? paneDay
         self.title = title
         self.detail = detail
-        self.dayWord = dayWord
         self.spine = spine
         self.action = action
     }
@@ -105,9 +138,10 @@ public struct LeaveRow: View {
         self.lane = time
         self.leaveBy = nil
         self.zone = nil
+        self.paneDay = nil
+        self.today = nil
         self.title = title
         self.detail = detail
-        self.dayWord = nil
         self.spine = spine
         self.action = action
     }
@@ -126,36 +160,73 @@ public struct LeaveRow: View {
     private var laneTime: TimelineTime {
         if let lane { return lane }
         guard let leaveBy, let zone else { return TimelineTime("–:––") }
-        return TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: dayWord)
+        let word = paneDay.flatMap { pane in today.flatMap { TimelineDay.word(of: leaveBy, in: zone, paneDay: pane, today: $0, locale: locale) } }
+        return TimelineTime(leaveBy, zone: zone, locale: locale, dayWord: word)
     }
 }
 
-/// Drive: no time, a dashed spine with a 22 [18] pt circle and the car, "57 min · 41 mi" in `subheadline` medium secondary, and
+/// A drive's distance as its row writes it.
+public enum TimelineDistance: Sendable, Hashable {
+    public enum Unit: Sendable, Hashable { case miles, kilometers }
+
+    /// Metres, written as outside a trip: one decimal under 10, whole above, in the locale's unit ("28 mi", "9.9 mi", "45 km").
+    case meters(Double)
+    /// Tenths of a mile or of a kilometre, written as inside a trip (6.1): one decimal at every length ("41.0 mi", "175.0 mi", "281.6 km"). The
+    /// screen passes the leg's tenths as its model rounded them (a leg's metres converted and rounded half up once), so the row says what every
+    /// sum is made of.
+    case tenths(Int, Unit)
+
+    func text(locale: Locale) -> String {
+        switch self {
+        case .meters(let m): return TimeText.roadDistance(meters: m, locale: locale)
+        case .tenths(let n, let unit):
+            let value = Double(n) / 10
+            return Measurement(value: value, unit: unit == .miles ? UnitLength.miles : UnitLength.kilometers)
+                .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(1))).locale(locale))
+        }
+    }
+}
+
+/// Drive: no time, a dashed spine with a 22 [18] pt circle and the car, "57 min · 41.0 mi" in `subheadline` medium secondary, and
 /// the basis trailing in `footnote`. The duration is the Park time minus the Leave time as displayed. While the drive is being worked
 /// out the line reads "Working out the drive…" and the row keeps its height (DESIGN 2.5 States).
+///
+/// The lines under a drive (its fuel, its price's source, a change of clock) are the next row, `DriveLinesRow`, which carries on the dashed spine:
+/// a leave and its drive read as one element to VoiceOver, and a button among the lines (Add Price) must stay outside that element.
 public struct DriveRow: View {
-    private let figures: (leave: Date, park: Date, meters: Double)?
+    private let figures: (leave: Date, park: Date, distance: TimelineDistance)?
     /// "With traffic", "Typical traffic", "Estimated" or "Sample".
     public var basis: String?
     public var spine: TimelineSpine
+    /// A `DriveLinesRow` follows this row. The lines then come directly under the drive's text, and the row's own minimum height (36 [26]) is
+    /// kept by the lines' row, which ends with what is left of it, so a drive with n lines is 36 + 16n [26 + 12n] high in all.
+    public var hasLines: Bool
 
     @Environment(\.locale) private var locale
 
-    public init(leave: Date, park: Date, meters: Double, basis: String? = nil, spine: TimelineSpine = .through) {
-        self.figures = (leave, park, meters)
+    public init(leave: Date, park: Date, meters: Double, basis: String? = nil, hasLines: Bool = false, spine: TimelineSpine = .through) {
+        self.init(leave: leave, park: park, distance: .meters(meters), basis: basis, hasLines: hasLines, spine: spine)
+    }
+
+    /// A drive inside a trip, its distance as the screen gives it (`.tenths` as a trip writes distances, 6.1).
+    public init(leave: Date, park: Date, distance: TimelineDistance, basis: String? = nil, hasLines: Bool = false, spine: TimelineSpine = .through) {
+        self.figures = (leave, park, distance)
         self.basis = basis
+        self.hasLines = hasLines
         self.spine = spine
     }
 
-    /// The drive is still being worked out.
+    /// The drive is still being worked out (a drive that loads has no lines).
     public init(spine: TimelineSpine = .through) {
         self.figures = nil
         self.basis = nil
+        self.hasLines = false
         self.spine = spine
     }
 
     public var body: some View {
-        TimelineRowFrame(time: nil, node: .car, spine: spine, dash: .both, minHeight: TimelineMetrics.driveHeight, firstLine: .subheadline) {
+        TimelineRowFrame(time: nil, node: .car, spine: spine, dash: .both, minHeight: hasLines ? 0 : TimelineMetrics.driveHeight, firstLine: .subheadline,
+                         bottomPadding: hasLines ? 0 : 4) {
             let line = Text(lineText).font(IterFont.subheadline.weight(.medium)).foregroundStyle(IterText.secondary)
             // The basis sits trailing on the same line when both fit, else under the drive: a word is never broken to fit.
             ViewThatFits(in: .horizontal) {
@@ -174,14 +245,76 @@ public struct DriveRow: View {
 
     private var lineText: String {
         guard let figures else { return String(localized: "Working out the drive…", bundle: .module, locale: locale, comment: "Drive row: the drive time has not come back yet") }
-        return TimeText.driveLine(seconds: TripText.shownSeconds(from: figures.leave, to: figures.park), meters: figures.meters, locale: locale)
+        return Self.line(leave: figures.leave, park: figures.park, distance: figures.distance, locale: locale)
+    }
+
+    /// "57 min · 41.0 mi": the duration is the park time minus the leave time as displayed.
+    static func line(leave: Date, park: Date, distance: TimelineDistance, locale: Locale) -> String {
+        let d = TimeText.shortDuration(TripText.shownSeconds(from: leave, to: park), locale: locale)
+        let m = distance.text(locale: locale)
+        return String(localized: "\(d) · \(m)", bundle: .module, locale: locale, comment: "A drive: duration and distance, e.g. 38 min · 28 mi")
     }
 }
 
-/// Park: the time you park if you leave at leave-by, a 7 pt ring, and "Park · 10 min margin" in `subheadline`; the margin is
-/// the time between this row and the next. Into a stop with no deadline it reads "Arrive about" and has no margin. With no
-/// walk-in recorded, a second line says so. While the drive is being worked out the lane reads "–:––" and the line is "Park" alone:
-/// the margin is a share of a drive that is not known yet.
+/// The lines under a drive row (DESIGN 4.4, Drive, "Lines under it"): each a `footnote` in secondary text, one line, adding 16 [12] pt to the
+/// drive's own 36 [26], with the dashed spine running on through them (the whole stretch from the Leave dot to the Park ring is the drive) and
+/// no lane time moving. What they hold is the screen's: the leg's fuel and its price's source (the trip-costs team's `DriveFuelLines`), and
+/// "Enters PDT (−1 h)" as a `DriveLine`. The lines come directly under the drive's text (give the `DriveRow` `hasLines: true`), and the row ends
+/// with the rest of the drive row's 36 [26], so n lines make the drive 36 + 16n [26 + 12n] high, where a line is a `footnote` line's height.
+///
+/// VoiceOver: the lines are not part of the leg's element (`timelineLeg(spoken:)` goes on the leave and its drive row, and this row follows it
+/// outside), so a button among them stays an element of its own.
+public struct DriveLinesRow<Lines: View>: View {
+    public var spine: TimelineSpine
+    @ViewBuilder var lines: Lines
+
+    public init(spine: TimelineSpine = .through, @ViewBuilder lines: () -> Lines) {
+        self.spine = spine
+        self.lines = lines()
+    }
+
+    public var body: some View {
+        // The drive's own row ends the spine at its car when it is the last row of a column: nothing then runs on below it.
+        let onward: TimelineSpine = (spine == .end || spine == .alone) ? .alone : .through
+        TimelineRowFrame(time: nil, node: .none, spine: onward, dash: .both, minHeight: 0, firstLine: .footnote, topPadding: 0, bottomPadding: 0, children: .contain) {
+            VStack(alignment: .leading, spacing: 0) {
+                lines.frame(maxWidth: .infinity, alignment: .leading)
+                // What is left of the drive row's minimum height under its text, measured from a hidden copy of the text itself, so it is exact at every
+                // text size: 36 less the 4 above the text and the text's own height.
+                Remainder(total: TimelineMetrics.driveHeight - 4) { Text(verbatim: "0").font(IterFont.subheadline.weight(.medium)).hidden().accessibilityHidden(true) }
+            }
+        }
+    }
+}
+
+/// Empty space as high as `total` less the height of its one child, never less than nothing. The child is measured and not seen.
+private struct Remainder: Layout {
+    var total: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: 0, height: max(0, total - (subviews.first?.sizeThatFits(.unspecified).height ?? 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .unspecified)
+    }
+}
+
+/// One line under a drive: `footnote`, secondary text, never shortened (it wraps only where the column is narrower than the line): "Enters PDT (−1 h)".
+public struct DriveLine: View {
+    public let text: String
+
+    public init(_ text: String) { self.text = text }
+
+    public var body: some View {
+        Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Park: the time you park if you leave at leave-by, a 7 pt ring, and "Park · 10 min margin" in `subheadline`; the margin is the time between
+/// this row and the next. The row always carries its margin: a drive into a stop timed forward has no Park row (one instant, one row, R7-3), the
+/// stop's "about" time being its arrival. With no walk-in recorded, a second line says so. While the drive is being worked out the lane reads
+/// "–:––" and the line is "Park" alone: the margin is a share of a drive that is not known yet.
 public struct ParkRow: View {
     private let lane: TimelineTime?
     private let park: Date?
@@ -193,7 +326,17 @@ public struct ParkRow: View {
 
     @Environment(\.locale) private var locale
 
-    /// `next` is nil for a stop with no deadline: the row reads "Arrive about" and shows no margin.
+    public init(park: Date, next: Date, zone: TimeZone, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
+        self.lane = nil
+        self.park = park
+        self.next = next
+        self.zone = zone
+        self.hasWalkIn = hasWalkIn
+        self.spine = spine
+    }
+
+    // TRANSITIONAL, to be removed by worker TL together with its callers (`TripView`, `TripTimeline`): they still pass a `next` that is nil for a drive
+    // with no margin, which the screen must stop emitting as a Park row (R7-3). Such a row reads "Park" alone, as while the drive is worked out.
     public init(park: Date, next: Date?, zone: TimeZone, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
         self.lane = nil
         self.park = park
@@ -230,9 +373,11 @@ public struct ParkRow: View {
         return TimelineTime(park, zone: zone, locale: locale, weight: .quiet)
     }
 
-    private var line: String {
-        if lane != nil { return String(localized: "Park", bundle: .module, locale: locale, comment: "Park row while the drive is being worked out") }
-        guard let park, let next else { return String(localized: "Arrive about", bundle: .module, locale: locale, comment: "Park row into a stop with no deadline") }
+    private var line: String { Self.line(park: lane == nil ? park : nil, next: next, locale: locale) }
+
+    /// "Park · 10 min margin"; "Park" alone while the drive is worked out (`park` nil) and for the transitional row with no `next`.
+    static func line(park: Date?, next: Date?, locale: Locale) -> String {
+        guard let park, let next else { return String(localized: "Park", bundle: .module, locale: locale, comment: "Park row while the drive is being worked out") }
         let m = TimeText.shortDuration(TripText.shownSeconds(from: park, to: next), locale: locale)
         return String(localized: "Park · \(m) margin", bundle: .module, locale: locale, comment: "Park row: the margin before the walk, e.g. Park · 10 min margin")
     }
@@ -415,11 +560,11 @@ public struct StopRow: View {
 
     /// "Stop 6, Mesa Arch. Sunrise window starts 7:25 AM, until 8:07 AM. Score 82, Great."
     private var spoken: String {
-        let n = number.formatted(.number.locale(locale))
+        let lead = TimelineSpeech.stop(number: number, name: name, locale: locale)
         let start = TimeText.time(windowStart, in: zone, locale: locale)
         let parts = windowParts
-        var s = String(localized: "Stop \(n), \(name). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
-                       comment: "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM")
+        var s = String(localized: "\(lead). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
+                       comment: "VoiceOver: a stop row after its number and name, e.g. (Stop 6, Mesa Arch). Sunrise until 8:07 AM, starts 7:25 AM")
         if let terrainNote { s += ". " + terrainNote }
         if let chip, let score = chip.score {
             let v = score.formatted(.number.locale(locale))
@@ -482,11 +627,14 @@ public struct SpareRow: View {
     }
 }
 
-/// A lodging or waypoint: the same plate with a bed or the waypoint's symbol. Fixed-time ("Lodging in Moab · by 9:30 PM"),
-/// flexible (the lane reads "about" over the estimated arrival; "Fuel in Hanksville · no fixed time · 20 min stop") or an
-/// overnight stay ("Lodging in Moab", "Overnight"; a Find Hotels link when the day ends with no lodging stop).
+/// A lodging, a waypoint or any other stop with no light window: the same plate as a light stop's, and a module of its own. **Every stop's plate shows
+/// its number**, whatever its kind, as the map's pin does (DESIGN 4.4, R7-4); only the lodging shows a bed and the start place a house, and then
+/// there is no number to give. With a `number` the kind's `symbol` leads the name inside the module instead. Fixed-time ("Lodging in Moab · by 9:30 PM"),
+/// flexible (the lane reads "about" over the estimated arrival; "Fuel in Hanksville · no fixed time · 20 min stop") or an overnight stay
+/// ("Lodging in Moab", "Overnight"; a Find Hotels link when the day ends with no lodging stop).
 public struct PlaceStopRow<Accessory: View>: View {
     public let time: TimelineTime
+    public let number: Int?
     public let symbol: String
     public let title: String
     public let subtitle: String?
@@ -495,9 +643,12 @@ public struct PlaceStopRow<Accessory: View>: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    public init(time: TimelineTime, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through,
+    /// `number` nil: the plate shows `symbol` (a bed for a lodging, a house for the start place). `number` given: the plate shows it and `symbol` is the
+    /// kind's, ahead of the name.
+    public init(time: TimelineTime, number: Int? = nil, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through,
                 @ViewBuilder accessory: () -> Accessory) {
         self.time = time
+        self.number = number
         self.symbol = symbol
         self.title = title
         self.subtitle = subtitle
@@ -505,13 +656,34 @@ public struct PlaceStopRow<Accessory: View>: View {
         self.accessory = accessory()
     }
 
+    /// What the plate draws: the number when there is one, else the symbol.
+    var plate: TimelineNode { .plate(number: number, symbol: number == nil ? symbol : nil) }
+
+    @Environment(\.locale) private var locale
+
+    /// What VoiceOver reads for the name block of a numbered stop, in the form of a light stop's ("Stop 4, Sandpoint. no fixed time"): the plate and
+    /// the kind's symbol are hidden from it, so the number would otherwise not be said at all. nil with no number: a lodging or the start place
+    /// reads its words as it always has.
+    static func spoken(number: Int?, title: String, subtitle: String?, locale: Locale) -> String? {
+        guard let number else { return nil }
+        let lead = TimelineSpeech.stop(number: number, name: title, locale: locale)
+        guard let subtitle, !subtitle.isEmpty else { return lead }
+        return lead + ". " + subtitle
+    }
+
     public var body: some View {
-        TimelineRowFrame(time: time, node: .plate(number: nil, symbol: symbol), alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight) {
+        TimelineRowFrame(time: time, node: plate, alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight) {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
+                        if number != nil {
+                            Image(systemName: symbol).font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityHidden(true).iterProbe("kindSymbol")
+                        }
+                        Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).iterProbe("name")
+                    }
                     if let subtitle { Text(subtitle).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
+                .modifier(SpokenAs(label: Self.spoken(number: number, title: title, subtitle: subtitle, locale: locale)))
                 Spacer(minLength: 12)
                 accessory
             }
@@ -523,9 +695,49 @@ public struct PlaceStopRow<Accessory: View>: View {
     }
 }
 
+/// One element with the given label, or the content as it is when there is none.
+private struct SpokenAs: ViewModifier {
+    var label: String?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let label { content.accessibilityElement(children: .ignore).accessibilityLabel(label) } else { content }
+    }
+}
+
 public extension PlaceStopRow where Accessory == EmptyView {
-    init(time: TimelineTime, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through) {
-        self.init(time: time, symbol: symbol, title: title, subtitle: subtitle, spine: spine) { EmptyView() }
+    init(time: TimelineTime, number: Int? = nil, symbol: String = "bed.double.fill", title: String, subtitle: String? = nil, spine: TimelineSpine = .through) {
+        self.init(time: time, number: number, symbol: symbol, title: title, subtitle: subtitle, spine: spine) { EmptyView() }
+    }
+}
+
+/// A skipped stop (DESIGN 4.4, Skipped stop; R7-4): 44 [32] high, no time and no chip, a hollow plate in `map/pinInactive` with no number, the name in secondary
+/// text and "Skipped" under it in `footnote`. It sits in its place in the order, on the dashed stretch of the leg that bridges it, after that leg's
+/// Leave row; the bridged leg is one Drive row. Skipped stops are not numbered here or on the map. VoiceOver reads "Name, skipped".
+public struct SkippedStopRow: View {
+    public let name: String
+    public var spine: TimelineSpine
+
+    @Environment(\.locale) private var locale
+
+    public init(name: String, spine: TimelineSpine = .through) {
+        self.name = name
+        self.spine = spine
+    }
+
+    public var body: some View {
+        TimelineRowFrame(time: nil, node: .skipped, alignment: .centre, spine: spine, dash: .both, minHeight: TimelineMetrics.skippedHeight, firstLine: .subheadline) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true).iterProbe("name")
+                Text("Skipped", bundle: .module).font(IterFont.footnote).foregroundStyle(IterText.secondary).iterProbe("skipped")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spoken(name: name, locale: locale))
+        }
+    }
+
+    /// "Kootenai Falls, skipped".
+    static func spoken(name: String, locale: Locale) -> String {
+        String(localized: "\(name), skipped", bundle: .module, locale: locale, comment: "VoiceOver: a skipped stop row, e.g. Kootenai Falls, skipped")
     }
 }
 
@@ -621,11 +833,21 @@ public struct AddStopRow: View {
 
 /// The spoken sentence for a leave and its drive, which VoiceOver reads as one element (DESIGN 4.4): "Leave Mesa Arch by 1:57 PM.
 /// Drive 57 minutes to Delicate Arch, with a 10 minute margin. Fits." The margin is the one the Park row shows: the difference of the
-/// two times as displayed.
+/// two times as displayed. A drive with a fuel line adds the sentence the screen passes ("Fuel 5.5 gallons, 17 dollars 4 cents, at 3 dollars 9.8 cents
+/// per gallon", the one spoken form of a price, R12-8), which already names the price's source only where the row shows one; the kit composes
+/// none of it. A leave on another date than the pane's is spoken with its short weekday ("by 11:10 PM Sat").
 public enum TimelineSpeech {
+    /// "Stop 6, Mesa Arch": how a numbered stop's name is spoken, the one source of the phrase for `StopRow` and `PlaceStopRow` (DESIGN 9,
+    /// Timeline: a stop reads "Stop 6, Mesa Arch. …"). The number is the one on the plate and on the map's pin.
+    public static func stop(number: Int, name: String, locale: Locale = .current) -> String {
+        String(localized: "Stop \(number), \(name)", bundle: .module, locale: locale, comment: "VoiceOver: a numbered stop's name, e.g. Stop 6, Mesa Arch")
+    }
+
     public static func leg(leaveTitle: String, leaveBy: Date, zone: TimeZone, destination: String, driveSeconds: TimeInterval, marginSeconds: TimeInterval?,
-                           detail: LeaveDetail?, locale: Locale = .current) -> String {
-        let time = TimeText.time(leaveBy, in: zone, locale: locale)
+                           detail: LeaveDetail?, paneDay: LocalDay? = nil, today: LocalDay? = nil, fuel: String? = nil, locale: Locale = .current) -> String {
+        let time: String
+        if let paneDay { time = TimelineDay.time(leaveBy, in: zone, paneDay: paneDay, today: today ?? paneDay, locale: locale) }
+        else { time = TimeText.time(leaveBy, in: zone, locale: locale) }
         let drive = TimeText.duration(driveSeconds, width: .wide, locale: locale)
         var s = String(localized: "\(leaveTitle) by \(time).", bundle: .module, locale: locale, comment: "VoiceOver: a leave row, e.g. Leave Mesa Arch by 1:57 PM.")
         if let marginSeconds {
@@ -636,6 +858,7 @@ public enum TimelineSpeech {
             s += " " + String(localized: "Drive \(drive) to \(destination).", bundle: .module, locale: locale, comment: "VoiceOver: a drive row without a margin")
         }
         if let detail { s += " " + (detail.spokenText(locale: locale)) + "." }
+        if let fuel, !fuel.isEmpty { s += " " + (fuel.hasSuffix(".") ? fuel : fuel + ".") }
         return s
     }
 }
@@ -646,6 +869,8 @@ extension LeaveDetail {
         case .status(let word): word.text(locale: locale)
         case .latestTimeToLeave: String(localized: "Latest time to leave", bundle: .module, locale: locale, comment: "Leave row: a leave with no deadline check after an overnight stay")
         case .noFixedArrival: String(localized: "No fixed arrival", bundle: .module, locale: locale, comment: "Leave row: into a lodging or waypoint with no fixed time")
+        case .dayStart: String(localized: "Day start", bundle: .module, locale: locale, comment: "Leave row: a departure at the day's start")
+        case .noRest: String(localized: "No rest", bundle: .module, locale: locale, comment: "Leave row: the day's opener left when the previous stop freed you, after the day start")
         case .eveningBefore: String(localized: "Evening before", bundle: .module, locale: locale, comment: "Leave row: an evening-before drive")
         case .text(let t): t
         }
