@@ -22,9 +22,11 @@ public struct TripProgress: Codable, Hashable, Sendable {
 public enum ETASource: String, Codable, Hashable, Sendable {
     /// A live, traffic-aware ETA from where you are.
     case live
-    /// The leg planned in the builder (or an honest estimate between the planned stops): no route from here was available.
+    /// A leg the builder routed (`Leg.isEstimate` is false): no route from here was available, so this is the drive that was planned.
     case planned
-    /// No route available: a straight line from where you are, × 1.3 at 70 km/h (`Leg.estimate`). Shown labelled as such.
+    /// A straight-line estimate, no route (`Leg.estimate`: the straight line × 1.3 at 70 km/h): offline, or not routed yet. It is what
+    /// a leg that was never routed gives too, such as a leg Build marked "Estimated" or one a relaunch no longer has. Shown labelled
+    /// as an estimate, and never as a planned drive.
     case offlineEstimate
 }
 
@@ -147,9 +149,11 @@ public struct LiveSchedule: Codable, Hashable, Sendable {
     ///
     /// Drive time for the **next** stop: its live ETA if present (`.live`); else its offline ETA (`.offlineEstimate`); else, with
     /// no route but a known origin, a straight-line estimate from the origin (`.offlineEstimate`); else the planned leg into it from the previous non-skipped stop (the start
-    /// place for the first stop; `.planned`). A skipped stop disappears from the chain, so the stop after it is driven from
-    /// where you are, not from the skipped stop. Later stops use their planned leg from the previous remaining stop (`.planned`,
-    /// an estimate if none was planned) and chain from that stop's projected departure.
+    /// place for the first stop; `.planned` when that leg was routed, `.offlineEstimate` when it is an estimate or none was planned,
+    /// in which case it is the straight line between the two places, and for a first stop with no start place nothing is known: 0 s,
+    /// `.offlineEstimate`). A skipped stop disappears from the chain, so the stop after it is
+    /// driven from where you are, not from the skipped stop. Later stops use their planned leg from the previous remaining stop (the
+    /// same rule for the source) and chain from that stop's projected departure.
     ///
     /// While at a stop, the next stop's leave-by and status stay truthful (the latest departure that still makes set-up). The
     /// trade-off is exposed as `stay`. When leaving at the current stop's planned departure still makes the next stop
@@ -181,7 +185,7 @@ public struct LiveSchedule: Codable, Hashable, Sendable {
         }
 
         var live: [LiveStop] = []
-        // The previous non-skipped stop in trip order, for planned legs.
+        // The previous non-skipped stop in trip order, for planned legs: the planned leg, or the straight-line estimate between the places.
         func plannedLeg(into stop: Stop, from previous: Stop?) -> Leg? {
             if let previous {
                 return plannedLegs[LegKey(previous.id, stop.id)] ?? Leg.estimate(from: previous.place.coordinate, to: stop.place.coordinate)
@@ -221,8 +225,9 @@ public struct LiveSchedule: Codable, Hashable, Sendable {
                 drive = Leg.estimate(from: origin, to: stop.place.coordinate).seconds
                 source = .offlineEstimate
             } else {
-                drive = plannedLeg(into: stop, from: previousForPlan)?.seconds ?? 0
-                source = .planned
+                let leg = plannedLeg(into: stop, from: previousForPlan)
+                drive = leg?.seconds ?? 0
+                source = leg?.isEstimate == false ? .planned : .offlineEstimate
             }
             let margin = safetyMargin(forDriveSeconds: drive)
             let setUpBy = times.setUpBy ?? times.arriveBy
@@ -307,7 +312,7 @@ public struct LiveSchedule: Codable, Hashable, Sendable {
 
     /// The first later light stop whose window is still reachable leaving now. Drive time from here: a live ETA if the caller
     /// supplied one for it, else a straight line from `origin` (`.offlineEstimate`), else the planned leg from the stop you
-    /// were heading for.
+    /// were heading for (`.planned` if it was routed, `.offlineEstimate` if it is an estimate or none was planned).
     private static func alternative(after first: LiveStop, upcoming: [Stop], windows: SessionWindows, now: Date, origin: Coordinate?,
                                     liveETAs: [UUID: ETA], offlineETAs: [UUID: ETA], plannedFrom: Stop, plannedLegs: [LegKey: Leg], trip: Trip) -> LiveAlternative? {
         for stop in upcoming where stop.kind == .light {
@@ -324,8 +329,9 @@ public struct LiveSchedule: Codable, Hashable, Sendable {
                 drive = Leg.estimate(from: origin, to: stop.place.coordinate).seconds
                 source = .offlineEstimate
             } else {
-                drive = (plannedLegs[LegKey(plannedFrom.id, stop.id)] ?? Leg.estimate(from: plannedFrom.place.coordinate, to: stop.place.coordinate)).seconds
-                source = .planned
+                let leg = plannedLegs[LegKey(plannedFrom.id, stop.id)] ?? Leg.estimate(from: plannedFrom.place.coordinate, to: stop.place.coordinate)
+                drive = leg.seconds
+                source = leg.isEstimate ? .offlineEstimate : .planned
             }
             let arrival = now.addingTimeInterval(drive)
             guard arrival <= window.end else { continue }
