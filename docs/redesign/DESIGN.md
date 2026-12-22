@@ -2800,7 +2800,7 @@ None changes. No frame draws the Draft Trip sheet, a stop of the other refill ro
 | R18-14 | **With no vehicle, Price here is offered at a Fuel stop**, per gallon, no grade; a no-vehicle trip's Gas price line names a typed price, his or a Fuel stop's, as built | 10:45Z; 10:59Z (R8-N5), completing the 10:45Z ruling | Nothing | 2.4 (2a), 2.5 (Costs bar) |
 | R18-15 | **Undo names follow the row's word**: "Change Kind" (one step, whichever store writes it), "Skip Stop", "Unskip Stop" | 10:59Z (R8-N2, N3) | Nothing | Section 8 (Edit) |
 | R18-16 | **Trip Settings' Done is one undo step named "Trip Settings"**: the models hold the library's undo manager for the step's duration; the library's manager follows the key window on the Mac, and the phone's host gives the models the library's manager | 10:59Z (R8-S1): today's shells would split one Done into two Undos in two places under two names | Nothing | 2.13 (Acceptance), section 8 (Edit) |
-| R18-17 | **Frame 19 redrawn**: its foot "Regional averages: EIA Rocky Mountain, week of Jun 7" is now the label "Regional averages" over the read-only row "EIA Rocky Mountain average, week of Jun 7", 6.6's form; nothing else in the frame changed | 10:59Z (R8-N11: the code follows 6.6, the frame was stale); the lead's grant, this round, of `generate.py` and frame 19's two files | Frame 19 as redrawn in round 15 | Frames |
+| R18-17 | **Frame 19 redrawn**: its foot "Regional averages: EIA Rocky Mountain, week of Jun 7" is now the label "Regional averages" over the read-only row "EIA Rocky Mountain average, week of Jun 7", 6.6's form. The new group pushes the Each day group down, so the frame now ends at "Different start on a day": the Latest arrival row and the Driving limit row, visible in the round-15 frame, are below its fold, and 2.13's text is their authority. Nothing else changed, the frame's height included | 10:59Z (R8-N11: the code follows 6.6, the frame was stale); the lead's grant, this round, of `generate.py` and frame 19's two files | Frame 19 as redrawn in round 15 | Frames |
 
 ### Open, recorded and not ruled
 
@@ -2812,4 +2812,4 @@ Carried from round 17, with question 3 widened to a V4 library and a sixth quest
 
 ### Frames
 
-**Redrawn**: 19 (R18-17). No other frame changes; no frame draws the Stay module, Price here with no vehicle, the vehicle form's grade, an import's outcome or the corridor's Sort menu.
+**Redrawn**: 19 (R18-17); Latest arrival and Driving limit are now below its fold, and 2.13's text is their authority. No other frame changes; no frame draws the Stay module, Price here with no vehicle, the vehicle form's grade, an import's outcome or the corridor's Sort menu.
