@@ -6,7 +6,13 @@ import IterCosts
 
 /// The undo contract every `CostsStoring` keeps (stated on `CostsStoring`), as checks on ONE store and two windows' undo managers, A and B.
 /// Every store's suite runs every check on its own store, by giving `makeStore` a store holding the Montana sample (its trip, its five
-/// stops, its Camry as the default): `CostsUndoWindowsTests` for the in-memory store, the saved store's suite for the saved one.
+/// stops, its Camry as the default), and `deleteTripOrStop`, which deletes a trip or stop from the library behind that store, with no undo
+/// manager, as another window would (a suite keeps its library beside the store it makes, to delete through): `CostsUndoWindowsTests` for
+/// the in-memory store, the saved store's suite for the saved one. No check needs the store's clock to move: the undo decides on values.
+/// Two behaviours follow from the contract and are kept: undoing a Set Default does nothing once another window has deleted the vehicle
+/// that was the default before it, and neither does redoing one; and undoing an Add does nothing once another window has added a different
+/// vehicle as the default, since that cleared the added vehicle's default flag, a change to it. A vehicle is stored on a grade its kind
+/// takes, else the kind's first (electricity for an electric vehicle), on every write, undo and redo.
 @MainActor
 struct CostsUndoContract {
     enum Check: String, CaseIterable, Sendable {
@@ -31,19 +37,35 @@ struct CostsUndoContract {
         case undoingAnEditToAVehicleAnotherWindowDeletedDoesNothing
         case undoingAnAddKeepsAVehicleAnotherWindowHasChangedSince
         case anUndoThatMovesTheDefaultBackOverridesALaterDefault
+        case undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowChangedTheVehicle
+        case undoingAnEditThatTookTheDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle
+        case undoingASetDefaultWhoseOldDefaultAnotherWindowDeletedMovesNoDate
+        case undoingADeleteRestoresTheDefaultThoughTheVehiclePromotedInItsPlaceIsGone
+        case undoingAnAddDoesNothingOnceAnotherWindowMadeTheVehicleTheDefault
+        case undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowMovedTheDefault
+        case undoingASetDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle
+        case aRedoOfAnEditThatTookTheDefaultMakesItTheDefaultThoughTheOldDefaultIsGone
+        case aVehicleIsStoredOnAGradeItsKindTakes
+        case aSaveOfAGradeOverAnotherWindowsKindWritesNothing
+        case anUndoOfAGradeOverAnotherWindowsKindDoesNothing
+        case aKindAndAGradeOneWriteChangedComeBackTogether
+        case anElectricVehicleMadeGasComesBackElectric
         case everyFieldOfEachRecordIsUndoneAndRedone
         case aChargeStopIsStoredWithoutATypedPrice
         case aChargeStopTakesNoPriceBackWhenAnEarlierPriceIsUndone
         case aChargeStopTakesNoPriceBackWhenTwoWindowsUndoAcross
+        case anUndoWhoseTripOrStopIsGoneDoesNothing
     }
 
     let montana = CostsPreviewData.montana()
     let makeStore: (MontanaCosts) -> any CostsStoring
+    let deleteTripOrStop: (any CostsStoring, UUID) -> Void
     let windowA = UndoManager()
     let windowB = UndoManager()
 
-    init(makeStore: @escaping (MontanaCosts) -> any CostsStoring) {
+    init(makeStore: @escaping (MontanaCosts) -> any CostsStoring, deleteTripOrStop: @escaping (any CostsStoring, UUID) -> Void) {
         self.makeStore = makeStore
+        self.deleteTripOrStop = deleteTripOrStop
         windowA.groupsByEvent = false
         windowB.groupsByEvent = false
     }
@@ -53,6 +75,7 @@ struct CostsUndoContract {
     var libby: UUID { montana.stopIDs[2] }
     var camry: Vehicle { montana.seed.vehicles[0].vehicle }
     let van = Vehicle(name: "Van", kind: .gas, combinedMPG: 18)
+    let truck = Vehicle(name: "Truck", kind: .diesel, fuelGrade: .diesel, combinedMPG: 20)
 
     func price(_ milli: Int) -> TypedPrice { TypedPrice(milli: milli, setAt: montana.now, grade: .regular) }
 
@@ -109,10 +132,24 @@ struct CostsUndoContract {
         case .undoingAnEditToAVehicleAnotherWindowDeletedDoesNothing: try undoEditOfDeleted(store)
         case .undoingAnAddKeepsAVehicleAnotherWindowHasChangedSince: try undoAddOfChanged(store)
         case .anUndoThatMovesTheDefaultBackOverridesALaterDefault: defaultGoesBack(store)
+        case .undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowChangedTheVehicle: try undoDefaultAddOfChanged(store)
+        case .undoingAnEditThatTookTheDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle: try undoDefaultEditOfDeleted(store)
+        case .undoingASetDefaultWhoseOldDefaultAnotherWindowDeletedMovesNoDate: undoSetDefaultOfDeleted(store)
+        case .undoingADeleteRestoresTheDefaultThoughTheVehiclePromotedInItsPlaceIsGone: undoDeleteAfterPromotedGone(store)
+        case .undoingAnAddDoesNothingOnceAnotherWindowMadeTheVehicleTheDefault: undoAddOfMadeDefault(store)
+        case .undoingAnAddThatTookTheDefaultDoesNothingOnceAnotherWindowMovedTheDefault: undoDefaultAddOfMovedDefault(store)
+        case .undoingASetDefaultDoesNothingOnceAnotherWindowDeletedTheVehicle: undoSetDefaultOfDeletedVehicle(store)
+        case .aRedoOfAnEditThatTookTheDefaultMakesItTheDefaultThoughTheOldDefaultIsGone: try redoDefaultEditAfterOldDefaultGone(store)
+        case .aVehicleIsStoredOnAGradeItsKindTakes: gradeKeptToKind(store)
+        case .aSaveOfAGradeOverAnotherWindowsKindWritesNothing: try gradeSavedOverKind(store)
+        case .anUndoOfAGradeOverAnotherWindowsKindDoesNothing: try gradeUndoneOverKind(store)
+        case .aKindAndAGradeOneWriteChangedComeBackTogether: try kindAndGradeTogether(store)
+        case .anElectricVehicleMadeGasComesBackElectric: electricMadeGas(store)
         case .everyFieldOfEachRecordIsUndoneAndRedone: try everyField(store)
         case .aChargeStopIsStoredWithoutATypedPrice: chargeStored(store)
         case .aChargeStopTakesNoPriceBackWhenAnEarlierPriceIsUndone: chargeAfterPriceUndone(store)
         case .aChargeStopTakesNoPriceBackWhenTwoWindowsUndoAcross: chargeAfterCrossedUndos(store)
+        case .anUndoWhoseTripOrStopIsGoneDoesNothing: undoOfGoneRecords(store)
         }
     }
 
@@ -338,7 +375,6 @@ struct CostsUndoContract {
     }
 
     func defaultGoesBack(_ store: any CostsStoring) {
-        let truck = Vehicle(name: "Truck", kind: .diesel, fuelGrade: .diesel, combinedMPG: 20)
         store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
         store.saveVehicle(truck, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
         costsStep(windowA) { store.deleteVehicle(id: camry.id, actionName: CostsWords.deleteVehicle, undoManager: windowA) }
@@ -347,6 +383,169 @@ struct CostsUndoContract {
         // A's delete moved the default (to the Van), so its undo moves it back to the Camry, over B's later Truck: the last undo wins.
         let defaults = store.vehicles.filter { $0.isDefault }.map { $0.vehicle.name }
         #expect(defaults == [camry.name])
+    }
+
+    /// A adds the Van as the default; B sets its tank (it stays the default); A undoes. The add's undo does nothing, default included.
+    func undoDefaultAddOfChanged(_ store: any CostsStoring) throws {
+        costsStep(windowA) { store.saveVehicle(van, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: windowA) }
+        let tank = try vehicle(store, van.id) { $0.tankGallons = 25 }
+        costsStep(windowB) { store.saveVehicle(tank, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "the Van stays, and stays the default")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// The Truck is the default. A renames the Van and makes it the default; B deletes it, so the default goes to the earliest, the
+    /// Camry; A undoes. The edit's undo does nothing: the default does not go back to the Truck.
+    func undoDefaultEditOfDeleted(_ store: any CostsStoring) throws {
+        store.saveVehicle(truck, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: nil)
+        store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        let camper = try vehicle(store, van.id) { $0.name = "Camper" }
+        costsStep(windowA) { store.saveVehicle(camper, makeDefault: true, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "the Camper stays deleted, and the Camry stays the default")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// The Van is the default. A sets the Camry as the default (its date moves); B deletes the Van; A undoes. The old default is gone,
+    /// so the Camry stays the default, and putting back its date alone would be a change he cannot see: nothing is written.
+    func undoSetDefaultOfDeleted(_ store: any CostsStoring) {
+        store.saveVehicle(van, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: nil)
+        costsStep(windowA) { store.saveVehicle(camry, makeDefault: true, actionName: CostsWords.setDefaultVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "no date moved")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// A deletes the Camry, the default, so the Van takes the default; B deletes the Van; A undoes. The Van's only change in A's write
+    /// was the default flag, so its being gone does not stop the Camry coming back as the default.
+    func undoDeleteAfterPromotedGone(_ store: any CostsStoring) {
+        store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        store.saveVehicle(truck, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        costsStep(windowA) { store.deleteVehicle(id: camry.id, actionName: CostsWords.deleteVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
+        windowA.undo()
+        #expect(store.vehicles.map { $0.vehicle.name } == [camry.name, "Truck"] && store.vehicles.map(\.isDefault) == [true, false])
+    }
+
+    /// A adds the Van; B makes it the default; A undoes. B's Set Default is a change to the Van, so the add's undo does nothing.
+    func undoAddOfMadeDefault(_ store: any CostsStoring) {
+        costsStep(windowA) { store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.saveVehicle(van, makeDefault: true, actionName: CostsWords.setDefaultVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "the Van stays, and stays the default")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// A adds the Van as the default; B makes the Camry the default again; A undoes. Moving the default off the Van is a change to the
+    /// Van, so the add's undo does nothing.
+    func undoDefaultAddOfMovedDefault(_ store: any CostsStoring) {
+        costsStep(windowA) { store.saveVehicle(van, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.saveVehicle(camry, makeDefault: true, actionName: CostsWords.setDefaultVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "the Van stays, and the Camry stays the default")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// The Truck is the default. A makes the Van the default (its fields unchanged); B deletes it, so the default goes to the earliest,
+    /// the Camry; A undoes. The Set Default's undo does nothing: the default does not go back to the Truck.
+    func undoSetDefaultOfDeletedVehicle(_ store: any CostsStoring) {
+        store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        store.saveVehicle(truck, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: nil)
+        costsStep(windowA) { store.saveVehicle(van, makeDefault: true, actionName: CostsWords.setDefaultVehicle, undoManager: windowA) }
+        costsStep(windowB) { store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "the Van stays deleted, and the Camry stays the default")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// The Truck is the default. A renames the Van "Camper" and makes it the default, then undoes; B deletes the Truck, so the Camry takes
+    /// the default; A redoes. The redo puts back its own write, the default included: the Camper is the default.
+    func redoDefaultEditAfterOldDefaultGone(_ store: any CostsStoring) throws {
+        store.saveVehicle(truck, makeDefault: true, actionName: CostsWords.addVehicle, undoManager: nil)
+        store.saveVehicle(van, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        let camper = try vehicle(store, van.id) { $0.name = "Camper" }
+        costsStep(windowA) { store.saveVehicle(camper, makeDefault: true, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        windowA.undo()
+        costsStep(windowB) { store.deleteVehicle(id: truck.id, actionName: CostsWords.deleteVehicle, undoManager: windowB) }
+        windowA.redo()
+        #expect(store.vehicles.map { $0.vehicle.name } == [camry.name, "Camper"] && store.vehicles.map(\.isDefault) == [false, true])
+    }
+
+    // MARK: A vehicle's grade is one its kind takes
+
+    /// Each is stored on a grade its kind takes: a Diesel on Premium on Diesel, a Hybrid on Diesel on Regular, an Electric on Premium on
+    /// electricity.
+    func gradeKeptToKind(_ store: any CostsStoring) {
+        let cases: [(Vehicle.Kind, Vehicle.FuelGrade, Vehicle.FuelGrade)] = [(.diesel, .premium, .diesel), (.hybrid, .diesel, .regular),
+                                                                              (.electric, .premium, .electricity)]
+        for (kind, grade, kept) in cases {
+            var car = van
+            car.kind = kind
+            car.fuelGrade = grade
+            store.saveVehicle(car, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: nil)
+            #expect(store.vehicles.first { $0.vehicle.id == van.id }?.vehicle.fuelGrade == kept, "\(kind) on \(grade)")
+        }
+    }
+
+    /// B makes the Camry a Diesel; A, whose form opened on it as Gas, saves Premium onto it (its one change, onto the vehicle as it stands).
+    /// That is a Diesel on Premium, which is stored as the Diesel on Diesel that stands: nothing is written and no step registered.
+    func gradeSavedOverKind(_ store: any CostsStoring) throws {
+        let diesel = try vehicle(store, camry.id) { $0.kind = .diesel; $0.fuelGrade = .diesel }
+        costsStep(windowB) { store.saveVehicle(diesel, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowB) }
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        let revision = store.revision, kept = store.vehicles
+        costsStep(windowA) { store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        #expect(store.vehicles == kept && store.revision == revision, "a Diesel stays on Diesel")
+        #expect(windowA.undoActionName.isEmpty, "no step")
+    }
+
+    /// A puts the Camry on Premium; B makes it a Diesel; A undoes. Regular back on a Diesel is stored as Diesel, which stands: nothing is
+    /// written and no redo registered.
+    func gradeUndoneOverKind(_ store: any CostsStoring) throws {
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        costsStep(windowA) { store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        let diesel = try vehicle(store, camry.id) { $0.kind = .diesel; $0.fuelGrade = .diesel }
+        costsStep(windowB) { store.saveVehicle(diesel, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowB) }
+        let revision = store.revision, kept = store.vehicles
+        windowA.undo()
+        #expect(store.vehicles == kept && store.revision == revision, "a Diesel stays on Diesel")
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
+    }
+
+    /// One write that changed both the kind and the grade goes back whole: the Camry on Premium made Electric comes back Gas on Premium,
+    /// and the redo makes it Electric on electricity again.
+    func kindAndGradeTogether(_ store: any CostsStoring) throws {
+        let premium = try vehicle(store, camry.id) { $0.fuelGrade = .premium }
+        store.saveVehicle(premium, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: nil)
+        let electric = try vehicle(store, camry.id) { $0.kind = .electric; $0.fuelGrade = .electricity; $0.kWhPer100Miles = 25 }
+        costsStep(windowA) { store.saveVehicle(electric, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        windowA.undo()
+        #expect(store.vehicles.first?.vehicle == premium)
+        windowA.redo()
+        #expect(store.vehicles.first?.vehicle == electric)
+    }
+
+    /// An Electric made Gas on Regular in one window comes back Electric on electricity when that window undoes.
+    func electricMadeGas(_ store: any CostsStoring) {
+        let leaf = Vehicle(name: "Leaf", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 30)
+        store.saveVehicle(leaf, makeDefault: false, actionName: CostsWords.addVehicle, undoManager: nil)
+        var gas = leaf
+        gas.kind = .gas
+        gas.fuelGrade = .regular
+        gas.combinedMPG = 30
+        costsStep(windowA) { store.saveVehicle(gas, makeDefault: false, actionName: CostsWords.editVehicle, undoManager: windowA) }
+        #expect(store.vehicles.last?.vehicle == gas)
+        windowA.undo()
+        #expect(store.vehicles.last?.vehicle == leaf)
     }
 
     // MARK: A Charge stop holds no typed price
@@ -403,6 +602,28 @@ struct CostsUndoContract {
         #expect(store.stopCosts(libby) == StopCostFields(role: .fuel), "a later Charge to Fuel shows no price")
         windowA.redo()
         #expect(store.stopCosts(libby) == StopCostFields(role: .charge))
+    }
+
+    // MARK: A trip or stop that is gone
+
+    /// A types a trip price and a price at Libby; the trip and the stop are then deleted; A undoes both. Nothing is written onto a trip
+    /// or stop that is gone, and no redo is registered.
+    func undoOfGoneRecords(_ store: any CostsStoring) {
+        let a = model(store, windowA)
+        costsStep(windowA) { _ = a.setYourPrice("3.199") }
+        costsStep(windowA) {
+            store.setStopCosts(stop(store, libby) { $0.fuelPrice = price(3099) }, for: libby, actionName: "Price Here", undoManager: windowA)
+        }
+        #expect(store.tripCosts(tripID).gasPrice?.milli == 3199 && store.stopCosts(libby).fuelPrice == price(3099) && windowA.canUndo,
+                "both prices were written")
+        deleteTripOrStop(store, libby)
+        deleteTripOrStop(store, tripID)
+        #expect(store.tripCosts(tripID) == .empty && store.stopCosts(libby) == .empty, "the trip and the stop are gone")
+        let revision = store.revision
+        windowA.undo()
+        windowA.undo()
+        #expect(store.revision == revision && store.tripCosts(tripID) == .empty && store.stopCosts(libby) == .empty)
+        #expect(!windowA.canRedo, "nothing was written, so no redo was registered")
     }
 
     // MARK: Every field

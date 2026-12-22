@@ -6,8 +6,8 @@ import IterSources
 @testable import IterFeatures
 
 /// The regional averages through `FuelPriceProviding` (DESIGN 6.6, R9-2), with `CostsFakeFuelPrices` and no network: asked only while
-/// open, once per grade, never for electricity; "Finding the regional price…" until a grade is answered, open or closed (REVIEW-TC3A S7);
-/// an empty or old answer leaves "–" with Add Price. Each test waits for the model's question itself (`costsAwaitQuestion`, the stub's
+/// open, once per grade while its answer holds (an empty or old one is asked again on the next recompute), never for electricity;
+/// "Finding the regional price…" until a grade is answered, open or closed; an empty or old answer leaves "–" with Add Price. Each test waits for the model's question itself (`costsAwaitQuestion`, the stub's
 /// `untilAsked`/`untilHeld`), under a five-minute time limit for a real hang; only a store write reaching the open model through its
 /// observation, which nothing can await, is waited for on a clock (`costsEventually`). A whole-target run keeps the main actor busy for
 /// 12 to 13 seconds, so a result must not depend on how long anything took.
@@ -23,7 +23,7 @@ import IterSources
     @Test(.timeLimit(.minutes(5))) func liveFetchFindsThenPrices() async throws {
         let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)], holds: true)
         let (_, model) = makeModel(prices)
-        // Closed, nothing is asked, and nothing reads as unpriced either: the figure is still to be found (S7).
+        // Closed, nothing is asked, and nothing reads as unpriced either: the figure is still to be found.
         let closed = try #require(model.bar)
         #expect(closed.gasLine == GasLineValue(label: "Gas price", value: "Finding the regional price…", gradeNote: nil, opensSummary: false))
         #expect(closed.fuel.value == "–" && model.isFindingRegionalPrice && prices.calls.isEmpty)
@@ -44,8 +44,8 @@ import IterSources
     }
 
     /// Recomputes, updates, store writes and a second `open()` while the question is out ask nothing more; a new effective grade asks
-    /// once more and drops the old question.
-    @Test(.timeLimit(.minutes(5))) func askedOncePerGrade() async throws {
+    /// once more and drops the old question; an answer with a current week holds, and later recomputes ask nothing.
+    @Test(.timeLimit(.minutes(5))) func askedOncePerGradeWhileItsAnswerHolds() async throws {
         let prices = CostsFakeFuelPrices(answer: [], holds: true)
         let (store, model) = makeModel(prices)
         model.open()
@@ -75,7 +75,139 @@ import IterSources
         prices.release([CostsModelFixture.weekOfJune7(3598, grade: .premium)])
         await costsAwaitQuestion(second)
         #expect(model.bar?.fuel.value == "$56.49")
-        #expect(prices.calls == [.regular, .premium])
+        // The answer holds (a current week), so later recomputes start no question; the model starts one synchronously in
+        // `fetchIfNeeded`, so `fetchTask` read straight after the calls says so.
+        model.refresh()
+        model.update(montana.basis)
+        #expect(model.fetchTask == nil && prices.calls == [.regular, .premium])
+        model.close()
+    }
+
+    /// Opened without signal, the trip is not stuck on "–" until he leaves and returns. An empty answer (offline, failed, or a
+    /// call that joined another grade's attempt) does not hold, so the next recompute asks again and the provider spaces the requests.
+    /// Nothing is asked while a question is out, and the recompute an answer brings asks nothing, so an empty answer cannot loop.
+    @Test(.timeLimit(.minutes(5))) func anEmptyAnswerIsAskedAgainByTheNextRecompute() async throws {
+        let prices = CostsFakeFuelPrices(answer: [], holds: true)
+        let (_, model) = makeModel(prices)
+        model.open()
+        let first = try #require(model.fetchTask)
+        await prices.untilHeld()
+        model.refresh()
+        model.update(montana.basis)
+        // A new question would replace `fetchTask` synchronously.
+        #expect(model.fetchTask == first && prices.calls == [.regular], "nothing while the question is out")
+        prices.release()
+        await costsAwaitQuestion(first)
+        // `received` recomputes before it lets the grade be asked again, so its own recompute starts no question.
+        #expect(!model.isFindingRegionalPrice && model.fetchTask == nil && prices.calls == [.regular], "the answer's own recompute asks nothing")
+        #expect(model.bar?.fuel.value == "–" && model.driveFuel.allSatisfy(\.showsAddPrice))
+        model.refresh()
+        let second = try #require(model.fetchTask)
+        await prices.untilHeld()
+        #expect(prices.calls == [.regular, .regular])
+        // Asked again, it still reads "–" with Add Price, not "Finding": the grade has had an answer.
+        #expect(!model.isFindingRegionalPrice && model.bar?.fuel.value == "–")
+        prices.release([CostsModelFixture.weekOfJune7(3098)])
+        await costsAwaitQuestion(second)
+        #expect(model.bar?.fuel.value == "$48.64")
+        model.close()
+    }
+
+    /// The bound on the re-ask: with a provider that always answers with nothing that holds, empty or only a week older than 7 days
+    /// each time, N recomputes make at most N questions, one each, and an answer makes none. A loop would show here as
+    /// calls racing past the recompute count.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func aProviderThatNeverHoldsIsAskedAtMostOncePerRecompute(withAnOldWeek: Bool) async throws {
+        let prices = CostsFakeFuelPrices(answer: withAnOldWeek ? [week(Self.may24, 3050)] : [])
+        let (_, model) = makeModel(prices)
+        model.open()
+        let first = try #require(model.fetchTask)
+        await costsAwaitQuestion(first)
+        // `fetchTask` is nil once the answer has been taken in, and the answer's own recompute started none.
+        #expect(prices.calls.count == 1 && model.fetchTask == nil)
+        for recomputes in 2...5 {
+            model.refresh()
+            let question = try #require(model.fetchTask)
+            await costsAwaitQuestion(question)
+            #expect(prices.calls.count == recomputes && model.fetchTask == nil)
+        }
+        model.close()
+    }
+
+    // MARK: An answer holds only with a current week (R13-9)
+
+    /// Mondays, 00:00 UTC, as EIA dates a week: May 3 (40 days before the sample's clock, past day 35), May 24 (19 days: "latest
+    /// available"), Jun 14 (the Monday after the sample's week).
+    static let may3: TimeInterval = 1_809_302_400, may24: TimeInterval = 1_811_116_800, june14: TimeInterval = 1_812_931_200
+
+    func week(_ monday: TimeInterval, _ milli: Int) -> FuelPrice {
+        FuelPrice(area: .padd4, grade: .regular, priceMilli: milli, week: Date(timeIntervalSince1970: monday),
+                  published: Date(timeIntervalSince1970: monday + 86_400))
+    }
+
+    /// Opened without signal on a kept week past day 35: the resolver drops it, so "–"; the next recompute asks again and takes the
+    /// current week once there is one, without the trip being closed and reopened.
+    @Test(.timeLimit(.minutes(5))) func aKeptWeekPastDay35IsAskedAgain() async throws {
+        let prices = CostsFakeFuelPrices(answer: [week(Self.may3, 3050)])
+        let (_, model) = makeModel(prices)
+        model.open()
+        let first = try #require(model.fetchTask)
+        await costsAwaitQuestion(first)
+        #expect(prices.calls.count == 1 && model.fetchTask == nil)
+        #expect(model.bar?.fuel.value == "–" && model.bar?.gasLine == nil)
+        prices.setAnswer([CostsModelFixture.weekOfJune7(3098)])
+        model.refresh()
+        let second = try #require(model.fetchTask)
+        await costsAwaitQuestion(second)
+        #expect(model.bar?.fuel.value == "$48.64")
+        #expect(prices.calls == [.regular, .regular])
+        model.close()
+    }
+
+    /// An older week within 35 days prices the trip as "latest available", and does not hold: nothing is asked while a question is out,
+    /// the next recompute asks, and the current week then holds.
+    @Test(.timeLimit(.minutes(5))) func anOlderWeekIsUsedAndAskedAgain() async throws {
+        let prices = CostsFakeFuelPrices(answer: [week(Self.may24, 3050)], holds: true)
+        let (_, model) = makeModel(prices)
+        model.open()
+        let first = try #require(model.fetchTask)
+        await prices.untilHeld()
+        model.refresh()
+        #expect(model.fetchTask == first && prices.calls == [.regular], "nothing while the question is out")
+        prices.release()
+        await costsAwaitQuestion(first)
+        #expect(model.bar?.gasLine?.value == "EIA Rocky Mountain average, week of May 24, latest available")
+        #expect(model.fetchTask == nil && prices.calls == [.regular], "the answer's own recompute asks nothing")
+        model.refresh()
+        let second = try #require(model.fetchTask)
+        await prices.untilHeld()
+        #expect(prices.calls == [.regular, .regular])
+        prices.release([CostsModelFixture.weekOfJune7(3098)])
+        await costsAwaitQuestion(second)
+        #expect(model.bar?.fuel.value == "$48.64")
+        #expect(model.bar?.gasLine?.value == "EIA Rocky Mountain average, week of Jun 7")
+        model.refresh()
+        #expect(model.fetchTask == nil && prices.calls == [.regular, .regular], "a current week holds")
+        model.close()
+    }
+
+    /// On a Monday before EIA publishes, last week's figure is exactly 7 days old: it prices the trip and does not hold, so the new
+    /// week is taken on a later recompute (6.6 (a): a newer week is due AT Monday 00:00:00 UTC).
+    @Test(.timeLimit(.minutes(5))) func lastWeekOnAMondayIsAskedAgain() async throws {
+        let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)])
+        let (_, model) = makeModel(prices, now: Date(timeIntervalSince1970: Self.june14))
+        model.open()
+        let first = try #require(model.fetchTask)
+        await costsAwaitQuestion(first)
+        #expect(prices.calls.count == 1 && model.fetchTask == nil)
+        #expect(model.bar?.fuel.value == "$48.64" && model.bar?.gasLine?.value == "EIA Rocky Mountain average, week of Jun 7")
+        prices.setAnswer([week(Self.june14, 3150)])
+        model.refresh()
+        let second = try #require(model.fetchTask)
+        await costsAwaitQuestion(second)
+        #expect(model.bar?.gasLine?.value == "EIA Rocky Mountain average, week of Jun 14")
+        // 55, 18, 28, 33 and 23 tenths of a gallon at $3.150: 1733 + 567 + 882 + 1040 + 725 cents.
+        #expect(model.bar?.fuel.value == "$49.47" && prices.calls == [.regular, .regular])
         model.close()
     }
 
@@ -87,20 +219,20 @@ import IterSources
         let (_, model) = makeModel(prices, seed: seed)
         model.open()
         let question = try #require(model.fetchTask)
-        // While the average is being found, "Use $3.098 (last used)" is not offered (REVIEW-TC3A N2).
-        #expect(model.bar?.yourPrice.suggestion == nil)
+        // While the average is being found, "Use $3.098 (last used)" is not offered.
+        #expect(model.bar?.yourPrice?.suggestion == nil)
         await prices.untilHeld()
         prices.release()
         await costsAwaitQuestion(question)
         #expect(!model.isFindingRegionalPrice)
         let bar = try #require(model.bar)
         #expect(bar.fuel.value == "–" && bar.fuel.caption == "15.7 gal · 0 of 5 legs priced" && bar.gasLine == nil)
-        #expect(bar.yourPrice.suggestion == "Use $3.098 (last used)")
+        #expect(bar.yourPrice?.suggestion == "Use $3.098 (last used)")
         #expect(model.driveFuel.allSatisfy { $0.showsAddPrice && $0.sourceLine == nil } && prices.calls == [.regular])
         model.close()
     }
 
-    /// Day 1 of a trip priced at two fuel stops, with its first leg's average still to come (REVIEW-TC3A N9): the trip names two sources;
+    /// Day 1 of a trip priced at two fuel stops, with its first leg's average still to come: the trip names two sources;
     /// the day names the one source among its priced legs; the waiting leg's row says so and offers no Add Price.
     @Test(.timeLimit(.minutes(5))) func aDayWithAPricedAndAWaitingLeg() async throws {
         var seed = montana.seed
@@ -117,6 +249,7 @@ import IterSources
         #expect(day.gasLine == GasLineValue(label: "Gas price", value: "Logan Pass, entered Jun 11", gradeNote: nil, opensSummary: false))
         #expect(day.fuel.value == "–" && day.fuel.caption == "7.3 gal · 1 of 2 legs priced")
         #expect(model.driveFuel[0].fuelLine == "5.5 gal · –" && model.driveFuel[0].sourceLine == "Finding the regional price…")
+        #expect(model.driveFuel[0].sourceLines == ["Finding the regional price…"])
         #expect(!model.driveFuel[0].showsAddPrice)
         #expect(model.driveFuel[0].spoken == "Fuel 5.5 gallons, no data, Finding the regional price…")
         #expect(model.summary?.legs[0].fuelCaption == "–")
@@ -128,7 +261,7 @@ import IterSources
         prices.release()
         await costsAwaitQuestion(question)
         #expect(!model.isFindingRegionalPrice)
-        #expect(model.driveFuel[0].showsAddPrice && model.driveFuel[0].sourceLine == nil)
+        #expect(model.driveFuel[0].showsAddPrice && model.driveFuel[0].sourceLine == nil && model.driveFuel[0].sourceLines.isEmpty)
         #expect(model.driveFuel[0].fuelLine == "5.5 gal · no price" && model.summary?.legs[0].fuelCaption == "no price")
         model.close()
     }
@@ -227,13 +360,13 @@ import IterSources
         // No question was started, so none can be asked later: the model starts every question synchronously, in `fetchIfNeeded` called from
         // `recompute`, and a closed model arms no observation (`armObservation`). Read straight after the call; nothing to wait for.
         #expect(model.askedGrade == nil && model.fetchTask == nil && !model.observing)
-        // Premium is not answered, so its legs are still being found, never "–" with Add Price (S7).
+        // Premium is not answered, so its legs are still being found, never "–" with Add Price.
         #expect(prices.calls.isEmpty && model.isFindingRegionalPrice && model.bar?.fuel.value == "–")
         #expect(model.driveFuel.allSatisfy { !$0.showsAddPrice })
     }
 
     /// The grade asked is the costing vehicle's effective grade, never the trip's stored field alone: a Premium trip on a diesel truck asks
-    /// for diesel (`costingVehicle(forTrip:)` applies a trip grade only within the vehicle's `kind.fuelGrades`, lead 03:27Z).
+    /// for diesel (`costingVehicle(forTrip:)` applies a trip grade only within the vehicle's `kind.fuelGrades`).
     @Test(.timeLimit(.minutes(5))) func aTripGradeTheVehicleCannotTakeIsNotAsked() async throws {
         let truck = Vehicle(name: "Diesel Truck", kind: .diesel, fuelGrade: .diesel, combinedMPG: 20)
         let seed = CostsSeed(trips: [montana.trip.id: TripCostFields(fuelGrade: .premium)], stops: montana.seed.stops,
@@ -248,9 +381,9 @@ import IterSources
         model.close()
     }
 
-    /// Electricity has no EIA series: an electric vehicle asks nothing, even one carrying a gas grade.
+    /// Electricity has no EIA series: an electric vehicle asks nothing.
     @Test func electricAsksNothing() {
-        let ev = Vehicle(name: "Test EV", kind: .electric, kWhPer100Miles: 25.0)
+        let ev = Vehicle(name: "Test EV", kind: .electric, fuelGrade: .electricity, kWhPer100Miles: 25.0)
         let seed = CostsSeed(trips: [montana.trip.id: TripCostFields(electricityPriceMilli: 160)], stops: montana.seed.stops,
                              vehicles: CostsModelFixture.garage(ev, at: montana.typedAt))
         let prices = CostsFakeFuelPrices(answer: [CostsModelFixture.weekOfJune7(3098)])

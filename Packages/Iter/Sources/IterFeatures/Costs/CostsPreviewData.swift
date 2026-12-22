@@ -6,7 +6,8 @@ import IterSky
 import IterStore
 
 /// The Montana sample of SAMPLE-DATA section 6, as the cost models take it. `trip`, `layout` and the names give `basis`; `seed` is what
-/// the store holds (case A: no trip field, no typed price); `schedule` is the facts B2 will supply.
+/// the store holds (case A: no trip field, no typed price); `schedule` is the facts the scheduler will supply. The layout is scheduled
+/// with the trip's own day settings (`TripCostFields.daySettings`; untouched, 8:00 AM and 8 hours), so its times are the facts' times.
 public struct MontanaCosts: Sendable {
     public let trip: Trip
     public let layout: TripDayLayout
@@ -19,7 +20,7 @@ public struct MontanaCosts: Sendable {
     public let driving: DrivingMinutes
     public let schedule: [DayScheduleFacts]
     public let seed: CostsSeed
-    /// EIA Rocky Mountain, regular, $3.098, week of Mon, Jun 7, 2027, published Tue, Jun 8: seeded, not a figure EIA published (X12).
+    /// EIA Rocky Mountain, regular, $3.098, week of Mon, Jun 7, 2027, published Tue, Jun 8: seeded, not a figure EIA published.
     public let seededAverage: RegionalAverage
     public let now: Date
     /// When the sample's typed prices were entered: Fri, Jun 11, 2027, 6:00 AM MDT, "entered Jun 11".
@@ -31,7 +32,7 @@ public struct MontanaCosts: Sendable {
     }
 }
 
-/// The sample trip's cost state (X1, X2): Canyon Country with no vehicle and no price, two unpriced 1-night stays (Page on day 0, Moab on
+/// The sample trip's cost state: Canyon Country with no vehicle and no price, two unpriced 1-night stays (Page on day 0, Moab on
 /// day 1) and none on days 2 and 3: "4 · 3 nights", "2 nights · 2 unpriced", Thursday "No place to stay". The store is empty.
 public struct CanyonCountryCosts: Sendable {
     public let basis: TripCostBasis
@@ -47,8 +48,8 @@ public enum CostsPreviewData {
     /// The Montana sample's clock: Sat, Jun 12, 2027, 7:30 AM MDT, the trip's first day.
     public static let montanaNow = Date(timeIntervalSince1970: 1_812_807_000)
 
-    /// The Montana Loop with the fixture's metres and seconds, routed (not estimated). Kootenai Falls, skipped, is not a stop until B2
-    /// bridges skipped stops in wave 2R; the schedule's facts still count it ("1 skipped").
+    /// The Montana Loop with the fixture's metres and seconds, routed (not estimated). Kootenai Falls, skipped, is not a stop until the
+    /// scheduler bridges skipped stops; the schedule's facts still count it ("1 skipped").
     public static func montana(now: Date = montanaNow) -> MontanaCosts {
         let start = place("Great Falls", 47.50024, -111.30081, "America/Denver")
         let stops = [
@@ -70,7 +71,9 @@ public enum CostsPreviewData {
             legs[LegKey(ids[index], ids[index + 1])] = Leg(from: places[index].coordinate, to: places[index + 1].coordinate,
                                                            seconds: seconds[index], meters: meters[index], isEstimate: false)
         }
-        let schedule = Scheduler().schedule(trip: trip, start: start, windows: [:], legs: legs)
+        // As the app schedules it: the trip's own day settings, which for this trip (no trip field) are the untouched trip's.
+        let schedule = Scheduler().schedule(trip: trip, start: start, windows: [:], legs: legs,
+                                            days: TripCostFields.empty.daySettings(dayCount: trip.dayCount))
         let typedAt = Date(timeIntervalSince1970: 1_812_715_200)
         // EPA's record 45724, as `EPAEntry.vehicle()` makes it: its model is "Camry LE/SE" ("Camry" alone is the V6, 45719).
         let camry = Vehicle(name: "2023 Toyota Camry LE/SE", year: 2023, make: "Toyota", model: "Camry LE/SE",
@@ -110,7 +113,8 @@ public enum CostsPreviewData {
 
     /// Canyon Country as the app's sample mode plans it (SAMPLE-DATA section 4, `BuildSampleTripTests`): `SampleLibrary.seed` into an
     /// in-memory library at the sample's clock, its light windows from the light engine, every drive the scheduler's straight-line
-    /// estimate. Nine stops on Dec 8 to 11, 2026, no start place: 432.7 mi, and 595 min of driving as the timeline shows it.
+    /// estimate. Nine stops on Dec 8 to 11, 2026, no start place: 432.7 mi, and 595 min of driving as the timeline shows it. Scheduled
+    /// with the trip's own day settings, the untouched trip's (its store is empty): 8:00 AM and 8 hours.
     @MainActor public static func canyonCountryCosts() -> CanyonCountryCosts {
         let now = Date(timeIntervalSince1970: 1_796_692_800)
         let library: LibraryStore
@@ -123,8 +127,9 @@ public enum CostsPreviewData {
             preconditionFailure("The sample library has no Canyon Country")
         }
         let windows = Scheduler().sessionWindows(for: trip, engine: LightEngine(ephemeris: MemoizedEphemeris.shared))
-        let layout = TripDayLayout.make(trip: trip, start: nil, schedule: Scheduler().schedule(trip: trip, start: nil, windows: windows, legs: [:]),
-                                        lights: [:], suggestions: [])
+        let schedule = Scheduler().schedule(trip: trip, start: nil, windows: windows, legs: [:],
+                                            days: TripCostFields.empty.daySettings(dayCount: trip.dayCount))
+        let layout = TripDayLayout.make(trip: trip, start: nil, schedule: schedule, lights: [:], suggestions: [])
         let moab = TimeZone(identifier: "America/Denver")
         return CanyonCountryCosts(
             basis: TripCostBasis(trip: trip, layout: layout, legStarts: TripCostInputs.drives(layout).map { $0.leg?.from }, pending: [],
