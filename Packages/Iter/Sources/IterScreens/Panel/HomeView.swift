@@ -128,8 +128,10 @@ public struct HomeView: View {
         } description: {
             Text("Plan a trip, search for a place, or touch and hold the map to drop a pin.")
         } actions: {
-            Button(String(localized: "New Trip", locale: locale), systemImage: "plus") { Self.newTrip(navigator) }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+            Button { Self.newTrip(navigator) } label: {
+                Label(String(localized: "New Trip", locale: locale), systemImage: "plus").lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            }
+            .buttonStyle(PanelChipStyle())
         }
         .padding(.top, 24)
     }

@@ -15,22 +15,27 @@ public struct PanelRoot: View {
     var presentation: PanelPresentation
     var showsSearchRow: Bool
     var showsBars: Bool
+    /// The trip's root page is the root of its stack in the inspector (Mac, iPad): its bar shows Close where a pushed level has Back, and
+    /// the window's toolbar keeps Share (frame 10). Everywhere else (the iPhone sheet) the trip is a pushed level and has Back.
+    var closesTrip = false
     /// The level this view is for: nil follows the navigator's top; `.some(route)` is that level and `.some(nil)` the root page.
     var pinned: PanelRoute??
 
     @Environment(\.locale) private var locale
 
-    public init(models: PanelModels, presentation: PanelPresentation = .platform, showsSearchRow: Bool = true, showsBars: Bool = true) {
+    public init(models: PanelModels, presentation: PanelPresentation = .platform, showsSearchRow: Bool = true, showsBars: Bool = true,
+                closesTrip: Bool = false) {
         self.models = models
         self.presentation = presentation
         self.showsSearchRow = showsSearchRow
         self.showsBars = showsBars
+        self.closesTrip = closesTrip
     }
 
     /// One level addressed by its route; nil is the root page (Home, or the Go tray when Go is the root).
     public init(models: PanelModels, level: PanelRoute?, presentation: PanelPresentation = .platform, showsSearchRow: Bool = true,
-                showsBars: Bool = true) {
-        self.init(models: models, presentation: presentation, showsSearchRow: showsSearchRow, showsBars: showsBars)
+                showsBars: Bool = true, closesTrip: Bool = false) {
+        self.init(models: models, presentation: presentation, showsSearchRow: showsSearchRow, showsBars: showsBars, closesTrip: closesTrip)
         pinned = .some(level)
     }
 
@@ -40,6 +45,8 @@ public struct PanelRoot: View {
     private var navigator: AppNavigator { models.navigator }
     private var find: FindModel { models.find }
     private var detent: PanelDetent { navigator.detent }
+    /// The detent a bar title looks at: only the iPhone sheet has one (the sidebar and the inspector do not).
+    private var titleDetent: PanelDetent? { presentation == .sheet ? detent : nil }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -66,15 +73,18 @@ public struct PanelRoot: View {
             searchRow(.more)
             ResultsView(models: models, detent: detent)
         case .place(let id):
-            bar(title: models.barTitle(for: .place(id)), trailing: { share }) {
+            bar(title: models.barTitle(for: .place(id), detent: titleDetent), trailing: { share }) {
                 PlaceCardView(models: models, detent: detent).onAppear { models.openPlace(id) }
             }
         case .stop(let trip, let stop):
-            bar(title: models.barTitle(for: .stop(trip: trip, stop: stop)), trailing: { share }) {
+            bar(title: models.barTitle(for: .stop(trip: trip, stop: stop), detent: titleDetent), trailing: { share }) {
                 PlaceCardView(models: models, detent: detent, isStop: true).onAppear { models.openStop(trip: trip, stop: stop) }
             }
         case .trip(let id):
-            bar(title: models.barTitle(for: .trip(id)), trailing: { share; tripMenu }) { TripView(models: models, tripID: id, detent: detent) }
+            // In the inspector the window's toolbar has Share (frame 10), so the bar keeps the trip's More menu alone.
+            bar(title: models.barTitle(for: .trip(id), detent: titleDetent), trailing: { if !closesTrip { share }; tripMenu }) {
+                TripView(models: models, tripID: id, detent: detent)
+            }
         }
     }
 
@@ -104,7 +114,7 @@ public struct PanelRoot: View {
     /// no stack to go back in, so its bar shows Close in Back's place (`PanelScreen.barLeading`), which closes the trip. The Mac's floating card is in no stack and draws
     /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
     private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
-        let leading = screen.barLeading(canGoBack: navigator.canGoBack)
+        let leading = screen.barLeading(canGoBack: navigator.canGoBack, closesTrip: closesTrip)
         return VStack(spacing: 0) {
             if showsBars {
                 PanelBar(showsBack: leading == .back, showsClose: leading == .close, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) },
@@ -158,9 +168,9 @@ public enum PanelBarLeading: Equatable, Sendable {
 }
 
 extension PanelScreen {
-    public func barLeading(canGoBack: Bool) -> PanelBarLeading {
+    public func barLeading(canGoBack: Bool, closesTrip: Bool = false) -> PanelBarLeading {
         switch self {
-        case .trip: .close
+        case .trip: closesTrip ? .close : (canGoBack ? .back : .none)
         case .home, .goTray: .none
         case .homeOverGo, .suggestions, .results, .seeAll, .place, .stop: canGoBack ? .back : .none
         }

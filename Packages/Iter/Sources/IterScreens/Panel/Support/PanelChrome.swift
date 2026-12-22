@@ -308,7 +308,8 @@ struct PanelStateNotes: View {
 struct PanelSectionHeader: View {
     enum Style { case section, list }
 
-    /// A labelled capsule beside the title's trailing text: a symbol and its words, `.bordered`, small (DESIGN 2.1, Trips' New Trip).
+    /// A labelled capsule beside the title's trailing text: a symbol and its words on the kit's chip (control fill, ink label, one line at every
+    /// type size), as the category chips beside it (DESIGN 2.1, frame 02: Trips' New Trip).
     struct Action {
         var title: String
         var systemImage: String
@@ -328,9 +329,11 @@ struct PanelSectionHeader: View {
                 .foregroundStyle(style == .section ? IterText.primary : IterText.secondary).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let capsule {
-                Button(action: capsule.perform) { Label(capsule.title, systemImage: capsule.systemImage).font(IterFont.subheadline) }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                    .padding(.trailing, trailing == nil ? 0 : 4)
+                Button(action: capsule.perform) {
+                    Label(capsule.title, systemImage: capsule.systemImage).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                }
+                .buttonStyle(PanelChipStyle())
+                .padding(.trailing, trailing == nil ? 0 : 4)
             }
             if let trailing {
                 Button(action: action) {

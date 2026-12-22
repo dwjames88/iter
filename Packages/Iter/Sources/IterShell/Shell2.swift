@@ -41,7 +41,9 @@ public final class Shell2 {
     /// as soon as they exist.
     public var isContentReady: Bool {
         switch navigator.top {
-        case .results?: models.find.phase != .discovering && models.find.phase != .lookingUp
+        // Ready is a finished search, or, with nothing searched for, the empty state (idle, no text). A failed or cancelled search is not
+        // ready: the smoke run and the render wait for the screen they were asked for, and fail when it does not come.
+        case .results?: models.find.phase == .finished || (models.find.phase == .idle && models.find.text.isEmpty)
         case .place?: models.find.card != nil
         case .trip?: openTrip?.rows.isEmpty == false
         default: true

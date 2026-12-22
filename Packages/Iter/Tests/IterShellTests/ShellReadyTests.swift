@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import IterFeatures
+@testable import IterFeatures
 import IterScreens
 @testable import IterShell
 
@@ -20,6 +20,13 @@ import IterScreens
         #expect(shell.navigator.top == .results)
         #expect(shell.models.find.phase == .idle, "no query was given and none is invented")
         #expect(shell.models.find.rows.isEmpty && shell.isContentReady, "the empty state is all Results will draw, so it is ready")
+    }
+
+    /// RV2-S2: a failed or cancelled search is not ready, so a smoke run that waits for it fails, as it did at the base.
+    @Test(arguments: [FindPhase.failed("offline"), .cancelled, .lookingUp, .discovering]) func resultsOfASearchThatDidNotFinishAreNotReady(_ phase: FindPhase) throws {
+        let shell = try ShellFixture.shell(["-IterPanel", "results", "-IterFindQuery", Self.query])
+        shell.models.find.phase = phase
+        #expect(!shell.isContentReady, "\(phase) is not a screen to draw")
     }
 
     @Test func resultsWithAQueryIsReadyOnceTheSearchHasFinished() async throws {

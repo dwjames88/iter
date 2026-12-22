@@ -100,9 +100,13 @@ public final class PanelModels {
     }
 
     /// The place a `.stop` level shows: the stop's place, selected into Find so the card, the score and the pin are the same ones (as
-    /// `openPlace`). A stop whose place is gone from the library leaves the card as it was.
+    /// `openPlace`). A stop whose place is gone from the library (or that is gone itself) has no card: the selection is cleared, so the
+    /// stop's page says "No place selected" and never shows the card that was open before.
     public func openStop(trip: UUID, stop: UUID) {
-        guard let placeID = buildModel(for: trip).stops.first(where: { $0.id == stop })?.placeID else { return }
+        guard let placeID = buildModel(for: trip).stops.first(where: { $0.id == stop })?.placeID, library.place(id: placeID) != nil else {
+            find.deselect()
+            return
+        }
         openPlace(placeID)
     }
 
@@ -115,9 +119,10 @@ public final class PanelModels {
 
     /// The name a pushed level carries in the bar at the iPhone's small detent, where the sheet leaves no room for the level's own large name
     /// (DESIGN 2.4 chrome and 2.5): the place's name on a card or a stop, the trip's on a trip. Nil at every larger detent (the name is on
-    /// screen) and on levels whose bar has no title. The system bar and the Panel's own bar both read it, so they say the same.
-    public func barTitle(for route: PanelRoute) -> String? {
-        guard navigator.detent == .small else { return nil }
+    /// screen), where there is no detent (`detent` is nil on the Mac and in a sidebar: a Mac bar is not retitled after a Go session left
+    /// the navigator's detent at small) and on levels whose bar has no title. The system bar and the Panel's own bar both read it.
+    public func barTitle(for route: PanelRoute, detent: PanelDetent?) -> String? {
+        guard detent == .small else { return nil }
         switch route {
         case .place, .stop: return find.card?.name
         case .trip(let id): return library.trips.first { $0.id == id }?.name
