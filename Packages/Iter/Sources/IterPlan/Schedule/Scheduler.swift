@@ -94,7 +94,7 @@ public struct Scheduler: Sendable {
         var drivingMinutes: [Int: Int] = [:]
         func flag(_ value: DayFlag, onDay day: Int) { dayFlags[day, default: []].append(value) }
         /// The minute an instant shows in (`BuildClock.minute`): a flag compares what the timeline shows, so it never contradicts it.
-        func minute(_ date: Date) -> Int { Int((date.timeIntervalSince1970 / 60).rounded(.down)) }
+        func minute(_ date: Date) -> Int { Self.shownMinute(date) }
         /// The drive into `stops[index]`: supplied, else estimated; nil for the trip's first stop with no start place.
         func leg(into index: Int) -> Leg? {
             let stop = stops[index]
@@ -243,7 +243,7 @@ public struct Scheduler: Sendable {
                 // As the timeline counts it: a drive made the evening before is that day's (`TripStopEntry.drivenOnDay`).
                 if days.drivingLimitMinutes != nil {
                     let drivenOn = eveningBefore ? (previous?.stop.dayIndex ?? stop.dayIndex) : stop.dayIndex
-                    let shown = leaveBy.map { minute($0.addingTimeInterval(leg.seconds)) - minute($0) } ?? Int((leg.seconds / 60).rounded())
+                    let shown = Self.shownMinutes(seconds: leg.seconds, leaveBy: leaveBy)
                     drivingMinutes[drivenOn, default: 0] += shown
                 }
             } else if let forward {
@@ -318,6 +318,18 @@ public struct Scheduler: Sendable {
         case .waypoint:
             return arrival?.addingTimeInterval(dwell)
         }
+    }
+
+    /// The minute an instant shows in: the instant cut to its minute (7:25:47 shows as 7:25). Whole-minute zone offsets leave the
+    /// cut the same in every zone.
+    public static func shownMinute(_ date: Date) -> Int { Int((date.timeIntervalSince1970 / 60).rounded(.down)) }
+
+    /// A drive's minutes as the timeline shows them: with a leave-by, the difference of its leave and arrive times as displayed
+    /// (each cut to the minute); without one, its seconds rounded to the nearest minute. The one rule the driving limit above, the
+    /// timeline's day totals and the corridor's detours share (DESIGN 6.1).
+    public static func shownMinutes(seconds: TimeInterval, leaveBy: Date?) -> Int {
+        guard let leaveBy else { return Int((seconds / 60).rounded()) }
+        return shownMinute(leaveBy.addingTimeInterval(seconds)) - shownMinute(leaveBy)
     }
 
     /// The instant of a wall-clock time on a day in a zone. A time that does not exist there (the hour skipped when clocks

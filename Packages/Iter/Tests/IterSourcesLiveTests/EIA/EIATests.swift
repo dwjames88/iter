@@ -258,6 +258,7 @@ struct EIAFieldTests {
         #expect(d.licence == LicenceTag(key: LicenceKey.eia, mayStore: true))
         #expect(d.cacheTTL == .seconds(7 * 86_400))
         #expect(d.policy.maxRetries == 0)
+        #expect(d.policy.maxBodyBytes == 131_072 && d.policy.maxBodyBytes == EIAMapping.maxBodyBytes)
         #expect(d.termsURL == URL(string: "https://www.eia.gov/about/copyrights_reuse.php"))
         #expect(Attribution.text(for: LicenceKey.eia)?.short == "Source: U.S. Energy Information Administration")
     }
@@ -423,6 +424,29 @@ struct EIAProviderTests {
         r.clock.advance(by: .seconds(60))
         let later = await r.provider.prices(for: .regular)
         #expect(later.isEmpty && r.http.requests.count == 1)
+    }
+
+    @Test func aBodyOverTheCapIsUnusableAndWaitsSixHours() async throws {
+        // Through the real `SourceHTTP` and the registered cap. `RecordingTransport` implements only `data(for:)`, so the layer's
+        // own capped default (`HTTPTransport.data(for:maxBodyBytes:)`) refuses the 131,073-byte file with the layer's own error.
+        let oversized = try EIAFixture.data("rss-oversized.xml")
+        let clock = ManualSourceClock(now: Self.tuesday)
+        let probe = SourceHTTP(transport: RecordingTransport(body: oversized), clock: clock, userAgent: .current, jitter: { 1 })
+        await #expect(throws: SourceError.decoding("response body is larger than 131072 bytes")) {
+            _ = try await probe.send(.get(EIAFuelPriceProvider.url(for: .regular), from: SourceCatalogue.eiaRetailFuel))
+        }
+        let transport = RecordingTransport(body: oversized)
+        let http = SourceHTTP(transport: transport, clock: clock, userAgent: .current, jitter: { 1 })
+        let provider = EIAFuelPriceProvider(http: http, cache: InMemoryBlobCache(clock: clock), clock: clock)
+        let refused = await provider.prices(for: .regular)
+        clock.advance(by: .seconds(60))                                       // an unusable answer, not "no answer": no try after a minute
+        let atAMinute = await provider.prices(for: .regular)
+        clock.advance(by: .seconds(6 * 3600 - 61))
+        let inside = await provider.prices(for: .regular)
+        #expect(refused.isEmpty && atAMinute.isEmpty && inside.isEmpty && transport.requests.count == 1)
+        clock.advance(by: .seconds(1))                                        // 6 hours on: one more try, refused again
+        let after = await provider.prices(for: .regular)
+        #expect(after.isEmpty && transport.requests.count == 2)
     }
 
     @Test func anAreaTheNewFileLacksKeepsItsLastFigureAndWeek() async throws {
