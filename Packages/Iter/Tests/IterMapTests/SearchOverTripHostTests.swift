@@ -50,7 +50,7 @@ import Testing
         defer { h.close() }
         h.session.layers = layers
         h.session.tripOpened()
-        h.session.searchSubmitted()
+        h.session.searchSubmitted(search: 1)
         h.run()
         let drawn = h.controller.drawnFrames(requiredOnly: false)
         let stopFrames = drawn.filter { $0.id == "stop:\(stop.stopID.uuidString)" }.map(\.frame)
