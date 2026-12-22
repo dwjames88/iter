@@ -24,8 +24,11 @@ extension DayScheduleFacts {
     /// to the day's last kept stop. **Leave** is the day's first Leave row, a drive made on that day (an evening-before drive is made the
     /// day before, as the day's driving counts it), in the zone of the place it leaves from. **Arrive** is the last kept stop's Park row,
     /// the leave-by plus the drive, in that stop's own zone, "about" when the stop has no deadline of its own and was timed forward
-    /// (`LeaveRule.flexible` with no margin). A day with no kept stop has no route, leave or arrive. `flags` stays empty until `DayPaneFlag`
-    /// replaces `DayFlagLine` (the other team's type); `settings` is what those flags will read.
+    /// (`LeaveRule.flexible` with no margin). A day with no kept stop has no route, leave or arrive. **`flags`** are the scheduler's five
+    /// kinds as values, in the scheduler's order and never sorted (`DayPaneFlag.forDay` orders a day's flags): one `.doesNotFit` when a stop of
+    /// the day does not fit, then the day's `TripSchedule.dayFlags` each as its `DayPaneFlag`, with the figures the flag needs read from the
+    /// schedule and from `settings` (a wall time, printed as set). A flag whose figure is not there is not built; the scheduler raises none
+    /// of those. No Fuel stop, No place to stay and Drives estimated are never built here.
     public static func make(day: Int, trip: Trip, start: Place?, skipped: Set<UUID>, schedule: TripSchedule,
                             settings: DaySettings) -> DayScheduleFacts? {
         guard (0..<trip.dayCount).contains(day) else { return nil }
@@ -35,7 +38,8 @@ extension DayScheduleFacts {
         let today = kept.enumerated().filter { $0.element.dayIndex == day }
         guard let first = today.first, let last = today.last else {
             return DayScheduleFacts(dayIndex: day, date: trip.day(day), routeFrom: nil, routeTo: nil, leave: nil, leaveZone: nil, arrive: nil,
-                                    arriveZone: nil, arriveIsAbout: false, stops: 0, skipped: skippedCount, flags: [])
+                                    arriveZone: nil, arriveIsAbout: false, stops: 0, skipped: skippedCount,
+                                    flags: flags(day: day, openerAt: nil, kept: kept, schedule: schedule, settings: settings))
         }
         let routeFrom = kept[..<first.offset].last?.place.name ?? start?.name
 
@@ -61,6 +65,34 @@ extension DayScheduleFacts {
         }
         return DayScheduleFacts(dayIndex: day, date: trip.day(day), routeFrom: routeFrom, routeTo: last.element.place.name, leave: leave,
                                 leaveZone: leaveZone, arrive: arrive, arriveZone: last.element.place.timeZone, arriveIsAbout: about,
-                                stops: today.count, skipped: skippedCount, flags: [])
+                                stops: today.count, skipped: skippedCount,
+                                flags: flags(day: day, openerAt: first.offset, kept: kept, schedule: schedule, settings: settings))
+    }
+
+    /// The day's scheduler flags as values, in the scheduler's order (FLAG-TEXT-INPUTS sections 1 to 3). `openerAt` is the index in `kept` of
+    /// the day's first kept stop, the stop the scheduler's day flags are about; nil for a day with none.
+    private static func flags(day: Int, openerAt: Int?, kept: [Stop], schedule: TripSchedule, settings: DaySettings) -> [DayPaneFlag] {
+        var out: [DayPaneFlag] = []
+        if kept.contains(where: { $0.dayIndex == day && schedule.schedule(for: $0.id)?.shortBySeconds != nil }) { out.append(.doesNotFit) }
+        for flag in schedule.dayFlags[day] ?? [] {
+            switch flag {
+            case .noRest:
+                // The previous stop frees you at its departure, or at its arrival where it has none (an overnight lodging); the opener left
+                // when freed ("day start") or, when it was timed back from a bound stop and took a margin, was freed after its leave-by.
+                guard let index = openerAt, index > 0, let opener = schedule.schedule(for: kept[index].id),
+                      let previous = schedule.schedule(for: kept[index - 1].id), let freedAt = previous.departAt ?? previous.arriveBy else { continue }
+                let timedBack = opener.safetyMargin > 0
+                guard let againstAt = timedBack ? opener.leaveBy : opener.dayStart else { continue }
+                out.append(.noRest(.init(freedAt: freedAt, freed: previous.departAt != nil ? .departure : .arrival,
+                                         against: timedBack ? .leaveBy : .dayStart, againstAt: againstAt, zone: kept[index - 1].place.timeZone)))
+            case .beforeDayStart:
+                if let time = settings.startOverrides[day] ?? settings.start { out.append(.leavesBeforeDayStart(time)) }
+            case .overDrivingLimit:
+                if let limit = settings.drivingLimitMinutes { out.append(.overDrivingLimit(minutes: limit)) }
+            case .pastLatestArrival:
+                if let latest = settings.latestArrival { out.append(.arrivesAfterLatest(latest)) }
+            }
+        }
+        return out
     }
 }
