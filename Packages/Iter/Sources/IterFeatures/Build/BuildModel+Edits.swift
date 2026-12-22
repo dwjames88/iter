@@ -87,13 +87,18 @@ extension BuildModel {
 
     /// Places that can be the start: the trip's own lodging stops first, then its other stops, then saved places.
     public func startPlaceCandidates() -> [Place] {
+        Self.startPlaceCandidates(trip: trip, saved: library.places.savedValues())
+    }
+
+    /// The order of `startPlaceCandidates()`, for any caller that holds the trip and the saved places (Trip Settings' Start place row).
+    static func startPlaceCandidates(trip: Trip?, saved: [Place]) -> [Place] {
         var seen = Set<UUID>()
         var out: [Place] = []
         let stops = trip.map { Self.ordered($0.stops) } ?? []
         for stop in stops.filter({ $0.kind == .lodging }) + stops.filter({ $0.kind != .lodging }) {
             if seen.insert(stop.place.id).inserted { out.append(stop.place) }
         }
-        for place in library.places.savedValues() where seen.insert(place.id).inserted { out.append(place) }
+        for place in saved where seen.insert(place.id).inserted { out.append(place) }
         return out
     }
 

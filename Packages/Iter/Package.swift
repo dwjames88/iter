@@ -71,7 +71,7 @@ let package = Package(
             "IterAI", "IterDiscovery", "IterConditions", "IterGo", "IterSync", "IterCosts",
         ], swiftSettings: strict),
         // Shared SwiftUI screens and sections the platform shells compose.
-        .target(name: "IterScreens", dependencies: ["IterFeatures", "IterUI"], swiftSettings: strict),
+        .target(name: "IterScreens", dependencies: ["IterFeatures", "IterUI", "IterCosts"], swiftSettings: strict),
         // The one MKMapView per window: annotations and their bitmap cache, MapKit's own clustering, overlay and annotation
         // diffing, the camera commands MapSession sends, and the iOS and Mac hosts. DESIGN.md section 3. MapKit only: no SwiftUI
         // `Map`, no private API. Core/ compiles for both platforms; iOS/ and Mac/ are wrapped in `#if os(...)`.
@@ -90,7 +90,7 @@ let package = Package(
         .testTarget(name: "IterStoreTests", dependencies: ["IterStore", "IterModel"], resources: [.copy("Fixtures")],
                     swiftSettings: strict),
         .testTarget(name: "IterSourcesTests", dependencies: ["IterSources", "IterModel"], swiftSettings: strict),
-        .testTarget(name: "IterSourcesLiveTests", dependencies: ["IterSourcesLive"], resources: [.copy("Fixtures")],
+        .testTarget(name: "IterSourcesLiveTests", dependencies: ["IterSourcesLive", "IterCosts"], resources: [.copy("Fixtures")],
                     swiftSettings: strict),
         .testTarget(name: "IterAITests", dependencies: ["IterAI"], swiftSettings: strict),
         .testTarget(name: "IterDiscoveryTests", dependencies: ["IterDiscovery", "IterModel", "IterSources", "IterAI"], swiftSettings: strict),
