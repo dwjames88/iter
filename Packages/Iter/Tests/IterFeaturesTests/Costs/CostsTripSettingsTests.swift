@@ -432,13 +432,13 @@ import IterStore
         let values = try h.settings().values
         #expect(values.vehicleText == "2022 Ford F-250" && values.fuelGrade == .diesel && values.fuelGrades == [.diesel])
         #expect(h.store.costingVehicle(forTrip: h.tripID)?.fuelGrade == .diesel)
-        // A gas car the Garage holds as Diesel: its own grade is offered too, so the selection is one of the options.
+        // A gas car seeded as Diesel: the store keeps it on Regular, its kind's first, and the row offers only its kind's grades.
         let odd = Vehicle(name: "Odd Gas", kind: .gas, fuelGrade: .diesel, combinedMPG: 30)
         let other = try CostsSettingsHarness { seed, _ in
             seed.vehicles = [GarageVehicle(vehicle: odd, isDefault: true, createdAt: .distantPast, updatedAt: .distantPast)]
         }
         let oddValues = try other.settings().values
-        #expect(oddValues.fuelGrade == .diesel && oddValues.fuelGrades == [.regular, .midgrade, .premium, .diesel])
+        #expect(oddValues.fuelGrade == .regular && oddValues.fuelGrades == [.regular, .midgrade, .premium])
     }
 
     @Test func anUnsavedVehicleChangeShowsInTheSheetOnlyUntilCancel() throws {
