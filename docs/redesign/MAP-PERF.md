@@ -1029,7 +1029,7 @@ Tree: `redesign-camera3` merged with `rebuild` 91dd5d57; code head f43405e4. Log
 **The twelve (and ten) timing issues were the instrument, not the camera change; two of them were made likelier by my suites.**
 
 - `PinClustererTests.twoThousandAndTenThousandPlacesAreGroupedWithinTheStatedTime`: limits 500 ms (2,000 places) and 2,500 ms (10,000). Loaded: 1,002 ms and 774 ms at
-  2,000, 4,600 ms at 10,000 (run A); 1,672 ms, 3,397 ms and 3,879 ms (run B). Quiet: 114 to 139 ms and 357 to 466 ms (twelve earlier runs), 126 and 562 ms in run C, which passed.
+  2,000, 4,600 ms at 10,000 (run A); 1,672 ms, 3,397 ms and 3,879 ms (run B). Quiet: 114 to 139 ms and 357 to 466 ms (the passing runs of 22 December: 04:52Z, 05:00Z and 07:57Z), 126 and 562 ms in run C, which passed.
 - `ClusterEngineTests.handingOverTenThousandPlacesIsFastOnceTheLevelIsWorkedOut`: `worst < 100` ms. Loaded: 144 ms (run B). Quiet: 3.6 to 4.4 ms.
 - `ClusterEngineTests.theNextLevelsAreWorkedOutAheadOffTheMainThreadSoAZoomFindsThemReady` (4 issues) and `aLevelThatArrivesAfterThePlacesChangedIsThrownAway` (2): a 20 s
   wall-clock deadline in the tests' own `wait`, and a one-minute time limit (exceeded in runs A and B). Those are the ones my suites made likelier: a level arrives through
