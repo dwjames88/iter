@@ -1,0 +1,20 @@
+{
+  "source": "U.S. Census Bureau, 2025 Cartographic Boundary File, States and Equivalent Entities, 1:5,000,000 (shapefile)",
+  "url": "https://www2.census.gov/geo/tiger/GENZ2025/shp/cb_2025_us_state_5m.zip",
+  "vintage": 2025,
+  "inputSHA256": "8a45692bc532dbd38938a1924f445850cef2682ea67d750d7fd2f19cfe836903",
+  "inputBytes": 1120533,
+  "builtOn": "2026-12-21",
+  "features": 51,
+  "rings": 316,
+  "vertices": 90714,
+  "scale": 100000,
+  "bytes": 732452,
+  "droppedTerritories": [
+    "AS",
+    "GU",
+    "MP",
+    "PR",
+    "VI"
+  ]
+}

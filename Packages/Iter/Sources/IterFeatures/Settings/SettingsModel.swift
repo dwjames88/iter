@@ -224,6 +224,7 @@ public final class SettingsModel {
         case .gridReference: "Grid reference"
         case .boundary: "Area outlines"
         case .vehicleEconomy: "Vehicle fuel economy"
+        case .stateBoundaries: "State boundaries"
         }
     }
 

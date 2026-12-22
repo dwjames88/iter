@@ -163,6 +163,7 @@ struct AttributionTests {
         LicenceKey.metNorway, LicenceKey.osm, LicenceKey.wikipedia, LicenceKey.wikivoyage, LicenceKey.commons, LicenceKey.terrainTiles,
         LicenceKey.nasaGIBS, LicenceKey.eumetsat, LicenceKey.iem, LicenceKey.apple, LicenceKey.wmm, LicenceKey.mgrs, LicenceKey.none,
         LicenceKey.epaFuelEconomy,
+        LicenceKey.censusBoundaries,
     ]
 
     @Test(arguments: keys) func everyLicenceKeyHasText(_ key: String) throws {
@@ -191,6 +192,7 @@ struct AttributionTests {
         #expect(Attribution.text(for: LicenceKey.wmm)?.short == "World Magnetic Model 2025, NGA and UK DGC (US Government work)")
         #expect(Attribution.text(for: LicenceKey.mgrs)?.short == "MGRS (NGA standard)")
         #expect(Attribution.text(for: LicenceKey.epaFuelEconomy)?.short == "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.")
+        #expect(Attribution.text(for: LicenceKey.censusBoundaries)?.short == "State outlines: U.S. Census Bureau, 2025 Cartographic Boundary File")
         #expect(Attribution.text(for: LicenceKey.none)?.short == "No source")
         #expect(Attribution.text(for: "nope") == nil)
     }

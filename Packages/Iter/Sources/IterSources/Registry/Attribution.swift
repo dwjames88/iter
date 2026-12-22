@@ -116,6 +116,10 @@ public enum Attribution {
             full: "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy. Fuel economy ratings: U.S. EPA, file of November 20, 2026, bundled with the app and read on this device. MPG figures are EPA estimates; your mileage will vary.",
             url: u("https://www.fueleconomy.gov/feg/download.shtml")),
         AttributionText(
+            key: LicenceKey.censusBoundaries, short: "State outlines: U.S. Census Bureau, 2025 Cartographic Boundary File",
+            full: "State outlines from the U.S. Census Bureau's 2025 Cartographic Boundary File, States, 1:5,000,000, a US Government work, bundled with the app and read on this device. A generalised file: a point near a border or coast can be placed in the neighbouring state, or in none. No endorsement by the Census Bureau is implied.",
+            url: u("https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html")),
+        AttributionText(
             key: LicenceKey.none, short: "No source",
             full: "No source supplies this data, so none is shown."),
     ]
