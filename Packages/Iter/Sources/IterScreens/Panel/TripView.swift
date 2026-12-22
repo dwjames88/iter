@@ -119,11 +119,7 @@ public struct TripView: View {
 
     /// Whether the header offers Start Trip: the trip's first day is today or tomorrow, on every platform (R11-12).
     static func showsStartTrip(firstDay: LocalDay, today: LocalDay) -> Bool {
-        #if os(iOS)
         (0...1).contains(today.days(until: firstDay))
-        #else
-        false
-        #endif
     }
 
     /// "Sample data · forecasts for all 9 stops · drives estimated": one status line, led by the flask in sample mode and a check otherwise.
