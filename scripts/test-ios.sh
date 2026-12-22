@@ -18,6 +18,9 @@
 #   ITER_SNAPSHOT_RECORD=1 scripts/test-ios.sh       also writes Design/snapshots/rebuild/go/*-ios-*.png
 #   ITER_IOS_SKIP_PACKAGE=1 scripts/test-ios.sh      only the app-hosted bundle
 #   ITER_IOS_FILTER="GoPresentationTests" ...        an XCTest filter (Swift Testing always runs the whole bundle)
+# One simulator at a time: if any simulator other than this run's own device is up (any state but Shutdown, Shutting Down or Creating), the
+# script names each one and exits 2 before it runs the package tests, boots or builds anything (scripts/rig-sim.sh). It shuts nothing down.
+# It leaves its own device booted: the caller runs `xcrun simctl shutdown all` after it, before the next simulator script.
 # Uses Xcode.app (the iOS 27.2 SDK) unless DEVELOPER_DIR is set; the default xcodebuild on this Mac is a beta with the 27.0 SDK.
 set -euo pipefail
 JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
@@ -125,6 +128,12 @@ if [ "${1:-}" = "--print-device" ]; then
   echo "udid:    $ITER_IOS_UDID"
   exit 0
 fi
+
+# One simulator at a time (the lane's rule): another device that is up, or on its way up, stops the run here, before the package tests, the
+# boot or the build, with exit 2. This script shuts nothing down; the device it leaves booted is its own, and the caller shuts it down
+# (`xcrun simctl shutdown all`) before the next simulator script.
+. "$ROOT/scripts/rig-sim.sh"
+rig_one_device_guard "$ITER_IOS_UDID" || exit $?
 
 if [ -z "${ITER_IOS_SKIP_PACKAGE:-}" ]; then
   echo "== Packages/Iter (swift test)"
