@@ -116,7 +116,7 @@ import AppKit
         h.session.tripOpened()
         h.run()
         h.session.framingSettleInterval = .milliseconds(150)
-        base.expectFramed(h, h.pictures(h.isStop), "\(c.name): the trip, before the resize")
+        base.expectFramed(h, h.pictures(h.isStop), "\(c.name): the trip, before the resize", fit: h.fitInForce)
         return h
     }
 
@@ -131,7 +131,9 @@ import AppKit
             print("camera-resize: \(c.name): settles \(s.cameraSettles), last byUser \(s.lastSettleWasByUser), commands \(commands) -> \(s.commandsRun)")
             #expect(!s.lastSettleWasByUser, "\(c.name): nothing but the size changed, and the map reported the user's move")
             #expect(s.commandsRun == commands + 1, "\(c.name): the framing is applied again, once, to the new size")
-            base.expectFramed(h, h.pictures(h.isStop), "\(c.name): the trip, after the resize")
+            // `fit:` lets the slack stand where the next zoom bucket would not fit: a turned phone's framing area is 75 pt high, and the
+            // whole trip is one capsule that the next bucket up would not fit (seen on iOS 26.5: 35 pt of slack).
+            base.expectFramed(h, h.pictures(h.isStop), "\(c.name): the trip, after the resize", fit: h.fitInForce)
         }
     }
 
@@ -197,5 +199,13 @@ import AppKit
             #expect(s.lastSettleWasByUser, "\(c.name): the user moved the map while its size changed")
             #expect(!h.session.isFollowingGo, "\(c.name): and Go stops following")
         }
+    }
+}
+
+extension CameraFramingHostTests.Host {
+    /// The fit the session last sent, for `expectFramed`'s next-bucket test.
+    var fitInForce: CameraFit? {
+        if case .fit(let fit)? = session.command?.action { return fit }
+        return nil
     }
 }
