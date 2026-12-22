@@ -50,30 +50,35 @@ struct ProgrammaticMoveTracker: Equatable {
 /// last settle was not a gesture, whatever else changed, and one that moved any of them is the user's, even if it lands in the same turn
 /// as a change of size.
 ///
-/// The size itself is not read: MapKit reports the region change from inside the view's resize, while `bounds` still has the old size
-/// (seen on macOS), so what is read is what MapKit's own projection says now, at screen points that do not depend on `bounds`.
+/// The middle is read two ways, because MapKit reports the region change from inside the resize and what is current at that moment
+/// differs by platform (measured: on macOS `bounds` still has the old size, so the middle of the view reads wrong, and
+/// `centerCoordinate`, the middle of the visible area, is right; on iOS a turned phone's safe area changes with the size, so
+/// `centerCoordinate` moves and the middle of the view does not). Either one where it was is the same camera: a pan moves both.
 struct SettledCamera: Equatable {
-    /// The map point at the middle of the view (`MKMapView.centerCoordinate`).
-    var middle: CGPoint
+    /// The map point at the middle of the view (`bounds`).
+    var viewMiddle: CGPoint
+    /// The map point at the middle of the visible area (`MKMapView.centerCoordinate`).
+    var areaMiddle: CGPoint
     /// Points of the view for one map point, along the view's own x axis.
     var pointsPerMapPoint: Double
     var heading: Double
     var pitch: Double
 
-    /// How far the middle may have moved, in points, for the camera to be the same: float noise, not a drag.
+    /// How far a middle may have moved, in points, for the camera to be the same: float noise, not a drag.
     static let middleTolerance = 1.0
     /// How far the scale may differ, as a fraction: float noise, not a pinch.
     static let scaleTolerance = 1e-3
     /// Degrees of heading or pitch: noise, not a rotation or a tilt.
     static let angleTolerance = 0.01
 
-    /// Whether `later` is the same camera: the same middle, scale, heading and pitch.
+    /// Whether `later` is the same camera: the same middle (of the view, or of the visible area), scale, heading and pitch.
     func isUnchanged(in later: SettledCamera) -> Bool {
         guard pointsPerMapPoint > 0, later.pointsPerMapPoint > 0 else { return false }
         var turn = abs(heading - later.heading).truncatingRemainder(dividingBy: 360)
         if turn > 180 { turn = 360 - turn }
         guard turn <= Self.angleTolerance, abs(pitch - later.pitch) <= Self.angleTolerance else { return false }
         guard abs(pointsPerMapPoint / later.pointsPerMapPoint - 1) <= Self.scaleTolerance else { return false }
-        return hypot(later.middle.x - middle.x, later.middle.y - middle.y) * later.pointsPerMapPoint <= Self.middleTolerance
+        func moved(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(b.x - a.x, b.y - a.y) * later.pointsPerMapPoint }
+        return moved(viewMiddle, later.viewMiddle) <= Self.middleTolerance || moved(areaMiddle, later.areaMiddle) <= Self.middleTolerance
     }
 }

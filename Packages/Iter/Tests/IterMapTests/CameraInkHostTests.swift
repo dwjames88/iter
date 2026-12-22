@@ -156,7 +156,7 @@ import AppKit
     @Test func anUnselectedPinAndAFullWidthNameHaveNoInset() {
         #expect(render(stop(name: nil, selected: false)).inkInset == 0)
         let full = render(stop(name: String(repeating: "Canyonlands ", count: 12)))
-        #expect(full.inkInset > 3 && full.inkInset < 7, "a name that fills the block leaves only the padding less its halo: \(full.inkInset)")
+        #expect(full.inkInset > 3 && full.inkInset < 12, "a name that fills the block (the ellipsis ends it a little short, by 3 pt on the Mac and 8 on iOS) leaves little: \(full.inkInset)")
         let cluster = PinContent(kind: .cluster(.result, count: 3, bestScore: 58))
         #expect(render(cluster).inkInset == 0)
     }

@@ -87,18 +87,19 @@ import AppKit
             }
             let before = h.controller.statistics, marksBefore = marks()
             let pre = h.controller.settledCamera(), recorded = h.controller.lastSettledCamera
-            let centre = map.centerCoordinate, scale = h.metersPerPoint, area = h.controller.visibleArea()
+            let scale = h.metersPerPoint, area = h.controller.visibleArea()
             Self.resize(h, to: c.new)
             h.spin(0.6)
             let after = h.controller.statistics
-            let now = map.centerCoordinate
-            print("camera-resize: \(c.name): settles \(before.cameraSettles) -> \(after.cameraSettles), last byUser \(after.lastSettleWasByUser), serial \(String(describing: h.session.lastCameraChange?.commandSerial)); commands \(before.commandsRun) -> \(after.commandsRun); centreCoordinate moved \(now.latitude - centre.latitude), \(now.longitude - centre.longitude); metres per point \(scale) -> \(h.metersPerPoint); visible area \(area) -> \(h.controller.visibleArea()); view \(c.size) -> \(map.bounds.size)")
+            print("camera-resize: \(c.name): settles \(before.cameraSettles) -> \(after.cameraSettles), last byUser \(after.lastSettleWasByUser), serial \(String(describing: h.session.lastCameraChange?.commandSerial)); commands \(before.commandsRun) -> \(after.commandsRun); metres per point \(scale) -> \(h.metersPerPoint); visible area \(area) -> \(h.controller.visibleArea()); view \(c.size) -> \(map.bounds.size)")
             #expect(after.cameraSettles > before.cameraSettles, "\(c.name): MapKit reports a settle when only the size changed")
             #expect(!after.lastSettleWasByUser, "\(c.name): and it is not the user's")
-            #expect(abs(now.latitude - centre.latitude) < 1e-6 && abs(now.longitude - centre.longitude) < 1e-6, "\(c.name): MapKit keeps the middle of the view")
             let post = h.controller.settledCamera(), recordedAfter = h.controller.lastSettledCamera
             #expect(pre.flatMap { a in post.map { a.isUnchanged(in: $0) } } == true, "\(c.name): and the zoom")
             print("camera-resize:   settled camera before \(String(describing: pre)); recorded \(String(describing: recorded)); after \(String(describing: post)); recorded after \(String(describing: recordedAfter)); unchanged: \(String(describing: pre.flatMap { a in post.map { a.isUnchanged(in: $0) } }))")
+            let middleBefore = marksBefore[1].1, middleAfter = marks()[1].1
+            #expect(abs(middleAfter.latitude - middleBefore.latitude) < 1e-6 && abs(middleAfter.longitude - middleBefore.longitude) < 1e-6,
+                    "\(c.name): MapKit keeps the coordinate at the middle of the view")
             for ((name, a), (_, b)) in zip(marksBefore, marks()) {
                 print("camera-resize:   \(name) of the view: \(a.latitude), \(a.longitude) -> \(b.latitude), \(b.longitude)")
             }
