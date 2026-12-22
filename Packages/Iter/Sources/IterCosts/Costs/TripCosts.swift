@@ -46,8 +46,11 @@ private func sum(_ values: [Int?], from start: Int?) -> Int? {
     values.reduce(start) { total, value in total.flatMap { running in value.map { running + $0 } } }
 }
 
+/// 1 mile is 1,609.344 m exactly: 1,609,344 mm. Every mile in the core comes from meters through it.
+let millimetersPerMile = 1_609_344
+
 /// Hundredths of a positive, finite figure (the web's `Math.round(x * 100)`); nil for anything else, which counts as unknown.
-private func positiveHundredths(_ value: Double?) -> Int? {
+func positiveHundredths(_ value: Double?) -> Int? {
     guard let value, value > 0, value <= 10_000, let hundredths = Int(exactly: (value * 100).rounded()), hundredths > 0 else { return nil }
     return hundredths
 }
@@ -58,7 +61,7 @@ private func plausible(_ milli: Int?) -> Int? {
 }
 
 /// How far the vehicle goes on a unit of energy, and what the trip pays for it (SPEC §5.3 `fuelModel`).
-private struct Energy {
+struct Energy {
     let unit: EnergyUnit?
     /// Miles per gallon, or kWh per 100 miles, times 100; nil when unknown.
     let hundredths: Int?
@@ -93,7 +96,7 @@ private struct Energy {
         guard leg.hasResult else { return LegCosts(tenthsOfMiles: nil, energyTenths: nil, fuelCents: nil, priceMilli: nil, tenthsOfKilometers: nil) }
         // 1 mile = 1609.344 m exactly, so meters × 10 / 1609.344 is meters × 10000 / 1609344. This is where a distance becomes tenths
         // of a mile; the gallons and cents below are computed from that rounded figure (RP21). Tenths of a kilometer are meters / 100.
-        let miles10 = roundDiv(leg.distanceMeters * 10_000, 1_609_344)
+        let miles10 = roundDiv(leg.distanceMeters * 10_000, millimetersPerMile)
         let energy10: Int? = hundredths.map { unit == .gallons ? roundDiv(miles10 * 100, $0) : roundDiv(miles10 * $0, 10_000) }
         // Only a leg with no price of its own takes the trip's; one with an out-of-range price has no price at all.
         let price = unit == .gallons ? (leg.priceMilli == nil ? priceMilli : plausible(leg.priceMilli)) : priceMilli
