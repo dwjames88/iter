@@ -137,7 +137,7 @@ extension CostsViewTests {
             (GarageSamples.priusPrime, [.city, .highway, .combined, .kWhPer100Miles, .rangeMiles, .tankGallons]),
         ]
         for (entry, fields) in cases {
-            let probe = try await CostsSnapshot.frames(VehicleFormContent(form: GarageSamples.form(entry), onDelete: {}), width: 440)
+            let probe = try await CostsSnapshot.frames(VehicleFormContent(form: GarageSamples.form(entry), onDelete: {}), width: 440, height: 1200)
             let shown = Field.allCases.filter { probe.frame("form.row.\($0)") != nil }
             #expect(shown == fields, "\(entry.model): \(shown)")
         }
@@ -145,7 +145,7 @@ extension CostsViewTests {
 
     /// The refusal sits in its field's own row, under the field; a figure it takes says nothing.
     @Test func aRefusalIsInItsFieldsRow() async throws {
-        let probe = try await CostsSnapshot.frames(VehicleFormContent(form: GarageSamples.refused(), onDelete: {}), width: 440)
+        let probe = try await CostsSnapshot.frames(VehicleFormContent(form: GarageSamples.refused(), onDelete: {}), width: 440, height: 1200)
         for field in [Field.combined, .tankGallons] {
             let row = try #require(probe.frame("form.row.\(field)")), message = try #require(probe.frame("form.message.\(field)"))
             let entry = try #require(probe.frame("form.entry.\(field)"))

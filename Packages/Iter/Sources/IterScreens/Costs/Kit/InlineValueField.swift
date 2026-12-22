@@ -24,24 +24,38 @@ struct InlineValueField: View {
     /// The caller's focus, to focus the field from outside ("Add Price" on a drive row focuses the Costs bar's Your price). nil: the field keeps
     /// its own. Select-all on focus, the commit on losing it, the ring and the iOS Done follow whichever is in use.
     var focus: FocusState<Bool>.Binding?
+    /// What the field still needs, before anything was refused ("Enter mpg from 1.0 to 200.0" when Custom has just been chosen with no
+    /// figure): the same place as a refusal, in the prompt's look (secondary text, no symbol, not announced). A refusal replaces it.
+    var guidance: String?
 
     @State private var draft = Draft()
     @State private var selection: TextSelection?
+    /// The focus caption on show: follows focus inside `withAnimation`, so the row below moves with the kit's animation (none under
+    /// Reduce Motion) rather than jumping.
+    @State private var captionShown = false
     @FocusState private var ownFocus: Bool
     @Environment(\.rendersFieldsAsText) private var rendersAsText
     @Environment(\.iterShowsFocusRing) private var showsFocusRing
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.iterContrast) private var contrast
 
     init(_ value: PriceFieldValue, onCommit: @escaping (String) -> Void, onUseAverages: (() -> Void)? = nil, errorMessage: String? = nil,
-         onUseSuggestion: (() -> Void)? = nil, focus: FocusState<Bool>.Binding? = nil) {
+         onUseSuggestion: (() -> Void)? = nil, focus: FocusState<Bool>.Binding? = nil, guidance: String? = nil) {
         self.value = value
         self.onCommit = onCommit
         self.onUseAverages = onUseAverages
         self.errorMessage = errorMessage
         self.onUseSuggestion = onUseSuggestion
         self.focus = focus
+        self.guidance = guidance
     }
+
+    /// What an entry would replace ("Replaces the regional average on 4 legs", `PriceFieldValue.focusCaption`), under the field while it has
+    /// focus, from the moment it takes it, before anything is typed; never at rest (DESIGN R13-3). Nothing is reserved: the field's block
+    /// grows downward by it on focus, wrapped to the entry row's own width so the field never widens or moves; only what
+    /// lies under the field's row moves down. While focused it is also the field's spoken hint.
+    static func focusCaption(_ value: PriceFieldValue, focused: Bool) -> String? { focused ? value.focusCaption : nil }
 
     private var focusBinding: FocusState<Bool>.Binding { focus ?? $ownFocus }
     private var isFocused: Bool { focusBinding.wrappedValue }
@@ -76,16 +90,27 @@ struct InlineValueField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IterSpace.xs) {
             // One entry, so one field and one focus; the button goes beside it where the row has the room, else under it.
-            BesideOrUnder(spacing: IterSpace.sm) {
-                entry
-                useAverages
+            AtRowWidth(spacing: IterSpace.xs) {
+                BesideOrUnder(spacing: IterSpace.sm) {
+                    entry
+                    useAverages
+                }
+                if let caption = Self.focusCaption(value, focused: captionShown || showsFocusRing) {
+                    // Hidden from VoiceOver: while focused it is the field's hint, so it is said once.
+                    note(caption).accessibilityHidden(true).iterProbe("field.focusCaption")
+                }
             }
             // The refusal sits right under the field it is about, above any note.
-            if let errorMessage { StatusLabel(role: .warning, title: errorMessage).iterProbe("field.error") }
+            if let errorMessage {
+                StatusLabel(role: .warning, title: errorMessage).iterProbe("field.error")
+            } else if let guidance {
+                note(guidance).iterProbe("field.guidance")
+            }
             notes
         }
         .onChange(of: value.text) { draft.cancel() }
         .onChange(of: isFocused) { _, focused in
+            withAnimation(reduceMotion ? nil : .snappy) { captionShown = focused }
             guard focused else { return send() }
             let text = draft.text(shown: shown)
             selection = TextSelection(range: text.startIndex..<text.endIndex)
@@ -93,6 +118,7 @@ struct InlineValueField: View {
         .onChange(of: errorMessage) { _, message in
             if let message { AccessibilityNotification.Announcement(message).post() }
         }
+        .onAppear { captionShown = isFocused }
         .onDisappear(perform: send)
     }
 
@@ -165,11 +191,12 @@ struct InlineValueField: View {
         .iterProbe("field.box")
     }
 
-    /// The edge: the warning colour when the entry was refused, else the hairline that keeps the field a field on paper and on a module; under
-    /// Increase Contrast the hairline's colour is `text/secondary`'s, which has a higher-contrast value of its own (the separator has none).
+    /// The edge, as every box of the cost screens draws it (`CostsKit.edge`): the warning colour when the entry was refused, else the
+    /// control's edge, a hairline that keeps the field a field on paper and on a module; under Increase Contrast `text/secondary`'s. The
+    /// focus ring is drawn 2 pt outside it and changes nothing here.
     private func outline(_ shape: RoundedRectangle) -> some View {
         let refused = errorMessage != nil
-        return shape.strokeBorder(refused ? IterTone.warning : contrast == .increased ? IterTone.secondary : IterTone.separator,
+        return shape.strokeBorder(CostsKit.edge(refused: refused, increasedContrast: contrast == .increased),
                                   lineWidth: refused ? IterStroke.regular : IterStroke.hairline)
     }
 
@@ -195,6 +222,7 @@ struct InlineValueField: View {
                 .autocorrectionDisabled()
                 .accessibilityLabel(value.spokenLabel)
                 .accessibilityValue(draft.typed ?? value.spokenValue)
+                .accessibilityHint(Self.focusCaption(value, focused: isFocused) ?? "")
                 #if os(iOS)
                 .keyboardType(.decimalPad)
                 .submitLabel(.done)
@@ -211,9 +239,31 @@ struct InlineValueField: View {
     }
 }
 
-/// The first subview, and the second beside it where the row has the room, else under it.
-private struct BesideOrUnder: Layout {
+/// What every box of the cost screens shares: the kit's field, and any text box a screen draws itself
+/// (the stay's). One constant and one function, so moving to the `control/edge` token is one line for every screen.
+enum CostsKit {
+    /// The edge of a control at rest: `route/inactive`'s values, at least 3:1 on paper and on a module in both appearances (3.64:1 and
+    /// 3.26:1 light, 4.20:1 and 3.66:1 dark). It becomes `IterTone("control/edge")` when that token is on `rebuild`: this line alone.
+    static let controlEdge = IterTone("route/inactive")
+
+    /// A box's edge in each state: the warning colour when its entry was refused, `text/secondary`'s under Increase Contrast (it has a
+    /// higher-contrast value of its own), else `controlEdge`. Never `separator/default`: that is a hairline between contents, never a
+    /// control's only boundary. Stroke it with `IterStroke.regular` when refused, else `IterStroke.hairline`, as the field does.
+    static func edge(refused: Bool, increasedContrast: Bool) -> IterTone {
+        refused ? .warning : increasedContrast ? .secondary : controlEdge
+    }
+}
+
+/// The first subview, and the second beside it where the row has the room, else under it: one instance of each, whatever the width, so
+/// a field inside never exists twice. Beside, the two are aligned on `vertical` (their centres by default), and with `trailing` the second
+/// sits at the row's trailing edge. Under, the second starts at the first's `under` guide where it fits from there (the Costs bar's field
+/// under its source text, frame 15), else at the leading edge; it keeps its own size where it fits, and is proposed the room left only where
+/// it does not (so the kit's own pieces draw exactly as before).
+struct BesideOrUnder: Layout {
     var spacing: CGFloat
+    var trailing = false
+    var vertical: VerticalAlignment = .center
+    var under: HorizontalAlignment = .leading
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrange(width: proposal.width ?? .infinity, subviews).size
@@ -233,14 +283,48 @@ private struct BesideOrUnder: Layout {
             return ([CGRect(origin: .zero, size: first)], first)
         }
         if first.width + spacing + second.width <= width {
-            let height = max(first.height, second.height)
-            return ([CGRect(x: 0, y: (height - first.height) / 2, width: first.width, height: first.height),
-                     CGRect(x: first.width + spacing, y: (height - second.height) / 2, width: second.width, height: second.height)],
-                    CGSize(width: first.width + spacing + second.width, height: height))
+            let a = entry.dimensions(in: ProposedViewSize(first))[vertical], b = subviews[1].dimensions(in: ProposedViewSize(second))[vertical]
+            let top = max(a, b), height = top + max(first.height - a, second.height - b)
+            let rowWidth = trailing && width.isFinite ? width : first.width + spacing + second.width
+            return ([CGRect(x: 0, y: top - a, width: first.width, height: first.height),
+                     CGRect(x: rowWidth - second.width, y: top - b, width: second.width, height: second.height)],
+                    CGSize(width: rowWidth, height: height))
         }
+        let guide = entry.dimensions(in: ProposedViewSize(first))[under] - subviews[1].dimensions(in: ProposedViewSize(second))[under]
+        let x = guide > 0 && guide + second.width <= width ? guide : 0
+        let below = second.width <= width - x ? second : subviews[1].sizeThatFits(ProposedViewSize(width: width - x, height: nil))
         let y = first.height + spacing
-        return ([CGRect(origin: .zero, size: first), CGRect(x: 0, y: y, width: second.width, height: second.height)],
-                CGSize(width: max(first.width, second.width), height: y + second.height))
+        return ([CGRect(origin: .zero, size: first), CGRect(x: x, y: y, width: below.width, height: below.height)],
+                CGSize(width: max(first.width, x + below.width), height: y + below.height))
+    }
+}
+
+/// The entry row, and under it lines no wider than the row: a line wraps to the row's width and never widens the block, so whatever
+/// holds the field (the Costs bar's beside-or-under line) sees the same width with the focus caption as without it.
+/// With the row alone it is the row, exactly.
+private struct AtRowWidth: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(proposal, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, arrange(proposal, subviews).frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func arrange(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
+        guard let row = subviews.first else { return ([], .zero) }
+        let size = row.sizeThatFits(proposal)
+        var frames = [CGRect(origin: .zero, size: size)], bottom = size.height
+        for line in subviews.dropFirst() {
+            let height = line.sizeThatFits(ProposedViewSize(width: size.width, height: nil)).height
+            frames.append(CGRect(x: 0, y: bottom + spacing, width: size.width, height: height))
+            bottom += spacing + height
+        }
+        return (frames, CGSize(width: size.width, height: bottom))
     }
 }
 
