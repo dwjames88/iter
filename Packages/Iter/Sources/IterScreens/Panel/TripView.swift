@@ -99,7 +99,45 @@ public struct TripView: View {
                 HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
                 VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
             }
-            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "header.")
+            HeaderPairs(facts: facts).environment(\.iterProbePrefix, "header.")
+        }
+    }
+
+    /// The header's four pairs (DESIGN 546): one row of four equal columns when every value (and label) fits a column on one line, else two rows of
+    /// two; a value is never wrapped, shortened or shrunk. From `accessibility1` the kit stacks the pairs as it always has. The fit is asked of
+    /// the layout, not guessed: the first form carries a row of four columns, hidden, each as wide as the widest text of the header, and
+    /// `ViewThatFits` takes it only when that row fits the width.
+    private struct HeaderPairs: View {
+        let facts: [FactPairs.Fact]
+        @Environment(\.dynamicTypeSize) private var typeSize
+
+        var body: some View {
+            if typeSize >= .accessibility1 {
+                FactPairs(facts, columns: 4)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ZStack(alignment: .topLeading) {
+                        columnsOfTheWidestText
+                        FactPairs(facts, columns: 4)
+                    }
+                    FactPairs(facts, columns: 2)
+                }
+            }
+        }
+
+        /// What four equal columns need: the kit's value and label fonts, on one line, in each of the four.
+        private var columnsOfTheWidestText: some View {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(0..<4, id: \.self) { _ in
+                    ZStack(alignment: .leading) {
+                        ForEach(facts) { fact in
+                            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).fixedSize()
+                            Text(fact.label).font(IterFont.caption).fixedSize()
+                        }
+                    }
+                }
+            }
+            .hidden()
         }
     }
 
