@@ -45,7 +45,6 @@ public struct Shell2Map: View {
     private func keepLayersCurrent() async {
         let session = shell.session, models = shell.models, navigator = shell.navigator, locale = locale
         session.firstLaunch(storedRegion: nil, userLocation: models.container.location.current)
-        var framedSearch: Int?
         let layers = Observations {
             ModelLayers.layers(find: models.find, library: models.library, trip: shell.openTrip,
                                go: navigator.root == .go ? models.goSnapshot : nil, symbol: { LightText.symbol($0) },
@@ -55,6 +54,14 @@ public struct Shell2Map: View {
             let old = session.layers
             guard new != old else { continue }
             session.layers = new
+            // Results are framed when they are the news of the change. While Go runs, as it ends, or as a trip opens in the same change they
+            // are only noted: data arriving never moves the map (3.6), so a search made during Go is not framed when Go ends. Which search
+            // was framed is the session's to know (`MapSession.searchSubmitted(search:)`); the shell only says which one these belong to.
+            let tripOpening = new.trip != nil && new.trip?.tripID != old.trip?.tripID
+            if !new.results.isEmpty {
+                let search = models.find.searchIdentity
+                if new.go == nil, old.go == nil, !tripOpening { session.searchSubmitted(search: search) } else { session.searchNoted(search: search) }
+            }
             if let go = new.go, let stop = new.trip?.stops.first {
                 guard old.go == nil else { continue }
                 session.select(.stop(tripID: stop.tripID, stopID: stop.stopID), from: .panel)
@@ -63,17 +70,8 @@ public struct Shell2Map: View {
             } else if old.go != nil {
                 session.goEnded()
                 session.clearSelection()
-            } else if let trip = new.trip, trip.tripID != old.trip?.tripID {
+            } else if tripOpening {
                 session.tripOpened()
-            } else if !new.results.isEmpty {
-                // A search is framed once, whatever its results contain: the session is told which search these belong to, so another
-                // query is framed after a gesture even when its results hold the last ones, and the same query's results arriving one
-                // at a time (or again) are one framing (MAP-PERF.md, "the search's identity").
-                let search = models.find.searchIdentity
-                if search != framedSearch || Set(new.results.map(\.placeID)) != Set(old.results.map(\.placeID)) {
-                    framedSearch = search
-                    session.searchSubmitted(search: search)
-                }
             }
         }
     }

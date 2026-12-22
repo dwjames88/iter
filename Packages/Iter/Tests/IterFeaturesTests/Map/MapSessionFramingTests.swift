@@ -57,7 +57,7 @@ import Testing
         s.framingSettleInterval = .milliseconds(20)
         let a = at(100, 200), b = at(200, 300)   // both inside the framing area already
         s.layers.results = [result(a), result(b, rank: 2)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command?.reason == .searchSubmitted)
         guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
@@ -106,7 +106,7 @@ import Testing
 
     func arrive(_ s: MapSession, _ c: Coordinate) {
         s.layers.results.append(result(c, rank: s.layers.results.count + 1))
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
     }
 
     func framedPictures(_ command: CameraCommand?) -> [Coordinate] {
@@ -158,7 +158,7 @@ import Testing
         arrive(s, at(200, 300))
         await s.framingSettled()
         let framed = try #require(s.command)
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command == framed)
     }
@@ -197,14 +197,14 @@ import Testing
         // Another search: results that do not hold the ones framed.
         let d = at(150, 150), e = at(60, 400)
         s.layers.results = [result(d), result(e, rank: 2)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command?.serial == first.serial + 1 && framedPictures(s.command) == [d, e])
         // A filter that narrowed the results: a subset is not a late result either.
         let second = try #require(s.command)
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
         s.layers.results = [result(d)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command?.serial == second.serial + 1 && framedPictures(s.command) == [d])
     }
@@ -218,12 +218,12 @@ import Testing
         let first = try #require(s.command)
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: true))
         s.layers.results = []
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command == first, "nothing to frame")
         // Nothing is remembered now, so results that contain the old ones are a search of their own.
         s.layers.results = [result(a), result(b, rank: 2), result(at(250, 100), rank: 3)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command?.serial == first.serial + 1 && framedPictures(s.command).count == 3)
     }
@@ -231,7 +231,7 @@ import Testing
     @Test func aSearchWhoseResultsAreAlreadyInsideTheFramingAreaStillAsksForTheFit() async throws {
         let s = searching(settle: .milliseconds(20))
         s.layers.results = [result(at(150, 250)), result(at(170, 270), rank: 2)]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         guard case .fit(let fit)? = s.command?.action else { Issue.record("expected a fit"); return }
         #expect(!fit.onlyIfNeeded)
@@ -248,7 +248,7 @@ import Testing
         let tripFit = try #require(s.command)
         #expect(tripFit.reason == .tripOpened)
         s.layers.results = [result(at(300, 300))]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         #expect(s.command?.reason == .searchSubmitted && s.command?.serial == tripFit.serial + 1)
     }
@@ -373,7 +373,7 @@ import Testing
     @Test func aNewFramingReplacesTheOldOne() async throws {
         let s = framed()
         s.layers.results = [result(at(100, 200))]
-        s.searchSubmitted()
+        s.searchSubmitted(search: 1)
         await s.framingSettled()
         let search = try #require(s.command)
         s.setInsets(inset(bottom: 400))

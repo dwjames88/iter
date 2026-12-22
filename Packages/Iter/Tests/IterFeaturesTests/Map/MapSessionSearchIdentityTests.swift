@@ -157,4 +157,25 @@ import Testing
         let command = try #require(s.command)
         #expect(command.reason == .searchSubmitted && Set(pictures(command)) == Set([a, b]), "the held framing wins over the older first camera")
     }
+
+    // MARK: Results noted, not framed (Go running or ended, a trip opening: data arriving never moves the map)
+
+    @Test func resultsNotedWhileGoRunsAreNotFramedWhenTheSameSearchChangesAfterwards() async throws {
+        let s = searching()
+        let a = at(100, 200), b = at(200, 300)
+        s.layers.results = [a, b].enumerated().map { ResultPin(placeID: UUID(), coordinate: $1, name: "P", rank: $0 + 1, score: 50, window: .goldenEvening) }
+        s.searchNoted(search: 4)           // the search was made while Go ran: nothing is framed
+        await s.framingSettled()
+        #expect(s.command == nil)
+        s.searchSubmitted(search: 4)       // Go ended; a score arrives: the same search, the same results
+        await s.framingSettled()
+        #expect(s.command == nil, "a search made during Go is not framed when Go ends, nor by the first score after")
+        let c = at(250, 100)
+        deliver(s, [a, b, c], search: 4)   // a late result of the same search
+        await s.framingSettled()
+        #expect(s.command == nil)
+        deliver(s, [a, b], search: 5)      // another search is framed
+        await s.framingSettled()
+        #expect(s.command?.reason == .searchSubmitted)
+    }
 }

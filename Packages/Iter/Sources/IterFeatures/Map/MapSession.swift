@@ -77,6 +77,11 @@ public final class MapSession {
     /// search they belonged to.
     @ObservationIgnored private var framedResults: Set<Coordinate> = []
     @ObservationIgnored private var framedSearch: Int?
+    /// The serial the next command had when the results framing was asked for: a command held from before that is older than the
+    /// framing, and releasing it does not end it (`releaseHeldCommands`).
+    @ObservationIgnored private var framingAskedAt = 0
+    /// Rule 1 runs once per window: set by the first `firstLaunch`, whether it sent a camera, held one or had none to send.
+    @ObservationIgnored private var firstLaunchClaimed = false
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     /// Commands sent before the map could run them, the latest of each reason.
     @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
@@ -220,6 +225,20 @@ public final class MapSession {
         }
     }
 
+    /// Whether this is the window's first `firstLaunch` (the one that may set the first camera); every later call is not.
+    func claimFirstLaunch() -> Bool {
+        defer { firstLaunchClaimed = true }
+        return !firstLaunchClaimed
+    }
+
+    /// The results on screen belong to `search`, and are not framed: Go is running or has just ended, or a trip opened in the same change.
+    /// Data arriving never moves the map (3.6), so the search is only remembered as seen: its next change frames nothing it has not framed.
+    func noteResults(_ pictures: [Coordinate], search: Int) {
+        guard !pictures.isEmpty else { return }
+        framedSearch = search
+        framedResults = Set(pictures)
+    }
+
     /// Rule 2: asks for the framing of these results, which belong to `search`. It is sent when the settle is over (`settleThenReframe`), so
     /// results that arrive one at a time, each with its call, give one move that frames them all. What a call does depends on whether the
     /// search is the one last framed, and on whether a results framing holds (the camera is where it put it, or is about to be):
@@ -241,6 +260,7 @@ public final class MapSession {
         if holds ? results == framedResults : !another && !framedResults.isEmpty && results.isSuperset(of: framedResults) { return }
         framedResults = results
         framed = (.searchSubmitted, .fit(CameraFit(pictures: pictures)))
+        framingAskedAt = nextSerial
         settleThenReframe()
     }
 
@@ -323,7 +343,13 @@ public final class MapSession {
         let batch = ready.filter { $0.serial >= lastWhole }
         command = batch.last
         releasedCommands = batch
-        framed = batch.last.flatMap { $0.isFit ? ($0.reason, $0.action) : nil }
+        if let last = batch.last, !last.isFit, last.serial < framingAskedAt, framed?.reason == .searchSubmitted {
+            // The map became ready while a results framing waited out its settle (the launch with a query: the first camera was asked for
+            // first and held, the results came in before the map had a size). The held camera is older than the framing: it runs, and the
+            // framing, which is still to be sent, follows it and is not ended by it.
+        } else {
+            framed = batch.last.flatMap { $0.isFit ? ($0.reason, $0.action) : nil }
+        }
     }
 
     var projection: MapProjection? {
