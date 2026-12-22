@@ -31,35 +31,41 @@ DEVICE="${ITER_IOS_DEVICE:-Iter Rebuild}"
 # ios_verdict LOG [RUNNER_STATUS]: the whole decision on one xctest log. Prints one line, returns 0 for PASS and 1 for FAIL.
 # A pass is never inferred from the absence of an error line: it needs a summary line, a test count above zero, and no failure.
 ios_verdict() {
-  local log="$1" rc="${2:-0}" why=() swt_line swt_n=0 swt_runs=0 swt_failed_runs xc_line xc_n=0 xc_f=0 marks issues xc_start xc_end sig
+  local log="$1" rc="${2:-0}" why=() swt_line swt_n=0 swt_runs swt_failed_runs xc_line xc_n=0 xc_f=0 marks issues xc_start xc_end sig keep
   if [ ! -s "$log" ]; then echo "test-ios: FAIL, the log is missing or empty ($log)"; return 1; fi
+  # One byte-wise pass keeps the few lines that matter. A normal log is under 100 KB; a hung run leaves gigabytes of "AttributeGraph:
+  # cycle" lines (19 GB seen), so a log over 20 MB is read at its first and last 5 MB only: the run's closing lines are at the end.
+  keep="$(mktemp "${TMPDIR:-/tmp}/test-ios-verdict.XXXXXX")"
+  if [ "$(wc -c < "$log" | tr -d ' ')" -le 20000000 ]; then cat "$log"; else head -c 5000000 "$log"; tail -c 5000000 "$log"; fi \
+    | LC_ALL=C grep -aE "^Child process terminated with signal|Test run with [0-9]+ tests? in |^◇ Test run started|^✘|recorded an issue|Executed [0-9]+ tests?, with|^Test Suite '(All|Selected) tests' " > "$keep" || true
   case "$rc" in
     0) ;;
     124) why+=("the runner hit its 900 s timeout and was killed") ;;
     *) if [ "$rc" -gt 128 ] 2>/dev/null; then why+=("the runner died on signal $((rc - 128)) (status $rc)"); else why+=("the runner exited with status $rc"); fi ;;
   esac
-  sig="$(grep -m1 "^Child process terminated with signal" "$log" || true)"; [ -n "$sig" ] && why+=("the log says: $sig")
+  sig="$(grep -m1 "^Child process terminated with signal" "$keep" || true)"; [ -n "$sig" ] && why+=("the log says: $sig")
   # Swift Testing: its own run line, "✔ Test run with 99 tests in 17 suites passed after ..." or "✘ ... failed after ... with 2 issues."
-  swt_line="$(grep -E "Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)" "$log" | tail -1 || true)"
-  swt_runs="$(grep -cE "Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)" "$log" || true)"
-  swt_failed_runs="$(grep -cE "Test run with [0-9]+ tests? in [0-9]+ suites? failed" "$log" || true)"
+  swt_line="$(grep -E "Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)" "$keep" | tail -1 || true)"
+  swt_runs="$(grep -cE "Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed)" "$keep" || true)"
+  swt_failed_runs="$(grep -cE "Test run with [0-9]+ tests? in [0-9]+ suites? failed" "$keep" || true)"
   [ -n "$swt_line" ] && swt_n="$(printf '%s' "$swt_line" | sed -E 's/.*Test run with ([0-9]+) tests?.*/\1/')"
   if [ "$swt_failed_runs" -gt 0 ]; then why+=("Swift Testing reports a failed run: ${swt_line:0:110}"); fi
-  if grep -q "^◇ Test run started" "$log" && [ "$swt_runs" -eq 0 ]; then why+=("Swift Testing started a run and never summarised it (killed, crashed or hung)"); fi
-  marks="$(grep -c "^✘" "$log" || true)"; issues="$(grep -c "recorded an issue" "$log" || true)"
+  if grep -q "^◇ Test run started" "$keep" && [ "$swt_runs" -eq 0 ]; then why+=("Swift Testing started a run and never summarised it (killed, crashed or hung)"); fi
+  marks="$(grep -c "^✘" "$keep" || true)"; issues="$(grep -c "recorded an issue" "$keep" || true)"
   [ "$marks" -gt 0 ] && why+=("$marks log lines start with ✘")
   [ "$issues" -gt 0 ] && why+=("$issues tests recorded an issue")
   # XCTest: the last "Executed N tests, with M failures" line is the bundle's total, if the run's closing line is there.
-  xc_line="$(grep -E "Executed [0-9]+ tests?, with [0-9]+ failures?" "$log" | tail -1 || true)"
+  xc_line="$(grep -E "Executed [0-9]+ tests?, with [0-9]+ failures?" "$keep" | tail -1 || true)"
   if [ -n "$xc_line" ]; then
     xc_n="$(printf '%s' "$xc_line" | sed -E 's/.*Executed ([0-9]+) tests?, with ([0-9]+) failures?.*/\1/')"
     xc_f="$(printf '%s' "$xc_line" | sed -E 's/.*Executed ([0-9]+) tests?, with ([0-9]+) failures?.*/\2/')"
   fi
   [ "$xc_f" -gt 0 ] && why+=("XCTest reports $xc_f failures")
-  xc_start="$(grep -cE "^Test Suite '(All|Selected) tests' started" "$log" || true)"; xc_end="$(grep -cE "^Test Suite '(All|Selected) tests' (passed|failed) at" "$log" || true)"
+  xc_start="$(grep -cE "^Test Suite '(All|Selected) tests' started" "$keep" || true)"; xc_end="$(grep -cE "^Test Suite '(All|Selected) tests' (passed|failed) at" "$keep" || true)"
   [ "$xc_start" -gt "$xc_end" ] && why+=("XCTest started its run and never finished it")
   if [ -z "$swt_line" ] && [ -z "$xc_line" ]; then why+=("no summary line of either framework in the log")
   elif [ $((swt_n + xc_n)) -eq 0 ]; then why+=("no test ran (0 Swift Testing tests, 0 XCTest tests)"); fi
+  rm -f "$keep"
   if [ "${#why[@]}" -eq 0 ]; then echo "test-ios: PASS, $swt_n Swift Testing tests, $xc_n XCTest tests"; return 0; fi
   local msg="" w; for w in "${why[@]}"; do msg="${msg:+$msg; }$w"; done
   echo "test-ios: FAIL, $msg (Swift Testing $swt_n tests, XCTest $xc_n tests; log: $log)"
