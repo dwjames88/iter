@@ -38,6 +38,8 @@ public final class TripCostsModel {
     private(set) var bookedNights: [BookedNight?] = []
 
     @ObservationIgnored let store: any CostsStoring
+    /// The window's: every write this model makes is undone there (`CostsStoring`). A host may set it when its window's arrives.
+    @ObservationIgnored public weak var undoManager: UndoManager?
     @ObservationIgnored let regional: RegionalPrices
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let timeZone: TimeZone
@@ -58,11 +60,12 @@ public final class TripCostsModel {
     private static let log = Logger(subsystem: "com.dwjames.iter", category: "costs")
 
     /// - `timeZone`: the device's; a typed price's date is read in it. `locale` formats every figure; `unit` is the region's distance unit
-    ///   with Settings' override applied by the caller.
+    ///   with Settings' override applied by the caller. `undoManager`: the window's; nil writes without undo (previews, tests).
     public init(tripID: UUID, store: any CostsStoring, regional: RegionalPrices, now: @escaping @Sendable () -> Date,
-                timeZone: TimeZone, locale: Locale, unit: DistanceUnit) {
+                timeZone: TimeZone, locale: Locale, unit: DistanceUnit, undoManager: UndoManager? = nil) {
         self.tripID = tripID
         self.store = store
+        self.undoManager = undoManager
         self.regional = regional
         self.now = now
         self.timeZone = timeZone
@@ -176,7 +179,7 @@ public final class TripCostsModel {
     func write(actionName: String, _ change: (inout TripCostFields) -> Void) {
         var fields = store.tripCosts(tripID)
         change(&fields)
-        store.setTripCosts(fields, for: tripID, actionName: actionName)
+        store.setTripCosts(fields, for: tripID, actionName: actionName, undoManager: undoManager)
         recompute()
     }
 
@@ -506,13 +509,14 @@ extension CostsWords {
 
 extension AppContainer {
     /// The trip's cost model on this container's clock; nil with no costs store, which is no cost screen (a live container has none until
-    /// TC7, A20). `regional` is the caller's: the sample's seeded week (H10), or E2's provider in wave 2R. The state table is read once
-    /// here, off the main actor, so the first recompute does not parse it (brief I4).
+    /// its saved store arrives). `regional` is the caller's: the sample's seeded week, or the live provider. The state table is read once
+    /// here, off the main actor, so the first recompute does not parse it. `undoManager`: the window's that shows the model; the store is
+    /// the container's one.
     public func makeTripCostsModel(tripID: UUID, store: (any CostsStoring)?, regional: RegionalPrices, timeZone: TimeZone = .current,
-                                   locale: Locale = .current) -> TripCostsModel? {
+                                   locale: Locale = .current, undoManager: UndoManager?) -> TripCostsModel? {
         guard let store else { return nil }
         Task.detached(priority: .utility) { _ = try? StateOutlines.stateCode(latitude: 0, longitude: 0) }
         return TripCostsModel(tripID: tripID, store: store, regional: regional, now: now, timeZone: timeZone, locale: locale,
-                              unit: DistanceUnit(locale: locale))
+                              unit: DistanceUnit(locale: locale), undoManager: undoManager)
     }
 }

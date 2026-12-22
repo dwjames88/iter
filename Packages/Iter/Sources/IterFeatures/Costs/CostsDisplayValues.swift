@@ -333,27 +333,38 @@ public struct GarageRowValue: Hashable, Sendable, Identifiable {
     /// "32 mpg combined · 28 city · 39 highway · Regular", or "25.5 kWh/100 mi · 272 mi range".
     public var detail: String
     public var isDefault: Bool
+    /// The row read as one element (DESIGN 9): "2023 Toyota Camry LE/SE, 32 miles per gallon combined, 28 city, 39 highway, Regular,
+    /// Default vehicle". `GarageModel.row(_:locale:)` builds it with the rest.
+    public var spoken: String
 
-    public init(id: UUID, title: String, detail: String, isDefault: Bool) {
+    public init(id: UUID, title: String, detail: String, isDefault: Bool, spoken: String) {
         self.id = id
         self.title = title
         self.detail = detail
         self.isDefault = isDefault
+        self.spoken = spoken
     }
 }
 
 /// One trim in the vehicle picker (DESIGN 2.14).
-public struct TrimRowValue: Hashable, Sendable {
+public struct TrimRowValue: Hashable, Sendable, Identifiable {
     /// "2.5 L, 4 cyl, Automatic (S8), FWD".
     public var title: String
     /// "28 city · 39 highway · 32 combined · Regular".
     public var detail: String
     public var entry: EPAEntry
+    /// The row read as one element (DESIGN 9: "a picker row reads its level"), units in words: "Trim, 2.5 L, 4 cyl, Automatic (S8), FWD,
+    /// 28 miles per gallon city, 39 highway, 32 combined, Regular". `VehiclePickerModel` builds it with the rest.
+    public var spoken: String
 
-    public init(title: String, detail: String, entry: EPAEntry) {
+    /// The EPA id, never the title: two trims of one model can share a title.
+    public var id: Int { entry.epaID }
+
+    public init(title: String, detail: String, entry: EPAEntry, spoken: String) {
         self.title = title
         self.detail = detail
         self.entry = entry
+        self.spoken = spoken
     }
 }
 
