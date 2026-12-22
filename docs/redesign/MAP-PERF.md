@@ -940,13 +940,20 @@ map draws on a real map (`SearchOverTripHostTests`: no result pin, one stop pin,
 
 The tree is `redesign-camera3` merged with `rebuild` 7122ceaa (the trip-costs team's Charge stop role is in it). Every command `-j 2`.
 
-| Run | Result |
+| Run (tree) | Result |
 |---|---|
-| Mac `swift build -j 2` | Build complete |
-| Mac `swift test -j 2 --filter 'IterMapTests\|IterFeaturesTests\|IterShellTests'` | IterShellTests **9** (2 suites), IterMapTests **242** (28 suites), IterFeaturesTests **795** (76 suites): all passed |
-| iOS 27.2 `scripts/test-ios-package.sh` | IterMapTests **242** (27 suites), IterFeaturesTests **795** (76 suites): passed |
-| iOS 26.5 `scripts/test-ios-package.sh` | IterFeaturesTests **795** passed; IterMapTests **242** passed (see below for the one assertion that was changed) |
-| Mac IterMapTests again, after the last test edit | **242** (28 suites) passed |
+| Mac `swift build -j 2` (3035402f) | Build complete |
+| Mac `swift test -j 2 --filter 'IterMapTests\|IterFeaturesTests\|IterShellTests'` (3035402f) | IterShellTests **9** (2 suites), IterMapTests **242** (28 suites), IterFeaturesTests **795** (76 suites): all passed |
+| iOS 27.2 `scripts/test-ios-package.sh` (3035402f) | IterMapTests **242** (27 suites), IterFeaturesTests **795** (76 suites): passed |
+| iOS 26.5, the same (3035402f) | IterFeaturesTests **795** passed; IterMapTests **242** with **1 issue**, a test's own bound (below), fixed in 7443b2db |
+| Mac `--filter IterMapTests`, iOS 26.5 and iOS 27.2 IterMapTests (7443b2db) | **242** (28 suites on the Mac, 27 on both simulators): passed on all three |
+| Hosted Mac, `scripts/test-mac.sh` (8505fb9d, code as 7443b2db) | **59 passed, 0 failed**; 58 snapshots rendered, none written |
+| Hosted iOS 27.2, `ITER_IOS_SKIP_PACKAGE=1 scripts/test-ios.sh` (8505fb9d) | **99 tests in 17 suites** passed |
+
+The tree is `redesign-camera3` merged with `rebuild` 7122ceaa (the trip-costs team's Charge stop role is in it); the commits after 7443b2db are documents.
+The hosted Mac and iOS apps build with IterCosts linked: `Iter.app/Contents/Resources/Iter_IterCosts.bundle` (Mac, `build/DD-test-mac/Build/Products/Test/`) and
+`Iter.app/Iter_IterCosts.bundle` (iOS, `build/DerivedData-rebuild-ios/` and `build/DerivedData-iOS/`), each with `EPA/` and `Regions/`.
+No hosted number moved: no hosted test pins a fit's width or a selected pin's bitmap, and the two hosted Go tests are untouched.
 
 IterMapTests was 225 before: SettledCameraTests 5, CameraResizeHostTests 5, CameraInkHostTests 2, PinInkTests 4, SearchOverTripHostTests 1 (= 17; the
 Mac's 242 is 225 + 17). IterFeaturesTests was 670 on 681f3dfb: the 6 new layers tests are in the 795 beside the other team's.
@@ -962,7 +969,46 @@ the phone's safe area moves) and one bound on a full-width name (153.75 pt on iO
 high framing area is one capsule that the next zoom bucket does not fit, so `expectFramed` now takes the fit, as `manyTripsAreFramedTightAndInside`
 does. None of the pinned numbers of the existing fit tests changed.
 
-TBD_SHOTS
+### Shots (iPhone 17 Pro, iOS 26.5, `scripts/shot-ios.sh`, `build/camera3/`, not tracked)
+
+Switches: `-IterNow 2026-12-07T18:20:00-07:00 -IterLocation 38.5733,-109.5498 -IterSeedTrip YES -IterShell new -IterClock 12 -IterMapCameraTrace YES`, with
+`-IterPanel go -IterGoSample leaveSoon -IterSheetDetent small` for Go (the simulator's location set as C9 did: `simctl privacy ... grant location`,
+`simctl location ... set 38.5742,-109.5486`), `-IterPanel results -IterFindQuery "viewpoints near Canyonlands" -IterSheetDetent small` and `-IterPanel trip
+-IterSheetDetent small`.
+
+**Go, small sheet: the ink and you against the middle of the framing area** (16 to 330 pt, middle 173; the pixels of the two shots, 3 px to the point):
+
+| | the name "Mesa Arch" (ink) | you (the puck's centre) | middle of the two | off the framing area's middle | with the puck's ring (to 301.0) |
+|---|---|---|---|---|---|
+| before (`build/legs2/k6-go-small.png`, taken on the merge at 4094b81c) | 114.0 to 169.7 pt | 290.7 | 202.3 | **+29.3 pt** | +34.5 |
+| after (`build/camera3/go-small.png`) | 58.0 to 113.7 | 290.7 | 174.3 | **+1.3 pt** | +6.5 |
+
+The fit's own trace says the same: `fit 2 items, 2 buckets from -40, scale 0.000853, room (56, 118, 234 x 483.5) pictures (56, 256.3, 234 x 206.9)`, the
+union running from the ink's left edge (56) to you (290), centred at 173; before it was `scale 0.000619 ... pictures (56, 277.2, 234 x 165.1)` with the left
+edge the bitmap's, 56 pt left of where the ink began. The fit is one zoom bucket finer (scale 0.000853 against 0.000619) because the union is narrower. The 5 to 6 pt
+that remain are the puck's own radius: you are a point to the fit (C9: making you a picture is not built, because nothing is cut). Nothing is cut or under the
+sheet; the leg runs whole from the puck to the stop.
+
+**Results (`results-small.png`) and the trip (`trip-small.png`)** look as they did on `build/legs2/`: two plates 58 and 55, and "1" with a bed and "3-9" with a bed.
+No pin is selected in either, so no fit changed.
+
+**R5-S5 on a screen: not shot.** No launch switch opens a trip and runs a search together (`-IterPanel results` and `-IterPanel trip` are two states of the
+panel; `-IterFindQuery` is read for Suggestions, Results and Place only), and the review's iPad shot was made by driving the app. The check is the sample models and a
+real map instead (`SearchOverTripHostTests`), above. **Mac shots: not taken** (the screen is locked).
+
+### Not done, and what part 2 needs from `MapSession`
+
+- **The name block's height is still reserved in full** (the ruling says width): see R5-S4.
+- **A tilted map is not classified** for R5-M2: a resize of one is still taken for a gesture (the scale along a row is not the camera's).
+- **A transient viewport mid-resize (macOS).** `regionDidChange` publishes the viewport, and while MapKit reports a resize's settle `bounds` still has the old size: the
+  session sees `size (1280, 820) free (t 68 l 296 b 16 r 184)` and, after `sizeChanged()`, `size (1600, 900) free (... r 504)`. `framingAreaChanged` runs for both. With
+  nothing selected the 250 ms settle absorbs it; with a pin selected rule 5's `reveal` pans at once on each, the first on a half-old viewport. Not changed here (the
+  publish is also how the session learns `free` after the mark's insets change); a `MapSession` debounce for rule 5 would cover it.
+- **For R5-M1's `lastSettledSerial`:** a size's settle arrives `byUser false` with `commandSerial nil`; it must not count as the settle of a fit on its way.
+- **For note 7:** a second non-command settle before readiness is no longer taken for a gesture when the camera is where it was (a resize); one that moved the
+  camera still is. The first settle of a map is still `byUser true` (the session's exemption stays needed).
+- **For the session's tests:** a framing is applied again from a `Task` after `framingSettleInterval`; a synchronous spin of the run loop inside a main-actor test can
+  never run it. Host tests of it must be `async` and wait by turns.
 
 ## Not verified: needs a logged-in Mac
 
