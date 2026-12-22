@@ -346,8 +346,13 @@ public final class BuildModel {
                   let leg = fetcher.leg(for: .init(leg: pair, bucket: nil), from: a, to: b) else { continue }
             typical[pair] = leg
         }
+        // A stop dropped into a drive Iter holds is timed from that drive split where the stop lies, until its own two drives answer. The
+        // halves are only handed to the scheduler: `typical`, `effective`, the drive states and what Go keeps are what they were.
+        let split = Self.splitLegs(ordered: ordered, start: start, answered: typical) { key, from, to in
+            fetcher.leg(for: .init(leg: key, bucket: nil), from: from, to: to)
+        }
         scheduleCount += 1
-        let base = scheduler.schedule(trip: trip, start: start, windows: windows, legs: typical, days: settings)
+        let base = scheduler.schedule(trip: trip, start: start, windows: windows, legs: typical.merging(split) { answered, _ in answered }, days: settings)
 
         var pairFor: [UUID: LegKey] = [:]
         for (index, stop) in ordered.enumerated() {
@@ -379,10 +384,11 @@ public final class BuildModel {
                 overlaid = true
             }
         }
+        let planLegs = effective.merging(split) { answered, _ in answered }
         let schedule: TripSchedule
         if overlaid {
             scheduleCount += 1
-            schedule = scheduler.schedule(trip: trip, start: start, windows: windows, legs: effective, days: settings)
+            schedule = scheduler.schedule(trip: trip, start: start, windows: windows, legs: planLegs, days: settings)
         } else {
             schedule = base
         }
@@ -397,7 +403,7 @@ public final class BuildModel {
         if !loading { keepLegs(effective, pairs: pairs, coordinates: coordinates, now: instant) }
 
         // Plan values.
-        let suggestions = scheduler.suggestOrdering(trip: trip, start: start, windows: windows, legs: effective, days: settings).filter {
+        let suggestions = scheduler.suggestOrdering(trip: trip, start: start, windows: windows, legs: planLegs, days: settings).filter {
             !dismissed.contains(Dismissal(day: $0.dayIndex, order: $0.order))
         }
         let days = TripDays.make(trip: trip, start: start, schedule: schedule, lights: lights)
