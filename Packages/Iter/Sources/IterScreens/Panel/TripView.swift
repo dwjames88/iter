@@ -253,7 +253,7 @@ public struct TripView: View {
         let toggle: (() -> Void)? = leave.arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
         Group {
             if let leaveBy = leave.leaveBy {
-                LeaveRow(leaveBy: leaveBy, zone: leave.zone, title: leave.title, detail: leave.detail, spine: spine, action: toggle)
+                LeaveRow(leaveBy: leaveBy, zone: leave.zone, title: leave.title, detail: leave.detail, paneDay: leave.paneDay, today: leave.today, spine: spine, action: toggle)
             } else { LeaveRow(time: TimelineTime("–:––"), title: leave.title, detail: leave.detail, spine: spine) }
         }
         .popover(isPresented: Binding(get: { openLeave == id && presentation != .sheet }, set: { if !$0 { openLeave = nil } })) {

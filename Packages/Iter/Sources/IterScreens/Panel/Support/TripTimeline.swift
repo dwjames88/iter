@@ -138,7 +138,7 @@ enum TripTimeline {
         let hasWalkIn = stop.map { $0.kind != .light || $0.walkInMinutes != nil } ?? true
         let index = m.indexes[d.toStopID] ?? 0
         if case .loading = d.state {
-            let leave = TimelineItem.Leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title, paneDay: nil, today: nil)
+            let leave = TimelineItem.Leave(leaveBy: nil, zone: zone, title: title, detail: nil, arithmetic: nil, spoken: title, paneDay: m.paneDay, today: m.today)
             return [TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)),
                     TimelineItem(id: "\(d.id)-drive", kind: .driveLoading(index: index)),
                     TimelineItem(id: "\(d.id)-park", kind: .park(nil, next: nil, zone: zone, hasWalkIn: hasWalkIn))]
@@ -151,10 +151,11 @@ enum TripTimeline {
         // A stop with no time spent at it has no Leave row when the leg after it is timed forward: the next Drive row follows its module (R7-3).
         if !omitsLeave(d, after: previous) {
             let detail = leaveDetail(d, locale: locale)
+            // A leave-by on another date than the timeline's day carries its short weekday, drawn and spoken (DESIGN 4.4, 6.1).
             let spoken = TimelineSpeech.leg(leaveTitle: title, leaveBy: leaveBy, zone: zone, destination: stop?.name ?? "", driveSeconds: TripText.shownSeconds(from: leaveBy, to: arrive),
-                                            marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, locale: locale)
+                                            marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, paneDay: m.paneDay, today: m.today, locale: locale)
             let leave = TimelineItem.Leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale),
-                                           spoken: spoken, paneDay: nil, today: nil)
+                                           spoken: spoken, paneDay: m.paneDay, today: m.today)
             out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
         }
         if let meters = d.meters {
@@ -188,7 +189,7 @@ enum TripTimeline {
     }
 
     /// What the Leave row says under its title: the drive's state first (failed, no road route), then the leg's rule (E7): a fit word only
-    /// where the scheduler checked a deadline, otherwise plain secondary text. A leg that is still loading says nothing here: its Drive row says so.
+    /// where the scheduler checked a deadline, then the day's start, otherwise plain secondary text. A leg that is still loading says nothing here: its Drive row says so.
     static func leaveDetail(_ d: BuildDrive, locale: Locale) -> LeaveDetail? {
         switch d.state {
         case .loading: return nil
@@ -204,6 +205,13 @@ enum TripTimeline {
             case .tight(let spare): return .status(.tight(spare: TimeInterval(d.shownSpareMinutes ?? Int(spare / 60)) * 60))
             case .doesNotFit(let short): return .status(.doesNotFit(short: short))
             }
+        }
+        // The day's start (E25): "Day start" for a leave at it, "No rest" for one that waited for the previous stop after it. Neither in the timed-back
+        // case, which the model leaves nil and whose row already says why.
+        switch d.leaveCaption {
+        case .dayStart?: return .dayStart
+        case .noRest?: return .noRest
+        case nil: break
         }
         switch d.rule {
         case .afterOvernight?: return .latestTimeToLeave
