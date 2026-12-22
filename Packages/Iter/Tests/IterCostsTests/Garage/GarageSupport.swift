@@ -1,10 +1,10 @@
 import Foundation
 import Testing
-@testable import IterCosts
+import IterCosts
 
-/// The test resources: `years.json` and the 2022, 2023 and 2024 files of the web planner's dataset, copied unchanged.
-func epaFixtureDirectory() throws -> URL {
-    try #require(Bundle.module.resourceURL).appending(path: "Fixtures/epa")
+/// A file of this target's test resources.
+func fixtureURL(_ name: String) throws -> URL {
+    try #require(Bundle.module.resourceURL).appending(path: "Fixtures/\(name)")
 }
 
 /// A new, empty temporary directory, removed by `cleanup`. For the malformed-file tests and the laziness test.
@@ -18,6 +18,12 @@ struct ScratchDirectory {
 
     func write(_ name: String, _ text: String) throws {
         try Data(text.utf8).write(to: url.appending(path: name))
+    }
+
+    /// A year file as the bundle holds it: the text compressed with LZFSE.
+    func writeYear(_ year: Int, _ text: String) throws {
+        let packed = try (Data(text.utf8) as NSData).compressed(using: .lzfse) as Data
+        try packed.write(to: url.appending(path: "\(year).json.lzfse"))
     }
 
     func copy(_ name: String, from directory: URL) throws {

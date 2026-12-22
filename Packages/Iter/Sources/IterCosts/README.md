@@ -2,14 +2,14 @@
 
 Pure trip-cost logic ported from the web road-trip planner (`Roadtrip-Planner`): vehicles, EPA fuel economy, fuel and lodging cost, and
 per-leg, per-day and trip figures. One target, `IterCosts` (this folder), with `Garage/` (vehicles, the EPA
-lookup) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation, IterModel and IterPlan (for the adapter), no UI, MapKit, network or
+lookup) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation, Compression (the bundled EPA files), IterModel and IterPlan (for the adapter), no UI, MapKit, network or
 storage. Fuel is in US units; a distance is tenths of a mile, and of a kilometer for a metric region (RP21, DESIGN 6.1).
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 cd Packages/Iter && swift test -j 2 --filter IterCostsTests
-# once, against the full dataset (expects 50,639 entries):
-EPA_FULL_DIR=~/Developer/Active/Roadtrip-Planner/public/data/epa swift test -j 2 --filter EPACatalogTests
+# the bundled dataset first: the packed files decode, then a walk of all 50,639 entries:
+swift test -j 2 --filter EPABundleTests
 ```
 
 ## API
@@ -20,7 +20,7 @@ struct Vehicle: Hashable, Sendable, Identifiable      // Kind {gas, diesel, hybr
   // id, name, year, make, model, trim, kind, fuelGrade, cityMPG, highwayMPG, combinedMPG (never MPGe),
   // kWhPer100Miles, rangeMiles, tankGallons, epaID (nil = manual vehicle)
 struct EPAEntry: Hashable, Sendable, Identifiable     // one dataset row + year/make/model; func vehicle(id:) -> Vehicle
-actor EPACatalog { init(directory: URL)               // the web dataset as is: years.json + {year}.json, one year read lazily and kept
+actor EPACatalog { init(directory: URL); init()       // years.json + {year}.json.lzfse (Tools/epa); init() is the bundled Resources/EPA; a year is decompressed lazily and kept
   func years() throws -> [Int]; func makes(year:) throws -> [String]
   func models(year:make:) throws -> [String]; func trims(year:make:model:) throws -> [EPAEntry] }
 enum EPACatalogError: Error, Equatable { case missingYear(Int), malformed(file: String) }
@@ -81,8 +81,9 @@ ten billion dollars) is unpriced. The one clamp left is `dayCount`, at 10,000. S
 Swift Testing. The web planner's own code is the oracle: `montana.json` (SPEC §5.10), the rounding edges of its `fuel.test.js`, a
 property test over 600 seeded trips against an exact decimal oracle, and `web-differential.json`, 160 seeded trips (43 in the web's
 station mode with per-leg prices) that `make-web-differential.mjs` ran through the web `planTrip`, which the Swift test must reproduce.
-The EPA tests use `years.json` and the 2022 to 2024 files only; `collation-golden.json` is Node's `Intl.Collator('en', {numeric: true})`
-order of every make, model and trim in them (`make-collation-golden.mjs`). Nothing in the full dataset is bundled in the app.
+The EPA tests read the bundled dataset (`Resources/EPA`, 44 years, 50,639 vehicles, packed by `Tools/epa/pack-epa.sh`, its source and the size and
+SHA-256 of every file in `MANIFEST.json`); `collation-golden.json` is Node's `Intl.Collator('en', {numeric: true})` order of every make, model and
+trim of 2022 to 2024 (`make-collation-golden.mjs`).
 
 ## Adapter from Iter's model
 
