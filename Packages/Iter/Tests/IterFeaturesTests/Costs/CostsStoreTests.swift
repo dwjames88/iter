@@ -162,15 +162,32 @@ import IterModel
     }
 
     @Test func roleFromKindAndBack() {
-        let kinds: [StopKind] = [.light, .waypoint, .waypoint, .waypoint, .waypoint, .waypoint, .lodging]
-        #expect(StopRole.allCases == [.photo, .sight, .food, .fuel, .rest, .waypoint, .lodging] as [StopRole])
+        let kinds: [StopKind] = [.light, .waypoint, .waypoint, .waypoint, .waypoint, .waypoint, .waypoint, .lodging]
+        #expect(StopRole.allCases == [.photo, .sight, .food, .fuel, .charge, .rest, .waypoint, .lodging] as [StopRole])
         #expect(StopRole.allCases.map { $0.stopKind } == kinds)
-        #expect(StopRole.allCases.map { $0.title } == ["Photo", "Sight", "Food", "Fuel", "Rest", "Waypoint", "Lodging"] as [String])
+        #expect(StopRole.allCases.map { $0.title }
+                == ["Photo", "Sight", "Food", "Fuel", "Charge", "Rest", "Waypoint", "Lodging"] as [String])
         #expect(StopRole.allCases.map { $0.symbol }
-                == ["camera", "ticket", "fork.knife", "fuelpump", "cup.and.saucer", "smallcircle.filled.circle", "bed.double"] as [String])
+                == ["camera", "ticket", "fork.knife", "fuelpump", "ev.charger", "cup.and.saucer", "smallcircle.filled.circle", "bed.double"]
+                as [String])
         #expect([StopKind.light, .lodging, .waypoint].map { StopRole.from($0) } == [.photo, .lodging, .waypoint] as [StopRole])
         #expect(StopRole.from(StopRole.photo.stopKind) == .photo)
-        #expect(StopRole.allCases.map { $0.rawValue } == ["photo", "sight", "food", "fuel", "rest", "waypoint", "lodging"] as [String])
+        #expect(StopRole.allCases.map { $0.rawValue }
+                == ["photo", "sight", "food", "fuel", "charge", "rest", "waypoint", "lodging"] as [String])
+        // What each role refills (A41): Fuel and Charge only.
+        #expect(StopRole.allCases.map { $0.refill } == [nil, nil, nil, .fuel, .charge, nil, nil, nil] as [RefillKind?])
+        // A role's refill is its raw value read as a refill: the route a stored raw role takes elsewhere (REVIEW-ROLES N4).
+        #expect(StopRole.allCases.allSatisfy { $0.refill == RefillKind(rawValue: $0.rawValue) })
+    }
+
+    /// A41: an older or unmarked stop is never Fuel or Charge. Neither `from` nor `of` with nothing stored yields one; only a stored
+    /// role does, and only while it agrees with the stop's kind.
+    @Test func noStopRefillsUnlessMarked() {
+        for kind in [StopKind.light, .lodging, .waypoint] {
+            #expect(StopRole.from(kind).refill == nil && StopRole.of(kind, stored: nil).refill == nil, "\(kind)")
+        }
+        #expect(StopRole.of(.waypoint, stored: .charge) == .charge && StopRole.of(.waypoint, stored: .fuel) == .fuel)
+        #expect(StopRole.of(.lodging, stored: .charge) == .lodging && StopRole.of(.light, stored: .charge) == .photo)
     }
 
     @Test func fuelBasisWords() {
@@ -182,7 +199,7 @@ import IterModel
     }
 
     @Test func defaultDwellsAreDesigns() {
-        #expect([StopRole.sight, .food, .fuel, .rest, .waypoint].map { $0.defaultDwellMinutes } == [60, 45, 15, 15, 0] as [Int?])
+        #expect([StopRole.sight, .food, .fuel, .charge, .rest, .waypoint].map { $0.defaultDwellMinutes } == [60, 45, 15, 30, 15, 0] as [Int?])
         #expect(StopRole.photo.defaultDwellMinutes == nil)
         #expect(StopRole.lodging.defaultDwellMinutes == nil)
         #expect(StopRole.allCases.filter { $0.isDwellLocked } == [.waypoint] as [StopRole])

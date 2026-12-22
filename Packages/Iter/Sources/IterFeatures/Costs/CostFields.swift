@@ -130,11 +130,14 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
     case sight = "sight"
     case food = "food"
     case fuel = "fuel"
+    /// An EV charger (A41, A43): a waypoint as the scheduler reads it, like Fuel. No price is typed or read at one.
+    case charge = "charge"
     case rest = "rest"
     case waypoint = "waypoint"
     case lodging = "lodging"
 
-    /// The role of a stop whose role was never set (DESIGN 1.7: nil is from `kind`).
+    /// The role of a stop whose role was never set (DESIGN 1.7: nil is from `kind`). Never Fuel or Charge: an older or unmarked stop
+    /// refills nothing (A41).
     public static func from(_ kind: StopKind) -> StopRole {
         switch kind {
         case .light: .photo
@@ -155,7 +158,7 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .photo: .light
         case .lodging: .lodging
-        case .sight, .food, .fuel, .rest, .waypoint: .waypoint
+        case .sight, .food, .fuel, .charge, .rest, .waypoint: .waypoint
         }
     }
 
@@ -165,6 +168,7 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
         case .sight: 60
         case .food: 45
         case .fuel, .rest: 15
+        case .charge: 30
         case .waypoint: 0
         case .photo, .lodging: nil
         }
@@ -180,14 +184,25 @@ public enum StopRole: String, CaseIterable, Hashable, Sendable {
         case .sight: "ticket"
         case .food: "fork.knife"
         case .fuel: "fuelpump"
+        case .charge: "ev.charger"
         case .rest: "cup.and.saucer"
         case .waypoint: "smallcircle.filled.circle"
         case .lodging: "bed.double"
         }
     }
 
-    /// "Photo", "Sight", "Food", "Fuel", "Rest", "Waypoint", "Lodging" (DESIGN 2.4).
+    /// "Photo", "Sight", "Food", "Fuel", "Charge", "Rest", "Waypoint", "Lodging" (DESIGN 2.4; Charge, A41).
     public var title: String { rawValue.capitalized }
+
+    /// What a stop of this role refills (A41): Fuel and Charge only; nil for every other role. A stop counts as a refill, and its typed
+    /// price is read, only where this equals `RefillKind.of` the trip's vehicle.
+    public var refill: RefillKind? {
+        switch self {
+        case .fuel: .fuel
+        case .charge: .charge
+        case .photo, .sight, .food, .rest, .waypoint, .lodging: nil
+        }
+    }
 }
 
 /// A stop's cost fields.
