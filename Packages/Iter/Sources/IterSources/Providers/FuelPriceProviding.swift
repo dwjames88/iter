@@ -1,7 +1,7 @@
 import Foundation
 
 // Weekly regional retail fuel prices (EIA). Unlike the fetchers in ProviderProtocols.swift, a fuel price provider keeps its
-// own figures: the ruled fetch rule (on demand, a week fresh for 7 days, 6 hours after a failure) needs the cached week.
+// own figures: its fetch rule (on demand, a week fresh for 7 days, a wait after a failure) needs the cached week.
 
 /// An area with a weekly retail price series. The raw strings are the contract with `IterCosts.EIAArea`, which names the same
 /// series with the same strings.
@@ -70,10 +70,11 @@ public struct FuelPrice: Codable, Hashable, Sendable {
 public protocol FuelPriceProviding: SourceDescribing {
     /// The latest figure for each area that has one for `grade`, each with its own week and publication date. Figures of one
     /// grade may be of different weeks: an area the newest file lacks, or gave badly, keeps its older figure beside the others'
-    /// newer ones. Compare weeks within a grade: under DESIGN 6.6's area chain a figure older than its grade's newest week is
-    /// not this week's, and the chain moves to its next step. Fetches only when the grade's newest kept week is missing or more
-    /// than 7 days old, no request for it failed in the last 6 hours and no attempt found no server in the last 60 seconds;
-    /// otherwise, and after any failed fetch, answers with what it keeps, however old (the caller decides what is too old).
-    /// Never throws: an area without a figure is absent, which is normal (the caller takes its next price).
+    /// newer ones. Compare weeks within a grade: in the chain of areas for a leg (state, sub-region, PADD, U.S.) a figure
+    /// older than its grade's newest week is not this week's, and the chain moves to its next step. Fetches only when the
+    /// grade's newest kept week is missing or 7 days old or more, no answer for it was unusable in the last 6 hours and no
+    /// attempt got no answer in the last 60 seconds; otherwise, and after any failed fetch, answers with what it keeps, however
+    /// old (the caller decides what is too old). Never throws: an area without a figure is absent, which is normal (the caller
+    /// takes its next price).
     func prices(for grade: FuelPriceGrade) async -> [FuelPrice]
 }

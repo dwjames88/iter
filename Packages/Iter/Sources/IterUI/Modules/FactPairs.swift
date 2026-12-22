@@ -3,16 +3,38 @@ import SwiftUI
 /// Labelled values on aligned columns (DESIGN 4.6): a `caption` label over a `subheadline` semibold tabular value
 /// [10 over 11 on the Mac]. Columns are equal. At least 37 [28] high. From `accessibility1` the pairs stack as rows, the
 /// label leading and the value trailing. Used wherever a plain run of dot-joined facts would otherwise stand: the trip
-/// header, the day title, the Next Trip card, the Go tray, the Results foot, the Sky module in Go.
+/// header, the day title, the Costs bar, the Day pane, the Next Trip card, the Go tray, the Results foot, the Sky module in Go.
+///
+/// A fact may carry a caption (DESIGN 2.5: "15.7 gal" under Fuel, "1 skipped" under Stops): one `footnote` line in secondary text under
+/// the value, read last. A caption can be a button (`captionIsAction`, "Choose Vehicle"): it is drawn `.bordered` in place of the line,
+/// calls `onCaption` with the fact's `id`, and is its own element for VoiceOver. With `onTap` the pairs are tappable (the Costs bar's push
+/// Summary; the trip header's Days does, its Dates does not): each is one plain button over the whole readout, 44 [28] high at least, with
+/// the kit's focus ring. A fact with no caption, and no `onTap`, is drawn and read as it always was.
 public struct FactPairs: View {
     public struct Fact: Identifiable, Hashable, Sendable {
         public var id: String { label }
         public var label: String
         public var value: String
+        /// A line under the value, in secondary text.
+        public var caption: String?
+        /// The caption is a button: `FactPairs.onCaption` is called with this fact's `id`. Without a closure it stays a line.
+        public var captionIsAction: Bool
+        /// What VoiceOver reads for the pair, whole, where the words differ from the figures ("Fuel, 48 dollars 64 cents, 15.7
+        /// gallons", DESIGN 9). With `captionIsAction` it leaves the caption out: the button says it.
+        /// nil reads label, value and a caption that is a line.
+        public var spoken: String?
+        /// Read only when `FactPairs.onTap` is set: false keeps this pair a plain readout among tappable ones (the trip header: Days opens
+        /// Summary, Dates, Driving and Distance do not).
+        public var isTappable: Bool
 
-        public init(_ label: String, _ value: String) {
+        public init(_ label: String, _ value: String, caption: String? = nil, captionIsAction: Bool = false, spoken: String? = nil,
+                    isTappable: Bool = true) {
             self.label = label
             self.value = value
+            self.caption = caption
+            self.captionIsAction = captionIsAction
+            self.spoken = spoken
+            self.isTappable = isTappable
         }
     }
 
@@ -21,13 +43,21 @@ public struct FactPairs: View {
     public var columns: Int?
     /// The value's colour: primary by default.
     public var valueStyle: AnyShapeStyle
+    /// A caption that is a button was tapped; the fact's `id`.
+    public var onCaption: ((Fact.ID) -> Void)?
+    /// A pair was tapped; the fact's `id`. With one, each pair that `isTappable` is a plain button over its whole readout, and 44 [28] high
+    /// at least.
+    public var onTap: ((Fact.ID) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    public init(_ facts: [Fact], columns: Int? = nil, valueStyle: AnyShapeStyle = AnyShapeStyle(IterText.primary)) {
+    public init(_ facts: [Fact], columns: Int? = nil, valueStyle: AnyShapeStyle = AnyShapeStyle(IterText.primary),
+                onCaption: ((Fact.ID) -> Void)? = nil, onTap: ((Fact.ID) -> Void)? = nil) {
         self.facts = facts
         self.columns = columns
         self.valueStyle = valueStyle
+        self.onCaption = onCaption
+        self.onTap = onTap
     }
 
     private var minHeight: CGFloat {
@@ -37,6 +67,12 @@ public struct FactPairs: View {
         37
         #endif
     }
+
+    /// A pair somebody can tap.
+    private func isTappable(_ fact: Fact) -> Bool { onTap != nil && fact.isTappable }
+
+    /// A pair somebody can tap is a target. Its plain neighbours keep `minHeight`; the row is as tall as its tallest cell.
+    private func cellHeight(_ fact: Fact) -> CGFloat { isTappable(fact) ? max(minHeight, IterSize.hitTargetPlatform) : minHeight }
 
     public var body: some View {
         Group {
@@ -63,29 +99,111 @@ public struct FactPairs: View {
         }
     }
 
-    private func cell(_ fact: Fact) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1)
-            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(fact.label), \(fact.value)")
+    // MARK: Captions
+
+    /// The caption is a button: it says so, there is a caption to show and somebody to tell.
+    func isButton(_ fact: Fact) -> Bool { fact.captionIsAction && fact.caption != nil && onCaption != nil }
+
+    /// The caption drawn as a line.
+    private func lineCaption(_ fact: Fact) -> String? { isButton(fact) ? nil : fact.caption }
+
+    /// What VoiceOver reads for the pair as one element: the caller's sentence, else "label, value" and a caption that is a line last.
+    /// A caption that is a button is not in it: the button reads its own title.
+    func spoken(_ fact: Fact) -> String {
+        fact.spoken ?? [fact.label, fact.value, lineCaption(fact)].compactMap { $0 }.joined(separator: ", ")
     }
+
+    private func captionLine(_ text: String) -> some View {
+        Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func captionButton(_ fact: Fact, _ title: String) -> some View {
+        Button(title) { onCaption?(fact.id) }
+            .buttonStyle(.bordered).controlSize(.large)
+            .iterProbe("pair.\(fact.id).caption")
+            .padding(.top, IterSpace.xs)
+    }
+
+    // MARK: Cells
+
+    @ViewBuilder private func cell(_ fact: Fact) -> some View {
+        if isButton(fact), let title = fact.caption {
+            VStack(alignment: .leading, spacing: 0) {
+                element(fact, lines(fact))
+                captionButton(fact, title)
+            }
+        } else {
+            element(fact, lines(fact))
+        }
+    }
+
+    /// A pair's lines, from the top of the cell, tappable or not: label, value and a caption line. With no caption this is the view it has
+    /// always been. The probes report where the label and the value sit, so a test can compare a tappable pair with a plain neighbour.
+    private func lines(_ fact: Fact) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1).iterProbe("pair.\(fact.id).label")
+            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
+                .fixedSize(horizontal: false, vertical: true).iterProbe("pair.\(fact.id).value")
+            if let caption = lineCaption(fact) { captionLine(caption) }
+        }
+        .frame(maxWidth: .infinity, minHeight: cellHeight(fact), alignment: .topLeading)
+    }
+
+    /// A pair as one element, read as its sentence. If it can be tapped it is a plain button over the whole of `content`, the gap between
+    /// label and value included, drawn as the kit's `TimelineTap` is: `.plain`, the ring of a custom control (`IterFocusRing`, inside the
+    /// label, concentric with `IterRadius.control`) in place of the system's, which a plain button does not draw, `contentShape(.rect)`,
+    /// the label replaced and the button trait added. The ring shows only while focused, so a pair at rest looks as a plain one does.
+    ///
+    /// The target's height is the label's `minHeight`, with its content at the top (`.topLeading`): the extra height on iOS is the cell's
+    /// room, below the text, and the row is as tall as its tallest cell, so a plain neighbour's text sits where the button's does.
+    @ViewBuilder private func element(_ fact: Fact, _ content: some View) -> some View {
+        if let onTap, isTappable(fact) {
+            // No padding for the ring to stand in, as `TimelineTap` has: the columns are 8 pt apart and the ring's 2 pt clearance and 3 pt width
+            // are 5 pt, so a ring that stood further out would cross the next pair's text.
+            Button { onTap(fact.id) } label: {
+                content.frame(minHeight: IterSize.hitTargetPlatform, alignment: .topLeading)
+                    .iterFocusRing(cornerRadius: IterRadius.control)
+                    .contentShape(.rect)
+                    .iterProbe("pair.\(fact.id)")
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(fact))
+            .accessibilityAddTraits(.isButton)
+        } else {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(fact))
+        }
+    }
+
+    // MARK: Stacked
 
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(facts) { fact in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary)
-                    Spacer(minLength: 8)
-                    Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
-                        .multilineTextAlignment(.trailing)
+                if fact.caption == nil {
+                    element(fact, line(fact))
+                } else {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        element(fact, VStack(alignment: .trailing, spacing: 0) {
+                            line(fact)
+                            if let caption = lineCaption(fact) { captionLine(caption).multilineTextAlignment(.trailing) }
+                        })
+                        if isButton(fact), let title = fact.caption { captionButton(fact, title) }
+                    }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(fact.label), \(fact.value)")
             }
+        }
+    }
+
+    private func line(_ fact: Fact) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary)
+            Spacer(minLength: 8)
+            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
+                .multilineTextAlignment(.trailing)
         }
     }
 }

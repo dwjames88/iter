@@ -33,6 +33,11 @@
 #       xcrun simctl io <udid> screenshot --display=1 <out.png>
 #     (--display=1 is required on the two-display iPhone Duo; the screenshot command fails without it.)
 # Run one at a time per kind: a simulator runs one instance of the app here.
+# EXIT STATUS: 0 only when the picture was actually taken from an app that said it was ready: a failed build stops the run before any
+# shot (a stale app is never shot); a content-ready line that carries "timeout=" (the app prints it when ITS OWN 25 s wait for the
+# screen timed out) is a failure, not a ready; and the PNG must exist, be non-empty and not be a single flat colour (it cannot tell a
+# wrong screen, a lock screen or a half-drawn window from a right one: look at the picture). With --no-shot or --wait-for the
+# status is 0 once the awaited line appeared.
 set -uo pipefail
 JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -146,10 +151,12 @@ stale() {
 }
 if [ "$BUILD" = 1 ] && stale; then
   command -v xcodegen >/dev/null || { echo "XcodeGen is needed (brew install xcodegen)" >&2; exit 1; }
-  xcodegen generate --quiet
+  xcodegen generate --quiet || { echo "xcodegen failed; not shooting an old build" >&2; exit 1; }
   echo "building the iOS app ($CONFIG, simulator) ..."
-  if ! xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} -jobs "$JOBS" build -quiet 2>&1 \
-      | grep -E "error:" | grep -v "failed with exit code 0" | head -20 | grep . ; then :; fi
+  xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} -jobs "$JOBS" build -quiet 2>&1 \
+    | { grep -E "error:" | grep -v "failed with exit code 0" | head -20 || true; }
+  BUILD_RC=${PIPESTATUS[0]}
+  [ "$BUILD_RC" -eq 0 ] || { echo "The iOS build failed (xcodebuild exit $BUILD_RC): not shooting an old build" >&2; exit 1; }
 fi
 [ -x "$APP/Iter" ] || { echo "No built app at $APP" >&2; exit 1; }
 ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
@@ -161,16 +168,41 @@ xcrun simctl launch --terminate-running-process --stdout="$LOG" --stderr="$LOG" 
 READY=""
 for _ in $(seq 1 $((TIMEOUT * 10))); do
   if [ -n "$WAITFOR" ]; then READY="$(grep -m1 -F "$WAITFOR" "$LOG" || true)"; else READY="$(grep -m1 '^iter-launch: content-ready' "$LOG" || true)"; fi
+  # The app prints content-ready after its own 25 s wait too, with "timeout=25s" in the detail (Rig/iOS/IOSRig.swift): not a ready.
+  if [ -z "$WAITFOR" ]; then case "$READY" in *" timeout="*) echo "The app never reached the state asked for: its own 25 s wait timed out (it prints content-ready then too): $READY" >&2; exit 1 ;; esac; fi
   [ -n "$READY" ] && break
   sleep 0.1
 done
 [ -n "$READY" ] || { echo "The app was not ready after ${TIMEOUT}s; log:" >&2; tail -8 "$LOG" >&2; exit 1; }
 if [ "$SHOT" = 0 ]; then echo "$READY"; xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1; exit 0; fi
 sleep "$SETTLE"
+rm -f "$OUT"   # a screenshot call that fails to write must not leave an older picture that would pass the check below
 if ! xcrun simctl io "$UDID" screenshot --display=1 "$OUT" >/dev/null 2>"$LOG.shot"; then
   # A single-display device may not know --display=1.
   xcrun simctl io "$UDID" screenshot "$OUT" >/dev/null 2>>"$LOG.shot" || { cat "$LOG.shot" >&2; echo "screenshot failed" >&2; exit 1; }
 fi
+# The picture must exist, hold pixels and not be one flat colour (the same check is in scripts/shot-mac.sh).
+/usr/bin/python3 -I - "$OUT" <<'PY' || { echo "The screenshot is not a usable picture: $OUT" >&2; exit 1; }
+import os, subprocess, sys, tempfile
+path = sys.argv[1]
+def bad(why): print(why, file=sys.stderr); sys.exit(1)
+if not os.path.isfile(path): bad("no file was written")
+if os.path.getsize(path) == 0: bad("the file is empty")
+with tempfile.TemporaryDirectory() as d:
+    bmp = os.path.join(d, "p.bmp")   # sips decodes the PNG to an uncompressed bitmap, which can be read without a PNG decoder
+    r = subprocess.run(["/usr/bin/sips", "-s", "format", "bmp", path, "--out", bmp], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(bmp): bad("sips cannot read it as a picture: " + (r.stderr or r.stdout).strip()[-200:])
+    b = open(bmp, "rb").read()
+if len(b) < 54 or b[:2] != b"BM": bad("sips wrote no bitmap")
+off, w, h, bpp = int.from_bytes(b[10:14], "little"), int.from_bytes(b[18:22], "little"), abs(int.from_bytes(b[22:26], "little", signed=True)), int.from_bytes(b[28:30], "little")
+if w < 1 or h < 1 or bpp not in (24, 32): bad("unexpected bitmap %dx%d at %d bits" % (w, h, bpp))
+px, stride, colours = bpp // 8, (w * bpp // 8 + 3) // 4 * 4, set()
+for y in range(0, h, 4):
+    row = b[off + y * stride: off + y * stride + w * px]
+    colours.update(row[i:i + px] for i in range(0, len(row), px))
+    if len(colours) >= 8: break
+if len(colours) < 8: bad("the picture is %s (%d distinct colour%s in %dx%d px)" % ("one flat colour" if len(colours) == 1 else "nearly flat", len(colours), "" if len(colours) == 1 else "s", w, h))
+PY
 DIM="$(sips -g pixelWidth -g pixelHeight "$OUT" | awk '/pixel/{printf "%s ", $2}')"
 EXTRA=""; [ "$TEXT_SIZE" = large ] || EXTRA="$EXTRA, text $TEXT_SIZE"; [ "$CONTRAST" = disabled ] || EXTRA="$EXTRA, increase contrast"
 echo "wrote $OUT ($DIM px, $(wc -c < "$OUT" | tr -d ' ') bytes) $KIND $LOOK$EXTRA on $DEVICE; ${READY#iter-launch: }"
