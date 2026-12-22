@@ -105,7 +105,7 @@ import IterSources
         #expect(summary.days == model.days)
         #expect(summary.totals == StatRowValue(distance: "501.2 mi", drivingMinutes: 617, driving: "10\u{00A0}h 17\u{00A0}min", fuel: "$48.64",
                                                fuelCaption: nil, lodging: "$189.00",
-                                               total: "$237.64", totalCaption: nil, spoken: "Total, Distance 501.2 miles, Driving 10 hours 17 minutes, Fuel 48 dollars 64 cents, Lodging 189 dollars, Total 237 dollars 64 cents"))
+                                               total: "$237.64", totalCaption: nil, spoken: "Trip, Distance 501.2 miles, Driving 10 hours 17 minutes, Fuel 48 dollars 64 cents, Lodging 189 dollars, Total 237 dollars 64 cents"))
         #expect(summary.legs.map(\.title) == ["1 · Great Falls → Logan Pass", "2 · Logan Pass → Lodge at Whitefish Lake",
                                               "3 · Lodge at Whitefish Lake → Libby", "4 · Libby → Sandpoint", "5 · Sandpoint → Spokane"])
         #expect(summary.legs[0] == LegRowValue(title: "1 · Great Falls → Logan Pass", distance: "175.0 mi", driveMinutes: 225, fuel: "$17.04",
