@@ -233,10 +233,13 @@ import Testing
 
     // MARK: Levels worked out ahead
 
-    /// Waits for the run loop to deliver the levels worked out off the main thread, or for `seconds`.
-    func wait(_ seconds: Double = 20, until done: () -> Bool) async {
-        let end = Date().addingTimeInterval(seconds)
-        while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
+    /// Waits for the levels worked out off the main thread to be delivered, by turns of the main actor and not by a deadline on the
+    /// clock (BUILD-PLAN rule 16). A level arrives through `MainActor.run`, so only once the main actor is free, and the bundle's first
+    /// MapKit host test holds it for a long while: measured 16.7 s with IterMapTests as it was on 681f3dfb (225 tests), 20.5 to 20.9 s
+    /// with the camera follow-up's five suites added, which is all of a 20 s deadline. 4,500 turns of 10 ms is 45 s of sleeping, so the
+    /// budget ends before the tests' one-minute time limit and a level that never arrives fails at the test's own expectation.
+    func wait(_ turns: Int = 4_500, until done: () -> Bool) async {
+        for _ in 0..<turns where !done() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     @Test(.timeLimit(.minutes(1))) func theNextLevelsAreWorkedOutAheadOffTheMainThreadSoAZoomFindsThemReady() async {
