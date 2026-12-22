@@ -2,7 +2,7 @@
 
 Written 6 December 2026 for the rebuild of Iter (Mac, iPhone, iPad). These are the rules a design or a build is held to. They come from Apple's current guidance, the SDK on the build Mac, and a teardown of Flighty. They do not replace `Design/GLASS-RULES.md`, `TOKENS.md`, `COMPONENTS.md` or `HIERARCHY.md`. Section 5 says where those files agree with Apple and where they do not.
 
-The owner's brief, kept in view throughout: the functionality of the Mac and iOS Maps apps, design inspiration from Flighty, the original four stages (Find, Conditions, Build, Go), accurate, fast, full of detail, and built to Liquid Glass as Apple's Human Interface Guidelines (HIG) describe it.
+The owner's brief, kept in view throughout: the functionality of the Mac and iOS Maps apps, design inspiration from Flighty, accurate, fast, full of detail, and built to Liquid Glass as Apple's Human Interface Guidelines (HIG) describe it. Since 21 December 2026 Iter is "a roadtrip planner througha and through, while allowing for location saving for photographers" (the owner's words): two modes, Plan and Go, with Search and Light as capabilities used in both (DESIGN.md 0.1). The earlier four stages (Find, Conditions, Build, Go) are no longer the structure.
 
 ## How to read this
 
@@ -236,7 +236,7 @@ What it does **not** buy: the 27 slider, readability and refraction changes come
 - iPhone: a search tab (G21), or a search field in the bottom toolbar if there is no tab bar.
 - iPad and Mac: `.searchable` on the split view (trailing toolbar). Use `.sidebar` placement only when search filters what the sidebar shows, or a search item in the sidebar for a dedicated discovery area.
 - Never a hand-drawn glass capsule.
-- Search starts as people type and offers recents and suggestions. The placeholder says what can be found ("Places, spots or a request").
+- Search starts as people type and offers recents and suggestions. The placeholder says what can be found and done, whole at every width ("Search or plan a trip"; DESIGN.md 2.1).
 - Apple: [Search fields](https://developer.apple.com/design/human-interface-guidelines/search-fields) (June 2026); [Adopting Liquid Glass, Search](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass); [Maps](https://developer.apple.com/design/human-interface-guidelines/maps) (search plus category filters).
 - API: `searchable(text:placement:prompt:)` [iOS 15 / macOS 12], `SearchFieldPlacement.sidebar` [macOS], `searchToolbarBehavior(.minimize)` [iOS 26], `searchSuggestions`.
 - Check: on iPhone, tapping search raises the field above the keyboard. On Mac, the field is the system's, with the system clear button and focus ring, and ⌘F focuses it.
@@ -455,26 +455,26 @@ Method and limits: Flighty's site, App Store listing, Apple's Design Award and d
 
 Each pattern is inspiration translated to Iter's own problem: light, not flights.
 
-| # | Pattern | Iter stage | How it reads in Iter |
+| # | Pattern | Iter mode or capability | How it reads in Iter |
 |---|---|---|---|
-| 1 | **The day as one timeline** | Build, Go | A vertical day spine: leave-by time, drive leg (duration and distance), arrive, set-up buffer, light window (start to end with its score chip), next leave-by. Scheduled versus current times when traffic or forecast shifts |
-| 2 | **Tight leg, flagged like a tight connection** | Build | A leg whose arrival plus set-up leaves less than the buffer before the window is labelled "Tight" (or "Misses sunrise by 12 min") in words, with an icon and status colour. The method is in a disclosure ("drive 1 h 12 m + set-up 20 m vs window 06:02") |
-| 3 | **Countdown to the next light window** | Go, Conditions | "Golden hour in 1 h 14 min" in tabular digits, switching to "Ends in 18 min" during the window. On the Lock Screen and in the Dynamic Island, never in-app chrome that points at the Island |
-| 4 | **Leave-by, worked backward** | Build, Go | Like When to Leave: window start − set-up time − walk-in − drive time (Apple Maps with predicted traffic) = leave-by. Each step is editable, and the plan is one timeline |
+| 1 | **The day as one timeline** | Plan, Go | A vertical day spine: leave-by time, drive leg (duration and distance), arrive, set-up buffer, light window (start to end with its score chip), next leave-by. Scheduled versus current times when traffic or forecast shifts |
+| 2 | **Tight leg, flagged like a tight connection** | Plan | A leg whose arrival plus set-up leaves less than the buffer before the window is labelled "Tight" (or "Misses sunrise by 12 min") in words, with an icon and status colour. The method is in a disclosure ("drive 1 h 12 m + set-up 20 m vs window 06:02") |
+| 3 | **Countdown to the next light window** | Go, Light | "Golden hour in 1 h 14 min" in tabular digits, switching to "Ends in 18 min" during the window. On the Lock Screen and in the Dynamic Island, never in-app chrome that points at the Island |
+| 4 | **Leave-by, worked backward** | Plan, Go | Like When to Leave: window start − set-up time − walk-in − drive time (Apple Maps with predicted traffic) = leave-by. Each step is editable, and the plan is one timeline |
 | 5 | **Two-stage leave alert, updated by traffic** | Go | "Leave soon" ahead of time, then "Time to leave", then a new alert only if the drive grows meaningfully. The thresholds are Iter's to choose and document |
-| 6 | **Deltas against the plan** | Build, Go | "Sunset score 74 (was 82)", "Leave 05:05 (was 05:20)". The old value is struck through, with words beside it, never colour alone |
+| 6 | **Deltas against the plan** | Plan, Go | "Sunset score 74 (was 82)", "Leave 05:05 (was 05:20)". The old value is struck through, with words beside it, never colour alone |
 | 7 | **Phase-based disclosure** | All | Before the trip: plan and outlook. Trip day: next stop, leave-by, sky now. During a window: what is happening, ends in. After: what you shot (later). The sheet's small detent shows only the current phase's one line |
-| 8 | **Departure-board row** | Find, Build | One line per spot or stop, with one subject, one time and one score chip, columns aligned on tabular digits across rows (HIERARCHY's lanes already do this) |
+| 8 | **Departure-board row** | Search, Plan | One line per spot or stop, with one subject, one time and one score chip, columns aligned on tabular digits across rows (HIERARCHY's lanes already do this) |
 | 9 | **Live Activity per day, not per trip** | Go | Starts a set time before the first leave-by and ends after the last window. Compact view: window symbol and countdown. Expanded: next stop, leave-by, drive, score. Lock Screen: a timeline strip. Within the HIG's eight-hour guidance |
 | 10 | **Minimal presentation that survives offline** | Go | A circular progress ring of the drive or the light window, computed on the device from known times, so it keeps going without signal in canyons. Show the time of the last update |
-| 11 | **Show the working** | Conditions | Every score has a "Why 82" disclosure: factors, source, forecast age, and how often this window scored above 70 here (with sample size) once history exists |
-| 12 | **Plain-language conditions** | Conditions | Like Airport Intelligence: "Low cloud clears by 06:30; high cloud to the west may light up" from the factors, labelled as generated text |
-| 13 | **Freshness stamp on every number** | Conditions, Go | "Forecast 42 min old · MET Norway". Stale data greys and says so. Already in Iter's rules; make it visible in the timeline too |
+| 11 | **Show the working** | Light | Every score has a "Why 82" disclosure: factors, source, forecast age, and how often this window scored above 70 here (with sample size) once history exists |
+| 12 | **Plain-language conditions** | Light | Like Airport Intelligence: "Low cloud clears by 06:30; high cloud to the west may light up" from the factors, labelled as generated text |
+| 13 | **Freshness stamp on every number** | Light, Go | "Forecast 42 min old · MET Norway". Stale data greys and says so. Already in Iter's rules; make it visible in the timeline too |
 | 14 | **Status in words plus icon plus colour** | All | "On schedule", "Tight", "Misses window", "No forecast yet" in violet or raspberry status tokens with icons. Never ramp colours for status |
-| 15 | **Good to Know, ambient context below the answer** | Find, Conditions | Under the main fact: sunrise azimuth, moon phase, tide (later), road or park notes, each a quiet row with an icon |
+| 15 | **Good to Know, ambient context below the answer** | Search, Light | Under the main fact: sunrise azimuth, moon phase, tide (later), road or park notes, each a quiet row with an icon |
 | 16 | **Card that snaps with a haptic** | iPhone shell | Sheet detents give a light haptic at each snap. That the system sheet already does this is **UNVERIFIED**; add only if it does not |
 | 17 | **Shareable trip ETA** | Go | Share "where I am and when I reach the next spot" with a person who has no app (a link or message). Later, and privacy-reviewed |
-| 18 | **One flourish** | Go, Build | After a trip: the route and windows caught as a trip card. Iter's own artwork, in First Light colours, kept to one place |
+| 18 | **One flourish** | Go, Plan | After a trip: the route and windows caught as a trip card. Iter's own artwork, in First Light colours, kept to one place |
 | 19 | **Widgets that read in tinted and clear** | Go | Next window and leave-by. The key number is `widgetAccentable` so it survives the desaturated appearances |
 
 ### 4.4 What must not be copied

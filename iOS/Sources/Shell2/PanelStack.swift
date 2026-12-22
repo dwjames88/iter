@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 
 /// A `NavigationStack(path:)` of panel pages (DESIGN.md 1.2, 1.3): one `PanelRoot` per level, with the system's bar, back button and edge
 /// swipe on every pushed page. `path` is the part of the navigator's path this stack draws (all of it on the phone, the sidebar's part on
@@ -12,17 +13,10 @@ struct PanelStack<Root: View>: View {
     @Binding var path: [PanelRoute]
     @ViewBuilder var rootChrome: (IterScreens.PanelRoot, PanelRoute?) -> Root
 
-    /// How many levels at the foot of `path` are drawn in place on the root page, and which one the root page draws (nil: Home, or the Go tray).
-    static func inPlace(_ path: [PanelRoute]) -> Int { path.prefix { $0 == .suggestions || $0 == .results }.count }
-    static func rootLevel(_ path: [PanelRoute]) -> PanelRoute? { path.prefix(inPlace(path)).last }
-
-    private var rootLevel: PanelRoute? { Self.rootLevel(path) }
-    private var pushed: Binding<[PanelRoute]> {
-        Binding(get: { Array(path.dropFirst(Self.inPlace(path))) }, set: { path = Array(path.prefix(Self.inPlace(path))) + $0 })
-    }
+    private var rootLevel: PanelRoute? { PanelStackPath.rootLevel(path) }
 
     var body: some View {
-        NavigationStack(path: pushed) {
+        NavigationStack(path: PanelStackPath.pushed($path)) {
             rootChrome(IterScreens.PanelRoot(models: shell.models, level: rootLevel, showsSearchRow: false, showsBars: false), rootLevel)
                 .navigationDestination(for: PanelRoute.self) { PanelPage(shell: shell, route: $0) }
         }
@@ -48,10 +42,21 @@ struct PanelPage: View {
 
     @ViewBuilder private var trailing: some View {
         if isCard {
-            Button("Share", systemImage: "square.and.arrow.up") {}
+            PageBarItems.share
         } else if case .trip = route {
-            Button("Share", systemImage: "square.and.arrow.up") {}
-            Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
+            PageBarItems.trip
         }
+    }
+}
+
+/// The trailing buttons of a pushed page as the system's toolbar draws them, once for the phone's page and the iPad's inspector (the
+/// Panel's own bar draws circles of its own). Group content, so each button stays its own toolbar item.
+enum PageBarItems {
+    @ViewBuilder static var share: some View { Button("Share", systemImage: "square.and.arrow.up") {} }
+
+    /// A trip's Share and More, the menu being the Panel's.
+    @ViewBuilder static var trip: some View {
+        share
+        Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
     }
 }

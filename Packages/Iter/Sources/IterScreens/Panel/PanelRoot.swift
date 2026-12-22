@@ -91,9 +91,9 @@ public struct PanelRoot: View {
         if showsSearchRow {
             PanelSearchRow(find: find, trailing: trailing,
                            onFocus: { navigator.beginSearch() },
-                           onSubmit: { find.submit(); navigator.showResults() },
-                           onClear: { if navigator.top == .results { find.clear(); navigator.clearSearch() } else { find.text = "" } },
-                           onCancel: { find.clear(); navigator.clearSearch() })
+                           onSubmit: { navigator.submitSearch(find) },
+                           onClear: { navigator.clearSearchField(find) },
+                           onCancel: { navigator.clearSearch(find) })
         }
     }
 
@@ -104,7 +104,7 @@ public struct PanelRoot: View {
     /// its own Share and Close (`PlaceCardHost`), so it never uses this bar.
     private func bar<Content: View, Trailing: View>(title: String? = nil, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back() }, trailing: trailing) }
+            if showsBars { PanelBar(showsBack: navigator.canGoBack, title: title, onBack: { navigator.back(from: pinned ?? navigator.top) }, trailing: trailing) }
             content()
         }
     }

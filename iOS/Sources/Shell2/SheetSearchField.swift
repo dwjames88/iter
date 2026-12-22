@@ -13,6 +13,7 @@ struct SheetSearchField: ViewModifier {
 
     @Bindable private var find: FindModel
     @State private var detentBeforeSearch: PanelDetent?
+    @Environment(\.locale) private var locale
 
     init(models: PanelModels, isShown: Bool) {
         self.models = models
@@ -21,19 +22,15 @@ struct SheetSearchField: ViewModifier {
     }
 
     private var navigator: AppNavigator { models.navigator }
-    /// A root page with no field starts below the sheet's grabber.
-    static let grabberHeight: CGFloat = 12
-
     private func focus() {
         if !navigator.isSearching { detentBeforeSearch = navigator.detent }
         navigator.beginSearch()
     }
-    private func submit() { find.submit(); navigator.showResults() }
-    private func clear() { if navigator.top == .results { find.clear(); navigator.clearSearch() } else { find.text = "" } }
+    private func submit() { navigator.submitSearch(find) }
+    private func clear() { navigator.clearSearchField(find) }
     private func cancel() {
-        find.clear()
-        navigator.clearSearch()
-        if let detentBeforeSearch { navigator.detent = detentBeforeSearch }   // Cancel puts the sheet back where it was (overrule 5)
+        navigator.clearSearch(find)
+        if let detentBeforeSearch, navigator.detent != detentBeforeSearch { navigator.detent = detentBeforeSearch }   // Cancel puts the sheet back where it was (overrule 5)
     }
 
     func body(content: Content) -> some View {
@@ -41,20 +38,21 @@ struct SheetSearchField: ViewModifier {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !isShown {
-                    Color.clear.frame(height: Self.grabberHeight)
+                    Color.clear.frame(height: Shell2Layout.grabber)
                 } else {
-                    HStack(spacing: 8) {
+                    HStack(spacing: IterSpace.sm) {
                         HostedSearchBar(text: $find.text, prompt: "Places, spots or a request", isSearching: navigator.isSearching,
                                         focusRequest: navigator.searchFocusRequest,
                                         onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
                             .frame(maxWidth: .infinity)
                         if !navigator.isSearching {
-                            Menu { PanelMoreMenuItems() } label: { Image(systemName: "ellipsis") }
-                                .font(.body.weight(.semibold)).foregroundStyle(.primary).frame(width: 44, height: 44)
-                                .background(ControlFill(), in: .circle).padding(.trailing, 16).accessibilityLabel("More")
+                            PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
+                                PanelMoreMenuItems()
+                            }
+                            .padding(.trailing, IterSpace.lg)
                         }
                     }
-                    .padding(.top, 10)
+                    .padding(.top, Shell2Layout.fieldTop)
                 }
             }
     }
@@ -83,7 +81,7 @@ struct HostedSearchBar: UIViewRepresentable {
         bar.returnKeyType = .search
         bar.delegate = context.coordinator
         context.coordinator.focusRequest = focusRequest
-        if isSearching { DispatchQueue.main.async { bar.becomeFirstResponder() } }
+        if isSearching { context.coordinator.focus(bar) }
         return bar
     }
 
@@ -93,7 +91,7 @@ struct HostedSearchBar: UIViewRepresentable {
         if bar.showsCancelButton != isSearching { bar.setShowsCancelButton(isSearching, animated: true) }
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
-            bar.becomeFirstResponder()
+            context.coordinator.focus(bar)
         }
     }
 
@@ -102,10 +100,17 @@ struct HostedSearchBar: UIViewRepresentable {
         var focusRequest = 0
         init(_ parent: HostedSearchBar) { self.parent = parent }
 
+        /// Asks UIKit for focus after the view update that asked for it, never inside it: on iOS 26.5 `becomeFirstResponder()` called from
+        /// `updateUIView` does not return (the update re-enters itself, "AttributeGraph: cycle detected" without end). The delegate then
+        /// runs outside any update, and writes nothing when the navigator is already in the state it asks for.
+        func focus(_ bar: UISearchBar) {
+            DispatchQueue.main.async { bar.becomeFirstResponder() }
+        }
+
         func searchBarTextDidBeginEditing(_ bar: UISearchBar) { parent.onFocus() }
 
         func searchBar(_ bar: UISearchBar, textDidChange text: String) {
-            parent.text = text
+            if parent.text != text { parent.text = text }
             if text.isEmpty { parent.onClear() }
         }
 
