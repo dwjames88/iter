@@ -13,6 +13,11 @@
 # The app quits itself 3 seconds after it is ready; this script stops only its own process if it does not. It never touches
 # any other process and never launches the real app. Output ends with a table, and the raw per-launch numbers.
 # Environment: ITER_DD / ITER_OUT as for render.sh (defaults here: build/DD-render-release, build/render-release/Iter.app).
+# EXIT STATUS: this script MEASURES and judges nothing else: it has no limit, no gate and no comparison, so a slow launch is still exit 0.
+# Its status says only whether the numbers can be trusted. 0 = every launch printed its window-appeared, first-frame and content-ready lines
+# (a content-ready line carrying " timeout=" is the app giving up on the screen it was asked for, and counts as none) and every median was
+# computed. 1 = at least one launch did not, or a screen has no launch with all three lines (no median): the table is printed from the
+# launches that did, then "bench-launch: FAIL" says how many failed and why. 1 also when the render copy did not start. 2 = usage.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -79,7 +84,10 @@ def launch(extra):
     wa = re.search(r"iter-launch: window-appeared ms=(\d+) t=([\d.]+)", text)
     ff = re.search(r"iter-launch: first-frame ms=(\d+) t=([\d.]+)", text)
     cr = re.search(r"iter-launch: content-ready ms=(\d+) t=([\d.]+)(.*)", text)
-    if not (wa and ff and cr): raise SystemExit("no launch lines in the log:\n" + text[-600:])
+    if not (wa and ff and cr):
+        missing = [n for n, m in (("window-appeared", wa), ("first-frame", ff), ("content-ready", cr)) if not m]
+        return {"failed": "no " + ", ".join(missing) + " line in the log: " + text[-300:].replace("\n", " | ")}
+    if " timeout=" in cr.group(3): return {"failed": "content-ready says the app's own wait timed out:" + cr.group(3)}
     return {"wa_proc": int(wa.group(1)), "wa_open": (float(wa.group(2)) - t0) * 1000, "ff_proc": int(ff.group(1)), "cr_proc": int(cr.group(1)),
             "ff_open": (float(ff.group(2)) - t0) * 1000, "cr_open": (float(cr.group(2)) - t0) * 1000, "detail": cr.group(3).strip()}
 
@@ -90,19 +98,33 @@ def stats(xs):
 
 print(f"Render copy: {app} ({config})  runs per screen: {n} (+1 warm-up, not counted)")
 results = {}
+failures = []   # one line per launch that cannot be trusted, and one per screen with no median
 for name, extra in scenarios:
     warm = launch(extra)
+    if "failed" in warm: failures.append(f"{name}, warm-up launch: {warm['failed']}")
     time.sleep(1.0)
     runs = []
-    for _ in range(n):
-        runs.append(launch(extra))
+    for i in range(n):
+        r = launch(extra)
+        if "failed" in r: failures.append(f"{name}, launch {i + 1} of {n}: {r['failed']}")
+        else: runs.append(r)
         time.sleep(1.0)
     results[name] = runs
-    print(f"\n{name}: warm-up cr_proc={warm['cr_proc']} ms; ready detail: {runs[0]['detail']}")
+    if not runs:
+        failures.append(f"{name}: no launch had all three lines, so there is no median")
+        print(f"\n{name}: no median (no launch printed window-appeared, first-frame and content-ready)")
+        continue
+    print(f"\n{name}: warm-up cr_proc={warm.get('cr_proc', 'n/a')} ms; ready detail: {runs[0]['detail']}" + (f"; {len(runs)} of {n} launches counted" if len(runs) != n else ""))
     for key, label in [("wa_proc", "window appeared, from process start"), ("wa_open", "window appeared, from open"), ("ff_proc", "first frame, from process start"), ("cr_proc", "content ready, from process start"),
                        ("ff_open", "first frame, from open"), ("cr_open", "content ready, from open")]:
         med, lo, hi, q1, q3 = stats([r[key] for r in runs])
         print(f"  {label:36s} median {med:7.0f} ms   min {lo:7.0f}   max {hi:7.0f}   quartiles {q1:6.0f} to {q3:6.0f}")
     print("  raw content-ready from process start (ms): " + ", ".join(str(r["cr_proc"]) for r in runs))
     print("  raw content-ready from open (ms):          " + ", ".join(f"{r['cr_open']:.0f}" for r in runs))
+
+if failures:
+    print(f"\nbench-launch: FAIL, {len(failures)} problem(s); the figures above are from the launches that printed all three lines (this script measures and judges nothing else):")
+    for f in failures: print("  - " + f[:400])
+    sys.exit(1)
+print("\nbench-launch: OK, every launch printed its three lines and every median was computed (this script measures and judges nothing else)")
 EOF
