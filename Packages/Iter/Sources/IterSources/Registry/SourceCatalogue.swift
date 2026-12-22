@@ -38,6 +38,7 @@ extension SourceID {
     // On device
     public static let worldMagneticModel: SourceID = "nga.wmm2025"
     public static let mgrs: SourceID = "nga.mgrs"
+    public static let epaFuelEconomy: SourceID = "doe.epa.fueleconomy"
 }
 
 /// Licence keys. `Attribution.text(for:)` gives the words.
@@ -60,6 +61,7 @@ public enum LicenceKey {
     public static let apple = "apple.mapkit"
     public static let wmm = "nga.wmm"
     public static let mgrs = "nga.mgrs"
+    public static let epaFuelEconomy = "doe.epa.fueleconomy"
     public static let none = "iter.none"
 }
 
@@ -349,11 +351,21 @@ public enum SourceCatalogue {
         kinds: [.gridReference], coverage: .global, cacheTTL: .seconds(365 * 86_400),
         licence: LicenceTag(key: LicenceKey.mgrs, mayStore: true), ranks: [.gridReference: 1])
 
+    /// The EPA's vehicle ratings, bundled with the app and read by `EPACatalog` in IterCosts (no adapter).
+    public static let epaFuelEconomy = SourceDescriptor(
+        id: .epaFuelEconomy, name: "EPA fuel economy data", operatorName: "U.S. DOE and EPA (fueleconomy.gov)", tier: .government,
+        origin: SourceOrigin(tier: .government, producer: "U.S. Environmental Protection Agency",
+                             distributor: "U.S. Department of Energy, fueleconomy.gov"),
+        kinds: [.vehicleEconomy], coverage: .global, cacheTTL: .seconds(365 * 86_400),
+        licence: LicenceTag(key: LicenceKey.epaFuelEconomy, mayStore: true),
+        termsURL: url("https://www.fueleconomy.gov/feg/disclaimer.shtml"))
+
     /// Every descriptor, in no particular order.
     public static let all: [SourceDescriptor] = [
         noaaNOMADS, noaaHRRRSmoke, metNorway, aviationWeather, nwsAPI, swpc, hmsSmoke, noSkyBrightness, noSeeing,
         usgsEPQS, terrariumTiles, nasaGIBS, eumetsatView, iemNEXRAD, osmOverpass, usgsGNIS, wikipedia, wikivoyage, wikimediaCommons,
         appleSearch, applePOI, appleGeocoder, appleDirections, appleLookAround, worldMagneticModel, mgrs,
+        epaFuelEconomy,
     ]
 
     public static func descriptor(_ id: SourceID) -> SourceDescriptor? { all.first { $0.id == id } }

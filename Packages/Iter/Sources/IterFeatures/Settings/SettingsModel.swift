@@ -223,6 +223,7 @@ public final class SettingsModel {
         case .magnetic: "Magnetic declination"
         case .gridReference: "Grid reference"
         case .boundary: "Area outlines"
+        case .vehicleEconomy: "Vehicle fuel economy"
         }
     }
 

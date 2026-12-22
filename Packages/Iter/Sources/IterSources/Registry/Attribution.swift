@@ -112,6 +112,10 @@ public enum Attribution {
             key: LicenceKey.mgrs, short: "MGRS (NGA standard)",
             full: "Military Grid Reference System, a National Geospatial-Intelligence Agency standard, computed on this device."),
         AttributionText(
+            key: LicenceKey.epaFuelEconomy, short: "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.",
+            full: "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy. Fuel economy ratings: U.S. EPA, file of November 20, 2026, bundled with the app and read on this device. MPG figures are EPA estimates; your mileage will vary.",
+            url: u("https://www.fueleconomy.gov/feg/download.shtml")),
+        AttributionText(
             key: LicenceKey.none, short: "No source",
             full: "No source supplies this data, so none is shown."),
     ]
