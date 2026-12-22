@@ -281,7 +281,7 @@ public struct DriveLinesRow<Lines: View>: View {
                 lines.frame(maxWidth: .infinity, alignment: .leading)
                 // What is left of the drive row's minimum height under its text, measured from a hidden copy of the text itself, so it is exact at every
                 // text size: 36 less the 4 above the text and the text's own height.
-                Remainder(total: TimelineMetrics.driveHeight - 4) { Text(verbatim: "0").font(IterFont.subheadline.weight(.medium)).hidden() }
+                Remainder(total: TimelineMetrics.driveHeight - 4) { Text(verbatim: "0").font(IterFont.subheadline.weight(.medium)).hidden().accessibilityHidden(true) }
             }
         }
     }
@@ -560,11 +560,11 @@ public struct StopRow: View {
 
     /// "Stop 6, Mesa Arch. Sunrise window starts 7:25 AM, until 8:07 AM. Score 82, Great."
     private var spoken: String {
-        let n = number.formatted(.number.locale(locale))
+        let lead = TimelineSpeech.stop(number: number, name: name, locale: locale)
         let start = TimeText.time(windowStart, in: zone, locale: locale)
         let parts = windowParts
-        var s = String(localized: "Stop \(n), \(name). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
-                       comment: "VoiceOver: a stop row, e.g. Stop 6, Mesa Arch. Sunrise until 8:07 AM, starts 7:25 AM")
+        var s = String(localized: "\(lead). \(parts.name) \(parts.detail), starts \(start)", bundle: .module, locale: locale,
+                       comment: "VoiceOver: a stop row after its number and name, e.g. (Stop 6, Mesa Arch). Sunrise until 8:07 AM, starts 7:25 AM")
         if let terrainNote { s += ". " + terrainNote }
         if let chip, let score = chip.score {
             let v = score.formatted(.number.locale(locale))
@@ -659,6 +659,18 @@ public struct PlaceStopRow<Accessory: View>: View {
     /// What the plate draws: the number when there is one, else the symbol.
     var plate: TimelineNode { .plate(number: number, symbol: number == nil ? symbol : nil) }
 
+    @Environment(\.locale) private var locale
+
+    /// What VoiceOver reads for the name block of a numbered stop, in the form of a light stop's ("Stop 4, Sandpoint. no fixed time"): the plate and
+    /// the kind's symbol are hidden from it, so the number would otherwise not be said at all. nil with no number: a lodging or the start place
+    /// reads its words as it always has.
+    static func spoken(number: Int?, title: String, subtitle: String?, locale: Locale) -> String? {
+        guard let number else { return nil }
+        let lead = TimelineSpeech.stop(number: number, name: title, locale: locale)
+        guard let subtitle, !subtitle.isEmpty else { return lead }
+        return lead + ". " + subtitle
+    }
+
     public var body: some View {
         TimelineRowFrame(time: time, node: plate, alignment: .centre, spine: spine, minHeight: TimelineMetrics.stopHeight) {
             HStack(alignment: .center, spacing: 0) {
@@ -671,6 +683,7 @@ public struct PlaceStopRow<Accessory: View>: View {
                     }
                     if let subtitle { Text(subtitle).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
+                .modifier(SpokenAs(label: Self.spoken(number: number, title: title, subtitle: subtitle, locale: locale)))
                 Spacer(minLength: 12)
                 accessory
             }
@@ -679,6 +692,15 @@ public struct PlaceStopRow<Accessory: View>: View {
             .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
             .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// One element with the given label, or the content as it is when there is none.
+private struct SpokenAs: ViewModifier {
+    var label: String?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let label { content.accessibilityElement(children: .ignore).accessibilityLabel(label) } else { content }
     }
 }
 
@@ -815,6 +837,12 @@ public struct AddStopRow: View {
 /// per gallon", the one spoken form of a price, R12-8), which already names the price's source only where the row shows one; the kit composes
 /// none of it. A leave on another date than the pane's is spoken with its short weekday ("by 11:10 PM Sat").
 public enum TimelineSpeech {
+    /// "Stop 6, Mesa Arch": how a numbered stop's name is spoken, the one source of the phrase for `StopRow` and `PlaceStopRow` (DESIGN 9,
+    /// Timeline: a stop reads "Stop 6, Mesa Arch. …"). The number is the one on the plate and on the map's pin.
+    public static func stop(number: Int, name: String, locale: Locale = .current) -> String {
+        String(localized: "Stop \(number), \(name)", bundle: .module, locale: locale, comment: "VoiceOver: a numbered stop's name, e.g. Stop 6, Mesa Arch")
+    }
+
     public static func leg(leaveTitle: String, leaveBy: Date, zone: TimeZone, destination: String, driveSeconds: TimeInterval, marginSeconds: TimeInterval?,
                            detail: LeaveDetail?, paneDay: LocalDay? = nil, today: LocalDay? = nil, fuel: String? = nil, locale: Locale = .current) -> String {
         let time: String

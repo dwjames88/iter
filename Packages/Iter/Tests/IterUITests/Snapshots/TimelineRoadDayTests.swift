@@ -249,6 +249,20 @@ import Testing
         #expect(PlaceStopRow(time: TimelineTime("9:37 AM"), symbol: "mappin", title: "Sandpoint").plate == .plate(number: nil, symbol: "mappin"))
     }
 
+    /// A numbered stop speaks its number, as the light stop does (DESIGN 9, Timeline): "Stop 4, Sandpoint. no fixed time". The phrase comes from the one
+    /// helper both rows call; a row with no number (a lodging, the start place) has no label of its own and reads its words as before.
+    @Test func aNumberedStopSpeaksItsNumber() {
+        #expect(TimelineSpeech.stop(number: 6, name: "Mesa Arch", locale: us) == "Stop 6, Mesa Arch")
+        #expect(PlaceStopRow<EmptyView>.spoken(number: 4, title: "Sandpoint", subtitle: "no fixed time", locale: us) == "Stop 4, Sandpoint. no fixed time")
+        #expect(PlaceStopRow<EmptyView>.spoken(number: 3, title: "Libby", subtitle: nil, locale: us) == "Stop 3, Libby")
+        #expect(PlaceStopRow<EmptyView>.spoken(number: 3, title: "Libby", subtitle: "", locale: us) == "Stop 3, Libby")
+        // The same phrase as the light stop's, through the same helper: its sentence starts with it.
+        #expect(PlaceStopRow<EmptyView>.spoken(number: 6, title: "Mesa Arch", subtitle: nil, locale: us) == TimelineSpeech.stop(number: 6, name: "Mesa Arch", locale: us))
+        // No number: no label of its own.
+        #expect(PlaceStopRow<EmptyView>.spoken(number: nil, title: "Lodging in Moab", subtitle: "Overnight", locale: us) == nil)
+        #expect(PlaceStopRow<EmptyView>.spoken(number: nil, title: "Home", subtitle: nil, locale: us) == nil)
+    }
+
     private struct Plates: View {
         var body: some View {
             PrefixedColumn(width: 370) {
