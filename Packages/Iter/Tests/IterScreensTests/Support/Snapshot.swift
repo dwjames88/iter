@@ -161,6 +161,7 @@ enum Snapshot {
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
                               tolerance: ImageDiff = ImageDiff(), compares: Bool = true, ignoresMapKit: Bool = false,
                               referencesIn folder: URL? = nil, records: Bool = Snapshot.isRecording,
+                              announce: (String) -> Void = { print($0) },
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for appearance in SnapshotAppearance.allCases {
             let rendering = try await render(view, appearance: appearance, size: size, background: background)
@@ -170,7 +171,7 @@ enum Snapshot {
             if records {
                 // A view that holds MapKit is written with the map's rectangle one flat grey, never the pixels MapKit drew.
                 try write(painted(actual, over: ignored, fill: recordedMapGreyColor), to: url)
-                print("Snapshot: recorded \(url.path)")
+                if let line = recordedAnnouncement(url, folder: folder) { announce(line) }
                 continue
             }
             guard let reference = PNG.image(at: url) else {
@@ -238,6 +239,14 @@ enum Snapshot {
 
     static func referenceURL(name: String, appearance: SnapshotAppearance, in folder: URL? = nil) -> URL {
         (folder ?? referenceDirectory).appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
+    }
+
+    /// The line a recording prints, or nil. Only a recording into the real reference folder (`folder == nil`) says "Snapshot: recorded":
+    /// a test of this harness records into a throw-away folder it gives by argument, and `scripts/test-ios-package.sh` fails any run whose
+    /// log holds that line while no ITER_*RECORD* variable is 1 (it reads the line as a reference recorded unasked), so a correct run of the
+    /// harness's own tests would fail the simulator script.
+    static func recordedAnnouncement(_ url: URL, folder: URL?) -> String? {
+        folder == nil ? "Snapshot: recorded \(url.path)" : nil
     }
 
     static func write(_ image: CGImage, to url: URL) throws {

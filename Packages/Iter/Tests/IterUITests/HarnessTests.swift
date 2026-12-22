@@ -26,7 +26,7 @@ struct ImageDiffTests {
     }
 
     @Test func onePixelWithinToleranceAndSmallChangePasses() {
-        // One pixel far off: 1/400 = 0.25% <= 0.5%.
+        // One pixel far off: 1 differing pixel is within the rule's 32 (it was 1/400 = 0.25% under the old fraction).
         let one = Self.solid(10, 20, 30, patch: (3, 3, 1, 1, (200, 20, 30)))
         #expect(ImageDiff().compare(Self.solid(10, 20, 30), one).passed)
         // A change below the channel threshold everywhere passes.
