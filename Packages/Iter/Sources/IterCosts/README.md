@@ -17,6 +17,7 @@ swift test -j 2 --filter EPABundleTests
 ```swift
 // Garage/
 struct Vehicle: Hashable, Sendable, Identifiable      // Kind {gas, diesel, hybrid, plugInHybrid, electric}, FuelGrade: String raw values
+enum RefillKind: String { fuel, charge }             // static func of(_ kind: Vehicle.Kind?) -> RefillKind: electric charges, every other kind and no vehicle take fuel
   // id, name, year, make, model, trim, kind, fuelGrade, cityMPG, highwayMPG, combinedMPG (never MPGe),
   // kWhPer100Miles, rangeMiles, tankGallons, epaID (nil = manual vehicle)
 struct EPAEntry: Hashable, Sendable, Identifiable     // one dataset row + year/make/model; func vehicle(id:) -> Vehicle
