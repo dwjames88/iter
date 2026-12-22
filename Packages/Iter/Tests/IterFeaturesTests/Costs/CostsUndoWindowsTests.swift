@@ -6,9 +6,22 @@ import IterCosts
 /// `InMemoryCostsStore`, and the field lists every store's undo shares, checked against their types.
 @MainActor
 @Suite struct CostsUndoWindowsTests {
-    @Test(arguments: CostsUndoContract.Check.allCases)
+    /// This store does not know the library, so it has no trip or stop to delete: their records outlive them (its doc comment).
+    func contract() -> CostsUndoContract {
+        CostsUndoContract(makeStore: { CostsModelFixture.store($0) }, deleteTripOrStop: { _, _ in })
+    }
+
+    @Test(arguments: CostsUndoContract.Check.allCases.filter { $0 != .anUndoWhoseTripOrStopIsGoneDoesNothing })
     func inMemoryStore(_ check: CostsUndoContract.Check) throws {
-        try CostsUndoContract { CostsModelFixture.store($0) }.run(check)
+        try contract().run(check)
+    }
+
+    /// The one check this store does not keep, by design: an undo made after its trip or stop is gone writes onto the record it kept.
+    /// Shown as a known issue on every run, never skipped; it fails once the store keeps the check, and then this test goes.
+    @Test func inMemoryStoreWritesOntoAGoneTripsOrStopsRecord() {
+        withKnownIssue("the in-memory store keeps a trip's or stop's record after it is gone") {
+            try contract().run(.anUndoWhoseTripOrStopIsGoneDoesNothing)
+        }
     }
 
     /// Each list names every stored field of its type exactly once: a field missing would not be undone, and a field listed twice would

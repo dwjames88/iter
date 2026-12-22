@@ -1,0 +1,245 @@
+{
+  "formatVersion": 2,
+  "exportedAt": "2026-12-22T10:30:00.000Z",
+  "kind": "trip",
+  "places": [
+    {
+      "id": "C7000000-0000-4000-8000-000000000001",
+      "name": "Shared Ridge Overlook",
+      "locality": "Sample County, WY",
+      "coordinate": {
+        "latitude": 44.4421,
+        "longitude": -108.221
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "landscape",
+      "bestLight": [
+        "sunset"
+      ],
+      "blurb": "",
+      "notes": "Invented.",
+      "popularity": 50,
+      "tags": [],
+      "origin": "user",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "sources": []
+    },
+    {
+      "id": "C7000000-0000-4000-8000-000000000002",
+      "name": "Fixture Fuel Stop ⛽",
+      "locality": "Sample City, WY",
+      "coordinate": {
+        "latitude": 44.2711,
+        "longitude": -107.9615
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "urban",
+      "bestLight": [],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "appleMaps",
+      "isSaved": false,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "externalID": "FIXTURE-MAPITEM-0201",
+      "sources": [
+        "apple.mapkit"
+      ]
+    },
+    {
+      "id": "C7000000-0000-4000-8000-000000000003",
+      "name": "Cedar Hollow Cabin (invented) 🛖",
+      "locality": "Sample County, WY",
+      "coordinate": {
+        "latitude": 44.1122,
+        "longitude": -107.5518
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "forest",
+      "bestLight": [
+        "blueHour"
+      ],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "appleMaps",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "externalID": "FIXTURE-MAPITEM-0202",
+      "sources": []
+    },
+    {
+      "id": "C7000000-0000-4000-8000-000000000004",
+      "name": "Quiet Meadow Pullout",
+      "locality": "Sample County, WY",
+      "coordinate": {
+        "latitude": 43.9033,
+        "longitude": -107.1042
+      },
+      "timeZoneIdentifier": "America/Denver",
+      "category": "landscape",
+      "bestLight": [
+        "sunrise"
+      ],
+      "blurb": "",
+      "notes": "",
+      "popularity": 50,
+      "tags": [],
+      "origin": "user",
+      "isSaved": true,
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "sources": []
+    }
+  ],
+  "trips": [
+    {
+      "id": "C7000000-0000-4000-8000-000000000201",
+      "name": "Shared Plains Trip (fixture) 🌾",
+      "startDay": "2027-09-10",
+      "dayCount": 3,
+      "notes": "Invented trip in the shared form: no booking text.",
+      "transferTimings": {
+        "1": "eveningBefore"
+      },
+      "stops": [
+        {
+          "id": "C7000000-0000-4000-8000-000000000301",
+          "placeID": "C7000000-0000-4000-8000-000000000001",
+          "dayIndex": 0,
+          "session": "goldenEvening",
+          "setUpBufferMinutes": 20,
+          "note": "Sunset from the ridge.",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "role": "photo",
+            "isSkipped": false,
+            "fuelPriceMilli": 3459,
+            "fuelPriceSetAt": "2026-12-02T16:20:00.000Z",
+            "fuelPriceGrade": "regular"
+          }
+        },
+        {
+          "id": "C7000000-0000-4000-8000-000000000302",
+          "placeID": "C7000000-0000-4000-8000-000000000002",
+          "dayIndex": 0,
+          "session": "blueEvening",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "Fuel before the cabin.",
+          "dwellMinutes": 20,
+          "fixedArrival": "17:30",
+          "kind": "waypoint",
+          "costs": {
+            "role": "fuel",
+            "isSkipped": false,
+            "fuelPriceMilli": 3499,
+            "fuelPriceSetAt": "2026-12-02T17:05:00.000Z",
+            "fuelPriceGrade": "regular"
+          }
+        },
+        {
+          "id": "C7000000-0000-4000-8000-000000000303",
+          "placeID": "C7000000-0000-4000-8000-000000000003",
+          "dayIndex": 1,
+          "session": "night",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 600,
+          "fixedArrival": "21:00",
+          "kind": "lodging",
+          "costs": {
+            "role": "lodging",
+            "isSkipped": false,
+            "stayNights": 2,
+            "stayTotalCents": 24100,
+            "stayMapItemID": "FIXTURE-MAPITEM-0202",
+            "fuelPriceMilli": 3799,
+            "fuelPriceSetAt": "2026-12-03T08:10:00.000Z",
+            "fuelPriceGrade": "premium"
+          }
+        },
+        {
+          "id": "C7000000-0000-4000-8000-000000000304",
+          "placeID": "C7000000-0000-4000-8000-000000000004",
+          "dayIndex": 2,
+          "session": "goldenMorning",
+          "setUpBufferMinutes": 35,
+          "note": "Skipped on the day.",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "role": "sight",
+            "isSkipped": true
+          }
+        },
+        {
+          "id": "C7000000-0000-4000-8000-000000000305",
+          "placeID": "C7000000-0000-4000-8000-000000000001",
+          "dayIndex": 2,
+          "session": "blueEvening",
+          "setUpBufferMinutes": 20,
+          "note": "",
+          "driveNote": "",
+          "dwellMinutes": 0,
+          "kind": "light",
+          "costs": {
+            "isSkipped": false
+          }
+        }
+      ],
+      "sortOrder": 0,
+      "isPinned": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z",
+      "timeZonePolicy": "spot",
+      "costs": {
+        "vehicleID": "C7000000-0000-4000-8000-0000000000AC",
+        "fuelBasis": "custom",
+        "customMPG": 26.5,
+        "gasPriceMilli": 3459,
+        "gasPriceSetAt": "2026-12-02T16:20:00.000Z",
+        "gasPriceGrade": "regular",
+        "electricityPriceMilli": 150,
+        "dayStartMinutes": 480,
+        "dayStartOverrides": {
+          "0": 450,
+          "2": 420
+        },
+        "drivingLimitMinutes": 420,
+        "latestArrivalMinutes": 1260,
+        "fuelGrade": "regular",
+        "transferTimingDefault": "morning",
+        "nightlyBudgetCents": 15000,
+        "avoidTolls": true,
+        "avoidHighways": false,
+        "fuelReservePercent": 20
+      }
+    }
+  ],
+  "folders": [],
+  "tombstones": [],
+  "withheld": [
+    "stop.costs.stayURL",
+    "stop.costs.stayConfirmation",
+    "stop.costs.stayNotes"
+  ]
+}
