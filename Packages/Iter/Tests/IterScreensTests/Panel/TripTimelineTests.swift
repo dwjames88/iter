@@ -90,27 +90,40 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
         #expect(leaves(sharp.items(day: 1)).first?.detail == .dayStart)
     }
 
-    /// BuildLeaveCaptionTests' timed-back case: a hotel reached at 9:00 AM on day 1 (a 25 h drive), then a fuel stop (30 min on, 10 there) and a
-    /// waypoint due at 10:00. From the hotel the run misses it, so it is timed back to a leave-by of 8:34 AM.
-    @Test func aRunTimedBackFromABoundStopReadsItsOwnWordsAndNoCaption() throws {
-        func place(_ name: String, _ latitude: Double) -> Place {
-            Place(name: name, coordinate: Coordinate(latitude: latitude, longitude: -110), timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
-        }
-        func leg(_ a: Place, _ b: Place, minutes: Double) -> Leg { Leg(from: a.coordinate, to: b.coordinate, seconds: minutes * 60, meters: 50_000, isEstimate: false) }
+    private func place(_ name: String, _ latitude: Double) -> Place {
+        Place(name: name, coordinate: Coordinate(latitude: latitude, longitude: -110), timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
+    }
+
+    private func leg(_ a: Place, _ b: Place, minutes: Double) -> Leg { Leg(from: a.coordinate, to: b.coordinate, seconds: minutes * 60, meters: 50_000, isEstimate: false) }
+
+    /// BuildLeaveCaptionTests' timed-back case: a stop reached at 9:00 AM on day 2 (a 25 h drive), then a fuel stop (30 min on, 10 there) and a
+    /// waypoint due at 10:00. From the stop the run misses it, so it is timed back to a leave-by of 8:34 AM, with a margin. `first` is where the 25 h
+    /// drive ends: a lodging (an overnight, nothing to check against) or a waypoint (it frees you at 9:00, after that leave-by).
+    private func timedBack(_ first: StopKind) -> TimelineRun {
         let home = place("Home", 40.0)
-        let hotel = Stop(place: place("Hotel", 40.1), dayIndex: 0, session: .night, kind: .lodging)
+        let stop = Stop(place: place("First", 40.1), dayIndex: 0, session: .goldenMorning, kind: first)
         let fuel = Stop(place: place("Fuel", 40.2), dayIndex: 1, session: .goldenMorning, dwellMinutes: 10, kind: .waypoint)
         let due = Stop(place: place("Due", 40.3), dayIndex: 1, session: .goldenMorning, fixedArrival: LocalTime(hour: 10, minute: 0), kind: .waypoint)
-        let trip = Trip(name: "Timed back", startDay: LocalDay(year: 2027, month: 6, day: 12), dayCount: 2, stops: [hotel, fuel, due], startPlaceID: home.id)
-        let run = TimelineRun(trip, start: home, legs: [LegKey(home.id, hotel.id): leg(home, hotel.place, minutes: 1500),
-                                                        LegKey(hotel.id, fuel.id): leg(hotel.place, fuel.place, minutes: 30),
-                                                        LegKey(fuel.id, due.id): leg(fuel.place, due.place, minutes: 30)],
-                              settings: DaySettings(start: LocalTime(hour: 8, minute: 0)))
-        let day = leaves(run.items(day: 1))
-        #expect(day.map(\.title) == ["Leave Hotel", "Leave Fuel"])
-        // The opener was timed back with a margin: its own words, neither caption. The bound stop's leave carries its fit word.
-        #expect(day[0].detail == .latestTimeToLeave)
-        if case .status? = day[1].detail {} else { Issue.record("a leave into a bound stop reads a fit word, not \(String(describing: day[1].detail))") }
+        let trip = Trip(name: "Timed back", startDay: LocalDay(year: 2027, month: 6, day: 12), dayCount: 2, stops: [stop, fuel, due], startPlaceID: home.id)
+        return TimelineRun(trip, start: home, legs: [LegKey(home.id, stop.id): leg(home, stop.place, minutes: 1500),
+                                                     LegKey(stop.id, fuel.id): leg(stop.place, fuel.place, minutes: 30),
+                                                     LegKey(fuel.id, due.id): leg(fuel.place, due.place, minutes: 30)],
+                           settings: DaySettings(start: LocalTime(hour: 8, minute: 0)))
+    }
+
+    @Test func aRunTimedBackFromABoundStopReadsItsOwnWordsAndNoCaption() {
+        // The opener took a margin: "Latest time to leave". The leave into the bound stop after a timed-back run is also checked against nothing
+        // (the fuel stop's departure is unknown), the scheduler's afterOvernight rule, so it says so too. Neither carries Day start or No rest.
+        let day = leaves(timedBack(.lodging).items(day: 1))
+        #expect(day.map(\.title) == ["Leave First", "Leave Fuel"])
+        #expect(day.map(\.detail) == [.latestTimeToLeave, .latestTimeToLeave])
+    }
+
+    @Test func aRunTimedBackBehindAStopThatFreesYouLateReadsItsFitWordAndNoCaption() throws {
+        // The waypoint frees you at 9:00; the run leaves by 8:34: the scheduler says it does not fit, and that word takes the row; no second caption.
+        let day = leaves(timedBack(.waypoint).items(day: 1))
+        let detail = try #require(day.first?.detail)
+        if case .status(let word) = detail, case .doesNotFit = word {} else { Issue.record("the opener reads Does not fit, not \(detail)") }
         #expect(day.allSatisfy { $0.detail != .dayStart && $0.detail != .noRest })
     }
 
