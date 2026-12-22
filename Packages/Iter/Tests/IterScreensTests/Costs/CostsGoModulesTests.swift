@@ -199,6 +199,26 @@ extension CostsViewTests {
         #expect(electric.priceHere == nil && FuelModule(electric, onChooseVehicle: {}, onCommitPriceHere: { _ in .saved }).priceField == nil)
     }
 
+    /// "Price here" is read once. With no vehicle the field's own label is "Price here" (per gallon, no grade), so the module draws no
+    /// header over it, as the stop's road section does (R19-5); with a vehicle the label is the grade and the module's header stays over it.
+    /// Counted from what is drawn: the header's probe, and the field's own label probe (which is the text `PriceFieldValue.label` says).
+    /// Breaks if the header is drawn over a row that carries the same words, or is lost over a grade.
+    @Test func fuelDrawsPriceHereOnce() async throws {
+        func drawn(_ value: FuelModuleValue) async throws -> (header: Bool, label: String?, count: Int) {
+            let module = FuelModule(value, onChooseVehicle: {}, onCommitPriceHere: { _ in .saved }, onClearPriceHere: {})
+            let frames = try await CostsSnapshot.frames(module, width: 375)
+            let field = try #require(value.priceHere), header = frames.frame("go.fuel.priceHereHeader") != nil
+            #expect(frames.frame("go.fuel.field.label") != nil, "the field's label is drawn")
+            return (header, field.label, (header ? 1 : 0) + (field.label == CostsWords.priceHere ? 1 : 0))
+        }
+        let none = try await drawn(try #require(FuelSamples.noVehicle(atLibby: true)))
+        #expect(none.label == "Price here" && !none.header && none.count == 1, "no vehicle: \(none)")
+        let graded = try await drawn(try #require(FuelSamples.atLibby(typed: true)))
+        #expect(graded.label == "Regular" && graded.header && graded.count == 1, "a grade: \(graded)")
+        let untyped = try await drawn(try #require(FuelSamples.atLibby(typed: false)))
+        #expect(untyped.label == "Regular" && untyped.header, "a grade, nothing typed: \(untyped)")
+    }
+
     /// DESIGN 9: Go's controls are at least the platform's minimum target (`IterSize.hitTargetPlatform`: 44 on iOS, 28 on the Mac), laid
     /// out at 375: Tonight as a whole (a button only where it opens the stay), Choose Vehicle, Price here's box and Clear. Breaks if a
     /// target shrinks below the minimum or a night with no stay becomes a button.
