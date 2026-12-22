@@ -29,11 +29,12 @@ import IterModel
     }
 
     /// A test's budget of turns of the main actor, shared by all its waits. It is a hang detector and not a pace (BUILD-PLAN rule 16: no
-    /// wall clock): a test that waits for models to load by a 60 s deadline failed at load 23, and one that waits without an end
-    /// held a builder slot for as long as it was left. The turn is a 5 ms `Task.sleep`; measured TURN_MS ms here, so the default ends at about 3.5 minutes.
-    /// The test also has `.timeLimit(.minutes(5))`, which the budget ends before, so that a thing that never arrives fails at the
-    /// test's own `#require` with its own message and not as "Time limit was exceeded". `ITER_TEST_WAIT_TURNS` replaces the budget
-    /// (a mutation run that wants to see the failure in seconds); nothing in Sources reads it.
+    /// wall clock): a wait of 60 s failed at load 23, and one without an end held a builder slot for as long as it was left. A turn is a
+    /// 5 ms `Task.sleep`, which measures 7.6 ms here (1,000 turns took 7.6 s, twice, at a load of 8 and 7; a 10 ms sleep measured 13.3 ms
+    /// at a higher one). 25,000 turns is 25,000 x 7.6 ms = 190 s, about 3.2 minutes, and the budget is still spent before the test's
+    /// `.timeLimit(.minutes(5))` unless a turn takes more than 12 ms, 1.6 times what was measured. So a thing that never arrives
+    /// fails at the test's own `#require` with its own message (turns, seconds, ms a turn) and not as "Time limit was exceeded".
+    /// `ITER_TEST_WAIT_TURNS` replaces the budget (a mutation run that wants to see the failure in seconds); nothing in Sources reads it.
     @MainActor final class StopMatchTurnBudget {
         static let defaultTurns = 25_000
         private(set) var left = ProcessInfo.processInfo.environment["ITER_TEST_WAIT_TURNS"].flatMap { Int($0) } ?? defaultTurns
