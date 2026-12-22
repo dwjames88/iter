@@ -114,6 +114,10 @@ extension TripCostsFrame {
                     CostsWords.atPrice(CostsWords.spokenEnergy(tenths: leg.energyTenths, unit: energyUnit),
                                        CostsWords.spokenPrice(milli: milli, unit: energyUnit)),
                 ])
+            } else if prices[index].source == .pending {
+                // Being found, not absent: "–", as the drive row's "5.5 gal · –" (REVIEW-TC3D S1).
+                caption = CostsText.unknown
+                spokenFuel = CostsWords.spokenUnknown
             } else {
                 caption = CostsWords.noPrice
                 spokenFuel = CostsWords.joinedSpoken([CostsWords.spokenMoney(cents: nil), CostsWords.noPrice])

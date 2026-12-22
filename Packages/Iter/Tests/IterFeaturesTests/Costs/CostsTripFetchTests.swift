@@ -28,7 +28,7 @@ import IterSources
         let finding = try #require(model.bar)
         #expect(finding.gasLine?.value == "Finding the regional price…" && finding.fuel.value == "–")
         #expect(model.driveFuel.allSatisfy { !$0.showsAddPrice && $0.sourceLine == "Finding the regional price…" })
-        #expect(model.driveFuel[0].fuelLine == "5.5 gal · no price")
+        #expect(model.driveFuel[0].fuelLine == "5.5 gal · –")
         #expect(await costsEventually { prices.held == 1 })
         prices.release()
         #expect(await costsEventually { model.bar?.fuel.value == "$48.64" })
@@ -99,9 +99,10 @@ import IterSources
         let day = model.days[0]
         #expect(day.gasLine == GasLineValue(label: "Gas price", value: "Logan Pass, entered Jun 11", gradeNote: nil, opensSummary: false))
         #expect(day.fuel.value == "–" && day.fuel.caption == "7.3 gal · 1 of 2 legs priced")
-        #expect(model.driveFuel[0].fuelLine == "5.5 gal · no price" && model.driveFuel[0].sourceLine == "Finding the regional price…")
+        #expect(model.driveFuel[0].fuelLine == "5.5 gal · –" && model.driveFuel[0].sourceLine == "Finding the regional price…")
         #expect(!model.driveFuel[0].showsAddPrice)
-        #expect(model.driveFuel[0].spoken == "Fuel 5.5 gallons, no price, Finding the regional price…")
+        #expect(model.driveFuel[0].spoken == "Fuel 5.5 gallons, no data, Finding the regional price…")
+        #expect(model.summary?.legs[0].fuelCaption == "–")
         #expect(model.driveFuel[1].fuelLine == "1.8 gal · $5.67 at $3.150" && model.driveFuel[1].sourceLine == nil)
         #expect(model.days[1].fuel.value == "$26.74" && model.days[1].gasLine?.value == "2 sources")
         #expect(model.driveFuel.dropFirst(2).map(\.sourceLine) == ["Logan Pass, entered Jun 11", "Libby, entered Jun 11",
@@ -110,6 +111,7 @@ import IterSources
         prices.release()
         #expect(await costsEventually { !model.isFindingRegionalPrice })
         #expect(model.driveFuel[0].showsAddPrice && model.driveFuel[0].sourceLine == nil)
+        #expect(model.driveFuel[0].fuelLine == "5.5 gal · no price" && model.summary?.legs[0].fuelCaption == "no price")
         model.close()
     }
 

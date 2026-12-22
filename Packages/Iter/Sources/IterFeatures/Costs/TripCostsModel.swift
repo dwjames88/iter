@@ -414,18 +414,31 @@ struct TripCostsFrame {
         }
     }
 
+    /// A drive's fuel line (4.4, 6.6), the one the drive row and Go's Fuel module both show: the core's ("2.8 gal · $8.67 at $3.098",
+    /// "5.5 gal · no price"), and "5.5 gal · –" while the leg's regional price is being found, since "no price" is for a leg that has none
+    /// (REVIEW-TC3D S1). nil with no vehicle or while the drive loads.
+    func fuelLine(_ index: Int) -> String? {
+        let leg = costs.legs[index]
+        guard prices[index].source == .pending else { return CostsText.driveFuel(leg, unit: costs.unit, locale: locale) }
+        return leg.energyTenths.map { CostsWords.joinedLine([energy($0), CostsText.unknown]) }
+    }
+
     /// Each drive row's fuel lines (4.4): the source only where the sources differ inside the row's day (6.6), and on a leg whose regional
-    /// price is still being found, which offers no Add Price.
+    /// price is still being found, which offers no Add Price and is spoken "no data", as its "–".
     var driveFuel: [DriveFuelValue] {
         drives.indices.map { index in
-            let leg = costs.legs[index], line = CostsText.driveFuel(leg, unit: costs.unit, locale: locale)
+            let leg = costs.legs[index], line = fuelLine(index)
             let finding = prices[index].source == .pending
             let day = legs(onDay: inputs.legs[index].dayIndex).map { prices[$0] }
             let source = finding || FuelPriceResolver.groups(of: day).count > 1
                 ? CostsText.sourceText(prices[index].source, now: now, timeZone: timeZone, locale: locale) : nil
+            let spoken: String? = if finding, let tenths = leg.energyTenths, let energyUnit = costs.unit {
+                CostsWords.joinedSpoken([CostsWords.fuelAmountSpoken(tenths, unit: energyUnit), CostsWords.spokenUnknown, source])
+            } else {
+                CostsWords.driveFuelSpoken(leg, unit: costs.unit, source: source)
+            }
             return DriveFuelValue(toStopID: drives[index].toStopID, fuelLine: line, sourceLine: source,
-                                  showsAddPrice: line != nil && leg.fuelCents == nil && !finding,
-                                  spoken: CostsWords.driveFuelSpoken(leg, unit: costs.unit, source: source))
+                                  showsAddPrice: line != nil && leg.fuelCents == nil && !finding, spoken: spoken)
         }
     }
 
@@ -442,7 +455,8 @@ struct TripCostsFrame {
             }.flatMap { stop in
                 inputs.stays[stop.id].map { stay in
                     let typed = stopFields[stop.id] ?? .empty
-                    return BookedNight(name: name(stop.id), confirmation: typed.stayConfirmation.flatMap { $0.isEmpty ? nil : $0 },
+                    let confirmation = typed.stayConfirmation?.trimmingCharacters(in: .whitespaces)
+                    return BookedNight(name: name(stop.id), confirmation: confirmation.flatMap { $0.isEmpty ? nil : $0 },
                                        nights: stay.nights, totalCents: stay.cents == nil ? nil : typed.stayTotalCents)
                 }
             }
@@ -481,6 +495,8 @@ extension CostsWords {
     }
     /// The Lodging caption's unpriced part spoken ("2 unpriced"), as `CostsText.lodgingCaption` shows it.
     static func unpriced(_ count: Int) -> String { "\(count) unpriced" }
+    /// "Fuel 5.5 gallons", the opening of a drive row's spoken fuel line, as `driveFuelSpoken` opens it.
+    static func fuelAmountSpoken(_ tenths: Int, unit: EnergyUnit) -> String { "\(fuel) \(spokenEnergy(tenths: tenths, unit: unit))" }
 }
 
 extension AppContainer {
