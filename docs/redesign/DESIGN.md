@@ -2599,7 +2599,7 @@ From TERMS-O43.md (the scout's reading of Apple's agreements, quoted live on 22 
 | 3 | Drive minutes and leave-by in notification text | Display, not caching (likely); unclear under the paid agreement's 2.4 | Keep; remove a run's delivered notifications when it finishes | No change |
 | 4 | Leave-by and arrival in the Live Activity | Display, bounded by the system (likely) | No change | No change |
 | 5 | The last live ETA in `go-engine-<run>.json` | Defensible as temporary and limited; nothing caps its age on disk | Memory only (`lastETA` nil): a relaunch within about 15 minutes with no signal shows the offline estimate | Waits for the owner |
-| 6 | The widget file `go-snapshot.json` in the App Group after an abandoned run | Not defensible once the run is gone | At launch with no active run, write the idle snapshot over it | **Ruled by the lead** (reversible): BUILD-PLAN wave 2R, row R, which holds `GoEngine.swift` |
+| 6 | The widget file `go-snapshot.json` in the App Group after an abandoned run | Not defensible once the run is gone | At launch with no active run, replace a stored snapshot whose phase is a run in progress with the idle one; leave an idle or finished snapshot (the widget's "Trip complete" card, which holds no drive), a missing file and an unreadable file alone (R14-1) | **Ruled by the lead** (reversible): BUILD-PLAN wave 2R, row R, beside the launch sweep (`GoController.swift`, `StoreRunPersistence.swift`), not in `GoEngine.swift` (corrected by R14-1) |
 | 7 | Places from Apple Maps saved or used as stops: name, coordinate, time zone, category, citation, kept for good, exported, copied into the widget file | Outside the text (likely) | Below | Waits for the owner |
 | 8 | `StopVisitRecord.plannedLeaveBy` and `plannedArrival` (derived from Apple travel times) | Unclear | Keep the leave-by as his record; consider clearing `plannedArrival` when the run finishes | Waits for the owner |
 
@@ -2626,4 +2626,45 @@ The scout's **lean**, marked as a lean: option 3.
 ### Frames
 
 R13-1 and R13-2 change no frame: no frame shows a driving total over 48 h (the longest is "10 h 17 min") or the range warning. **Redrawn for R13-8**: 17 (Summary's foot in the ruled words, on three lines in the Mac inspector). Frame 16 (the phone's Summary) ends at the totals row and draws no foot, so it is byte-identical; the generator's phone foot is re-flowed for the day it is drawn (five lines). Frames 19 and 20 draw no foot. **Frames to draw**: the Your price field focused with its caption (already listed in round 12), now drawn grown by one line with nothing reserved at rest.
+
+---
+
+## Round 14
+
+22 December 2026. Sources: the lead's nineteen rulings on wave 2R (briefs-2R/RULINGS.md, with ORDER.md's files table), the rulings W1 to W11 on the trip-costs team's stops-along-the-way, Draft Trip and Siri work (W-RULINGS.md, adopted 05:31Z), the review of the second shell pass ([REVIEW-V2](REVIEW-V2.md)), and COORDINATION.md section 9 from 05:15Z to 05:32Z (A29 to A33 and the two seams, `seam-flags/API.md` and `seam-undo/API.md`, read and accepted by the lead). What merged since round 13: 30f265c4 (round 13) and 2aca66b6 (the script guards). Where an earlier ruling says otherwise, this section is the newer one and overrides it. Every section named is corrected in place.
+
+### Decisions
+
+| # | Decision | Reason | Overrides | Where |
+|---|---|---|---|---|
+| R14-1 | **Wave 2R as ruled**: the lead's 2R rows run before phase 2; rows K (the kit's timeline rows, split from J) and TL (the timeline mapping; `TripView.swift` then handed to TC8) added; every widening of ORDER.md's files table confirmed. **The idle widget snapshot** lives beside the launch sweep, in row R widened by `GoController.swift`, `StoreRunPersistence.swift` and one test: at launch with no active run, a stored snapshot whose phase is a run in progress is replaced by the idle one; an idle or finished snapshot ("Trip complete", no drive), a missing file and an unreadable file are left alone | The engine cannot know that no trip has an active run; the finished card holds no drive and is the widget's last word on a trip | R13-7's placement in `GoEngine.swift` and its wider "write the idle snapshot over it" | Round 13's O43 table (item 6); BUILD-PLAN wave 2R |
+| R14-2 | **The seams with the trip-costs team**: a day's flags travel as values, worded in the Day pane with its one formatter, ordered by one function that takes every flag of the day (the fuel range warnings inside it); "Does not fit" once per day with no figure; "Drives estimated" a note; a setting's time printed as set with no zone, compared on the clock of the place where the leaving or arriving happens; two range warnings two lines in trip order. The transfer default written once in V6. `DriveFuelLines`: K's slot, TL's index, TC8 fills it. No live trip re-timed before Trip Settings exists. Montana: the frames are the authority. `eta` takes the route preferences | A32, RULINGS.md 5 to 11 and 17; the seams read and accepted | 2.5's flags as composed by whoever showed them | 2.5 (Flags), 2.13 (Latest arrival, Route), 1.7 (`transferTimingDefaultRaw`), 4.4 (Drive), 1.6 (E25) |
+| R14-3 | **One costs store per container; undo belongs to the window**: an edit is undone in the window that made it, in the same stack as that window's trip edits; a Garage edit in the Mac's Settings window is undone there; an undo restores only the fields its write changed, the last undo winning on a field both windows changed | Two windows on one trip read the same costs | R11's "the costs store and the library share the window's `UndoManager`" (round 12's section 8 row), and the trip-costs team's tc4d "once per window" | Section 8 (Edit) |
+| R14-4 | **Light here's next four hours** are the hours available from now, up to four; with fewer than one the strip is omitted, never drawn empty and never another day's as today's. Grant G18 gives the conditions model one read-only accessor of the rows from an instant onward, into the next day when the feed already holds it; then the columns function takes that list for module 7 and the Go strip alike | The model gives only the selected day's rows today | Nothing | 4.6 (LightHere), 7.1 (Medium); BUILD-PLAN G18; the showing list |
+| R14-5 | **The fuel-price source's edges** (A33): a failure with no answer is a no-answer whatever it is called, so the shared layer's `.http(status: -1)` takes the 60-second wait, logged once per launch per distinct code; a status the server sent keeps 6 hours; a cancel by the system takes 60 seconds; only a caller cancelling its own attempt leaves no wait; every ending but success leaves a wait. The over-cap refusal stays a string nothing matches on. **A finding on the lead's side** (phase 5): `SourceError.wrap` dresses a transport failure as an HTTP status; a typed case later | A certificate failure must leave a trace and a captive portal must not write a line a minute | R13-9's "a cancelled request leaves no wait" | 6.6 (c), (d); BUILD-PLAN phase 5 |
+| R14-6 | **Rulings W1 to W11** placed: no chip that searches nothing (W4); corridor Results: the detour alone on the figure line, routed miles in tenths, no distance beside an estimate, the order set once (W6); Draft Trip's one choice and one store action, overnight towns waiting on O43 (W8); only trips indexed, no phrase parameter of his data, one window request, `supportedModes` (W10, W11); grants G14 to G17, G1, G2, G4 and G5 widened | W-RULINGS.md | Nothing | 2.1 (chips), 2.3 (Results along a route), 2.8 (Draft Trip), 2.15 (new), O43, O46, O47; BUILD-PLAN grants, TC9, TC10, Q |
+| R14-7 | **The second shell pass's rulings** (REVIEW-V2): Close on a trip's root page only in the inspector presentation, Back elsewhere (R10-3 restated); focusing search or submitting closes a floating card first, and when cards begin to float the sidebar's trailing run of place levels collapses to the last (R10-4 made complete); ready means idle with no query, or finished, and a failed or cancelled launch search fails the smoke run; a search made while Go runs is not framed when Go ends; rule 1 runs once per window; the New Trip button is wired to the sheet if it exists, else not drawn, in the kit's ink capsule on one line; a stop whose place has left the library shows the not-found state; the Mac's trip inspector draws no second Share | RV2-M1 to M3 and S1 to S8 | Nothing (each restates or completes an earlier rule) | 2.5 (Bar), 1.4 (Place card), 3.6 ("A framing holds"), 2.1 (Trips), 2.4 (States), 2.10 (Trailing 2); BUILD-PLAN V2, T |
+| R14-8 | **6.1's "each leg is rounded once"** was wrong against 6.2 and the code: each leg is rounded in three steps (metres to tenths of a mile, to tenths of a gallon or kWh, then to cents), and days and the trip add the rounded legs. No figure changes | Round 13's report found it | 6.1's "Each leg is rounded once (half up)" | 6.1 (Figures worked from shown figures) |
+| R14-9 | **Test scripts**: a test script exits 0 only when at least one test ran and no framework reported a failure; a pass is read from the log's summary line with its count, never from an exit status alone. Known: `scripts/test-ios-package.sh` line 46 exits 0 when Swift Testing tests fail; the fix is the trip-costs team's under G13 | A33 (3) | Nothing | BUILD-PLAN rules, known failures, G13 |
+
+### For the owner's showing (the lead tells him)
+
+- Existing trips' flexible days start at 8:00 AM from TC7's merge (R14-2).
+- Light here's next four hours shorten after 8 PM until G18 is in (R14-4).
+
+### Open, for the owner
+
+| # | He chooses between |
+|---|---|
+| O46 | Whether photo spots along a planned route may send the search boxes along it to the open sources Find uses, or only use his saved places, Iter's catalogue and Apple Maps |
+| O47 | Whether Siri phrases may carry his trip and place names, given Apple's statement that it may extract display representation values for model training, or Siri asks "Which trip?" |
+| O43 | Unchanged, with two more surfaces waiting on item 7: adding a found place as a stop (W7) and Draft Trip's overnight towns (W8 (c)) |
+
+### Open and unassigned (REVIEW-V2)
+
+RV2-N1 (the inspector's `NavigationStack` binding is off by one, reverted), RV2-N2 (the search's identity is bumped by `cancel()` too; it wants its own counter), RV2-N6 (iPad: with the inspector hidden the sidebar stays stepped aside, and no test covers the iPad's Close, hide or show), RV2-N7 (a possible race between Go's selection and a closing stop card, inferred).
+
+### Frames
+
+None changes: no frame draws a Day pane with a flag list, a next-four-hours strip after 8 PM, or a corridor Results row. **Frames to draw**: a Day pane with two fuel range warnings; a corridor Results row, routed and estimated; the Draft Trip confirmation.
 
