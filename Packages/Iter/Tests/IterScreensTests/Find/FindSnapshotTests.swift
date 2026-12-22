@@ -17,10 +17,12 @@ import IterUI
             .background(IterColor.backgroundWindow)
     }
 
+    /// `showsLiveImagery`: the card shows the place's satellite picture, which MapKit draws (see `Snapshot.assertMatches`, `ignoresMapKit`);
+    /// the picture's pixels are left out of the comparison and the rest of the card is compared as usual.
     private func record(_ model: FindModel, name: String, size: CGSize = cardSize, conditions: ConditionsModel? = nil,
-                        showsSearchHere: Bool = false, sources: Bool = false) async throws {
+                        showsSearchHere: Bool = false, sources: Bool = false, showsLiveImagery: Bool = false) async throws {
         let view = card(FindCardContent(model: model, conditions: conditions, showsSearchHere: showsSearchHere, initiallyShowsSources: sources))
-        try await Snapshot.assertMatches(view, name: name, size: size)
+        try await Snapshot.assertMatches(view, name: name, size: size, ignoresMapKit: showsLiveImagery)
     }
 
     @Test func empty() async throws {
@@ -81,7 +83,7 @@ import IterUI
         model.select(id)
         let conditions = ConditionsPreviewData.model(.complete)
         #expect(model.cardScore?.value != nil)
-        try await record(model, name: "find-place-card", size: CGSize(width: 400, height: 1100), conditions: conditions)
+        try await record(model, name: "find-place-card", size: CGSize(width: 400, height: 1100), conditions: conditions, showsLiveImagery: true)
     }
 
     @Test func placeCardOwnSpot() async throws {
@@ -89,7 +91,7 @@ import IterUI
         let dropped = await model.dropPin(at: Coordinate(latitude: 38.4012, longitude: -109.8541))
         #expect(dropped != nil)
         #expect(model.card?.isOwn == true)
-        try await record(model, name: "find-place-card-own-spot", size: CGSize(width: 400, height: 1200))
+        try await record(model, name: "find-place-card-own-spot", size: CGSize(width: 400, height: 1200), showsLiveImagery: true)
     }
 
     /// The map pins: rank plates, the score chip on the selected and top results, an unscored pin keeping its rank.

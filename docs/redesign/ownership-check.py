@@ -83,7 +83,9 @@ p1z={k:v for k,v in p1d.items() if k!='Y'}
 p1z['M1']=(p1d['M1'][0],p1d['M1'][1]+Z_FILES)
 p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift'])
 p1z['Jobs']=(['scripts/*.sh','TESTING.md'],[])
-p1z['Snapflake']=([T+'IterScreensTests/Support/**'],[])
+# Snapflake merged (cb3c652a); Find-race takes its test support and the Find folders.
+p1z['FindRace']=([T+'IterScreensTests/Support/**',S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'],[])
+if 'F1' in p1z: p1z['F1']=(p1z['F1'][0],p1z['F1'][1]+[S+'IterFeatures/Find/**',T+'IterFeaturesTests/Find/**'])   # F1 has finished
 if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+['scripts/*.sh','TESTING.md'])
 check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
@@ -110,8 +112,10 @@ p2r={
  'E1':(E1_FILES,[]),   # R9-3, if not already merged in wave D
  'E2':([S+'IterFeatures/App/AppContainer+Live.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift'],[]),   # R9-4
  'T':(['scripts/**','Rig/**'],[]),
+ 'R':([S+'IterSources/Providers/ProviderProtocols.swift',S+'IterSourcesLive/Apple/MapKitDirections.swift',S+'IterGo/Engine/GoEngine.swift',S+'IterGo/ETA/ETARefresher.swift',
+       T+'IterSourcesLiveTests/Apple/MapKitTests.swift',T+'IterSourcesTests/RoutePreferencesTests.swift'],[]),   # R12-1
 }
-new2r=[T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
+new2r=[T+'IterSourcesTests/RoutePreferencesTests.swift',T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
 check('WAVE 2R', p2r, new2r, [])
 # Phase 3, the Maps functions, with the trip-costs team's TC9 and TC10.
 p3={

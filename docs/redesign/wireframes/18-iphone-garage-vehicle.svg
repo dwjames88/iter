@@ -23,7 +23,7 @@
 <rect x="16" y="160" width="370" height="72" rx="14" fill="#ededed"/>
 <circle cx="46" cy="196" r="16" fill="#ffffff"/>
 <path d="M40.05,199.15 A5.95,5.95 0 1 1 51.95,199.15 M46,197.4 L49.15,193.55" fill="none" stroke="#111111" stroke-width="1.27273" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="72" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry</text>
+<text x="72" y="190" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE</text>
 <text x="72" y="212" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">32 mpg combined · 28 city · 39 highway · Regular</text>
 <circle cx="364" cy="185" r="5.95" fill="none" stroke="#111111" stroke-width="1.27273"/>
 <path d="M361.2,185 L363.3,187.24 L366.94,182.76" fill="none" stroke="#111111" stroke-width="1.27273" stroke-linecap="round" stroke-linejoin="round"/>
@@ -31,7 +31,7 @@
 <path d="M28.374999999999993,274.0 L38.87499999999999,274.0 M33.62499999999999,268.75 L33.62499999999999,279.25" fill="none" stroke="#111111" stroke-width="1.36364" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="99" y="279.25" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="15" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">Add Vehicle</text>
 <text x="16" y="324" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.</text>
-<text x="16" y="342" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">EPA file of Nov 20, 2026.</text>
+<text x="16" y="342" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="13" font-weight="400" fill="#5c5c5c" text-anchor="start" style="font-variant-numeric: tabular-nums;">EPA file of Fri, Nov 20, 2026.</text>
 <text x="52" y="33" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="16" font-weight="600" fill="#111111" text-anchor="middle" style="font-variant-numeric: tabular-nums;">7:30</text>
 <rect x="138" y="14" width="126" height="36" rx="18" fill="#000000"/>
 <rect x="322" y="30" width="3.5" height="4" rx="1" fill="#111111"/>
@@ -62,7 +62,7 @@
 <text x="804" y="108" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="600" fill="#111111" text-anchor="end" style="font-variant-numeric: tabular-nums;">Save</text>
 <rect x="442" y="142" width="370" height="132" rx="12" fill="#ffffff"/>
 <text x="458" y="169" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Name</text>
-<text x="796" y="169" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry</text>
+<text x="796" y="169" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#5c5c5c" text-anchor="end" style="font-variant-numeric: tabular-nums;">2023 Toyota Camry LE/SE</text>
 <line x1="458" y1="186" x2="812" y2="186" stroke="#dddddd" stroke-width="1" stroke-linecap="butt"/>
 <text x="458" y="213" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="17" font-weight="400" fill="#111111" text-anchor="start" style="font-variant-numeric: tabular-nums;">Kind</text>
 <path d="M790.2,204.4 L793.8,208 L790.2,211.6" fill="none" stroke="#8e8e8e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>

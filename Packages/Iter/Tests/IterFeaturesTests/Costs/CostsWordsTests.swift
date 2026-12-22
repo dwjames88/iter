@@ -32,6 +32,9 @@ import IterCosts
                 == "Fuel 3.3 gallons, 10 dollars 56 cents, at 3 dollars 19.9 cents a gallon, Libby, entered Jun 11")
         let unpriced = LegCosts(tenthsOfMiles: 1750, energyTenths: 55, fuelCents: nil, priceMilli: nil, tenthsOfKilometers: 2816)
         #expect(CostsWords.driveFuelSpoken(unpriced, unit: .gallons, source: nil) == "Fuel 5.5 gallons, no price")
+        // A leg whose average is being found names that on its row, and VoiceOver says it too.
+        #expect(CostsWords.driveFuelSpoken(unpriced, unit: .gallons, source: "Finding the regional price…")
+                == "Fuel 5.5 gallons, no price, Finding the regional price…")
         // No vehicle, or the drive still loading: the row has no fuel line, so nothing is spoken.
         #expect(CostsWords.driveFuelSpoken(priced, unit: nil, source: nil) == nil)
     }
