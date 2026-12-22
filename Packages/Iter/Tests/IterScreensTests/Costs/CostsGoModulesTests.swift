@@ -79,6 +79,39 @@ extension CostsViewTests {
         #expect(!tonight(value).opensStay)
     }
 
+    /// Where Tonight opens the stay it shows it can: a trailing chevron at the card's trailing edge, and the hint "Opens the stay"; with
+    /// nowhere to go, or on a night with no stay, neither. Breaks if the module is a button with no visible sign of it, or shows the sign
+    /// where a tap does nothing.
+    @Test func tonightShowsWhereItOpensTheStay() async throws {
+        let whitefish = try #require(TonightSamples.whitefish())
+        let opens = tonight(whitefish, onOpenStay: {})
+        let frames = try await CostsSnapshot.frames(opens, width: 375)
+        let card = try #require(frames.frame("go.tonight")), chevron = try #require(frames.frame("go.tonight.chevron"))
+        #expect(chevron.maxX <= card.maxX && chevron.maxX > card.maxX - 40 && chevron.midY > card.minY && chevron.midY < card.maxY,
+                "the chevron trails the card: \(chevron) in \(card)")
+        #expect(opens.hint == "Opens the stay")
+        let none = TonightSamples.noPlaceToStay()
+        let noStay = tonight(try #require(none.value), today: none.today, onOpenStay: {})
+        let noStayFrames = try await CostsSnapshot.frames(noStay, width: 375)
+        #expect(noStayFrames.frame("go.tonight.chevron") == nil && noStay.hint == nil, "a night with no stay opens nothing")
+        let unhosted = tonight(whitefish)
+        let unhostedFrames = try await CostsSnapshot.frames(unhosted, width: 375)
+        #expect(unhostedFrames.frame("go.tonight.chevron") == nil && unhosted.hint == nil, "with nowhere to go, no sign of going")
+    }
+
+    /// The chevron stands at the card's trailing edge whichever way the stay and its arrival are laid out. With the chevron's place taken the
+    /// arrival sits under the stay at all three widths here (measured: at 440 a short booking, its arrival and their gaps need about the 375 pt
+    /// the line is offered, so the stacked form is drawn); an arrival beside the stay keeps the chevron at the edge as well. Breaks if the
+    /// lines hug their text and the chevron follows them into the card.
+    @Test func tonightsChevronStandsAtTheCardsTrailingEdge() async throws {
+        let whitefish = try #require(TonightSamples.whitefish()), threeNights = try #require(TonightSamples.threeNights())
+        for (value, width) in [(whitefish, CGFloat(440)), (threeNights, 375), (whitefish, 375)] {
+            let frames = try await CostsSnapshot.frames(tonight(value, onOpenStay: {}), width: width)
+            let card = try #require(frames.frame("go.tonight")), chevron = try #require(frames.frame("go.tonight.chevron"))
+            #expect(card.maxX - chevron.maxX <= IterModuleMetrics.padding + 0.5, "at \(width): \(chevron) in \(card)")
+        }
+    }
+
     /// The arrival after midnight carries its weekday, as every time on another date does (6.1, `CostsFormat.time`). Breaks if Tonight
     /// formats the time itself.
     @Test func tonightsArrivalOnTheNextDateNamesItsDay() throws {

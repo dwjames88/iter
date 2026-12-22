@@ -13,8 +13,9 @@ import SwiftUI
 /// (`TripCostsModel.tonight(dayIndex:arrival:arrivalZone:arrivalIsAbout:)`), the one the
 /// Next Trip card's night line shares; on the last day with no stay it gives nil and the host shows no module.
 ///
-/// With `onOpenStay` the whole module is one button that opens the stop's card at its Stay module (the host's); a night with no stay opens
-/// nothing (Find a Place to Stay is phase 3's).
+/// With `onOpenStay` the whole module is one button that opens the stop's card at its Stay module (the host's), and says so where it can be
+/// seen: a trailing chevron, drawn as Go's own rows that open something draw it, and the hint "Opens the stay". A night with no stay opens nothing
+/// and shows no chevron (Find a Place to Stay is phase 3's).
 struct TonightModule: View {
     let value: TonightValue
     /// The device's zone and day: the arrival carries its zone's abbreviation where that clock differs, and its weekday on another date
@@ -47,6 +48,9 @@ struct TonightModule: View {
 
     var opensStay: Bool { onOpenStay != nil && !value.noPlaceToStay }
 
+    /// What VoiceOver adds after the sentence when the module opens the stay; the button's hint.
+    var hint: String? { opensStay ? CostsWords.tonightOpensTheStay : nil }
+
     var body: some View {
         if let onOpenStay, opensStay {
             Button(action: onOpenStay) {
@@ -57,6 +61,7 @@ struct TonightModule: View {
             .iterProbe("go.tonight")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken(locale: locale))
+            .accessibilityHint(hint ?? "")
             .accessibilityAddTraits(.isButton)
         } else {
             card
@@ -68,15 +73,21 @@ struct TonightModule: View {
     private var card: some View {
         IterUI.ModuleCard(title: value.title) {
             let arriving = self.arrival(locale: locale)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
-                    stay.fixedSize()
-                    Spacer(minLength: IterSpace.sm)
-                    if let arriving { arrivalText(arriving) }
-                }
-                VStack(alignment: .leading, spacing: IterSpace.xxs) {
-                    stay
-                    if let arriving { arrivalText(arriving) }
+            HStack(alignment: .center, spacing: IterSpace.sm) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
+                        stay.fixedSize()
+                        Spacer(minLength: IterSpace.sm)
+                        if let arriving { arrivalText(arriving) }
+                    }
+                    VStack(alignment: .leading, spacing: IterSpace.xxs) {
+                        stay
+                        if let arriving { arrivalText(arriving) }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if opensStay {
+                    Image(systemName: "chevron.right").font(IterFont.footnoteSemibold).foregroundStyle(IterColor.textTertiary).accessibilityHidden(true)
+                        .iterProbe("go.tonight.chevron")
                 }
             }
         }
@@ -100,6 +111,8 @@ struct TonightModule: View {
 extension CostsWords {
     /// "Arrive about 3:14 PM" or "Arrive 2:54 PM": the plan's arrival at tonight's stay, an estimate as "about 3:14 PM" (`aboutTime`).
     static func tonightArrival(_ time: String, isAbout: Bool) -> String { "\(arrive) \(isAbout ? aboutTime(time) : time)" }
+    /// VoiceOver's hint on Tonight when it opens the stay.
+    static let tonightOpensTheStay = "Opens the stay"
 }
 
 // MARK: - The states the previews and references draw
