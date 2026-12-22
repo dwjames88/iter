@@ -112,7 +112,7 @@ let package = Package(
         // Vehicles and the EPA fuel-economy lookup (Garage/), and fuel, lodging and trip cost arithmetic in display units (Costs/), ported
         // from the web planner. Pure: no network, store or UI. It depends on IterModel and IterPlan only for the adapter from the day layout
         // (Costs/TripCostInputs.swift, Costs/ThreeDistances.swift).
-        .target(name: "IterCosts", dependencies: ["IterModel", "IterPlan"], exclude: ["README.md"], swiftSettings: strict),
+        .target(name: "IterCosts", dependencies: ["IterModel", "IterPlan"], exclude: ["README.md"], resources: [.copy("Resources/EPA")], swiftSettings: strict),
         .testTarget(name: "IterCostsTests", dependencies: ["IterCosts", "IterModel", "IterPlan"], resources: [.copy("Fixtures")], swiftSettings: strict),
     ]
 )
