@@ -2,14 +2,10 @@ import Foundation
 import Testing
 @testable import IterCosts
 
-/// The catalog against real data: the web planner's 2022 to 2024 files, and the spot checks its own EPA-DATA.md verified against
+/// The catalog against real data: the bundled dataset, and the spot checks the web planner's own EPA-DATA.md verified against
 /// fueleconomy.gov.
 @Suite struct EPACatalogTests {
-    let catalog: EPACatalog
-
-    init() throws {
-        catalog = EPACatalog(directory: try epaFixtureDirectory())
-    }
+    let catalog = EPACatalog()
 
     @Test func yearsAreAsTheDatasetListsThem() async throws {
         let years = try await catalog.years()
@@ -99,7 +95,7 @@ import Testing
     @Test func makesModelsAndTrimsAreInIntlCollatorOrder() async throws {
         // collation-golden.json: every distinct make, model and trim of 2022 to 2024, in the order Node's
         // `new Intl.Collator('en', {numeric: true})` puts them (make-collation-golden.mjs wrote it).
-        let golden = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: try epaFixtureDirectory().deletingLastPathComponent().appending(path: "collation-golden.json")))
+        let golden = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: fixtureURL("collation-golden.json")))
         for (kind, names) in golden {
             for (a, b) in zip(names, names.dropFirst()) { #expect(!naturalOrder(b, a), "\(kind): \(b) must not come before \(a)") }
         }
@@ -155,25 +151,26 @@ import Testing
         let scratch = try ScratchDirectory()
         defer { scratch.cleanup() }
         // Only 2023 is readable: 2022 is garbage and years.json is absent. Asking for 2023 must not look at either.
-        try scratch.copy("2023.json", from: try epaFixtureDirectory())
-        try scratch.write("2022.json", "this is not json")
+        try scratch.copy("2023.json.lzfse", from: EPACatalog.bundledDirectory)
+        try scratch.write("2022.json.lzfse", "this is not json")
         let lazy = EPACatalog(directory: scratch.url)
         #expect(try await lazy.makes(year: 2023).contains("Toyota"))
         // It is then kept: deleting the file changes nothing.
-        try scratch.remove("2023.json")
+        try scratch.remove("2023.json.lzfse")
         #expect(try await lazy.models(year: 2023, make: "Toyota").contains("Camry"))
         // And the other year fails only when asked for.
-        await #expect(throws: EPACatalogError.malformed(file: "2022.json")) { try await lazy.makes(year: 2022) }
+        await #expect(throws: EPACatalogError.malformed(file: "2022.json.lzfse")) { try await lazy.makes(year: 2022) }
     }
 
     @Test func aMissingYearIsATypedError() async throws {
         await #expect(throws: EPACatalogError.missingYear(1900)) { try await catalog.makes(year: 1900) }
-        await #expect(throws: EPACatalogError.missingYear(2021)) { try await catalog.trims(year: 2021, make: "Toyota", model: "Camry") }
+        // The year after the newest one has no file, whatever the dataset's next refresh adds.
+        let missing = try #require(try await catalog.years().max()) + 1
+        await #expect(throws: EPACatalogError.missingYear(missing)) { try await catalog.trims(year: missing, make: "Toyota", model: "Camry") }
     }
 
     @Test(arguments: [
         ("not json", "this is not json"),
-        ("empty file", ""),
         ("wrong shape", #"{"year":2023}"#),
         ("makes is a list", #"{"year":2023,"makes":[]}"#),
         ("another year inside", #"{"year":2022,"makes":{}}"#),
@@ -184,14 +181,46 @@ import Testing
     func aMalformedYearFileIsATypedError(name: String, contents: String) async throws {
         let scratch = try ScratchDirectory()
         defer { scratch.cleanup() }
-        try scratch.write("2023.json", contents)
-        await #expect(throws: EPACatalogError.malformed(file: "2023.json"), "\(name)") { try await EPACatalog(directory: scratch.url).makes(year: 2023) }
+        try scratch.writeYear(2023, contents)
+        await #expect(throws: EPACatalogError.malformed(file: "2023.json.lzfse"), "\(name)") { try await EPACatalog(directory: scratch.url).makes(year: 2023) }
+    }
+
+    /// Asking a catalogue that holds only this 2023 file for 2023 must give the typed error, not a crash.
+    private func expectMalformed(_ file: Data, _ name: String) async throws {
+        let scratch = try ScratchDirectory()
+        defer { scratch.cleanup() }
+        try file.write(to: scratch.url.appending(path: "2023.json.lzfse"))
+        await #expect(throws: EPACatalogError.malformed(file: "2023.json.lzfse"), "\(name)") { try await EPACatalog(directory: scratch.url).makes(year: 2023) }
+    }
+
+    @Test func aCorruptedPackedFileIsATypedError() async throws {
+        let packed = try Data(contentsOf: EPACatalog.bundledDirectory.appending(path: "2023.json.lzfse"))
+        try await expectMalformed(Data(repeating: 0xFF, count: 16) + packed.dropFirst(16), "header overwritten")
+        try await expectMalformed(Data(yearFile(2023).utf8), "text that was never compressed")
+        try await expectMalformed(Data(), "empty file")
+    }
+
+    @Test func aTruncatedPackedFileIsATypedError() async throws {
+        let packed = try Data(contentsOf: EPACatalog.bundledDirectory.appending(path: "2023.json.lzfse"))
+        try await expectMalformed(packed.prefix(packed.count / 2), "cut in half")
+        try await expectMalformed(packed.dropLast(), "last byte cut")
+    }
+
+    @Test func aFileThatDecompressesPastTheLimitIsRefused() async throws {
+        let scratch = try ScratchDirectory()
+        defer { scratch.cleanup() }
+        let json = yearFile(2023)
+        // Valid JSON padded with spaces: only its decompressed size can make it malformed.
+        try scratch.writeYear(2023, json + String(repeating: " ", count: maxYearBytes - json.utf8.count))
+        #expect(try await EPACatalog(directory: scratch.url).makes(year: 2023) == ["Make"], "exactly the limit")
+        try scratch.writeYear(2023, json + String(repeating: " ", count: maxYearBytes + 1 - json.utf8.count))
+        await #expect(throws: EPACatalogError.malformed(file: "2023.json.lzfse")) { try await EPACatalog(directory: scratch.url).makes(year: 2023) }
     }
 
     @Test func aWellFormedSmallFileLoads() async throws {
         let scratch = try ScratchDirectory()
         defer { scratch.cleanup() }
-        try scratch.write("2023.json", yearFile(2023, rows: row(id: 7, kind: "phev", fuel: "Premium Gasoline", kwh100: "26.5")))
+        try scratch.writeYear(2023, yearFile(2023, rows: row(id: 7, kind: "phev", fuel: "Premium Gasoline", kwh100: "26.5")))
         try scratch.write("years.json", "[2023]")
         let small = EPACatalog(directory: scratch.url)
         #expect(try await small.years() == [2023])
@@ -202,7 +231,7 @@ import Testing
     @Test func equalTrimsFallBackToTheEPAIDSoTheOrderIsStable() async throws {
         let scratch = try ScratchDirectory()
         defer { scratch.cleanup() }
-        try scratch.write("2023.json", yearFile(2023, rows: [row(id: 9), row(id: 3), row(id: 5)].joined(separator: ",")))
+        try scratch.writeYear(2023, yearFile(2023, rows: [row(id: 9), row(id: 3), row(id: 5)].joined(separator: ",")))
         let ids = try await EPACatalog(directory: scratch.url).trims(year: 2023, make: "Make", model: "Model").map(\.epaID)
         #expect(ids == [3, 5, 9])
     }
@@ -213,31 +242,6 @@ import Testing
         await #expect(throws: EPACatalogError.malformed(file: "years.json")) { try await EPACatalog(directory: scratch.url).years() }
         try scratch.write("years.json", #"{"years":[2023]}"#)
         await #expect(throws: EPACatalogError.malformed(file: "years.json")) { try await EPACatalog(directory: scratch.url).years() }
-    }
-
-    // MARK: the full dataset
-
-    /// Set `EPA_FULL_DIR` to the web planner's public/data/epa to walk all 44 years.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["EPA_FULL_DIR"] != nil))
-    func everyEntryOfTheFullDatasetConvertsToAValidVehicle() async throws {
-        let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["EPA_FULL_DIR"]), isDirectory: true)
-        var count = 0, ids = Set<Int>(), invalid: [Int] = []
-        for year in try await EPACatalog(directory: directory).years() {
-            // A new catalog per year, so only one year is ever held.
-            let one = EPACatalog(directory: directory)
-            for make in try await one.makes(year: year) {
-                for model in try await one.models(year: year, make: make) {
-                    for entry in try await one.trims(year: year, make: make, model: model) {
-                        count += 1
-                        ids.insert(entry.epaID)
-                        if !isValid(entry.vehicle(), from: entry) { invalid.append(entry.epaID) }
-                    }
-                }
-            }
-        }
-        print("EPA full walk: \(count) entries, \(ids.count) distinct EPA ids, \(invalid.count) invalid")
-        #expect(invalid.isEmpty, "\(invalid.prefix(10))")
-        #expect(count == 50_639 && ids.count == 50_639)
     }
 }
 

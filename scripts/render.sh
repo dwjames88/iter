@@ -12,6 +12,7 @@
 # The copy is built with ITER_RIG_FLAGS=ITER_RIG, which compiles in Rig/ (launch timer, window placement, pin load) even in Release;
 # the real app (scripts/run.sh, scripts/release.sh) is never built with it. See docs/redesign/RIG.md.
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -37,7 +38,7 @@ VERSION_ARGS=($("$ROOT/scripts/version.sh"))
 SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO)
 set +e
 xcodebuild -project Iter.xcodeproj -scheme Iter -configuration "$CONFIG" -derivedDataPath "$DD" \
-  ITER_BUNDLE_ID="$RENDER_ID" ITER_RIG_FLAGS=ITER_RIG "${SIGN[@]}" "${VERSION_ARGS[@]}" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
+  ITER_BUNDLE_ID="$RENDER_ID" ITER_RIG_FLAGS=ITER_RIG "${SIGN[@]}" "${VERSION_ARGS[@]}" -jobs "$JOBS" build -quiet 2>&1 | { grep -E "error:" | grep -v "failed with exit code 0" || true; }
 STATUS=${PIPESTATUS[0]}
 set -e
 BUILT="$DD/Build/Products/$CONFIG/Iter.app"

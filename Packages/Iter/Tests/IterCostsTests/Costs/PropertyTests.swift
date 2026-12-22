@@ -163,7 +163,7 @@ import IterCosts
                      Self.total(dayFigures.map { $0.energy }, start: 0), fuel], "\(at): totals")
             let counted: [Int] = [trip.lodgingCents, trip.nights]
             #expect(counted == [lodging, nights], "\(at): lodging")
-            #expect(trip.unpricedNights == summary.days.filter { $0.lodgingCents == nil }.reduce(0) { $0 + $1.nights }, "\(at)")
+            #expect(trip.unpricedNights == c.lodging.filter { $0.cents == nil }.reduce(0) { $0 + $1.nights }, "\(at)")
             #expect(trip.totalCents == fuel.map { $0 + lodging }, "\(at): total")
 
             // And the legs straight to the trip, with no day in between, when everything they add is known (a trip with no legs is the

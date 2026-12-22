@@ -63,12 +63,14 @@ final class GoController {
         let directory = support.appendingPathComponent("Go", isDirectory: true)
         let snapshotStore: any GoSnapshotStoring = AppGroupSnapshotStore().map { $0 as any GoSnapshotStoring }
             ?? InMemorySnapshotStore()
+        let persistence = StoreRunPersistence(store: container.library, directory: directory)
+        let engineState = FileEngineStateStore(directory: directory)
+        persistence.removeAbandonedEngineState(from: engineState)   // once per launch
         return GoEngineDependencies(
             clock: SystemSourceClock(), routing: container.routing, conditions: container.conditionsService,
             location: CoreLocationLiveLocation(), notifications: UserNotificationScheduler(), activity: ActivityKitController(),
             snapshotStore: snapshotStore, widgetReloader: WidgetKitReloader(),
-            persistence: StoreRunPersistence(store: container.library, directory: directory),
-            engineState: FileEngineStateStore(directory: directory), power: DevicePowerMonitor(), background: BackgroundTaskScheduler())
+            persistence: persistence, engineState: engineState, power: DevicePowerMonitor(), background: BackgroundTaskScheduler())
     }
 
     private static func temporaryDirectory() -> URL {
@@ -136,9 +138,9 @@ final class GoController {
 
     // MARK: Inputs
 
-    /// The engine's input for a trip: its start place, session windows and the drives Build worked out for it (kept beside the
-    /// offline pack, see `PlannedLegStoring`), so Go starts from planned leave-by and arrival times and routes only a leg that is
-    /// missing or no longer fits the trip's places.
+    /// The engine's input for a trip: its start place, session windows and the drives Build worked out for it in this session (in
+    /// memory only, see `PlannedLegStoring`), so Go starts from planned leave-by and arrival times and routes only a leg that is
+    /// missing or no longer fits the trip's places. After a relaunch there are none: Go uses straight-line estimates, labelled.
     func input(forTrip tripID: UUID) -> GoTripInput? {
         guard let trip = library.trip(id: tripID) else { return nil }
         let startPlaces = trip.startPlaceID.flatMap { container.library.places.value(id: $0) }.map { [$0] } ?? []

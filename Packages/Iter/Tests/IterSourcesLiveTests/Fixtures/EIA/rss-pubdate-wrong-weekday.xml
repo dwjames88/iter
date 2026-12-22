@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<?xml-stylesheet href="/rss/rss.xsl" type="text/xsl" media="screen"?>
+<rss version="2.0">
+   <channel>
+      <title>EIA: Gasoline and Diesel Fuel Update</title>
+      <link>http://www.eia.gov/petroleum/gasdiesel/</link>
+      <description>U.S. Gasoline and Diesel Fuel Retail Prices Nationally and by Region.</description>
+      <language>en-us</language>
+      <image>
+         <title>EIA logo</title>
+         <url>http://www.eia.gov/global/images/logos/eia_logo_250.png</url>
+         <link>http://www.eia.gov/</link>
+         <description>US Energy Information Administration</description>
+      </image>
+      <item>
+         <title>Data For 12/14/26</title>
+         <link>http://www.eia.gov/petroleum/gasdiesel/</link>
+         <pubDate>Wed, 15 Dec 2026 08:38:15 EST</pubDate>
+         <description><![CDATA[<br/>		
+		Summary Excerpt:			 	<br/>
+		 	 							<br/>
+		Regular Gasoline Retail Price	<br/>
+		(Dollars per Gallon)	 			<br/>
+		3.393  .. U.S.  				<br/>
+		3.346  ... East Coast  		<br/>
+		3.411  .... New England  	<br/>
+		3.603  .... Central Atlantic	<br/>
+		3.172  .... Lower Atlantic	<br/>
+		3.130 ... Midwest			<br/>
+		2.944 ... Gulf Coast		<br/>
+		3.098 ... Rocky Mountain	<br/>
+		4.511 ... West Coast		<br/>
+		3.916 ... West Coast less California<br/>
+		 <br/>
+
+		States<br/>
+		5.051 .... California		<br/>
+		2.988 .... Colorado		<br/>
+		3.261 .... Florida		<br/>
+		3.354 .... Massachusetts<br/>
+		3.076 .... Minnesota<br/>
+		3.601 .... New York<br/>
+		2.831 .... Ohio<br/>
+		2.886 .... Texas<br/>
+		4.136 .... Washington<br/>
+		 <br/>
+    
+		Cities<br/>
+		3.396 .... Boston<br/>
+		3.698 .... Chicago<br/>
+		2.850 .... Cleveland<br/>
+		2.912 .... Denver<br/>
+		2.902 .... Houston<br/>
+		5.004 .... Los Angeles<br/>
+		3.303 .... Miami<br/>
+		3.448 .... New York City<br/>
+		5.090 .... San Francisco<br/>	
+		4.423 .... Seattle<br/>	
+		
+		 <br/>
+		 <br/>
+		On-Highway Diesel Fuel Retail Price  <br/>
+		 (Dollars  per Gallon) 			<br/>
+		5.015  .. U.S.  				<br/>
+		5.155  ... East Coast  		<br/>
+		5.636  ....  New England  	<br/>
+		5.675  ....  Central Atlantic	<br/>
+		4.913 ....  Lower Atlantic	<br/>
+		4.828 ... Midwest			<br/>
+		4.713 ... Gulf Coast		<br/>
+		4.892 ... Rocky Mountain	<br/>
+		5.894 ... West Coast		<br/>
+		5.350 ... West Coast less California<br/>
+		6.522 .... California		]]></description>
+      </item>
+   </channel>
+</rss>

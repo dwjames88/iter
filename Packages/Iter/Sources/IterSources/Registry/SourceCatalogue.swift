@@ -35,9 +35,13 @@ extension SourceID {
     public static let nasaGIBS: SourceID = "nasa.gibs"
     public static let eumetsatView: SourceID = "eumetsat.view"
     public static let iemNEXRAD: SourceID = "iem.nexrad"
+    // Fuel prices
+    public static let eiaRetailFuel: SourceID = "eia.retail-fuel"
     // On device
     public static let worldMagneticModel: SourceID = "nga.wmm2025"
     public static let mgrs: SourceID = "nga.mgrs"
+    public static let epaFuelEconomy: SourceID = "doe.epa.fueleconomy"
+    public static let censusStateBoundaries: SourceID = "census.state-boundaries"
 }
 
 /// Licence keys. `Attribution.text(for:)` gives the words.
@@ -48,6 +52,7 @@ public enum LicenceKey {
     public static let noaaSWPC = "noaa.swpc"
     public static let noaaHMS = "noaa.nesdis.hms"
     public static let usgs = "usgs"
+    public static let eia = "eia"
     public static let metNorway = "metno.cc-by-4.0"
     public static let osm = "osm.odbl"
     public static let wikipedia = "wikipedia.cc-by-sa-4.0"
@@ -60,6 +65,8 @@ public enum LicenceKey {
     public static let apple = "apple.mapkit"
     public static let wmm = "nga.wmm"
     public static let mgrs = "nga.mgrs"
+    public static let epaFuelEconomy = "doe.epa.fueleconomy"
+    public static let censusBoundaries = "census.boundaries"
     public static let none = "iter.none"
 }
 
@@ -300,9 +307,23 @@ public enum SourceCatalogue {
         termsURL: url("https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia"),
         ranks: [.photoEvidence: 10])
 
+    // MARK: Fuel prices
+
+    /// EIA weekly retail gasoline and diesel prices from keyless files (`EIAFuelPriceProvider`), fetched on demand only.
+    /// A week stays current for 7 days from its Monday.
+    public static let eiaRetailFuel = SourceDescriptor(
+        id: .eiaRetailFuel, name: "EIA weekly retail fuel prices", operatorName: "U.S. Energy Information Administration",
+        tier: .government, origin: SourceOrigin(tier: .government, producer: "U.S. Energy Information Administration"),
+        kinds: [.fuelPrice], coverage: CoverageShapes.unitedStates,
+        // One attempt is one request: the provider's 6-hour wait after a failed attempt is the retry (ruling RP32).
+        policy: RequestPolicy(spacing: .seconds(1), maxConcurrent: 1, timeout: .seconds(20), maxRetries: 0),
+        cacheTTL: .seconds(7 * 86_400), licence: LicenceTag(key: LicenceKey.eia, mayStore: true),
+        termsURL: url("https://www.eia.gov/about/copyrights_reuse.php"), ranks: [.fuelPrice: 10])
+
     // MARK: Apple
 
-    // MapKit results are kept in memory only (`mayStore: false`); a place the user saves is the user's data, not a cache.
+    // MapKit results are kept in memory only (`mayStore: false`; Apple Maps terms, Attachment 6, 2.5). A place the user saves is the
+    // user's data, not a cache: its name, coordinate and time zone are kept in the library, and so is its Place ID, which Apple exempts.
     private static let appleLicence = LicenceTag(key: LicenceKey.apple, mayStore: false)
     private static let applePolicy = RequestPolicy(spacing: .milliseconds(250), maxConcurrent: 2, perMinute: 50,
                                                    timeout: .seconds(20), maxRetries: 1, conditional: false)
@@ -349,11 +370,32 @@ public enum SourceCatalogue {
         kinds: [.gridReference], coverage: .global, cacheTTL: .seconds(365 * 86_400),
         licence: LicenceTag(key: LicenceKey.mgrs, mayStore: true), ranks: [.gridReference: 1])
 
+    /// The EPA's vehicle ratings, bundled with the app and read by `EPACatalog` in IterCosts (no adapter).
+    public static let epaFuelEconomy = SourceDescriptor(
+        id: .epaFuelEconomy, name: "EPA fuel economy data", operatorName: "U.S. DOE and EPA (fueleconomy.gov)", tier: .government,
+        origin: SourceOrigin(tier: .government, producer: "U.S. Environmental Protection Agency",
+                             distributor: "U.S. Department of Energy, fueleconomy.gov"),
+        kinds: [.vehicleEconomy], coverage: .global, cacheTTL: .seconds(365 * 86_400),
+        licence: LicenceTag(key: LicenceKey.epaFuelEconomy, mayStore: true),
+        termsURL: url("https://www.fueleconomy.gov/feg/disclaimer.shtml"))
+
+    /// The Census Bureau's state outlines, bundled with the app and read by `StateOutlines` in IterCosts (no adapter).
+    public static let censusStateBoundaries = SourceDescriptor(
+        id: .censusStateBoundaries, name: "Census state outlines 2025", operatorName: "U.S. Census Bureau", tier: .government,
+        origin: SourceOrigin(tier: .government, producer: "U.S. Census Bureau"),
+        kinds: [.stateBoundaries], coverage: .global, cacheTTL: .seconds(365 * 86_400),
+        licence: LicenceTag(key: LicenceKey.censusBoundaries, mayStore: true),
+        termsURL: url("https://www.census.gov/programs-surveys/geography/technical-documentation/naming-convention/cartographic-boundary-file.html"),
+        ranks: [.stateBoundaries: 1])
+
     /// Every descriptor, in no particular order.
     public static let all: [SourceDescriptor] = [
         noaaNOMADS, noaaHRRRSmoke, metNorway, aviationWeather, nwsAPI, swpc, hmsSmoke, noSkyBrightness, noSeeing,
         usgsEPQS, terrariumTiles, nasaGIBS, eumetsatView, iemNEXRAD, osmOverpass, usgsGNIS, wikipedia, wikivoyage, wikimediaCommons,
         appleSearch, applePOI, appleGeocoder, appleDirections, appleLookAround, worldMagneticModel, mgrs,
+        epaFuelEconomy,
+        censusStateBoundaries,
+        eiaRetailFuel,
     ]
 
     public static func descriptor(_ id: SourceID) -> SourceDescriptor? { all.first { $0.id == id } }

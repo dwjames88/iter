@@ -11,12 +11,15 @@ public struct LegCosts: Hashable, Sendable {
     public let fuelCents: Int?
     /// The price this leg was costed at, in thousandths of a dollar per gallon or kWh; nil when none applies.
     public let priceMilli: Int?
+    /// The same distance in tenths of a kilometer, rounded once from the meters (DESIGN 6.1: a metric region shows it, and days and trip add these).
+    public let tenthsOfKilometers: Int?
 
-    public init(tenthsOfMiles: Int?, energyTenths: Int?, fuelCents: Int?, priceMilli: Int?) {
+    public init(tenthsOfMiles: Int?, energyTenths: Int?, fuelCents: Int?, priceMilli: Int?, tenthsOfKilometers: Int?) {
         self.tenthsOfMiles = tenthsOfMiles
         self.energyTenths = energyTenths
         self.fuelCents = fuelCents
         self.priceMilli = priceMilli
+        self.tenthsOfKilometers = tenthsOfKilometers
     }
 }
 
@@ -28,13 +31,15 @@ public struct DayCosts: Hashable, Sendable {
     public let nights: Int
     /// nil when the day has no priced lodging.
     public let lodgingCents: Int?
+    public let tenthsOfKilometers: Int?
 
-    public init(tenthsOfMiles: Int?, energyTenths: Int?, fuelCents: Int?, nights: Int, lodgingCents: Int?) {
+    public init(tenthsOfMiles: Int?, energyTenths: Int?, fuelCents: Int?, nights: Int, lodgingCents: Int?, tenthsOfKilometers: Int?) {
         self.tenthsOfMiles = tenthsOfMiles
         self.energyTenths = energyTenths
         self.fuelCents = fuelCents
         self.nights = nights
         self.lodgingCents = lodgingCents
+        self.tenthsOfKilometers = tenthsOfKilometers
     }
 
     /// Fuel plus lodging; unknown whenever the fuel is.
@@ -52,9 +57,10 @@ public struct TripTotals: Hashable, Sendable {
     public let totalCents: Int?
     /// Nights in all; the trip's day count is Iter's `Trip.dayCount`.
     public let nights: Int
+    public let tenthsOfKilometers: Int?
 
     public init(tenthsOfMiles: Int?, energyTenths: Int?, fuelCents: Int?, lodgingCents: Int, unpricedNights: Int, totalCents: Int?,
-                nights: Int) {
+                nights: Int, tenthsOfKilometers: Int?) {
         self.tenthsOfMiles = tenthsOfMiles
         self.energyTenths = energyTenths
         self.fuelCents = fuelCents
@@ -62,12 +68,13 @@ public struct TripTotals: Hashable, Sendable {
         self.unpricedNights = unpricedNights
         self.totalCents = totalCents
         self.nights = nights
+        self.tenthsOfKilometers = tenthsOfKilometers
     }
 }
 
-/// The costs of a whole trip. US units only in v1; distances are tenths of a mile. That is RULINGS-road-trip RP21: inside a trip a distance
-/// shows tenths of a mile and every figure derived from shown figures is computed from them as shown, so gallons come from the
-/// rounded tenths of a mile, cents from the rounded tenths of a gallon and the price, and days and trip from the rounded legs. Driving
+/// The costs of a whole trip. Fuel is in US units; a distance is tenths of a mile and, beside it, tenths of a kilometer for a metric region.
+/// That is RULINGS-road-trip RP21: inside a trip a distance shows tenths and every figure derived from shown figures is computed from them
+/// as shown, so gallons come from the rounded tenths of a mile, cents from the rounded tenths of a gallon and the price, and days and trip from the rounded legs. Driving
 /// time is not here: Iter has its own (`BuildValues.drivingShownMinutes`), and a second one would disagree with it.
 public struct TripCostSummary: Hashable, Sendable {
     /// nil without a vehicle.

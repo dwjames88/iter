@@ -5,6 +5,7 @@ import IterModel
 import IterPlan
 import IterSky
 import IterSources
+import IterStore
 @testable import IterFeatures
 
 @MainActor
@@ -15,9 +16,10 @@ import IterSources
         return done
     }
 
-    private func model(_ h: BuildHarness, store: any PlannedLegStoring, sample: Bool = false) -> BuildModel {
+    private func model(_ h: BuildHarness, store: any PlannedLegStoring, sample: Bool = false, library: LibraryStore? = nil,
+                       tripID: UUID? = nil) -> BuildModel {
         let sleeper = h.sleeper
-        return BuildModel(tripID: h.trip.id, library: h.library, conditions: h.conditions, packs: h.packs, routing: h.routing, now: { testNow },
+        return BuildModel(tripID: tripID ?? h.trip.id, library: library ?? h.library, conditions: h.conditions, packs: h.packs, routing: h.routing, now: { testNow },
                           engine: LightEngine(ephemeris: MemoizedEphemeris.shared), timing: BuildTiming(sleep: { try await sleeper.sleep($0) }),
                           legStore: store, isSampleData: sample)
     }
@@ -61,19 +63,33 @@ import IterSources
         #expect(store.saveCount == 1)
     }
 
-    @Test func fileStoreRoundTripsAndKeepsPacksAlone() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("iter-legs-\(UUID().uuidString)", isDirectory: true)
+    /// The drives are Apple Maps results: a live container keeps them in memory for Go to read in the same process and writes no `.legs`
+    /// file (or anything of them) under the folder it lives in.
+    @Test func aLiveContainerKeepsItsPlannedLegsInMemoryAndBuildAndGoShareThem() async throws {
+        let h = try BuildHarness()
+        let dir = try Fixtures.scratch("iter-legs")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = PlannedLegFileStore(directory: dir)
-        let id = UUID(), a = UUID(), b = UUID()
-        let leg = Leg(from: Coordinate(latitude: 1, longitude: 2), to: Coordinate(latitude: 3, longitude: 4), seconds: 600, meters: 9_000,
-                      isEstimate: false, path: [Coordinate(latitude: 1, longitude: 2), Coordinate(latitude: 3, longitude: 4)])
-        let legs = PlannedLegs(tripID: id, entries: [.init(from: a, to: b, computedAt: testNow, leg: leg)])
-        #expect(store.load(tripID: id) == nil)
-        store.save(legs)
-        #expect(store.load(tripID: id) == legs)
-        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-        #expect(names == ["\(id.uuidString).legs"], "not a .json, so the pack loader never reads it")
+        let fakeReal = try Fixtures.scratch("iter-fake-real").appending(path: "Iter.store")
+        let container = try AppContainer.live(options: LaunchOptions(storePath: dir.appending(path: "Scratch.store").path),
+                                              bundleID: "com.dwjames.iter.render", environment: [:], realStoreURL: fakeReal)
+        #expect(container.dataMode == .live && container.plannedLegStore is InMemoryPlannedLegStore)
+        let tripID = container.library.trips.create(from: TripTemplates.template(id: "canyon-country")!, startDay: h.day).id
+
+        // Build plans the trip against the container's store, as `makeBuildModel` wires it.
+        let m = model(h, store: container.plannedLegStore, library: container.library, tripID: tripID)
+        m.open()
+        #expect(await settled(m))
+        m.close()
+
+        // Go reads them the way `GoController.input(forTrip:)` does.
+        let trip = try #require(container.library.trips.trip(id: tripID)).value()
+        let legs = try #require(container.plannedLegStore.load(tripID: tripID)).legs(for: trip, start: nil)
+        #expect(legs.count == 5 && legs.values.allSatisfy { !$0.isEstimate && $0.path.count >= 2 })
+
+        container.library.flush()
+        let files = try #require(FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)).allObjects.compactMap { $0 as? URL }
+        #expect(files.contains { $0.lastPathComponent.hasPrefix("Scratch.store") }, "the store is there, so the walk saw the folder")
+        #expect(files.allSatisfy { $0.pathExtension != "legs" })
     }
 
     @Test func sampleDataBuildsNoPackAndSaysSoInsteadOfFailing() async throws {

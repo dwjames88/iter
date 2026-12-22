@@ -353,7 +353,10 @@ def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
     Trip shows, Trip Settings moves to the start of the readiness line's row, so the name is never shortened for a button."""
     m = 12 if mac else 16
     s.text(x + m, y + (22 if mac else 30), t["name"], size=22 if mac else 28, weight=600 if mac else 700, serif=True)
-    if start:
+    if start and mac:
+        # The Mac's large control size in the inspector (DESIGN 2.5, R11-12).
+        s.button(x + w - m - 92, y + 4, 92, 28, "Start Trip", primary=True, size=12)
+    elif start:
         s.button(x + w - m - 112, y + 2, 112, 44, "Start Trip", primary=True, size=15)
     elif mac:
         s.button(x + w - m - 118, y + 4, 118, 24, "Trip Settings", icon="sliders", size=11, weight=500)
@@ -390,6 +393,14 @@ def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
         s.text(tx + 20, y + 19, t["ready_lines"][0], size=13, fill=SEC)
         s.text(tx + 20, y + 37, t["ready_lines"][1], size=13, fill=SEC)
         return y + 52
+    if start and mac:
+        # Trip Settings moves to the start of the readiness row while Start Trip shows (DESIGN 2.5).
+        s.button(x + m, y - 2, 118, 24, "Trip Settings", icon="sliders", size=11, weight=500)
+        tx = x + m + 128
+        s.icon("flask", tx + 6, y + 9, 10, SEC)
+        s.text(tx + 15, y + 6, t["ready_lines"][0], size=10, fill=SEC)
+        s.text(tx + 15, y + 19, t["ready_lines"][1], size=10, fill=SEC)
+        return y + 32
     s.icon("flask", x + m + 6, y + (7 if mac else 9), 10 if mac else 13, SEC)
     s.text(x + m + (15 if mac else 20), y + (10 if mac else 13), t["ready"], size=10 if mac else 13, fill=SEC)
     return y + (20 if mac else 26)
@@ -1058,7 +1069,11 @@ def mac_trip():
     mac_sidebar_frame(s)
     mac_library_sidebar(s)
     s.rect(insp, 0, 440, 820, fill=PANEL, stroke=LINE)
-    y = trip_header(s, insp, 56, 440, mac=True, start=False)
+    # The trip's root page in the inspector: Close where a pushed level shows Back (DESIGN 2.5, R10-3), the floating card's
+    # 28 pt plain circle and xmark.
+    s.circle(insp + 26, 74, 14, fill=FILL)
+    s.icon("close", insp + 26, 74, 11)
+    y = trip_header(s, insp, 96, 440, mac=True, start=True)
     s.clip_begin(insp, y, 440, 820 - y)
     day_block(s, insp, y + 8, 440, mac=True, bottom=820)
     s.clip_end()
@@ -1130,6 +1145,9 @@ def ipad_trip():
     for i, ic in enumerate(("inspector", "ellipsis", "share")):
         s.circle(ix + iw - 38 - 52 * i, 66, 22, fill=FILL)
         s.icon(ic, ix + iw - 38 - 52 * i, 66, 18)
+    # The trip's root page in the inspector: Close at the leading edge, where a pushed level shows Back (DESIGN 2.5, R10-3).
+    s.circle(ix + 38, 66, 22, fill=FILL)
+    s.icon("close", ix + 38, 66, 14)
     y = trip_header(s, ix, 104, iw)
     s.clip_begin(ix, y - 4, iw, H - 10 - y)
     day_block(s, ix, y + 6, iw, bottom=H - 20)

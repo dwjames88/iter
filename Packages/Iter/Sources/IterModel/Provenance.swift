@@ -34,6 +34,9 @@ public enum DataKind: String, Codable, Sendable, CaseIterable {
     case alerts, seeing, magnetic, gridReference
     // Added in Phase 4 (discovery): real outlines of named areas (parks, protected areas).
     case boundary
+    case vehicleEconomy
+    case stateBoundaries
+    case fuelPrice
 }
 
 /// The licence terms that travel with a datum.

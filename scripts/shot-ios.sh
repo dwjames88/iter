@@ -34,6 +34,7 @@
 #     (--display=1 is required on the two-display iPhone Duo; the screenshot command fails without it.)
 # Run one at a time per kind: a simulator runs one instance of the app here.
 set -uo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -147,7 +148,7 @@ if [ "$BUILD" = 1 ] && stale; then
   command -v xcodegen >/dev/null || { echo "XcodeGen is needed (brew install xcodegen)" >&2; exit 1; }
   xcodegen generate --quiet
   echo "building the iOS app ($CONFIG, simulator) ..."
-  if ! xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} build -quiet 2>&1 \
+  if ! xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" ${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"} -jobs "$JOBS" build -quiet 2>&1 \
       | grep -E "error:" | grep -v "failed with exit code 0" | head -20 | grep . ; then :; fi
 fi
 [ -x "$APP/Iter" ] || { echo "No built app at $APP" >&2; exit 1; }

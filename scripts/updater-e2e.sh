@@ -8,6 +8,7 @@
 # Environment: ITER_E2E_DIR = work folder (default $TMPDIR/iter-updater-e2e-<pid>); ITER_E2E_KEEP=1 keeps it.
 # Exits non-zero if any assertion fails. The fixture's own cache (~/Library/Caches/com.dwjames.iter.updatertest) is used and removed.
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -43,8 +44,8 @@ check() { # description, then a command
 free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])'; }
 
 echo "== Building updater-fixture and iter-release"
-swift build --package-path "$PKG" -c release --product iter-release 2>&1 | tail -1
-swift build --package-path "$PKG" -c release --product updater-fixture 2>&1 | tail -1
+swift build -j "$JOBS" --package-path "$PKG" -c release --product iter-release 2>&1 | tail -1
+swift build -j "$JOBS" --package-path "$PKG" -c release --product updater-fixture 2>&1 | tail -1
 BIN="$(swift build --package-path "$PKG" -c release --show-bin-path)"
 TOOL="$BIN/iter-release"; FIXTURE="$BIN/updater-fixture"
 [ -x "$TOOL" ] && [ -x "$FIXTURE" ] || { echo "the package did not build both executables" >&2; exit 1; }

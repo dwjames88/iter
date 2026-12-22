@@ -65,6 +65,10 @@ public enum Attribution {
             full: "Elevation and place names from the U.S. Geological Survey (3DEP via The National Map; Geographic Names). US government work, public domain; credit requested. No endorsement by USGS is implied.",
             url: u("https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits")),
         AttributionText(
+            key: LicenceKey.eia, short: "Source: U.S. Energy Information Administration",
+            full: "Weekly retail gasoline and diesel prices from the U.S. Energy Information Administration (EIA), each shown with the week it is for and the day EIA published it. US government work, public domain. No endorsement by EIA is implied.",
+            url: u("https://www.eia.gov/about/copyrights_reuse.php")),
+        AttributionText(
             key: LicenceKey.metNorway, short: "Data from MET Norway (CC BY 4.0)",
             full: "Weather forecast data from the Norwegian Meteorological Institute (MET Norway), licensed CC BY 4.0 (also NLOD).",
             url: u("https://api.met.no/doc/License")),
@@ -111,6 +115,14 @@ public enum Attribution {
         AttributionText(
             key: LicenceKey.mgrs, short: "MGRS (NGA standard)",
             full: "Military Grid Reference System, a National Geospatial-Intelligence Agency standard, computed on this device."),
+        AttributionText(
+            key: LicenceKey.epaFuelEconomy, short: "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.",
+            full: "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy. Fuel economy ratings: U.S. EPA, file of November 20, 2026, bundled with the app and read on this device. MPG figures are EPA estimates; your mileage will vary.",
+            url: u("https://www.fueleconomy.gov/feg/download.shtml")),
+        AttributionText(
+            key: LicenceKey.censusBoundaries, short: "State outlines: U.S. Census Bureau, 2025 Cartographic Boundary File",
+            full: "State outlines from the U.S. Census Bureau's 2025 Cartographic Boundary File, States, 1:5,000,000, a US Government work, bundled with the app and read on this device. A generalised file: a point near a border or coast can be placed in the neighbouring state, or in none. No endorsement by the Census Bureau is implied.",
+            url: u("https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html")),
         AttributionText(
             key: LicenceKey.none, short: "No source",
             full: "No source supplies this data, so none is shown."),

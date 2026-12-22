@@ -58,14 +58,34 @@ Y_FILES=[S+'IterFeatures/Build/PlannedLegStore.swift',S+'IterFeatures/Build/Buil
 V_MAP=[S+'IterFeatures/Map/MapSession.swift',T+'IterFeaturesTests/Map/MapSessionTests.swift']
 p1d={k:v for k,v in p1.items() if k not in ('I','A','N','S')}
 p1d['M1']=([f for f in p1['M1'][0] if f!='Packages/Iter/Package.swift'],Y_FILES+V_MAP)
-p1d['P']=([f for f in p1['P'][0] if f not in (S+'IterPlan/Schedule/Scheduler.swift',S+'IterPlan/Schedule/ScheduleTypes.swift',T+'IterPlanTests/**')],Y_FILES)
-p1d['V']=([S+'IterShell/**',T+'IterShellTests/**','Packages/Iter/Package.swift','Mac/Sources/Shell2/**','iOS/Sources/Shell2/**',S+'IterFeatures/App/PanelPathSplit.swift',T+'IterFeaturesTests/App/PanelPathSplitTests.swift','Tests/Hosted/Mac/Shell2Tests.swift','Tests/Hosted/iOS/Shell2/**',S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelMetrics.swift',S+'IterFeatures/App/AppNavigator.swift',T+'IterFeaturesTests/App/AppNavigatorPanelTests.swift']+V_MAP,[])
+p1d['P']=([f for f in p1['P'][0] if f not in (S+'IterPlan/Schedule/Scheduler.swift',S+'IterPlan/Schedule/ScheduleTypes.swift',T+'IterPlanTests/**')],Y_FILES+['Tests/Hosted/**'])   # Tests/Hosted to V2
+# V (shell consolidation) is merged (a706319e). V2, the second shell pass (branch redesign-shell2), takes the shells and Home now;
+# phase 2's F and X take these files after V2 has merged. E1 (the source size cap) may be built from now.
+p1d['V2']=(['iOS/Sources/Shell2/**','Mac/Sources/Shell2/**',S+'IterShell/**',T+'IterShellTests/**','Tests/Hosted/**',
+            S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelChrome.swift',S+'IterScreens/Panel/Support/HomeParts.swift',
+            S+'IterScreens/Panel/Support/HomeRows.swift',S+'IterScreens/Panel/HomeView.swift','Design/snapshots/redesign/screens/**',
+            S+'IterFeatures/App/AppNavigator*.swift',S+'IterFeatures/App/PanelPathSplit.swift']+V_MAP,[])
+E1_FILES=[S+'IterSources/Core/SourceDescriptor.swift',S+'IterSources/HTTP/**',T+'IterSourcesTests/SourceHTTPTests.swift',T+'IterSourcesTests/SourceHTTPBodyCapTests.swift']
+p1d['E1']=(E1_FILES,[])
 p1d['Y']=(Y_FILES,[])
 p1d.update(TC_NOW)
 new1d=[S+'IterShell/ShellModels.swift',T+'IterShellTests/PanelPathSplitByKindTests.swift',T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift',
  S+'IterCosts/Costs/TripCosts.swift',S+'IterCosts/Costs/FuelPriceResolver.swift',S+'IterCosts/Costs/FuelRegions.swift',T+'IterCostsTests/MontanaTests.swift','Tools/epa/pack-epa.sh','Tools/regions/README.md',
  S+'IterFeatures/Costs/TripCostsModel.swift',S+'IterScreens/Costs/CostsBar.swift',S+'IterSourcesLive/EIA/EIAFuelPrices.swift',S+'IterSources/Providers/FuelPriceProviding.swift',T+'IterSourcesLiveTests/EIA/EIAParserTests.swift']
+new1d+=[T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',S+'IterScreens/Panel/Support/HomeRows.swift']
 check('PHASE 1, wave D', p1d, new1d, [])
+# Wave D once Y (redesign-legs) has merged: Z takes Y's camera files and the map's core, the pins and the session's tests; the map
+# session itself (MapSession.swift, MapSessionTests.swift) and the two hosted Go tests stay V2's until V2 has merged, when they pass
+# to Z whole (a hand-over, no overlap). M1 and Y have finished: their files that Z takes are excluded from them.
+Z_FILES=[S+'IterFeatures/Map/MapSession+Camera.swift',S+'IterFeatures/Map/CameraCommand.swift',S+'IterFeatures/Map/MapLayers+Models.swift',
+         S+'IterMap/Core/**',T+'IterMapTests/**',T+'IterFeaturesTests/Map/**']
+p1z={k:v for k,v in p1d.items() if k!='Y'}
+p1z['M1']=(p1d['M1'][0],p1d['M1'][1]+Z_FILES)
+p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift'])
+p1z['Jobs']=(['scripts/*.sh','TESTING.md'],[])
+p1z['Snapflake']=([T+'IterScreensTests/Support/**'],[])
+if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+['scripts/*.sh','TESTING.md'])
+check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Support/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
  'C':([S+'IterFeatures/Conditions/**',S+'IterScreens/Panel/PlaceCard*',S+'IterScreens/Panel/Support/Place*',S+'IterScreens/Panel/Modules/**',S+'IterScreens/Conditions/**',T+'IterFeaturesTests/Conditions/**',T+'IterScreensTests/Conditions/**'],[]),
@@ -86,10 +106,12 @@ p2r={
  'TC7':([S+'IterModel/Trip.swift',S+'IterStore/Schema/**',S+'IterStore/Mapping/RecordMapping.swift',S+'IterStore/Documents/ITERFileV2.swift',S+'IterStore/Repositories/TripRepository.swift',T+'IterStoreTests/Migration/**'],[]),
  'TC8':([S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/Support/HomeParts.swift'],[]),
  'B2':([S+'IterFeatures/Build/**',T+'IterFeaturesTests/Build/**'],[]),
- 'J':([S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/Preferences.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterUI/Timeline/**','iOS/Sources/Settings/**','Mac/Sources/Settings/**','Packages/Iter/Package.swift',T+'IterFeaturesTests/App/**',T+'IterUITests/**'],[]),
+ 'J':([S+'IterFeatures/App/AppRoute.swift',S+'IterFeatures/App/AppNavigator.swift',S+'IterFeatures/App/Preferences.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterUI/Timeline/**','iOS/Sources/Settings/**','Mac/Sources/Settings/**','Packages/Iter/Package.swift',T+'IterFeaturesTests/App/**',T+'IterUITests/**'],[T+'IterFeaturesTests/App/EIAWiringTests.swift']),
+ 'E1':(E1_FILES,[]),   # R9-3, if not already merged in wave D
+ 'E2':([S+'IterFeatures/App/AppContainer+Live.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift'],[]),   # R9-4
  'T':(['scripts/**','Rig/**'],[]),
 }
-new2r=[S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
+new2r=[T+'IterSourcesTests/SourceHTTPBodyCapTests.swift',T+'IterFeaturesTests/App/EIAWiringTests.swift',S+'IterStore/Schema/IterSchemaV6.swift',T+'IterStoreTests/Migration/V5ToV6Tests.swift',S+'IterScreens/Costs/TripSummaryView.swift',S+'IterFeatures/Costs/GarageModel.swift']
 check('WAVE 2R', p2r, new2r, [])
 # Phase 3, the Maps functions, with the trip-costs team's TC9 and TC10.
 p3={

@@ -2,16 +2,16 @@ import Foundation
 import IterModel
 import IterPlan
 
-/// The drives the builder worked out for one trip, kept on disk so Go starts from them (BLUEPRINT §10.7): planned leave-by and
-/// arrival times with no network, and a road line to measure progress against. Keyed by the stop ids Build and Go both use
-/// (the first leg starts at the trip's start place id), plus the drive mode. A leg is only trusted while the places it joins
-/// are still where they were (`legs(for:start:)`).
-public struct PlannedLegs: Codable, Equatable, Sendable {
-    public static let currentFormat = 1
-    /// The only mode the builder asks for today; stored so a walking or cycling plan could sit beside it later.
+/// The drives the builder worked out for one trip, handed to Go so it starts from them (BLUEPRINT §10.7): planned leave-by and
+/// arrival times with no further request, and a road line to measure progress against. They come from Apple Maps, so they are
+/// kept in memory only and never written anywhere (Apple Maps terms, Attachment 6, 2.5): `PlannedLegs` is not `Codable`. Keyed
+/// by the stop ids Build and Go both use (the first leg starts at the trip's start place id), plus the drive mode. A leg is only
+/// trusted while the places it joins are still where they were (`legs(for:start:)`).
+public struct PlannedLegs: Equatable, Sendable {
+    /// The only mode the builder asks for today; kept so a walking or cycling plan could sit beside it later.
     public static let drivingMode = "driving"
 
-    public struct Entry: Codable, Equatable, Sendable {
+    public struct Entry: Equatable, Sendable {
         public var from: UUID
         public var to: UUID
         public var mode: String
@@ -30,12 +30,10 @@ public struct PlannedLegs: Codable, Equatable, Sendable {
         public var key: LegKey { LegKey(from, to) }
     }
 
-    public var format: Int
     public var tripID: UUID
     public var entries: [Entry]
 
-    public init(format: Int = PlannedLegs.currentFormat, tripID: UUID, entries: [Entry]) {
-        self.format = format
+    public init(tripID: UUID, entries: [Entry]) {
         self.tripID = tripID
         self.entries = entries
     }
@@ -56,38 +54,14 @@ public struct PlannedLegs: Codable, Equatable, Sendable {
     }
 }
 
-/// Where a trip's planned legs live.
+/// Where a trip's planned legs are held for the length of the session.
 public protocol PlannedLegStoring: Sendable {
     func load(tripID: UUID) -> PlannedLegs?
     func save(_ legs: PlannedLegs)
 }
 
-/// One small file per trip beside the offline pack (`<OfflinePacks>/<tripID>.legs`, JSON, written atomically). A separate file
-/// rather than a part of the conditions pack: the pack is rebuilt from scratch by Conditions on its own schedule and knows
-/// nothing about routing, while legs change whenever the builder gets a drive answer. The `.legs` extension keeps the pack
-/// loader (which reads `*.json`) from ever trying to read it.
-public struct PlannedLegFileStore: PlannedLegStoring {
-    public let directory: URL
-
-    public init(directory: URL) { self.directory = directory }
-
-    private func url(_ tripID: UUID) -> URL { directory.appendingPathComponent("\(tripID.uuidString).legs") }
-
-    public func load(tripID: UUID) -> PlannedLegs? {
-        guard let data = try? Data(contentsOf: url(tripID)),
-              let legs = try? JSONDecoder().decode(PlannedLegs.self, from: data),
-              legs.format <= PlannedLegs.currentFormat, legs.tripID == tripID else { return nil }
-        return legs
-    }
-
-    public func save(_ legs: PlannedLegs) {
-        guard let data = try? JSONEncoder().encode(legs) else { return }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: url(legs.tripID), options: .atomic)
-    }
-}
-
-/// Keeps legs in memory (tests, and in-memory stores that have no folder to write to).
+/// Keeps legs in memory: the app's only store, shared by Build (which writes) and Go (which reads) in one process. A relaunch
+/// starts empty; Go then uses straight-line estimates, labelled, until a route answers.
 public final class InMemoryPlannedLegStore: PlannedLegStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var all: [UUID: PlannedLegs] = [:]

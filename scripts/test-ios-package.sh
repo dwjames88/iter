@@ -8,6 +8,7 @@
 # data, default build/DerivedData-ios-package), and any ITER_* variable is passed into the test process
 # (e.g. ITER_SNAPSHOT_RECORD=1). Uses Xcode.app (iOS 27.2 SDK) unless DEVELOPER_DIR is set.
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET="${1:?usage: test-ios-package.sh <TestTarget> [filter]}"
 FILTER="${2:-}"
@@ -25,7 +26,7 @@ if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID"; xcrun simctl bootst
 
 cd "$ROOT/Packages/Iter"
 echo "== build-for-testing ($TARGET, $UDID)"
-xcodebuild build-for-testing -scheme Iter-Package -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DERIVED" -quiet 2>&1 \
+xcodebuild build-for-testing -scheme Iter-Package -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$DERIVED" -jobs "$JOBS" -quiet 2>&1 \
   | grep -E "error:" | grep -v "exit code 0 but produced no further output" | head -20 || true
 BUNDLE="$DERIVED/Build/Products/Debug-iphonesimulator/$TARGET.xctest"
 [ -d "$BUNDLE" ] || { echo "No test bundle at $BUNDLE (build failed?)" >&2; exit 1; }

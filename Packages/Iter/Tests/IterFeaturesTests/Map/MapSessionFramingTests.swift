@@ -5,7 +5,7 @@ import Testing
 @testable import IterFeatures
 
 /// The map's follow-up: a selected pin is "visible" only as a whole picture inside the framing area with 8 pt to spare (3.6 rules 3 to
-/// 5); a fit is a `CameraFit` the host solves against the pictures (`CameraFramingHostTests`); a command sent before the map can run
+/// 5); a fit is a `CameraFit` the host solves against the pictures, leaving 40 pt all round (`CameraFramingHostTests`); a command sent before the map can run
 /// it is held and then sent; and a framing is applied again when the framing area changes, until the user moves the map (C2).
 @MainActor
 @Suite struct MapSessionFramingTests {
@@ -36,6 +36,8 @@ import Testing
     // MARK: A selected pin needs its whole picture inside
 
     @Test func aSelectedPinMustBeInsideWithTheRoomToSpare() {
+        // A pan asks for 8 pt; the 40 pt a fit leaves is not what "visible" means (the pin at 97 is in, though 97 is under 88 + 40).
+        #expect(MapPicture.spare == 8 && MapPicture.fitRoom == 40)
         let s = laidOut()
         let id = UUID()
         // The selected footprint's trailing room is 88: 8 more makes 96, so a pin 90 from the framing's right edge is panned.
