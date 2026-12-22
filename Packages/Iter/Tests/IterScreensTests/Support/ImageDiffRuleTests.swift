@@ -54,6 +54,22 @@ import Testing
         #expect(nine.differing == 1000 && !nine.passed)
     }
 
+    @Test func aSizeMismatchNeverReadsAsZeroDifferingPixels() {
+        // A 600x1040 render against a 600x1520 reference read `differing == 0` (and `total == 0`) here, so an assertion on that alone passed.
+        let short = Self.picture(width: 60, height: 40), tall = Self.picture(width: 60, height: 70)
+        for (a, b) in [(short, tall), (tall, short)] {
+            let r = ImageDiff().compare(a, b)
+            #expect(r.sizeMismatch && !r.passed)
+            #expect(r.differing == 60 * 70 && r.total == 60 * 70 && r.fraction == 1, "differing \(r.differing), total \(r.total), fraction \(r.fraction)")
+            #expect(r.summary.contains("size mismatch") && r.summary.contains("60x40") && r.summary.contains("60x70"), "\(r.summary)")
+        }
+        // An explicit fraction does not rescue it, and neither does a width-only difference.
+        #expect(!ImageDiff(channelThreshold: 8, maxFraction: 0.5).compare(short, tall).passed)
+        let wide = Self.picture(width: 80, height: 40)
+        let r = ImageDiff().compare(short, wide)
+        #expect(r.sizeMismatch && !r.passed && r.differing == 80 * 40 && r.summary.contains("60x40 against 80x40"), "\(r.summary)")
+    }
+
     @Test func anExplicitFractionStillMeansAFraction() {
         // The trip-cost references set 0.01% (`CostsSnapshot`): on 1,000,000 px that is 100 pixels.
         let costs = ImageDiff(channelThreshold: 8, maxFraction: 0.0001)

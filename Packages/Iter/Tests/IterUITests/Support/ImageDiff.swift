@@ -31,9 +31,11 @@ struct ImageDiff: Sendable {
         let allowed: String
         /// Red where pixels differ, faint grey copy of the reference elsewhere. nil on a size mismatch.
         let diffImage: CGImage?
+        /// "600x1040 against 600x1520", set on a size mismatch.
+        var sizes: String = ""
 
         var summary: String {
-            if sizeMismatch { return "size mismatch" }
+            if sizeMismatch { return "size mismatch: \(sizes) px" }
             return "\(differing)/\(total) pixels differ (\(String(format: "%.3f", fraction * 100))%; allowed \(allowed)), max channel delta \(maxChannelDelta)"
         }
     }
@@ -41,7 +43,10 @@ struct ImageDiff: Sendable {
     func compare(_ a: CGImage, _ b: CGImage) -> Result {
         let allowed = maxFraction.map { String(format: "%.3f%%", $0 * 100) } ?? "at most \(maxPixels) px"
         guard a.width == b.width, a.height == b.height, let pa = Pixels(a), let pb = Pixels(b) else {
-            return Result(sizeMismatch: true, differing: 0, total: 0, maxChannelDelta: 0, fraction: 1, passed: false, allowed: allowed, diffImage: nil)
+            // Images of different sizes differ everywhere: never zero pixels, which an assertion on `differing` alone would read as a match.
+            let larger = max(a.width * a.height, b.width * b.height)
+            return Result(sizeMismatch: true, differing: larger, total: larger, maxChannelDelta: 0, fraction: 1, passed: false, allowed: allowed, diffImage: nil,
+                          sizes: "\(a.width)x\(a.height) against \(b.width)x\(b.height)")
         }
         let w = pa.width, h = pa.height
         var out = [UInt8](repeating: 0, count: w * h * 4)

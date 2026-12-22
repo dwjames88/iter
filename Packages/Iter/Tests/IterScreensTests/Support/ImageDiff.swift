@@ -33,9 +33,11 @@ struct ImageDiff: Sendable {
         let diffImage: CGImage?
         /// What the machine prefers for scroll bars when the comparison ran, so a drift names its cause (`Snapshot.machineNote`).
         let machine: String
+        /// "600x1040 against 600x1520", set on a size mismatch.
+        var sizes: String = ""
 
         var summary: String {
-            if sizeMismatch { return "size mismatch; \(machine)" }
+            if sizeMismatch { return "size mismatch: \(sizes) px; \(machine)" }
             return "\(differing)/\(total) pixels differ (\(String(format: "%.3f", fraction * 100))%; allowed \(allowed)), max channel delta \(maxChannelDelta); \(machine)"
         }
     }
@@ -44,7 +46,10 @@ struct ImageDiff: Sendable {
         let allowed = maxFraction.map { String(format: "%.3f%%", $0 * 100) } ?? "at most \(maxPixels) px"
         let machine = Snapshot.machineNote
         guard a.width == b.width, a.height == b.height, let pa = Pixels(a), let pb = Pixels(b) else {
-            return Result(sizeMismatch: true, differing: 0, total: 0, maxChannelDelta: 0, fraction: 1, passed: false, allowed: allowed, diffImage: nil, machine: machine)
+            // Images of different sizes differ everywhere: never zero pixels, which an assertion on `differing` alone would read as a match.
+            let larger = max(a.width * a.height, b.width * b.height)
+            return Result(sizeMismatch: true, differing: larger, total: larger, maxChannelDelta: 0, fraction: 1, passed: false, allowed: allowed, diffImage: nil,
+                          machine: machine, sizes: "\(a.width)x\(a.height) against \(b.width)x\(b.height)")
         }
         let w = pa.width, h = pa.height
         var out = [UInt8](repeating: 0, count: w * h * 4)
