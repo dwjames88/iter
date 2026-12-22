@@ -82,6 +82,9 @@ Z_FILES=[S+'IterFeatures/Map/MapSession+Camera.swift',S+'IterFeatures/Map/Camera
 p1z={k:v for k,v in p1d.items() if k!='Y'}
 p1z['M1']=(p1d['M1'][0],p1d['M1'][1]+Z_FILES)
 p1z['Z']=(Z_FILES,[T+'IterFeaturesTests/Map/MapSessionTests.swift'])
+p1z['Jobs']=(['scripts/*.sh','TESTING.md'],[])
+p1z['Snapflake']=([T+'IterScreensTests/Support/**'],[])
+if 'T' in p1z: p1z['T']=(p1z['T'][0],p1z['T'][1]+['scripts/*.sh','TESTING.md'])
 check('PHASE 1, wave D after Y', p1z, [f for f in new1d if f!=T+'IterFeaturesTests/Build/PlannedLegMemoryTests.swift']+[T+'IterFeaturesTests/Map/MapSessionRevealTests.swift'], [])
 p2={
  'F':([S+'IterFeatures/Find/**',S+'IterFeatures/Library/**',S+'IterScreens/Panel/Home*',S+'IterScreens/Panel/Support/Home*',S+'IterScreens/Panel/Suggestions*',S+'IterScreens/Panel/Results*',S+'IterScreens/Find/**',S+'IterScreens/Library/**',T+'IterFeaturesTests/Find/**',T+'IterFeaturesTests/Library/**',T+'IterScreensTests/Find/**',T+'IterScreensTests/Library/**'],[S+'IterScreens/Library/Sheets.swift']),
