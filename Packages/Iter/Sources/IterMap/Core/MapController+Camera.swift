@@ -171,7 +171,7 @@ extension MapController {
         for picture in clustering.pictures(bucket: bucket, turned: turned, at: Set(fit.pictures)) {
             let pin = renderedPin(for: picture.content)
             let size = pin.image.size
-            items.append(FitItem(x: picture.point.x, y: picture.point.y, left: Double(pin.anchor.x), right: Double(size.width - pin.anchor.x),
+            items.append(FitItem(x: picture.point.x, y: picture.point.y, left: Double(pin.inkLeft), right: Double(pin.inkRight),
                                  up: Double(pin.anchor.y), down: Double(size.height - pin.anchor.y)))
             covered.formUnion(picture.covers)
         }
@@ -284,7 +284,7 @@ extension MapController {
         for picture in pictures {
             let pin = renderedPin(for: picture.content)
             let p = point(of: picture.point)
-            let frame = CGRect(x: p.x - pin.anchor.x, y: p.y - pin.anchor.y, width: pin.image.size.width, height: pin.image.size.height)
+            let frame = CGRect(x: p.x - pin.inkLeft, y: p.y - pin.anchor.y, width: pin.inkLeft + pin.inkRight, height: pin.image.size.height)
             if frame.minX < room.minX - 0.5 || frame.maxX > room.maxX + 0.5 || frame.minY < room.minY - 0.5 || frame.maxY > room.maxY + 0.5 { return false }
         }
         let covered = Set(pictures.flatMap(\.covers))
