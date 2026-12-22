@@ -225,18 +225,22 @@ public struct TripView: View {
         switch item.kind {
         case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
         case .leave(let leave):
+            // The sentence speaks the leave and the drive after it (a leave and its drive are one element, DESIGN 4.4); the Drive row is hidden from
+            // VoiceOver where a Leave row goes before it.
             VStack(spacing: 0) {
                 leaveRow(item.id, leave, spine: s)
                 if openLeave == item.id, presentation == .sheet, let arithmetic = leave.arithmetic {
                     TimelineDetailRow { LeaveArithmetic(arithmetic).padding(.vertical, 8) }
                 }
-                if i + 1 < items.count { driveRow(items[i + 1], spine: spine(i + 1, of: items.count)) }
             }
             .timelineLeg(spoken: leave.spoken)
-        case .drive, .driveLoading: EmptyView()
+        case .drive(let d):
+            // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
+            DriveRow(leave: d.leave, park: d.park, distance: d.distance, basis: d.basis, spine: s).accessibilityHidden(isSpokenByLeave(items, i))
+        case .driveLoading: DriveRow(spine: s)
         case .skipped(let name): SkippedStopRow(name: name, spine: s)
         case .park(let park, let next, let zone, let hasWalkIn):
-            if let park { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
+            if let park, let next { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
             else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
         case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
         case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
@@ -257,12 +261,12 @@ public struct TripView: View {
         }
     }
 
-    @ViewBuilder private func driveRow(_ next: TimelineItem, spine: TimelineSpine) -> some View {
-        switch next.kind {
-        case .drive(let d): DriveRow(leave: d.leave, park: d.park, distance: d.distance, basis: d.basis, spine: spine)
-        case .driveLoading: DriveRow(spine: spine)
-        default: EmptyView()
-        }
+    /// The Drive row at `i` is read as part of the Leave row before it (past any skipped stops the leg bridges).
+    private func isSpokenByLeave(_ items: [TimelineItem], _ i: Int) -> Bool {
+        var before = i - 1
+        while before >= 0, case .skipped = items[before].kind { before -= 1 }
+        if before >= 0, case .leave = items[before].kind { return true }
+        return false
     }
 
     @ViewBuilder private func stopRow(_ s: BuildStop, arriveBy: Date?, spine: TimelineSpine) -> some View {

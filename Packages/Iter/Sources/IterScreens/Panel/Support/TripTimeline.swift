@@ -148,17 +148,31 @@ enum TripTimeline {
         if d.rule == .deadline, let free = d.freeAt, (d.shownSpareMinutes ?? 0) >= 10 {
             out.append(TimelineItem(id: "\(d.id)-spare", kind: .spare(freeAt: free, leaveBy: leaveBy, zone: zone)))
         }
-        let detail = leaveDetail(d, locale: locale)
-        let spoken = TimelineSpeech.leg(leaveTitle: title, leaveBy: leaveBy, zone: zone, destination: stop?.name ?? "", driveSeconds: TripText.shownSeconds(from: leaveBy, to: arrive),
-                                        marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, locale: locale)
-        let leave = TimelineItem.Leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale),
-                                       spoken: spoken, paneDay: nil, today: nil)
-        out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
+        // A stop with no time spent at it has no Leave row when the leg after it is timed forward: the next Drive row follows its module (R7-3).
+        if !omitsLeave(d, after: previous) {
+            let detail = leaveDetail(d, locale: locale)
+            let spoken = TimelineSpeech.leg(leaveTitle: title, leaveBy: leaveBy, zone: zone, destination: stop?.name ?? "", driveSeconds: TripText.shownSeconds(from: leaveBy, to: arrive),
+                                            marginSeconds: d.shownMarginMinutes.map { TimeInterval($0) * 60 }, detail: detail, locale: locale)
+            let leave = TimelineItem.Leave(leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic(d, stop: stop, previous: previous, locale: locale),
+                                           spoken: spoken, paneDay: nil, today: nil)
+            out.append(TimelineItem(id: "\(d.id)-leave", kind: .leave(leave)))
+        }
         if let meters = d.meters {
             out.append(TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leaveBy, park: arrive, distance: .meters(meters), basis: basis(d, locale: locale), index: 0))))
         }
-        out.append(TimelineItem(id: "\(d.id)-park", kind: .park(arrive, next: d.shownMarginMinutes == nil ? nil : d.parkBy, zone: zone, hasWalkIn: hasWalkIn)))
+        // A drive into a flexible stop timed forward has no Park row: the stop's "about" time is its arrival (R7-3). The Park row that remains is the
+        // one before a bound stop or a stop timed backward, where the park time differs from the time the module shows and the margin is the time between.
+        if d.shownMarginMinutes != nil, let parkBy = d.parkBy {
+            out.append(TimelineItem(id: "\(d.id)-park", kind: .park(arrive, next: parkBy, zone: zone, hasWalkIn: hasWalkIn)))
+        }
         return out
+    }
+
+    /// A stop with no time spent at it (a lodging or waypoint with a dwell of 0; a light stop's 0 means "until the window ends", so it has one) leaves
+    /// the moment you arrive when the leg after it is timed forward: a Leave row would show the module's own time again (DESIGN 4.4, one instant, one row).
+    private static func omitsLeave(_ d: BuildDrive, after previous: BuildStop?) -> Bool {
+        guard let previous, previous.kind != .light, previous.dwellMinutes == 0 else { return false }
+        return d.rule == .flexible && !plansBackward(d)
     }
 
     // MARK: Words
