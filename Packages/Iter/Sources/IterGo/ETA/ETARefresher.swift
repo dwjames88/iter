@@ -72,6 +72,10 @@ public final class ETARefresher {
     public let outcomes: AsyncStream<ETAOutcome>
     private let continuation: AsyncStream<ETAOutcome>.Continuation
 
+    /// What every routing call this refresher makes asks of the road (avoid tolls, avoid highways). The engine sets it from the
+    /// trip; a change takes effect on the next call, never on one already in flight.
+    public var preferences: RoutePreferences
+
     private let routing: any RoutingProvider
     private let clock: any SourceClock
 
@@ -84,9 +88,10 @@ public final class ETARefresher {
     private var lastRouteAt: Date?
     private var rateLimitStreak = 0
 
-    public init(routing: any RoutingProvider, clock: any SourceClock) {
+    public init(routing: any RoutingProvider, clock: any SourceClock, preferences: RoutePreferences = .none) {
         self.routing = routing
         self.clock = clock
+        self.preferences = preferences
         (outcomes, continuation) = AsyncStream.makeStream(of: ETAOutcome.self, bufferingPolicy: .unbounded)
     }
 
@@ -195,15 +200,16 @@ public final class ETARefresher {
         maxConcurrentObserved = max(maxConcurrentObserved, activeCount)
 
         let routing = routing
+        let preferences = preferences   // read now: a change takes effect on the next call, not on this one
         let origin = fix.coordinate, destination = stop.coordinate, stopID = stop.id
         let task = Task { [weak self] in
             let result: ETAOutcome.Result
             do {
                 switch kind {
                 case .route:
-                    result = .route(try await routing.route(from: origin, to: destination, departing: departing))
+                    result = .route(try await routing.route(from: origin, to: destination, departing: departing, preferences: preferences))
                 case .scheduled, .forced:
-                    result = .eta(try await routing.eta(from: origin, to: destination, departing: departing))
+                    result = .eta(try await routing.eta(from: origin, to: destination, departing: departing, preferences: preferences))
                 }
             } catch let error as SourceError {
                 result = .failed(error)
