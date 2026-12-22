@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<?xml-stylesheet href="/rss/rss.xsl" type="text/xsl" media="screen"?>
+<rss version="2.0">
+   <channel>
+      <title>EIA: Gasoline and Diesel Fuel Update</title>
+      <link>http://www.eia.gov/petroleum/gasdiesel/</link>
+      <description>U.S. Gasoline and Diesel Fuel Retail Prices Nationally and by Region.</description>
+      <language>en-us</language>
+      <image>
+         <title>EIA logo</title>
+         <url>http://www.eia.gov/global/images/logos/eia_logo_250.png</url>
+         <link>http://www.eia.gov/</link>
+         <description>US Energy Information Administration</description>
+      </image>
+      <item>
+         <title>Data For 12/14/26</title>
+         <link>http://www.eia.gov/petroleum/gasdiesel/</link>
+         <pubDate>Tue, 15 Dec 2026 08:38:15 EST</pubDate>
+         <description><![CDATA[<br/>		
+		Summary Excerpt:			 	<br/>
+		 	 							<br/>
+		Regular Gasoline Retail Price	<br/>
+		(Dollars per Gallon)	 			<br/>
+		3.393  .. U.S.  				<br/>
+		3.346  ... East Coast  		<br/>
+		3.411  .... New England  	<br/>
+		3.603  .... Central Atlantic	<br/>
+		3.172  .... Lower Atlantic	<br/>
+		3.130 ... Midwest			<br/>
+		2.944 ... Gulf Coast		<br/>
+		3.098 ... Rocky Mountain
