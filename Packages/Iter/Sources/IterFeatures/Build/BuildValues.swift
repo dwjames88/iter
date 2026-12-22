@@ -1,5 +1,6 @@
 import Foundation
 import IterAstro
+import IterCosts
 import IterModel
 import IterPlan
 import IterSky
@@ -109,6 +110,11 @@ public struct BuildHeader: Equatable, Sendable {
     /// from the shown total on a long trip; for a reader that needs the true duration rather than the one the rows add up to.
     public var engineDrivingSeconds: TimeInterval
     public var drivingMeters: Double
+    /// The trip's distance in tenths of `distanceUnit`: the sum of the days' (`BuildDayHeader.distanceTenths`), each the sum of its drives' tenths
+    /// (`BuildDrive.distanceTenths`), every drive rounded once by the cost core (RP21, DESIGN 6.1). nil when a drive's distance is unknown.
+    public var distanceTenths: Int?
+    /// The unit of every `distanceTenths` in this model: the region's, as the model was made with it.
+    public var distanceUnit: DistanceUnit
     /// Some of that driving is a straight-line estimate.
     public var drivingIncludesEstimate: Bool
     /// Schedule conflicts across the trip (a drive estimate is not one).
@@ -116,7 +122,8 @@ public struct BuildHeader: Equatable, Sendable {
     public var isPinned: Bool
 
     public init(name: String, startDay: LocalDay, endDay: LocalDay, dayCount: Int, stopCount: Int, drivingShownMinutes: Int,
-                engineDrivingSeconds: TimeInterval, drivingMeters: Double, drivingIncludesEstimate: Bool, issueCount: Int, isPinned: Bool) {
+                engineDrivingSeconds: TimeInterval, drivingMeters: Double, distanceTenths: Int? = nil, distanceUnit: DistanceUnit = .miles,
+                drivingIncludesEstimate: Bool, issueCount: Int, isPinned: Bool) {
         self.name = name
         self.startDay = startDay
         self.endDay = endDay
@@ -125,6 +132,8 @@ public struct BuildHeader: Equatable, Sendable {
         self.drivingShownMinutes = drivingShownMinutes
         self.engineDrivingSeconds = engineDrivingSeconds
         self.drivingMeters = drivingMeters
+        self.distanceTenths = distanceTenths
+        self.distanceUnit = distanceUnit
         self.drivingIncludesEstimate = drivingIncludesEstimate
         self.issueCount = issueCount
         self.isPinned = isPinned
@@ -215,13 +224,16 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
     /// What the skyline takes of the window, in seconds: a morning window's start is delayed, an evening window's end is cut. nil when
     /// `effectiveWindow` is nil (unknown), 0 when the skyline takes nothing, else 30 s or more (the engine counts less as unchanged).
     public var terrainLostSeconds: TimeInterval?
+    /// The stop is skipped (E25 g): left out of the plan, so the drive into the next stop bridges it. It keeps its row in its place and
+    /// takes **no number** (`number` is 0, the map's pins and the stops after it count only kept stops), no time, no score and no issue.
+    public var isSkipped: Bool
 
     public init(id: UUID, placeID: UUID, number: Int, name: String, locality: String, coordinate: Coordinate, kind: StopKind,
                 session: LightWindowKind, timeZone: TimeZone, time: Date?, timeLabel: BuildStopTimeLabel, parkAt: Date?,
                 walkInMinutes: Int?, setUpBufferMinutes: Int, dwellMinutes: Int, shootUntil: Date?, fixedArrival: LocalTime?,
                 options: [BuildWindowOption], score: Int?, scoreIsImproving: Bool, note: String, issues: [BuildIssue],
                 windowStart: Date? = nil, windowEnd: Date? = nil, setUpBy: Date? = nil, arriveAbout: Date? = nil,
-                effectiveWindow: TimeSpan? = nil, terrainLostSeconds: TimeInterval? = nil) {
+                effectiveWindow: TimeSpan? = nil, terrainLostSeconds: TimeInterval? = nil, isSkipped: Bool = false) {
         self.id = id
         self.placeID = placeID
         self.number = number
@@ -250,6 +262,7 @@ public struct BuildStop: Equatable, Sendable, Identifiable {
         self.arriveAbout = arriveAbout
         self.effectiveWindow = effectiveWindow
         self.terrainLostSeconds = terrainLostSeconds
+        self.isSkipped = isSkipped
     }
 
     /// When the light ends, for the words that say so ("Golden hour · until 4:46 PM"): the terrain-adjusted end when there is one, else
@@ -378,9 +391,33 @@ public struct BuildDrive: Equatable, Sendable, Identifiable {
     public var spareSeconds: TimeInterval?
     /// Which rule timed the drive; says whether there is a spare and a fit word. nil only when there is no drive.
     public var rule: LeaveRule?
+    /// The start of the day this drive opens (`StopSchedule.dayStart`, E25): set only on a flexible stop that opens a day under the morning
+    /// rule when the day has a start. `leaveCaption` says what it means for the Leave row.
+    public var dayStart: Date?
+    /// The drive's distance in tenths of the region's unit (`BuildHeader.distanceUnit`), rounded by the cost core's own arithmetic, once,
+    /// from the leg's metres (RP21, R14-8); nil with no drive. A day's distance is the sum of its drives' tenths.
+    public var distanceTenths: Int?
 
     public var id: UUID { toStopID }
     public var fits: Bool { issue == nil }
+
+    /// What a Leave row says beside its time about the day's start (DESIGN 4.4, E25).
+    public enum LeaveCaption: Equatable, Sendable {
+        /// The leave-by is the day's start, to the instant: "Day start".
+        case dayStart
+        /// The day has a start, nothing was timed back from a bound stop, and the leave is later than the start (to the minute) because the
+        /// previous stop freed you after it: "No rest".
+        case noRest
+    }
+
+    /// "Day start" or "No rest" under the leave time; nil in every other case, **the timed-back one included** (a run timed back from a
+    /// bound stop took a margin, `marginSeconds > 0`, and the day's flag, not this caption, says why).
+    public var leaveCaption: LeaveCaption? {
+        guard let dayStart, let leaveBy else { return nil }
+        if leaveBy == dayStart { return .dayStart }
+        if marginSeconds == 0, BuildClock.minute(leaveBy) > BuildClock.minute(dayStart) { return .noRest }
+        return nil
+    }
 
     /// A spare under this is Tight (DESIGN 6.4; the engine has no such line, this design's is 10 min).
     public static let tightBelow: TimeInterval = 600
@@ -422,7 +459,7 @@ public struct BuildDrive: Equatable, Sendable, Identifiable {
     public init(toStopID: UUID, fromName: String, fromLocality: String, fromStart: Bool, state: DriveLegState, seconds: TimeInterval?,
                 meters: Double?, isEstimate: Bool, basis: DriveBasis?, leaveBy: Date?, leaveZone: TimeZone, issue: BuildIssue?,
                 note: String, transferTiming: TransferTiming?, arrive: Date? = nil, marginSeconds: TimeInterval = 0, parkBy: Date? = nil,
-                spareSeconds: TimeInterval? = nil, rule: LeaveRule? = nil) {
+                spareSeconds: TimeInterval? = nil, rule: LeaveRule? = nil, dayStart: Date? = nil, distanceTenths: Int? = nil) {
         self.toStopID = toStopID
         self.fromName = fromName
         self.fromLocality = fromLocality
@@ -442,6 +479,8 @@ public struct BuildDrive: Equatable, Sendable, Identifiable {
         self.parkBy = parkBy
         self.spareSeconds = spareSeconds
         self.rule = rule
+        self.dayStart = dayStart
+        self.distanceTenths = distanceTenths
     }
 }
 
@@ -555,6 +594,9 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var drivingSeconds: TimeInterval { TimeInterval(drivingShownMinutes) * 60 }
     /// The same legs added up exactly, as the engine has them (`TripDayGroup.drivingSeconds`).
     public var engineDrivingSeconds: TimeInterval
+    /// The sum of the tenths of every drive made that day (`BuildDrive.distanceTenths`), in the unit of `BuildHeader.distanceUnit`; nil when
+    /// one of them is unknown. The same legs as `drivingShownMinutes`, so the days add up to the header's `distanceTenths`.
+    public var distanceTenths: Int?
     public var hasEstimatedDrive: Bool
     public var conflictCount: Int
     public var best: BuildBestWindow?
@@ -567,8 +609,8 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
     public var id: Int { index }
 
     public init(index: Int, date: LocalDay, sunrise: Date?, sunset: Date?, timeZone: TimeZone, stopCount: Int,
-                drivingShownMinutes: Int, engineDrivingSeconds: TimeInterval, hasEstimatedDrive: Bool, conflictCount: Int,
-                best: BuildBestWindow?, light: DayLightSpans = DayLightSpans(), moonIllumination: Double? = nil,
+                drivingShownMinutes: Int, engineDrivingSeconds: TimeInterval, distanceTenths: Int? = nil, hasEstimatedDrive: Bool,
+                conflictCount: Int, best: BuildBestWindow?, light: DayLightSpans = DayLightSpans(), moonIllumination: Double? = nil,
                 moonPhaseName: MoonPhase.Name? = nil) {
         self.index = index
         self.date = date
@@ -578,6 +620,7 @@ public struct BuildDayHeader: Equatable, Sendable, Identifiable {
         self.stopCount = stopCount
         self.drivingShownMinutes = drivingShownMinutes
         self.engineDrivingSeconds = engineDrivingSeconds
+        self.distanceTenths = distanceTenths
         self.hasEstimatedDrive = hasEstimatedDrive
         self.conflictCount = conflictCount
         self.best = best
@@ -676,6 +719,17 @@ extension BuildRow {
     /// differ by a minute or two, because each shown duration is the difference of two clock times cut to the minute.
     public static func drivingShownMinutes(of rows: [BuildRow]) -> Int {
         rows.reduce(0) { $0 + ($1.drive?.shownMinutes ?? 0) }
+    }
+
+    /// The trip's distance in tenths: the sum of the day headers' (`BuildDayHeader.distanceTenths`), each the sum of its drives', so the days
+    /// add up to the total. nil when any day's is unknown. No rounding of its own.
+    public static func distanceTenths(of rows: [BuildRow]) -> Int? {
+        var total = 0
+        for case .dayHeader(let header) in rows.map(\.kind) {
+            guard let tenths = header.distanceTenths else { return nil }
+            total += tenths
+        }
+        return total
     }
 }
 

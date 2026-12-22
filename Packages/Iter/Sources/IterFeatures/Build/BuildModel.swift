@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import IterAstro
 import IterConditions
+import IterCosts
 import IterModel
 import IterPlan
 import IterSky
@@ -68,6 +69,9 @@ public final class BuildModel {
     public private(set) var mapContent = BuildMapContent()
     /// The region that frames the selected day's stops (the whole trip with no day, or a day with no stops).
     public private(set) var cameraRegion: GeoRegion?
+    /// One day's facts for the Day pane per day of the trip (`DayScheduleFacts.make`, E7): the plan the rows show, skipped stops counted
+    /// apart.
+    public private(set) var dayFacts: [DayScheduleFacts] = []
     /// Drive lookups are queued or running.
     public private(set) var isLoadingDrives = false
     public private(set) var conditionsProgress = BuildConditionsProgress()
@@ -89,6 +93,17 @@ public final class BuildModel {
     /// Sample data: no offline pack is ever built, and the header says so plainly instead of reporting a failure.
     @ObservationIgnored let isSampleData: Bool
     @ObservationIgnored var savedLegs: PlannedLegs?
+    /// The container's one costs store, once a host attached it (`attachCosts`): where the day settings and Skip are read. nil: the plan is
+    /// the plan of the day settings-free scheduler, as before E25.
+    @ObservationIgnored var costsStore: (any CostsStoring)?
+    /// The trip's cost model, handed its `TripCostBasis` once per recompute. Held weakly: the host owns it.
+    @ObservationIgnored weak var costsModel: TripCostsModel?
+    /// The unit the drives' distances are given in.
+    @ObservationIgnored let distanceUnit: DistanceUnit
+    @ObservationIgnored var seenCostsRevision = -1
+    @ObservationIgnored var observingCosts = false
+    /// The schedule the rows were built from, as the last recompute computed it (the day flags are read from it).
+    @ObservationIgnored private(set) var lastSchedule: TripSchedule?
 
     @ObservationIgnored var seenRevision = -1
     @ObservationIgnored var legsDirty = false
@@ -145,6 +160,8 @@ public final class BuildModel {
     @ObservationIgnored public private(set) var rowsPublishCount = 0
     /// How many times the map content really changed.
     @ObservationIgnored public private(set) var mapPublishCount = 0
+    /// How many times the cost model was handed a basis (`attachCosts`).
+    @ObservationIgnored public private(set) var costsUpdateCount = 0
     /// Drive lookups started, and each one's departure time (nil = typical).
     public var directionsRequestCount: Int { fetcher.requestCount }
     public var directionsRequests: [(from: Coordinate, to: Coordinate, departing: Date?)] {
@@ -159,7 +176,9 @@ public final class BuildModel {
     public init(tripID: UUID, library: LibraryStore, conditions: any BuildConditionsSource, packs: (any OfflinePackBuilding)?,
                 routing: any RoutingProvider, now: @escaping @Sendable () -> Date,
                 engine: LightEngine = LightEngine(ephemeris: Astronomy()), timing: BuildTiming = .live,
-                legStore: (any PlannedLegStoring)? = nil, isSampleData: Bool = false) {
+                legStore: (any PlannedLegStoring)? = nil, isSampleData: Bool = false,
+                distanceUnit: DistanceUnit = DistanceUnit(locale: .current)) {
+        self.distanceUnit = distanceUnit
         self.legStore = legStore
         self.isSampleData = isSampleData
         savedLegs = legStore?.load(tripID: tripID)
@@ -195,6 +214,7 @@ public final class BuildModel {
         isLoadingDrives = fetcher.isLoading(pendingWants)
         syncConditions()
         armObservation()
+        armCostsObservation()
         refreshPackIfNeeded(onOpen: true)
     }
 
@@ -217,7 +237,7 @@ public final class BuildModel {
 
     /// Recomputes if the store, the drives or the forecasts changed since the last time. Cheap when nothing did.
     public func refreshIfChanged() {
-        var changed = legsDirty || library.revision != seenRevision
+        var changed = legsDirty || library.revision != seenRevision || costsStore.map { $0.revision != seenCostsRevision } == true
         if updateKept() { changed = true }
         legsDirty = false
         if changed { recompute() }
@@ -238,6 +258,22 @@ public final class BuildModel {
             self.refreshTask = nil
             self.refreshIfChanged()
             self.armObservation()
+            self.armCostsObservation()
+        }
+    }
+
+    /// Watches the costs store's revision (a day setting or a Skip changes the plan); a change schedules the same coalesced refresh.
+    func armCostsObservation() {
+        guard isOpen, !observingCosts, let store = costsStore else { return }
+        observingCosts = true
+        withObservationTracking {
+            _ = store.revision
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.observingCosts = false
+                self.scheduleRefresh()
+            }
         }
     }
 
@@ -279,7 +315,14 @@ public final class BuildModel {
             clear()
             return
         }
-        let trip = record.value()
+        // With a costs store the plan honours its day settings and leaves skipped stops out (E25), so the legs bridge them; without one
+        // the plan is today's: no day settings, nothing skipped.
+        let stored = record.value()
+        let settings: DaySettings = costsStore.map { $0.tripCosts(tripID).daySettings(dayCount: stored.dayCount) } ?? DaySettings.none
+        let skippedIDs: Set<UUID> = costsStore.map { store in Set(stored.stops.filter { store.stopCosts($0.id).isSkipped }.map(\.id)) } ?? []
+        var trip = stored
+        trip.stops = stored.stops.filter { !skippedIDs.contains($0.id) }
+        seenCostsRevision = costsStore?.revision ?? -1
         let start = trip.startPlaceID.flatMap { library.places.value(id: $0) }
         let instant = now()
 
@@ -304,7 +347,7 @@ public final class BuildModel {
             typical[pair] = leg
         }
         scheduleCount += 1
-        let base = scheduler.schedule(trip: trip, start: start, windows: windows, legs: typical)
+        let base = scheduler.schedule(trip: trip, start: start, windows: windows, legs: typical, days: settings)
 
         var pairFor: [UUID: LegKey] = [:]
         for (index, stop) in ordered.enumerated() {
@@ -339,7 +382,7 @@ public final class BuildModel {
         let schedule: TripSchedule
         if overlaid {
             scheduleCount += 1
-            schedule = scheduler.schedule(trip: trip, start: start, windows: windows, legs: effective)
+            schedule = scheduler.schedule(trip: trip, start: start, windows: windows, legs: effective, days: settings)
         } else {
             schedule = base
         }
@@ -354,7 +397,7 @@ public final class BuildModel {
         if !loading { keepLegs(effective, pairs: pairs, coordinates: coordinates, now: instant) }
 
         // Plan values.
-        let suggestions = scheduler.suggestOrdering(trip: trip, start: start, windows: windows, legs: effective).filter {
+        let suggestions = scheduler.suggestOrdering(trip: trip, start: start, windows: windows, legs: effective, days: settings).filter {
             !dismissed.contains(Dismissal(day: $0.dayIndex, order: $0.order))
         }
         let days = TripDays.make(trip: trip, start: start, schedule: schedule, lights: lights)
@@ -366,7 +409,8 @@ public final class BuildModel {
                 scores[stop.id] = .init(scores: sample.scores, improving: sample.tier != .complete, terrain: sample.terrain)
             }
         }
-        let context = BuildRowContext(trip: trip, scores: scores, pairFor: pairFor, states: states, basis: basis)
+        let context = BuildRowContext(trip: trip, scores: scores, pairFor: pairFor, states: states, basis: basis, unit: distanceUnit,
+                                      skipped: BuildRowFactory.skippedStops(in: stored, skipped: skippedIDs))
         let rows = BuildRowFactory.rows(layout: layout, context: context)
         let dayItems = BuildRowFactory.dayItems(layout: layout, context: context)
 
@@ -381,6 +425,7 @@ public final class BuildModel {
         }
         let header = BuildHeader(name: trip.name, startDay: trip.startDay, endDay: trip.day(trip.dayCount - 1), dayCount: trip.dayCount,
                                  stopCount: trip.stops.count, drivingShownMinutes: BuildRow.drivingShownMinutes(of: rows), engineDrivingSeconds: seconds, drivingMeters: meters,
+                                 distanceTenths: BuildRow.distanceTenths(of: rows), distanceUnit: distanceUnit,
                                  drivingIncludesEstimate: estimated, issueCount: schedule.issueCount, isPinned: trip.isPinned)
 
         // Start place and the first leave-by.
@@ -394,7 +439,8 @@ public final class BuildModel {
         // Map.
         let map = mapContent(layout: layout, start: start)
 
-        publish(\.trip, trip)
+        lastSchedule = schedule
+        publish(\.trip, stored)
         publish(\.header, header)
         publish(\.dayItems, dayItems)
         if rows != self.rows { rowsPublishCount += 1; self.rows = rows }
@@ -404,9 +450,22 @@ public final class BuildModel {
         publish(\.isLoadingDrives, loading)
         currentDays = (0..<trip.dayCount).map { index in (trip.day(index), trip.stops(onDay: index).map(\.place)) }
         currentPlaces = trip.stops.map(\.place)
-        fixSelection(trip: trip)
+        fixSelection(trip: stored)
         publish(\.cameraRegion, fitRegion(trip: trip))
         publish(\.conditionsProgress, progress(for: trip))
+        publish(\.dayFacts, (0..<stored.dayCount).compactMap {
+            DayScheduleFacts.make(day: $0, trip: stored, start: start, skipped: skippedIDs, schedule: schedule, settings: settings)
+        })
+        if let costsModel {
+            var pending = Set<UUID>()
+            for stop in ordered where pairFor[stop.id].flatMap({ states[$0] }) == .loading { pending.insert(stop.id) }
+            costsUpdateCount += 1
+            costsModel.update(TripCostBasis(
+                trip: trip, layout: layout, legStarts: TripCostInputs.drives(layout).map { $0.leg?.from }, pending: pending,
+                driving: BuildRowFactory.driving(layout: layout, rows: rows),
+                stopNames: Dictionary(trip.stops.map { ($0.id, $0.place.name) }, uniquingKeysWith: { first, _ in first }),
+                startName: start?.name))
+        }
         if isOpen {
             syncConditions()
             refreshPackIfNeeded(onOpen: false)
@@ -426,6 +485,8 @@ public final class BuildModel {
         conditionsProgress = BuildConditionsProgress()
         currentDays = []
         currentPlaces = []
+        dayFacts = []
+        lastSchedule = nil
         pendingWants = []
         fetcher.stop()
         isLoadingDrives = false
