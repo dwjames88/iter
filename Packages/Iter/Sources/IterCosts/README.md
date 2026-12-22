@@ -2,7 +2,7 @@
 
 Pure trip-cost logic ported from the web road-trip planner (`Roadtrip-Planner`): vehicles, EPA fuel economy, fuel and lodging cost, and
 per-leg, per-day and trip figures. One target, `IterCosts` (this folder), with `Garage/` (vehicles, the EPA
-lookup) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation, Compression (the bundled EPA files), IterModel and IterPlan (for the adapter), no UI, MapKit, network or
+lookup), `Regions/` (which US state a coordinate is in) and `Costs/` (the arithmetic); tests in `Tests/IterCostsTests`. No library product: other targets depend on it by name. Foundation, Compression (the bundled EPA files; the bundled state outlines are plain words), IterModel and IterPlan (for the adapter), no UI, MapKit, network or
 storage. Fuel is in US units; a distance is tenths of a mile, and of a kilometer for a metric region (RP21, DESIGN 6.1).
 
 ```sh
@@ -24,6 +24,10 @@ actor EPACatalog { init(directory: URL); init()       // years.json + {year}.jso
   func years() throws -> [Int]; func makes(year:) throws -> [String]
   func models(year:make:) throws -> [String]; func trims(year:make:model:) throws -> [EPAEntry] }
 enum EPACatalogError: Error, Equatable { case missingYear(Int), malformed(file: String) }
+// Regions/
+struct StateOutlines: Sendable { static func stateCode(latitude: Double, longitude: Double) throws -> String?   // the USPS code of the state whose outline contains the point, else of the nearest within 2 km, else nil (outside the US, a territory, not finite, beyond +-90 or +-180)
+                                 // a point on a state line is the east or north state's; Resources/Regions (Census 2025, 1:5,000,000; Tools/regions) is read once, on the first call, and checked whole }
+enum StateOutlinesError: Error, Equatable, Sendable { case missing, malformed }
 // Costs/
 struct CostLeg { init(dayIndex:, distanceMeters: Int, priceMilli: Int? = nil, hasResult: Bool = true)
                  init(dayIndex:, meters: Double, priceMilli: Int? = nil, hasResult: Bool = true) }   // Iter's Leg.meters as it comes
