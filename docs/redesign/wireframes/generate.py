@@ -348,6 +348,15 @@ CANYON = dict(
 )
 
 
+def summary_row(s, x, y, w, mac=False):
+    """The Costs bar's foot: one full-width row, one line, "Summary" with a trailing chevron (DESIGN 2.5, R12-2)."""
+    h = 28 if mac else 44
+    s.line(x, y, x + w, y, stroke=HAIR)
+    s.text(x, y + h / 2 + (4 if mac else 5.5), "Summary", size=11 if mac else 15, weight=500)
+    s.icon("chevron", x + w - 6, y + h / 2, 10 if mac else 12, SEC)
+    return y + h
+
+
 def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
     """Name, Trip Settings and Start Trip, the trip's pairs, the Costs bar, then the readiness line (DESIGN 2.5). On iOS while Start
     Trip shows, Trip Settings moves to the start of the readiness line's row, so the name is never shortened for a button."""
@@ -385,6 +394,8 @@ def trip_header(s, x, y, w, mac=False, start=True, t=CANYON):
         s.rect(x + w - m - fw, y - (15 if mac else 22), fw, 20 if mac else 30, fill=FILL, r=6 if mac else 8, stroke=LINE)
         s.text(x + w - m - fw + 10, y - (2 if mac else 3), "Add", size=cap, fill=TER)
         y += 14 if mac else 22
+    bump = (8 if mac else 14) if any(c[3] for c in t["costs"]) else 0   # clear of a caption that is a button (Choose Vehicle)
+    y = summary_row(s, x + m, y - (10 if mac else 14) + bump, w - 2 * m, mac=mac) + (8 if mac else 6)
     if start and not mac:
         # Trip Settings at the start of the readiness line's row (iOS while Start Trip shows), a 44 pt labelled button.
         s.button(x + m, y, 150, 44, "Trip Settings", icon="sliders", size=15, weight=500)
@@ -1349,7 +1360,8 @@ def mt_header(s, x, y, w, t=MONTANA):
     s.text(x + m + 66, y, "Your price", size=13, weight=600)
     s.rect(x + m + 66 + 76, y - 22, 92, 30, fill=FILL, r=8, stroke=LINE)
     s.text(x + m + 66 + 86, y - 3, "Add", size=13, fill=TER)
-    y += 18
+    y += 14
+    y = summary_row(s, x + m, y, w - 2 * m) + 8
     s.button(x + m, y, 150, 44, "Trip Settings", icon="sliders", size=15, weight=500)
     s.icon("flask", x + m + 168, y + 15, 13, SEC)
     s.text(x + m + 182, y + 19, t["ready_lines"][0], size=13, fill=SEC)
@@ -1562,7 +1574,12 @@ def summary_content(s, x, y, w, mac=False, bottom=10000):
     s.rect(x + m, y, w - 2 * m, rowh * 4 + (16 if mac else 18), fill=FILL, r=10 if mac else 14)
     iy = y + rowh / 2 + fs * 0.35
     s.text(x + m + 12, iy, "Vehicle", size=fs, fill=SEC)
-    s.text(x + w - m - 26, iy, "2023 Toyota Camry · 32 mpg combined", size=fs, anchor="end")
+    if mac:
+        s.text(x + w - m - 26, iy, "2023 Toyota Camry LE/SE · 32 mpg combined", size=fs, anchor="end")
+    else:
+        # The whole value does not fit one line beside its label on a phone: name over basis, both trailing (DESIGN 2.12).
+        s.text(x + w - m - 26, y + 19, "2023 Toyota Camry LE/SE", size=fs, anchor="end")
+        s.text(x + w - m - 26, y + 36, "32 mpg combined", size=fl, fill=SEC, anchor="end")
     s.icon("chevron", x + w - m - 12, iy - fs * 0.35, 10 if mac else 12, SEC)
     s.line(x + m + 12, y + rowh, x + w - m, y + rowh, stroke=HAIR)
     sy = y + rowh + (4 if mac else 7)
@@ -1636,10 +1653,15 @@ def summary_content(s, x, y, w, mac=False, bottom=10000):
         s.text(x + m + 12, y + rowh / 2 + fs * 0.35, "Lodge at Whitefish Lake · 1 night", size=fs)
         s.text(x + w - m - 12, y + rowh / 2 + fs * 0.35, "$189.00", size=fs, weight=600, anchor="end")
         y += rowh + (16 if mac else 24)
-    foot = (("Fuel = each leg's distance ÷ 32 mpg × that leg's price, rounded to the cent", "per leg; days and the trip add the rounded legs.",
+    # The foot in the ruled words (DESIGN 2.12, R13-8): the gallons are rounded to a tenth before the price is applied.
+    foot = (("Fuel = each leg's gallons × that leg's price, rounded to the cent. Gallons =",
+             "the leg's distance ÷ 32 mpg, rounded to a tenth. Days and the trip add the",
+             "rounded legs; a leg with no price makes its day's and the trip's fuel '–'.",
              "Source: U.S. Energy Information Administration, published Tue, Jun 8", "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.")
             if mac else
-            ("Fuel = each leg's distance ÷ 32 mpg × that leg's", "price, rounded to the cent per leg; days and the trip", "add the rounded legs.",
+            ("Fuel = each leg's gallons × that leg's price,", "rounded to the cent. Gallons = the leg's distance",
+             "÷ 32 mpg, rounded to a tenth. Days and the trip add", "the rounded legs; a leg with no price makes its",
+             "day's and the trip's fuel '–'.",
              "Source: U.S. Energy Information Administration,", "published Tue, Jun 8", "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy."))
     for line in foot:
         if y > bottom:
@@ -1743,19 +1765,19 @@ def iphone_garage_vehicle():
     s.rect(16, y, 370, 72, fill=FILL, r=14)
     s.circle(46, y + 36, 16, fill=WHITE)
     s.icon("gauge", 46, y + 36, 14)
-    s.text(72, y + 30, "2023 Toyota Camry", size=17, weight=600)
+    s.text(72, y + 30, "2023 Toyota Camry LE/SE", size=17, weight=600)
     s.text(72, y + 52, "32 mpg combined · 28 city · 39 highway · Regular", size=13, fill=SEC)
     s.icon("check", 364, y + 25, 14, INK)          # the default vehicle
     y += 92
     s.button(16, y, 150, 44, "Add Vehicle", icon="plus", size=15, weight=600)
     y += 72
     s.text(16, y, "Courtesy of FuelEconomy.gov, U.S. Dept. of Energy.", size=13, fill=SEC)
-    s.text(16, y + 18, "EPA file of Nov 20, 2026.", size=13, fill=SEC)
+    s.text(16, y + 18, "EPA file of Fri, Nov 20, 2026.", size=13, fill=SEC)
     phone_chrome(s, time="7:30")
     ox = 426
     s.map_bg(ox, 0, 402, 874, seed=5)
     modal_sheet(s, ox, "Vehicle", confirm="Save")
-    y = form_rows(s, ox + 16, 142, 370, [("Name", "2023 Toyota Camry", None), ("Kind", "Gas", "chevron"), ("Fuel grade", "Regular", "chevron")])
+    y = form_rows(s, ox + 16, 142, 370, [("Name", "2023 Toyota Camry LE/SE", None), ("Kind", "Gas", "chevron"), ("Fuel grade", "Regular", "chevron")])
     y = form_rows(s, ox + 16, y, 370, [("City", "28 mpg", None), ("Highway", "39 mpg", None), ("Combined", "32 mpg", None)],
                   title="FUEL ECONOMY".title().replace("Economy", "economy"), foot="From the EPA data. A figure you change shows Reset.")
     y = form_rows(s, ox + 16, y, 370, [("Tank", "Optional", "field"), ("Default vehicle", "", "toggle-on")])
@@ -1775,7 +1797,7 @@ def iphone_trip_settings():
     y = form_rows(s, 16, y, 370, [("Day start", "8:00 AM", None), ("Different start on a day", "", "chevron"),
                                   ("Latest arrival", "", "toggle-off"), ("Driving limit", "8 h", None),
                                   ("Drive into a new area", "Morning Of", "chevron")], title="Each day")
-    y = form_rows(s, 16, y, 370, [("Vehicle", "2023 Toyota Camry", "chevron"), ("Economy", "Combined", "chevron"),
+    y = form_rows(s, 16, y, 370, [("Vehicle", "2023 Toyota Camry LE/SE", "chevron"), ("Economy", "Combined", "chevron"),
                                   ("Fuel grade", "Regular", "chevron"), ("Your price", "Add", "field")], title="Vehicle and fuel",
                   foot="Regional averages: EIA Rocky Mountain, week of Jun 7")
     s.clip_end()
