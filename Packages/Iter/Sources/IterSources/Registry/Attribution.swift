@@ -65,6 +65,10 @@ public enum Attribution {
             full: "Elevation and place names from the U.S. Geological Survey (3DEP via The National Map; Geographic Names). US government work, public domain; credit requested. No endorsement by USGS is implied.",
             url: u("https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits")),
         AttributionText(
+            key: LicenceKey.eia, short: "Source: U.S. Energy Information Administration",
+            full: "Weekly retail gasoline and diesel prices from the U.S. Energy Information Administration (EIA), each shown with the week it is for and the day EIA published it. US government work, public domain. No endorsement by EIA is implied.",
+            url: u("https://www.eia.gov/about/copyrights_reuse.php")),
+        AttributionText(
             key: LicenceKey.metNorway, short: "Data from MET Norway (CC BY 4.0)",
             full: "Weather forecast data from the Norwegian Meteorological Institute (MET Norway), licensed CC BY 4.0 (also NLOD).",
             url: u("https://api.met.no/doc/License")),

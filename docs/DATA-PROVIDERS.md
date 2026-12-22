@@ -67,6 +67,12 @@ Why the two stubs exist: no commercial-safe light-pollution or seeing source was
 | Wikivoyage (`wikivoyage.geosearch`) | Travel-guide text, with See and Do sections that name photo spots | Wikimedia Foundation | Open data | CC BY-SA 4.0. "Text from Wikivoyage (CC BY-SA 4.0)" | None | Same as Wikipedia | Yes |
 | Wikimedia Commons (`wikimedia.commons`) | Geotagged, licensed photos as evidence | Wikimedia Foundation | Open data | Each photo has its own licence (CC0, CC BY, CC BY-SA and others). "Photos from Wikimedia Commons; licence per photo" | None | Spacing 1 s, 1 in flight, timeout 15 s, 2 retries. Cache 7 days | Yes |
 
+### Trip costs
+
+| Source | Provides | Operator | Origin tier | Licence and credit text | Key | Rates and limits | On by default |
+|---|---|---|---|---|---|---|---|
+| EIA weekly retail fuel prices (`eia.retail-fuel`) | Weekly average retail price per gallon, to price drive legs: regular gasoline and diesel from the RSS file (`gas_diesel_rss.xml`), midgrade and premium from the keyless weekly tables. Areas: U.S., PADDs 1 to 5 with sub-regions 1A, 1B and 1C, West Coast less California, and the state series (gasoline CA, CO, FL, MA, MN, NY, OH, TX, WA; diesel CA only). Cities are not read. Each figure carries its week and the publication date the file states (the RSS `pubDate`, the tables' "Release Date"). A figure the file does not give exactly as expected is left out, never replaced by another grade's | U.S. Energy Information Administration | Government | Public domain (https://www.eia.gov/about/copyrights_reuse.php). Credited "Source: U.S. Energy Information Administration" with the publication date ("published Tue, Dec 15"), as EIA asks. The EIA logo is not used | None (the keyed API is not used) | Spacing 1 s, 1 in flight, timeout 20 s, no retries, bodies over 128 KB refused. Fetched only while a trip's costs are worked out, never in the background: a week is current for 7 days from its Monday, and after a failed attempt the next waits 6 hours; until then the last figures stay in use. Kept on disk | Yes in the catalogue. Nothing calls it until the trip costs are wired into the app |
+
 ### Apple
 
 All five are MapKit. None needs a key or a paid team. Results are kept in memory only (`mayStore` is false); a place you save is your own data, not a cache.
