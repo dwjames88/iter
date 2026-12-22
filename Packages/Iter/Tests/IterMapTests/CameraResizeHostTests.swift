@@ -30,15 +30,24 @@ import AppKit
         h.controller.sizeChanged()
     }
 
-    /// Waits, letting the session's own timer run as well as MapKit's callbacks. The session applies a framing again from a `Task` on the
-    /// main actor after its settle, which a synchronous spin of the run loop inside a main-actor test can never run (the main queue is
-    /// busy with the test itself); an `await` frees it.
-    func wait(_ h: Host, _ seconds: Double) async {
-        let end = ContinuousClock.now + .seconds(seconds)
-        while ContinuousClock.now < end {
+    /// Waits for `done`, or for `iterations` turns of 25 ms, letting the session's own timer run as well as MapKit's callbacks. The
+    /// session applies a framing again from a `Task` on the main actor after its settle, which a synchronous spin of the run loop inside
+    /// a main-actor test can never run (the main queue is busy with the test itself); an `await` frees it. It counts turns and not
+    /// seconds: other suites' map tests block the main thread for seconds while this one is suspended, and a clock would end the wait
+    /// the moment the thread came back.
+    func wait(_ h: Host, until done: () -> Bool = { false }, turns iterations: Int = 40) async {
+        for _ in 0..<iterations {
+            if done() { return }
             try? await Task.sleep(for: .milliseconds(25))
             h.spin(0.01)
         }
+    }
+
+    /// Waits for the framing to be applied again after a change of size, and for anything more it might send.
+    func waitForTheFramingToBeAppliedAgain(_ h: Host, after commands: Int) async {
+        await wait(h, until: { h.controller.sync(); return h.controller.statistics.commandsRun > commands }, turns: 120)
+        await wait(h, turns: 16)
+        h.run()
     }
 
     /// The coordinate `points` to the right of the middle of the view now: where a drag of that length would put the middle.
@@ -116,8 +125,7 @@ import AppKit
             defer { h.close() }
             let commands = h.controller.statistics.commandsRun
             Self.resize(h, to: c.new)
-            await wait(h, 0.8)
-            h.run()
+            await waitForTheFramingToBeAppliedAgain(h, after: commands)
             let s = h.controller.statistics
             print("camera-resize: \(c.name): settles \(s.cameraSettles), last byUser \(s.lastSettleWasByUser), commands \(commands) -> \(s.commandsRun)")
             #expect(!s.lastSettleWasByUser, "\(c.name): nothing but the size changed, and the map reported the user's move")
@@ -140,8 +148,7 @@ import AppKit
             #expect(h.session.isFollowingGo, "\(c.name): setup: Go follows")
             let commands = h.controller.statistics.commandsRun
             Self.resize(h, to: c.new)
-            await wait(h, 0.8)
-            h.run()
+            await waitForTheFramingToBeAppliedAgain(h, after: commands)
             #expect(h.session.isFollowingGo, "\(c.name): a resize is not a gesture: Go keeps following")
             #expect(h.controller.statistics.commandsRun == commands + 1, "\(c.name): and you and the next stop are framed again in the new size")
             let view = CGRect(origin: .zero, size: h.controller.mapView.bounds.size)
@@ -158,16 +165,16 @@ import AppKit
             let h = framedTrip(c)
             defer { h.close() }
             h.session.goStarted()
+            let commandsBefore = h.controller.statistics.commandsRun
             Self.resize(h, to: c.new)
-            await wait(h, 0.8)
-            h.run()
+            await waitForTheFramingToBeAppliedAgain(h, after: commandsBefore)
             #expect(h.session.isFollowingGo, "\(c.name): setup: still following after the resize")
             userDrags(h)
             #expect(h.controller.statistics.lastSettleWasByUser, "\(c.name): the drag is the user's")
             #expect(!h.session.isFollowingGo)
             let commands = h.controller.statistics.commandsRun
             Self.resize(h, to: c.size)
-            await wait(h, 0.8)
+            await wait(h, turns: 40)
             h.run()
             #expect(h.controller.statistics.commandsRun == commands, "\(c.name): the camera is where the user put it: a later resize does not frame again")
         }
@@ -182,7 +189,7 @@ import AppKit
             let map = h.controller.mapView, target = dragTarget(h)
             Self.resize(h, to: c.new)
             map.setCenter(target, animated: false)
-            await wait(h, 0.8)
+            await wait(h, turns: 40)
             h.run()
             let s = h.controller.statistics
             print("camera-resize: \(c.name): gesture during the resize: settles \(s.cameraSettles), last byUser \(s.lastSettleWasByUser), following \(h.session.isFollowingGo)")
