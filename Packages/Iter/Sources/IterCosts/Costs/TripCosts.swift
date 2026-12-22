@@ -19,14 +19,16 @@ public enum TripCosts {
             return DayCosts(
                 tenthsOfMiles: sum(own.map(\.tenthsOfMiles), from: 0), energyTenths: sum(own.map(\.energyTenths), from: energy.zeroEnergy),
                 fuelCents: sum(own.map(\.fuelCents), from: emptyDayCents),
-                nights: stays.reduce(0) { $0 + $1.nights }, lodgingCents: prices.isEmpty ? nil : prices.reduce(0, +))
+                nights: stays.reduce(0) { $0 + $1.nights }, lodgingCents: prices.isEmpty ? nil : prices.reduce(0, +),
+                tenthsOfKilometers: sum(own.map(\.tenthsOfKilometers), from: 0))
         }
         let fuelCents = sum(dayCosts.map(\.fuelCents), from: 0)
         let lodgingCents = dayCosts.reduce(0) { $0 + ($1.lodgingCents ?? 0) }
         let totals = TripTotals(
             tenthsOfMiles: sum(dayCosts.map(\.tenthsOfMiles), from: 0), energyTenths: sum(dayCosts.map(\.energyTenths), from: 0),
-            fuelCents: fuelCents, lodgingCents: lodgingCents, unpricedNights: dayCosts.filter { $0.lodgingCents == nil }.reduce(0) { $0 + $1.nights },
-            totalCents: fuelCents.map { $0 + lodgingCents }, nights: dayCosts.reduce(0) { $0 + $1.nights })
+            fuelCents: fuelCents, lodgingCents: lodgingCents, unpricedNights: lodging.filter { $0.cents == nil }.reduce(0) { $0 + $1.nights },
+            totalCents: fuelCents.map { $0 + lodgingCents }, nights: dayCosts.reduce(0) { $0 + $1.nights },
+            tenthsOfKilometers: sum(dayCosts.map(\.tenthsOfKilometers), from: 0))
         return TripCostSummary(unit: energy.unit, plugInHybridGasOnly: vehicle?.kind == .plugInHybrid, legs: legCosts, days: dayCosts, totals: totals)
     }
 }
@@ -88,14 +90,15 @@ private struct Energy {
     var zeroCents: Int? { hundredths == nil || priceMilli == nil ? nil : 0 }
 
     func costs(of leg: CostLeg) -> LegCosts {
-        guard leg.hasResult else { return LegCosts(tenthsOfMiles: nil, energyTenths: nil, fuelCents: nil, priceMilli: nil) }
+        guard leg.hasResult else { return LegCosts(tenthsOfMiles: nil, energyTenths: nil, fuelCents: nil, priceMilli: nil, tenthsOfKilometers: nil) }
         // 1 mile = 1609.344 m exactly, so meters × 10 / 1609.344 is meters × 10000 / 1609344. This is where a distance becomes tenths
-        // of a mile; the gallons and cents below are computed from that rounded figure (RP21).
+        // of a mile; the gallons and cents below are computed from that rounded figure (RP21). Tenths of a kilometer are meters / 100.
         let miles10 = roundDiv(leg.distanceMeters * 10_000, 1_609_344)
         let energy10: Int? = hundredths.map { unit == .gallons ? roundDiv(miles10 * 100, $0) : roundDiv(miles10 * $0, 10_000) }
         // Only a leg with no price of its own takes the trip's; one with an out-of-range price has no price at all.
         let price = unit == .gallons ? (leg.priceMilli == nil ? priceMilli : plausible(leg.priceMilli)) : priceMilli
         return LegCosts(tenthsOfMiles: miles10, energyTenths: energy10,
-                        fuelCents: energy10.flatMap { energy in price.map { roundDiv(energy * $0, 100) } }, priceMilli: price)
+                        fuelCents: energy10.flatMap { energy in price.map { roundDiv(energy * $0, 100) } }, priceMilli: price,
+                        tenthsOfKilometers: roundDiv(leg.distanceMeters, 100))
     }
 }
