@@ -90,7 +90,7 @@ let package = Package(
         .testTarget(name: "IterStoreTests", dependencies: ["IterStore", "IterModel"], resources: [.copy("Fixtures")],
                     swiftSettings: strict),
         .testTarget(name: "IterSourcesTests", dependencies: ["IterSources", "IterModel"], swiftSettings: strict),
-        .testTarget(name: "IterSourcesLiveTests", dependencies: ["IterSourcesLive"], resources: [.copy("Fixtures")],
+        .testTarget(name: "IterSourcesLiveTests", dependencies: ["IterSourcesLive", "IterCosts"], resources: [.copy("Fixtures")],
                     swiftSettings: strict),
         .testTarget(name: "IterAITests", dependencies: ["IterAI"], swiftSettings: strict),
         .testTarget(name: "IterDiscoveryTests", dependencies: ["IterDiscovery", "IterModel", "IterSources", "IterAI"], swiftSettings: strict),
