@@ -69,6 +69,26 @@ private func isSkipped(_ item: TimelineItem) -> Bool { if case .skipped = item.k
     }
 }
 
+@Suite("Timeline: a light stop's time") struct TripTimelineLightStopTests {
+    @Test func aLightStopWithNoStopLengthKeepsItsLeaveRowBecauseItsWindowEndsLater() throws {
+        // A light stop's 0 minutes means "until its window ends": time is spent there. The flexible stop after it is timed forward from the window's
+        // end, 9:00 AM, a time the stop's module (7:00 AM) does not show, so the Leave row stays (only a lodging or waypoint with 0 loses it).
+        func place(_ name: String, _ latitude: Double) -> Place {
+            Place(name: name, coordinate: Coordinate(latitude: latitude, longitude: -110), timeZoneIdentifier: "America/Denver", category: .landscape, origin: .user)
+        }
+        func leg(_ a: Place, _ b: Place, minutes: Double) -> Leg { Leg(from: a.coordinate, to: b.coordinate, seconds: minutes * 60, meters: 50_000, isEstimate: false) }
+        let home = place("Home", 40.0)
+        let sunrise = Stop(place: place("Sunrise", 40.1), dayIndex: 0, session: .goldenMorning, setUpBufferMinutes: 0, kind: .light)
+        let next = Stop(place: place("Next", 40.2), dayIndex: 0, session: .goldenMorning, dwellMinutes: 30, kind: .waypoint)
+        let trip = Trip(name: "Light first", startDay: TimelineEvening.firstDay, dayCount: 1, stops: [sunrise, next], startPlaceID: home.id)
+        let run = TimelineRun(trip, start: home, legs: [LegKey(home.id, sunrise.id): leg(home, sunrise.place, minutes: 60), LegKey(sunrise.id, next.id): leg(sunrise.place, next.place, minutes: 60)],
+                              windows: [sunrise.id: TimeSpan(start: TimelineEvening.at(0, 7, 0), end: TimelineEvening.at(0, 9, 0))], settings: DaySettings(start: LocalTime(hour: 8, minute: 0)))
+        let day = leaves(run.items(day: 0))
+        let after = try #require(day.first { $0.title == "Leave Sunrise" })
+        #expect(TimelineLines.time(try #require(after.leaveBy), in: TimelineEvening.denver) == "9:00 AM" && after.detail == .noFixedArrival)
+    }
+}
+
 // MARK: 2. The Leave captions and the weekday
 
 @Suite("Timeline: Leave captions and the weekday (E25)") struct TripTimelineCaptionTests {
