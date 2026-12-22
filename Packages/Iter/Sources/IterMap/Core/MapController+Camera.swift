@@ -119,6 +119,20 @@ extension MapController {
         return MapKitBridge.coordinate(mapView.convert(CGPoint(x: p.x + shift.x, y: p.y + shift.y), toCoordinateFrom: mapView))
     }
 
+    /// The camera as `SettledCamera` compares it. Nil where the map cannot say: tilted (the scale along a row is not the camera's), or
+    /// a point it cannot place. Read at screen points that are the same whatever the view's size.
+    func settledCamera() -> SettledCamera? {
+        let camera = mapView.camera
+        guard camera.pitch < 0.5 else { return nil }
+        let left = mapView.convert(CGPoint(x: 20, y: 20), toCoordinateFrom: mapView), right = mapView.convert(CGPoint(x: 120, y: 20), toCoordinateFrom: mapView)
+        let middle = mapView.centerCoordinate
+        guard [left, right, middle].allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else { return nil }
+        let (a, b, m) = (MKMapPoint(left), MKMapPoint(right), MKMapPoint(middle))
+        let apart = hypot(b.x - a.x, b.y - a.y)
+        guard apart > 0 else { return nil }
+        return SettledCamera(middle: CGPoint(x: m.x, y: m.y), pointsPerMapPoint: 100 / apart, heading: camera.heading, pitch: camera.pitch)
+    }
+
     /// What the view shows, as a region: what the session's projection (`MapProjection`) expects for the view's whole size.
     func wholeViewRegion() -> MKCoordinateRegion {
         let b = mapView.bounds
