@@ -14,6 +14,7 @@
 #   ITER_NOTARY_PROFILE    notarytool keychain profile; if set, the app is notarised and stapled.
 # Nothing here ever pushes without --publish. After the release commit, a failure prints how to undo it locally.
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 
 REPO_SLUG="dwjames88/iter"
 KEY_SERVICE="com.dwjames.iter.update-signing"
@@ -109,7 +110,7 @@ fi
 # --- 2. the iter-release tool -------------------------------------------------------------------------------------
 stage "2/11 Building iter-release"
 PKG=Packages/IterUpdater
-swift build --package-path "$PKG" -c release --product iter-release 2>&1 | tail -3
+swift build -j "$JOBS" --package-path "$PKG" -c release --product iter-release 2>&1 | tail -3
 TOOL="$(swift build --package-path "$PKG" -c release --show-bin-path)/iter-release"
 [ -x "$TOOL" ] || die "iter-release was not built"
 
@@ -186,7 +187,7 @@ if [ "$PREPARED" = 0 ]; then
   xcodegen generate --quiet
   mkdir -p build/release
   if ! xcodebuild -project Iter.xcodeproj -scheme Iter -configuration Release -derivedDataPath build/release/DerivedData \
-      CURRENT_PROJECT_VERSION="$BUILD" ITER_GIT_COMMIT="$HASH" build -quiet > build/release/xcodebuild.log 2>&1; then
+      CURRENT_PROJECT_VERSION="$BUILD" ITER_GIT_COMMIT="$HASH" -jobs "$JOBS" build -quiet > build/release/xcodebuild.log 2>&1; then
     grep -E "error:" build/release/xcodebuild.log | sort -u | head -20 >&2 || true
     die "the Release build failed (full log: build/release/xcodebuild.log)"
   fi

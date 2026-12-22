@@ -8,6 +8,7 @@
 # Flags skip a stage. Every stage runs even if an earlier one failed; the exit code is non-zero if any failed.
 # Environment: ITER_SCRATCH = SwiftPM scratch path for stages 1 and 2 (default: each package's .build).
 set -uo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -25,7 +26,7 @@ SCRATCH=(); [ -n "${ITER_SCRATCH:-}" ] && SCRATCH=(--scratch-path "$ITER_SCRATCH
 FAILED=()
 swift_test() { # name dir
   echo "== $1 (swift test)"
-  ( cd "$2" && swift test ${SCRATCH[@]+"${SCRATCH[@]}"} 2>&1 | grep -E "Test run with|error:|failed|recorded an issue"; exit "${PIPESTATUS[0]}" ) || FAILED+=("$1")
+  ( cd "$2" && swift test -j "$JOBS" ${SCRATCH[@]+"${SCRATCH[@]}"} 2>&1 | grep -E "Test run with|error:|failed|recorded an issue"; exit "${PIPESTATUS[0]}" ) || FAILED+=("$1")
 }
 [ "$PKG" = 1 ] && swift_test "Packages/Iter" Packages/Iter
 [ "$UPD" = 1 ] && swift_test "Packages/IterUpdater" Packages/IterUpdater

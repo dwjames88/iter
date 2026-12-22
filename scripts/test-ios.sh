@@ -15,6 +15,7 @@
 #   ITER_IOS_FILTER="GoPresentationTests" ...        an XCTest filter (Swift Testing always runs the whole bundle)
 # Uses Xcode.app (the iOS 27.2 SDK) unless DEVELOPER_DIR is set; the default xcodebuild on this Mac is a beta with the 27.0 SDK.
 set -euo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
@@ -77,7 +78,7 @@ fi
 
 if [ -z "${ITER_IOS_SKIP_PACKAGE:-}" ]; then
   echo "== Packages/Iter (swift test)"
-  ( cd Packages/Iter && swift test 2>&1 | grep -E "Test run with|error:|recorded an issue" )
+  ( cd Packages/Iter && swift test -j "$JOBS" 2>&1 | grep -E "Test run with|error:|recorded an issue" )
 fi
 
 STATE="$(xcrun simctl list devices | grep "$ITER_IOS_UDID" | sed -E 's/.*\((Booted|Shutdown|[A-Za-z ]+)\) *$/\1/')"
@@ -86,7 +87,7 @@ if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$ITER_IOS_UDID"; xcrun simc
 echo "== iOS app (build-for-testing on $DEVICE, $RUNTIME_NAME, $ITER_IOS_UDID)"
 xcodegen generate --quiet
 xcodebuild build-for-testing -project Iter.xcodeproj -scheme "Iter iOS" -destination "platform=iOS Simulator,id=$ITER_IOS_UDID" \
-  -derivedDataPath "$DERIVED" 2>&1 | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" | sort -u | head -30
+  -derivedDataPath "$DERIVED" -jobs "$JOBS" 2>&1 | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" | sort -u | head -30
 PRODUCTS="$DERIVED/Build/Products/Debug-iphonesimulator"
 APP="$PRODUCTS/Iter.app"
 BUNDLE="$APP/PlugIns/IterAppTests iOS.xctest"

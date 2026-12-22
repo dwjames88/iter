@@ -12,6 +12,7 @@
 # places in an order that changes every run, so a pixel comparison would fail on its own.
 # Environment: ITER_DD = derived data path (default build/DD-test-mac).
 set -uo pipefail
+JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
@@ -53,7 +54,7 @@ run_limited() { # seconds logfile cmd...
 }
 COMMON=(-project Iter.xcodeproj -scheme Iter -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DD")
 if [ "$BUILD" = 1 ]; then
-  run_limited "$LIMIT" "$LOG.build" xcodebuild build-for-testing "${COMMON[@]}" $("$ROOT/scripts/version.sh") -quiet
+  run_limited "$LIMIT" "$LOG.build" xcodebuild build-for-testing "${COMMON[@]}" -jobs "$JOBS" $("$ROOT/scripts/version.sh") -quiet
   RC=$?
   if [ $RC -ne 0 ]; then grep -E "error:" "$LOG.build" | head -20; echo "Build failed (exit $RC), log: $LOG.build" >&2; exit 1; fi
 fi
