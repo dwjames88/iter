@@ -112,18 +112,29 @@ enum Snapshot {
         return try await renderBackend(AnyView(content), appearance: appearance, contrast: contrast, size: size, scale: scale, settle: settle)
     }
 
-    /// Compares against the reference PNG; records it when missing or when `ITER_SNAPSHOT_RECORD=1`.
+    /// The record switch, `ITER_SNAPSHOT_RECORD=1`: the one switch every snapshot helper reads. It writes every reference the run touches,
+    /// over what is there, so look at the pictures first and run only the suite that needs it.
+    static var isRecording: Bool { ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1" }
+
+    /// Compares against the reference PNG. A reference that is missing is a failure and nothing is written: record it with
+    /// `ITER_SNAPSHOT_RECORD=1` and a narrow filter (the message says so), then open the picture before committing it.
     /// On a mismatch beyond tolerance: `Issue.record` with the folder holding the actual render and the diff image.
+    /// `referencesIn` and `records` are for this harness's own tests (a throw-away folder, the switch without touching the process's
+    /// environment); a test of anything else leaves both alone.
     static func assertMatches(_ view: some View, name: String, size: CGSize, background: Color? = nil,
                               tolerance: ImageDiff = ImageDiff(),
+                              referencesIn folder: URL? = nil, records: Bool = Snapshot.isRecording,
                               sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        let forceRecord = ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1"
         for appearance in SnapshotAppearance.allCases {
             let actual = try await image(view, appearance: appearance, size: size, background: background)
-            let url = referenceURL(name: name, appearance: appearance)
-            guard !forceRecord, let reference = PNG.image(at: url) else {
+            let url = referenceURL(name: name, appearance: appearance, in: folder)
+            if records {
                 try write(actual, to: url)
                 print("Snapshot: recorded \(url.path)")
+                continue
+            }
+            guard let reference = PNG.image(at: url) else {
+                Issue.record("No reference for \(name)-\(appearance.rawValue) at \(url.path). Record with ITER_SNAPSHOT_RECORD=1.", sourceLocation: sourceLocation)
                 continue
             }
             let result = tolerance.compare(actual, reference)
@@ -176,8 +187,8 @@ enum Snapshot {
 
     static var referenceDirectory: URL { referenceDirectory(folder: "rebuild") }
 
-    static func referenceURL(name: String, appearance: SnapshotAppearance) -> URL {
-        referenceDirectory.appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
+    static func referenceURL(name: String, appearance: SnapshotAppearance, in folder: URL? = nil) -> URL {
+        (folder ?? referenceDirectory).appendingPathComponent("\(name)\(suffix)-\(appearance.rawValue).png")
     }
 
     static func write(_ image: CGImage, to url: URL) throws {
