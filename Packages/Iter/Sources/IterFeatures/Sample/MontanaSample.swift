@@ -12,9 +12,12 @@ import IterStore
 /// sample's own (origin user): nothing from Apple Maps, no Place ID. The coordinates are the fixture's (`CostsPreviewData.montana()`,
 /// `IterCostsTests/Fixtures/montana.json`).
 ///
-/// What it does not seed yet: the costs store's half (the Camry, the stay's price and confirmation, Libby's Fuel role, Kootenai Falls'
-/// Skip). The costs store belongs to the container once `AppContainer.costsStore` is on this branch; until then `costsHalfIsSeeded` is false
-/// and Kootenai Falls is an ordinary stop whose two drives are straight-line estimates.
+/// The costs store's half: when the container has one (`AppContainer.costsStore`: sample data over an in-memory store), the fixture's `seed`
+/// goes into it through `CostsStoring` with no undo manager: the Camry as the default vehicle, each stop's role, the lodge's night, price
+/// and booking (WF-2231, $189.00), and Kootenai Falls' Skip, so the scheduler bridges Libby to Sandpoint (the fixture's fourth drive) and the
+/// trip reads the sheet's 10 h 17 min and 501.2 mi. The fixture names its stops, not their ids, so a library stop takes the fields of the
+/// fixture stop of the same name. A container with no costs store gets the trip alone, and the outcome says so. (The vehicle's
+/// `createdAt` and `updatedAt` are the container's clock: a write through the protocol stamps them, the fixture's are Jun 11.)
 ///
 /// The router half is `SampleRouting`: the five drives of the fixture are answered with the fixture's metres and seconds, routed, whatever
 /// switch is on; every other pair is the straight-line estimate it always was.
@@ -22,8 +25,6 @@ public enum MontanaSample {
     /// The switch's value: `-IterSeedTrip montana` (any case). `-IterSeedTrip YES` is the Canyon Country sample (`LaunchOptions.seedTrip`).
     public static let switchValue = "montana"
     public static let tripName = "Montana Loop"
-    /// False until the costs store's half is written (see the type's note).
-    public static let costsHalfIsSeeded = false
 
     /// The fixture's five drives, in trip order: Great Falls to Logan Pass, Logan Pass to the lodge, the lodge to Libby, Libby to Sandpoint
     /// (it bridges Kootenai Falls once that stop is skipped), Sandpoint to Spokane. Read from the cost fixture, so the router and the
@@ -52,7 +53,8 @@ public enum MontanaSample {
         case notRequested
         /// The switch is on and the store is not in memory: nothing was written.
         case refused(String)
-        case seeded(tripID: UUID)
+        /// `costs`: the container had a costs store and the fixture's costs are in it.
+        case seeded(tripID: UUID, costs: Bool)
     }
 
     /// Seeds the trip if the switch is present and the store is in memory. Never writes into a file store.
@@ -62,7 +64,31 @@ public enum MontanaSample {
         guard container.options.inMemoryStore else {
             return .refused("-IterSeedTrip montana ignored (it needs -IterInMemoryStore YES)")
         }
-        return .seeded(tripID: seed(into: container.library))
+        let tripID = seed(into: container.library)
+        guard let store = container.costsStore else { return .seeded(tripID: tripID, costs: false) }
+        seedCosts(into: store, library: container.library, tripID: tripID)
+        return .seeded(tripID: tripID, costs: true)
+    }
+
+    /// The fixture's costs, into any costs store, for the seeded trip `tripID` of `library`.
+    @MainActor
+    public static func seedCosts(into store: any CostsStoring, library: LibraryStore, tripID: UUID) {
+        let fixture = CostsPreviewData.montana()
+        guard let trip = library.trips.value(id: tripID) else { return }
+        var stopIDs: [String: UUID] = [:]
+        for stop in trip.stops { stopIDs[stop.place.name] = stop.id }
+        for (fixtureID, fields) in fixture.seed.stops {
+            guard let name = fixture.stopNames[fixtureID], let id = stopIDs[name] else { continue }
+            store.setStopCosts(fields, for: id, actionName: "Seed Stop Costs", undoManager: nil)
+        }
+        for (_, fields) in fixture.seed.trips { store.setTripCosts(fields, for: tripID, actionName: "Seed Trip Costs", undoManager: nil) }
+        // Kootenai Falls is the trip's one stop the fixture does not have: skipped on the web, and here.
+        if let id = stopIDs["Kootenai Falls"] { store.setStopCosts(StopCostFields(isSkipped: true), for: id, actionName: "Skip Stop", undoManager: nil) }
+        for garage in fixture.seed.vehicles {
+            store.saveVehicle(garage.vehicle, makeDefault: garage.isDefault, actionName: "Seed Vehicle", undoManager: nil)
+        }
+        if let gas = fixture.seed.lastPrices.gasMilli { store.setLastPrice(milli: gas, for: .gallons) }
+        if let electricity = fixture.seed.lastPrices.electricityMilli { store.setLastPrice(milli: electricity, for: .kilowattHours) }
     }
 
     /// The trip itself, into any library. Returns its id.

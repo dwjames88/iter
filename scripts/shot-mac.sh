@@ -11,7 +11,10 @@
 #   --release             use the Release render copy (build/render-release/Iter.app, derived data build/DD-render-release)
 #   --no-build            use the existing build
 #   --timeout SECONDS     give up if the window is not ready by then (default 60)
-# Always passes -IterInMemoryStore YES -IterSampleDataEnabled YES and -IterLocation 38.39,-109.87 (each unless you pass your own).
+# Always passes -IterInMemoryStore YES -IterSampleDataEnabled YES, -IterLocation 38.39,-109.87 and -IterClock 12 (each unless you pass your
+# own) and starts the render copy with TZ=America/Denver in its environment (ITER_SHOT_TZ overrides), so the app reads the sample's Mountain
+# time whatever zone this Mac is in (DESIGN R10-9; `open --env`, which a Cocoa process honours: NSTimeZone.systemTimeZone follows TZ). A
+# 12-hour clock is the app's own override; this Mac's Time Format and appearance are never touched.
 #
 # How it works (details and limits in docs/redesign/RIG.md):
 #  1. The app is launched with `open -g -n` (background, new instance): it is never activated or fronted. Not hidden (`-j`):
@@ -34,6 +37,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+. "$ROOT/scripts/rig-lines.sh"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 RENDER_ID="com.dwjames.iter.render"
 APPEARANCE=light; SIZE=1280x820; SETTLE=4; RELEASE=0; BUILD=1; TIMEOUT=60; OUT=""; EXTRA=()
@@ -83,6 +87,8 @@ has() { case " ${EXTRA[*]-} " in *" $1 "*) return 0 ;; esac; return 1; }
 ARGS=(-IterInMemoryStore YES)
 has -IterSampleDataEnabled || ARGS+=(-IterSampleDataEnabled YES)
 has -IterLocation || ARGS+=(-IterLocation 38.39,-109.87)
+has -IterClock || ARGS+=(-IterClock 12)
+SHOT_TZ="${ITER_SHOT_TZ:-America/Denver}"
 # The quit-after switch is the app's own safety net: if this script dies, the app still goes away by itself.
 has -IterSmokeQuitAfter || ARGS+=(-IterSmokeQuitAfter $((TIMEOUT + 60)))
 ARGS+=(-IterRenderWindow behind -IterAppearance "$APPEARANCE" -IterWindowSize "$SIZE" ${EXTRA[@]+"${EXTRA[@]}"})
@@ -92,7 +98,7 @@ BEFORE="$(pgrep -f "$BIN" || true)"
 PID=""
 cleanup() { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null && { kill "$PID" 2>/dev/null; sleep 0.5; kill -0 "$PID" 2>/dev/null && kill -9 "$PID" 2>/dev/null; }; return 0; }
 trap cleanup EXIT INT TERM
-open -g -n --stdout "$LOG" --stderr "$LOG" "$APP" --args "${ARGS[@]}"
+open -g -n --env "TZ=$SHOT_TZ" --stdout "$LOG" --stderr "$LOG" "$APP" --args "${ARGS[@]}"
 for _ in $(seq 1 50); do
   for p in $(pgrep -f "$BIN" || true); do case " $BEFORE " in *" $p "*) ;; *) PID="$p" ;; esac; done
   [ -n "$PID" ] && break
@@ -106,7 +112,8 @@ for _ in $(seq 1 $((TIMEOUT * 10))); do
   WID="$(sed -n "s/^iter-rig: window id=\([0-9]*\) pid=$PID .*/\1/p" "$LOG" | head -1)"
   READY="$(grep -m1 "^iter-launch: content-ready" "$LOG" || true)"
   # The app prints content-ready after its own 25 s wait too, with "timeout=25s" in the detail (Rig/Mac/MacRig.swift): not a ready.
-  case "$READY" in *" timeout="*) echo "The app never reached the state asked for: its own 25 s wait timed out (it prints content-ready then too): $READY" >&2; exit 1 ;; esac
+  # rig_ready_timed_out reads both forms: the old shells' " timeout=25s" and the new shell's " timeout=1" (Shell2ReadyLine.detail).
+  if rig_ready_timed_out "$READY"; then echo "The app never reached the state asked for: its own wait timed out (it prints content-ready then too): $READY" >&2; exit 1; fi
   [ -n "$WID" ] && [ -n "$READY" ] && break
   WID=""
   sleep 0.1
@@ -144,4 +151,7 @@ for y in range(0, h, 4):
 if len(colours) < 8: bad("the picture is %s (%d distinct colour%s in %dx%d px)" % ("one flat colour" if len(colours) == 1 else "nearly flat", len(colours), "" if len(colours) == 1 else "s", w, h))
 PY
 DIM="$(sips -g pixelWidth -g pixelHeight "$OUT" | awk '/pixel/{printf "%s ", $2}')"
-echo "wrote $OUT ($DIM px, $(wc -c < "$OUT" | tr -d ' ') bytes) window $WID of pid $PID, $APPEARANCE, $(grep -m1 '^iter-launch: content-ready' "$LOG" | sed 's/^iter-launch: //')"
+NOTE=""
+# A new-shell build from before ` timeout=1` cannot say it timed out: the picture is taken, and the line says the ready was not verified.
+if rig_new_shell "${ARGS[@]}" && ! rig_build_prints_exit_line "$APP"; then NOTE="; ready: not verified (no timeout marker in this build)"; fi
+echo "wrote $OUT ($DIM px, $(wc -c < "$OUT" | tr -d ' ') bytes) window $WID of pid $PID, $APPEARANCE, $(grep -m1 '^iter-launch: content-ready' "$LOG" | sed 's/^iter-launch: //')$NOTE"
