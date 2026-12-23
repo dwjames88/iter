@@ -360,11 +360,21 @@ public struct TripView: View {
             .timelineLeg(spoken: leave.spoken)
         case .drive(let d):
             // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
+            let fuel = costs.flatMap { $0.driveFuel.indices.contains(d.index) ? $0.driveFuel[d.index] : nil }.flatMap { $0.fuelLine == nil ? nil : $0 }
+            let hasLines = fuel != nil || !d.lines.isEmpty
             VStack(spacing: 0) {
-                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: !d.lines.isEmpty, spine: s)
+                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: hasLines, spine: s)
                     .accessibilityHidden(isSpokenByLeave(items, i))
-                // The lines are a row of their own, outside the leg's spoken element: each is read as its text.
-                if !d.lines.isEmpty { DriveLinesRow(spine: s) { ForEach(d.lines, id: \.self) { DriveLine($0) } } }
+                    .iterProbe("drive.\(d.index).row")
+                // The lines are a row of their own, outside the leg's spoken element (so the leg's sentence carries no fuel and nothing is read twice): the
+                // leg's fuel first, as DESIGN 4.4 orders them, then the clock the drive enters.
+                if hasLines {
+                    DriveLinesRow(spine: s) {
+                        if let fuel { DriveFuelLines(fuel, onAddPrice: { addPrice.request() }).iterProbe("drive.\(d.index).fuel") }
+                        ForEach(d.lines, id: \.self) { DriveLine($0).iterProbe("drive.\(d.index).zone") }
+                    }
+                    .iterProbe("drive.\(d.index).linesRow")
+                }
             }
         case .driveLoading: DriveRow(spine: s)
         case .skipped(let name): SkippedStopRow(name: name, spine: s)
