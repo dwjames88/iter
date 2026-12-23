@@ -43,7 +43,7 @@ import IterModel
             trip = library.trips.create(name: "Glacier", startDay: LocalDay(year: 2027, month: 6, day: 10), dayCount: 3)
             other = library.trips.create(name: "Banff", startDay: LocalDay(year: 2027, month: 7, day: 1), dayCount: 2)
             folder = library.folders.create(name: "Summer", kind: .trips)
-            stops = ["Libby", "Whitefish", "Polebridge"].map { name in
+            stops = ["Libby", "Whitefish", "Polebridge"].map { [library, trip] name in
                 library.trips.addStop(Place(name: name, coordinate: Coordinate(latitude: 48.4, longitude: -115.5),
                                             timeZoneIdentifier: "America/Denver", category: .street, origin: .user), to: trip, day: 0)
             }
