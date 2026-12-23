@@ -151,6 +151,14 @@ public struct TripView: View {
         return String(localized: "Moon \(NumberText.percent(moon, locale: locale))", locale: locale, comment: "The day's Moon under the light bar, e.g. Moon 4%")
     }
 
+    /// The cost model's fuel lines for the drive at `index` (its place in the trip's drives), when it has a fuel line to draw: none with no vehicle, none
+    /// while the drive loads.
+    private func fuelValue(forDriveAt index: Int) -> DriveFuelValue? {
+        guard let costs, costs.driveFuel.indices.contains(index) else { return nil }
+        let value = costs.driveFuel[index]
+        return value.fuelLine == nil ? nil : value
+    }
+
     /// The Costs bar (DESIGN 2.5): Fuel, Lodging and Total, the gas price line and Your price, the Summary row. Every figure is the model's; a price typed here
     /// is written through the model, so every figure on the screen changes in the same frame.
     private func costsBar(_ bar: CostsBarValues, _ costs: TripCostsModel) -> some View {
@@ -186,7 +194,10 @@ public struct TripView: View {
         var onTap: (() -> Void)?
         @Environment(\.dynamicTypeSize) private var typeSize
 
-        private func pairs(columns: Int) -> FactPairs { FactPairs(facts, columns: columns, onTap: onTap.map { tap in { _ in tap() } }) }
+        private func pairs(columns: Int) -> FactPairs {
+            let tap: ((FactPairs.Fact.ID) -> Void)? = onTap.map { open in { (_: FactPairs.Fact.ID) in open() } }
+            return FactPairs(facts, columns: columns, onTap: tap)
+        }
 
         var body: some View {
             if typeSize >= .accessibility1 {
@@ -369,7 +380,7 @@ public struct TripView: View {
             .timelineLeg(spoken: leave.spoken)
         case .drive(let d):
             // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
-            let fuel = costs.flatMap { $0.driveFuel.indices.contains(d.index) ? $0.driveFuel[d.index] : nil }.flatMap { $0.fuelLine == nil ? nil : $0 }
+            let fuel = fuelValue(forDriveAt: d.index)
             let hasLines = fuel != nil || !d.lines.isEmpty
             VStack(spacing: 0) {
                 DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: hasLines, spine: s)
