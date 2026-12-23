@@ -98,10 +98,8 @@ public struct TripView: View {
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
-            if let day = dayHeader {
-                // With a cost model the Day pane replaces the title (DESIGN 2.5); with none the title stays until the schedule-only pane (item 2b).
-                if costs != nil { dayBlock(day) } else { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
-            }
+            // The Day pane replaces the title (DESIGN 2.5), with the cost half where the trip has a cost model and the schedule's half alone where it has none.
+            if let day = dayHeader { dayBlock(day) }
             timeline(items)
         }
     }
@@ -122,8 +120,29 @@ public struct TripView: View {
 
     /// The Day pane of day `day` (0-based): the schedule's facts with the model's costs, or, with no cost model, the schedule's half alone.
     static func dayPane(day: Int, build: BuildModel, costs: TripCostsModel?, deviceZone: TimeZone, today: LocalDay, locale: Locale) -> DayPane? {
-        guard let schedule = build.dayFacts.first(where: { $0.dayIndex == day }), let costs, costs.days.indices.contains(day) else { return nil }
-        return DayPane(schedule, costs.days[day], deviceZone: deviceZone, today: today)
+        guard let schedule = build.dayFacts.first(where: { $0.dayIndex == day }) else { return nil }
+        if let costs, costs.days.indices.contains(day) { return DayPane(schedule, costs.days[day], deviceZone: deviceZone, today: today) }
+        // No cost model (a live container, until its saved store arrives): the schedule's half alone, from the plan.
+        guard let d = dayHeaderFor(day, in: build) else { return nil }
+        let figures = scheduleOnlyFigures(d, unit: build.header?.distanceUnit ?? .miles, isLoadingDrives: build.isLoadingDrives, locale: locale)
+        return DayPane(schedule, figures, deviceZone: deviceZone, today: today, showsCosts: false)
+    }
+
+    private static func dayHeaderFor(_ day: Int, in build: BuildModel) -> BuildDayHeader? {
+        build.rows.lazy.compactMap { row -> BuildDayHeader? in if case .dayHeader(let h) = row.kind, h.index == day { h } else { nil } }.first
+    }
+
+    /// The day's driving and distance from the plan (the shown minutes the rows add up to; the legs' tenths), "–" while a drive is worked out, in the
+    /// carrier the pane takes; the cost pairs in it are never drawn (`showsCosts: false`).
+    private static func scheduleOnlyFigures(_ d: BuildDayHeader, unit: DistanceUnit, isLoadingDrives: Bool, locale: Locale) -> DayCostValues {
+        let minutes: Int? = isLoadingDrives ? nil : d.drivingShownMinutes
+        let tenths: Int? = isLoadingDrives ? nil : d.distanceTenths
+        let none = CostPairValue(label: "", value: "–", caption: nil, spoken: "")
+        return DayCostValues(dayIndex: d.index, distance: CostsText.distance(miles: tenths, kilometers: tenths, unit: unit, locale: locale),
+                             distanceSpoken: CostsWords.spokenDistance(tenths: tenths, unit: unit), fuel: none, lodging: none, dayTotal: none, gasLine: nil,
+                             noPlaceToStay: false, drivesEstimated: d.hasEstimatedDrive, drivingMinutes: minutes,
+                             driving: CostsText.drivingTotal(minutes: minutes, locale: locale),
+                             drivingSpoken: minutes.map { CostsWords.spokenDuration(minutes: $0) } ?? CostsWords.spokenUnknown)
     }
 
     /// "Moon 4%", under a light bar: only on a day that has one (DESIGN 2.5, Light bar; it was a pair of the day title).
@@ -282,22 +301,6 @@ public struct TripView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-        }
-    }
-
-    private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
-        // A day with no Photo stop has neither the light bar nor the Moon (DESIGN 551): the bar marks stop windows and the Moon belongs to it.
-        let hasLight = TripTimeline.hasPhotoStop(day: d.index, rows: model.rows)
-        var facts: [FactPairs.Fact] = [
-            .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(d.drivingSeconds, locale: locale)),
-        ]
-        if hasLight, let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
-                .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
-            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "day.")
-            if hasLight { lightBar(d) }
         }
     }
 
