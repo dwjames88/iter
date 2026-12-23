@@ -157,7 +157,7 @@ import IterCosts
 
     // MARK: The launch switches
 
-    @Test func aSampleContainerOpensTheRoadTripLevelsAtLaunch() throws {
+    @Test func aSampleContainerOpensTheRoadTripLevelsAtLaunch() async throws {
         let garage = try ShellFixture.shell(["-IterPanel", "garage"])
         #expect(garage.navigator.path == [.garage] && garage.isContentReady)
         let vehicle = try ShellFixture.shell(["-IterPanel", "vehicle"])
@@ -166,9 +166,12 @@ import IterCosts
         let summary = try ShellFixture.shell(["-IterPanel", "summary"])
         let id = try #require(summary.navigator.split.trip)
         #expect(summary.navigator.split.inspector == [.tripSummary(id)])
-        #expect(!summary.isContentReady || summary.models.costsModel(for: id)?.summary != nil, "ready only with its figures")
         summary.models.showsCosts(for: id)
-        #expect(summary.isContentReady, "once the cost model has opened and worked them out")
+        // Ready once its figures and the trip's drives are in: turns of the main actor, counted.
+        var turns = 0
+        while !summary.isContentReady && turns < 5_000 { await Task.yield(); turns += 1 }
+        #expect(summary.isContentReady, "ready once the figures and the drives are in")
+        #expect(summary.models.costsModel(for: id)?.summary != nil && summary.openTrip?.isLoadingDrives == false)
     }
 
     @Test func theLaunchSheetsOpenOverTheTrip() throws {

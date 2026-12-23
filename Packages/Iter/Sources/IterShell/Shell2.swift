@@ -66,8 +66,9 @@ public final class Shell2 {
         case .results?: models.find.phase == .finished || (models.find.phase == .idle && models.find.text.isEmpty)
         case .place?: models.find.card != nil
         case .trip?, .tripVehicle?: openTrip?.rows.isEmpty == false
-        // Summary has its figures once the trip's cost model has opened and worked them out.
-        case .tripSummary(let id)?: openTrip?.rows.isEmpty == false && models.costsModel(for: id)?.summary != nil
+        // Summary has its figures once the trip's cost model has opened and worked them out, and the trip's drives are in (a Day pane's Driving and
+        // Distance read them: a shot taken before them shows dashes).
+        case .tripSummary(let id)?: openTrip?.rows.isEmpty == false && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
         case .garage?: models.garageModel() != nil
         default: true
         }

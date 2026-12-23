@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import UIKit
 import IterFeatures
+import IterScreens
 import IterShell
 @testable import Iter
 
@@ -73,4 +74,27 @@ import IterShell
     @Test func theChooserIsDrawnInTheSheet() async throws { try await Self.drawsInTheSheet("vehicle", minHeight: 100) }
 
     @Test func theGarageIsDrawnInTheSheet() async throws { try await Self.drawsInTheSheet("garage", minHeight: 100) }
+
+    /// Summary drawn tall, in both appearances, through the system's own renderer on this simulator: written to `<repo>/build/j2/` (untracked) so a person can open
+    /// it. The expectation is only that it is not blank; what the "By Leg" disclosure looks like is read from the picture (hand-check HC-4C-DISC).
+    @Test func summaryIsRenderedWholeInLightAndDark() async throws {
+        let h = try Shell2Harness<SheetPanel>(["-IterPanel", "summary"])
+        let store = try #require(h.shell.models.container.costsStore)
+        for (index, garage) in CostsPreviewData.montana().seed.vehicles.enumerated() {
+            store.saveVehicle(garage.vehicle, makeDefault: index == 0, actionName: "Add Vehicle", undoManager: nil)
+        }
+        let trip = try #require(h.navigator.split.trip)
+        h.shell.models.showsCosts(for: trip)
+        #expect(await h.wait(20) { h.shell.isContentReady }, "Summary is ready: its figures and the trip's drives are in")
+        let level = IterScreens.PanelRoot(models: h.shell.models, level: .tripSummary(trip), showsSearchRow: false, showsBars: false)
+        let root = ProcessInfo.processInfo.environment["ITER_REPO_ROOT"].map { URL(fileURLWithPath: $0) } ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("build/j2", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for appearance in SettingsHarnessAppearance.allCases {
+            let image = try await SettingsHarness.image(level, appearance: appearance, size: CGSize(width: 402, height: 3600))
+            #expect(!SettingsHarness.isBlank(image))
+            let data = try #require(UIImage(cgImage: image).pngData())
+            try data.write(to: folder.appendingPathComponent("summary-whole-\(appearance.rawValue).png"))
+        }
+    }
 }
