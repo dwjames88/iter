@@ -1,16 +1,9 @@
 import Foundation
 import Testing
 
-/// Where a file holding every booking leaves the app. A library file is complete (a backup of everything, booking text included), and
-/// so is a trip file in the complete form (Send to iPhone). Every place that makes one, that passes on a trip file's form it was given,
-/// or that names the form's type, is on these lists by file and count, so a new one is a decision someone made, never an accident.
-///
-/// It reads the package's sources and both apps' sources. It runs wherever the package's sources can be read, and fails if either
-/// app's folder cannot be found, so it never passes by not looking; on a device or simulator, where no source can be read, it does not
-/// run. What it cannot see: the widget's, the rig's and the tools' sources, and any extension added later in a folder of its own (App
-/// Intents, a share extension). A place there that makes one of these files must first be added to what it reads.
-@Suite(.enabled(if: V6ExportGateTests.packageSources != nil, "the package's sources are not readable here"))
-struct V6ExportGateTests {
+/// Where the gate reads from. Outside the suite because the suite's `.enabled` trait names it, and a trait cannot name a member of the
+/// type it is attached to (the compiler reports a circular reference), the same way `DryRunEnvironment` serves `RealStoreDryRunTests`.
+enum V6ExportGateRoots {
     /// The repository, found from this file.
     static let repository = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -20,7 +13,18 @@ struct V6ExportGateTests {
         let url = repository.appending(path: "Packages/Iter/Sources", directoryHint: .isDirectory)
         return FileManager.default.isReadableFile(atPath: url.path) ? url : nil
     }()
+}
 
+/// Where a file holding every booking leaves the app. A library file is complete (a backup of everything, booking text included), and
+/// so is a trip file in the complete form (Send to iPhone). Every place that makes one, that passes on a trip file's form it was given,
+/// or that names the form's type, is on these lists by file and count, so a new one is a decision someone made, never an accident.
+///
+/// It reads the package's sources and both apps' sources. It runs wherever the package's sources can be read, and fails if either
+/// app's folder cannot be found, so it never passes by not looking; on a device or simulator, where no source can be read, it does not
+/// run. What it cannot see: the widget's, the rig's and the tools' sources, and any extension added later in a folder of its own (App
+/// Intents, a share extension). A place there that makes one of these files must first be added to what it reads.
+@Suite(.enabled(if: V6ExportGateRoots.packageSources != nil, "the package's sources are not readable here"))
+struct V6ExportGateTests {
     /// The Mac and iPhone apps' `Sources`: required wherever the package's sources are read.
     static let appFolders = ["Mac/Sources", "iOS/Sources"]
 
@@ -59,9 +63,9 @@ struct V6ExportGateTests {
 
     /// The text of every Swift file under the package's sources and both apps', by path from the repository, comment lines left out.
     static func codeFiles() throws -> [(path: String, text: String)] {
-        var roots = [try #require(packageSources)]
+        var roots = [try #require(V6ExportGateRoots.packageSources)]
         for folder in appFolders {
-            let url = repository.appending(path: folder, directoryHint: .isDirectory)
+            let url = V6ExportGateRoots.repository.appending(path: folder, directoryHint: .isDirectory)
             try #require(FileManager.default.isReadableFile(atPath: url.path), "\(folder) cannot be found: the scan would not see it")
             roots.append(url)
         }
@@ -71,7 +75,7 @@ struct V6ExportGateTests {
             for case let url as URL in walker where url.pathExtension == "swift" {
                 let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
                 let code = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
-                out.append((url.path.replacingOccurrences(of: repository.path + "/", with: ""), code))
+                out.append((url.path.replacingOccurrences(of: V6ExportGateRoots.repository.path + "/", with: ""), code))
             }
         }
         return out
