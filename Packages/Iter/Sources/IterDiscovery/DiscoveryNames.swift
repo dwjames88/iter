@@ -1,7 +1,7 @@
 import Foundation
 
 /// Name comparison for de-duplication, the literal-name rule and geocode checks. Pure. Ported from the old `DiscoveryNames`.
-enum DiscoveryNames {
+public enum DiscoveryNames {
     /// A comparable form of a name: the words that identify it, and a kind marker when it carried one
     /// ("mount", "lake", "fall"). Two names match when their bases are equal and the markers do not disagree, so
     /// "Mount Cleveland" == "Mt. Cleveland" == "Cleveland", "Bridalveil Fall" == "Bridalveil Falls",
@@ -18,7 +18,7 @@ enum DiscoveryNames {
     }
 
     /// Lower case, no diacritics, no punctuation, no bracketed disambiguation, single spaces.
-    static func normalise(_ name: String) -> String { tokens(name).joined(separator: " ") }
+    public static func normalise(_ name: String) -> String { tokens(name).joined(separator: " ") }
 
     static func tokens(_ name: String) -> [String] {
         var text = name
@@ -59,11 +59,11 @@ enum DiscoveryNames {
         return Key(marker: marker, base: words.joined(separator: " "))
     }
 
-    static func matches(_ a: String, _ b: String) -> Bool { key(a).matches(key(b)) }
+    public static func matches(_ a: String, _ b: String) -> Bool { key(a).matches(key(b)) }
 
     /// True when `name`'s normalised words occur, in order and next to each other, in `text`. This is the rule that keeps
     /// the model from naming a place the document does not mention.
-    static func occursLiterally(_ name: String, in text: String) -> Bool {
+    public static func occursLiterally(_ name: String, in text: String) -> Bool {
         let needle = tokens(name)
         guard !needle.isEmpty else { return false }
         let hay = allTokens(text)
