@@ -6,7 +6,7 @@ import IterCosts
 /// The words and spoken sentences of `CostsWords` against DESIGN's examples (sections 2.4, 4.4, 4.6, 6.6 and 9).
 @Suite struct CostsWordsTests {
     @Test func aPairIsSpokenLabelValueCaption() {
-        // DESIGN 9 (R12-8): "Fuel, 48 dollars 64 cents, 15.7 gallons"; the pair names no price.
+        // DESIGN 9: "Fuel, 48 dollars 64 cents, 15.7 gallons"; the pair names no price.
         let caption = CostsWords.spokenEnergy(tenths: 157, unit: .gallons)
         #expect(CostsWords.pairSpoken(label: CostsWords.fuel, value: CostsWords.spokenMoney(cents: 4864), caption: caption)
                 == "Fuel, 48 dollars 64 cents, 15.7 gallons")
@@ -21,7 +21,7 @@ import IterCosts
         #expect(money == ["17 dollars 4 cents", "189 dollars", "5 cents", "1 dollar 1 cent", "0 dollars"] as [String])
         #expect(CostsWords.spokenEnergy(tenths: 1253, unit: .kilowattHours) == "125.3 kilowatt hours")
         #expect(CostsWords.spokenEnergy(tenths: 55, unit: nil) == CostsWords.spokenUnknown)
-        // The one spoken form of a price (R12-8), for gas and per kWh alike.
+        // The one spoken form of a price, for gas and per kWh alike.
         #expect(CostsWords.spokenPrice(milli: 3098, unit: .gallons) == "3 dollars 9.8 cents per gallon")
         #expect(CostsWords.spokenPrice(milli: 3100, unit: .gallons) == "3 dollars 10 cents per gallon")
         #expect(CostsWords.spokenPrice(milli: 160, unit: .kilowattHours) == "16 cents per kilowatt hour")
@@ -43,7 +43,7 @@ import IterCosts
     }
 
     @Test func aPriceFieldIsSpokenAsALabelAndAValue() {
-        // DESIGN 9 (R12-8): label "Gas price", value "3 dollars 9.8 cents per gallon", then "text field", the trait's words added by the
+        // DESIGN 9: label "Gas price", value "3 dollars 9.8 cents per gallon", then "text field", the trait's words added by the
         // system. The value is `spokenPrice`, the one form.
         func spoken(_ milli: Int?, _ unit: EnergyUnit) -> String {
             let field = CostsWords.priceFieldSpoken(milli: milli, unit: unit)
@@ -95,12 +95,12 @@ import IterCosts
 
     /// A sum of driving is hours and minutes at any size, never days: "2 days 4 hours" would read as time elapsed, and a driving total
     /// is not. By Leg's Drive and Summary's Driving total both say it through `spokenDuration`.
-    /// A whole distance in words (the fuel range warning's pieces): no separator read aloud, one mile singular.
+    /// A whole distance in words (the fuel range warning's pieces): grouped as the screen shows it, one mile singular.
     @Test func aWholeDistanceIsSpokenInWords() {
         let miles = [0, 1, 290, 999, 1000, 1050].map { CostsWords.spokenDistance(whole: $0, unit: .miles) }
-        #expect(miles == ["0 miles", "1 mile", "290 miles", "999 miles", "1000 miles", "1050 miles"] as [String])
+        #expect(miles == ["0 miles", "1 mile", "290 miles", "999 miles", "1,000 miles", "1,050 miles"] as [String])
         let kilometers = [0, 1, 290, 1050].map { CostsWords.spokenDistance(whole: $0, unit: .kilometers) }
-        #expect(kilometers == ["0 kilometers", "1 kilometer", "290 kilometers", "1050 kilometers"] as [String])
+        #expect(kilometers == ["0 kilometers", "1 kilometer", "290 kilometers", "1,050 kilometers"] as [String])
     }
 
     @Test func aLongDrivingTotalStaysInHours() {
