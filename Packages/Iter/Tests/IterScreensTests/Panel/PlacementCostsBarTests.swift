@@ -29,7 +29,8 @@ import IterUI
         // DESIGN 2.5 acceptance 10: no vehicle, nothing priced: Fuel "–" with Choose Vehicle as its caption, Lodging "–" with "2 nights · 2 unpriced",
         // Total "–", no Gas price line.
         let (f, id) = try await canyon()
-        let bar = try #require(try #require(f.models.costsModel(for: id)).bar)
+        let model = try #require(f.models.costsModel(for: id))
+        let bar = try #require(model.bar)
         #expect(bar.fuel.value == "–" && bar.fuel.caption == "Choose Vehicle" && bar.fuel.captionIsAction, "\(bar.fuel)")
         #expect(bar.lodging.value == "–" && bar.lodging.caption == "2 nights · 2 unpriced", "\(bar.lodging)")
         #expect(bar.total.value == "–" && bar.gasLine == nil, "\(bar.total) \(String(describing: bar.gasLine))")
