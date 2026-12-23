@@ -44,7 +44,8 @@ import IterUI
         } else {
             lines.append("Choose Vehicle button: no frame reported")
         }
-        withKnownIssue("a measurement, reported") { Issue.record("MEASURE iPhone 375 pt, xxxLarge, no vehicle: " + lines.joined(separator: " | ")) }
+        let report: String = lines.joined(separator: " | ")
+        withKnownIssue("a measurement, reported") { Issue.record("MEASURE iPhone 375 pt, xxxLarge, no vehicle: \(report)") }
         #expect(!lines.isEmpty, "the bar reported its parts")
     }
 }
