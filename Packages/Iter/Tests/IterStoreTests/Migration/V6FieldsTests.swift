@@ -335,6 +335,7 @@ import IterModel
         #expect(StopKind(rawValue: try #require(stop["kind"] as? String)) != nil)
         let copy = reopened.trips.duplicate(try #require(reopened.trips.trip(id: ids.trip)))
         #expect(copy.orderedStops.first?.costs.roleRaw == "charge")
+        reopened.flush()
     }
 
     @Test func duplicateCarriesTheFields() throws {
