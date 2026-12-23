@@ -16,6 +16,11 @@ import IterUI
         try await CostsSnapshot.frames(TripView(models: f.models, tripID: trip).environment(\.locale, TimelineLines.us), width: width, height: 3_000)
     }
 
+    /// The same, for a window's models that are not the fixture's own (a live container's).
+    static func probe(models: PanelModels, _ trip: UUID, width: CGFloat) async throws -> LayoutProbe {
+        try await CostsSnapshot.frames(TripView(models: models, tripID: trip).environment(\.locale, TimelineLines.us), width: width, height: 3_000)
+    }
+
     /// Canyon Country, settled: its rows, drives and forecasts in.
     static func canyon(_ f: PanelFixture) async throws -> UUID {
         #expect(await f.settleTrip())

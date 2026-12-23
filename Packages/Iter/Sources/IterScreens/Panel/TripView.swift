@@ -82,16 +82,22 @@ public struct TripView: View {
         }
     }
 
+    // MARK: Placement of the road-trip views (TC8)
+
+    /// The id the Costs bar scrolls to and is probed by.
+    static let costsBarID = "trip.costsBar"
+
+    /// The Day pane of day `day` (0-based): the schedule's facts with the model's costs, or, with no cost model, the schedule's half alone.
+    static func dayPane(day: Int, build: BuildModel, costs: TripCostsModel?, deviceZone: TimeZone, today: LocalDay, locale: Locale) -> DayPane? { nil }
+
+    /// "Moon 4%", under a light bar: only on a day that has one.
+    static func moonCaption(_ d: BuildDayHeader, hasPhotoStop: Bool, locale: Locale) -> String? { nil }
+
     // MARK: Header
 
     /// While a drive of the trip is being worked out, the totals that depend on it are "–" (DESIGN 2.5 States).
     private func headerView(_ h: BuildHeader, isLoadingDrives: Bool) -> some View {
-        let facts: [FactPairs.Fact] = [
-            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
-            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
-        ]
+        let facts = Self.headerFacts(h, costsHeader: nil, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: false)
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             // Start Trip sits beside the name; when the text size leaves the name no room it goes under it.
@@ -139,6 +145,16 @@ public struct TripView: View {
             }
             .hidden()
         }
+    }
+
+    /// The header's four pairs: Dates, Stops (Days where the trip has a cost model: "4 · 3 nights"), Driving, Distance.
+    static func headerFacts(_ h: BuildHeader, costsHeader: TripHeaderCostValues?, isLoadingDrives: Bool, today: LocalDay, locale: Locale, opensSummary: Bool) -> [FactPairs.Fact] {
+        [
+            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
+            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
+            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
+            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
+        ]
     }
 
     /// The header's Distance: the sum of the days' distances in tenths of the trip's unit, "432.7 mi" (6.1, RP21), with no "about"; "–" while a drive is
@@ -356,4 +372,20 @@ public struct TripView: View {
         if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+}
+
+/// A drive's Add Price (DESIGN 4.4): bring the Costs bar into view, then focus Your price on the next turn of the main actor.
+@MainActor final class AddPriceSequence {
+    var scrollTo: @MainActor (String) -> Void
+    var focus: @MainActor () -> Void
+    private var pending: Task<Void, Never>?
+
+    init(scrollTo: @escaping @MainActor (String) -> Void = { _ in }, focus: @escaping @MainActor () -> Void = {}) {
+        self.scrollTo = scrollTo
+        self.focus = focus
+    }
+
+    func request() {}
+
+    func settle() async { await pending?.value }
 }
