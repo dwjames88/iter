@@ -86,4 +86,41 @@ import IterModel
         #expect(build.selectedDay == day, "the tapped day is the trip's day")
         #expect(f.navigator.split.inspector.isEmpty && f.navigator.split.trip == trip, "Summary popped; the trip is still open")
     }
+
+    // MARK: Summary reads the trip's drives
+
+    @Test func summaryKeepsTheTripsBuildModelOpenWhileItIsTheLevel() throws {
+        let f = try PanelFixture()
+        let trip = try #require(f.canyonCountry).id
+        let build = f.models.buildModel(for: trip)
+        f.navigator.showTrip(trip)
+        f.navigator.openSummary(trip: trip)
+        build.close()   // what the trip's own page does as it leaves the screen under Summary
+        f.models.keepBuildOpenForSummary(trip: trip)
+        #expect(build.isOpen, "the drives Summary's Day panes read are fetched only while the model is open")
+        build.close()
+        f.models.keepBuildOpenForSummary(trip: trip)
+        #expect(build.isOpen, "and again whenever something closes it while Summary is up")
+    }
+
+    @Test func withoutSummaryOnTheStackNothingIsKeptOpen() throws {
+        let f = try PanelFixture()
+        let trip = try #require(f.canyonCountry).id
+        let build = f.models.buildModel(for: trip)
+        f.navigator.showTrip(trip)
+        f.models.keepBuildOpenForSummary(trip: trip)
+        #expect(!build.isOpen, "the trip's own page opens it; Summary does not, when it is not the level")
+    }
+
+    @Test func closingTheTripClosesTheModelSummaryKeptOpen() throws {
+        let f = try PanelFixture()
+        let trip = try #require(f.canyonCountry).id
+        let build = f.models.buildModel(for: trip)
+        f.navigator.showTrip(trip)
+        f.navigator.openSummary(trip: trip)
+        f.models.keepBuildOpenForSummary(trip: trip)
+        #expect(build.isOpen)
+        f.navigator.closeTrip()
+        #expect(!build.isOpen, "no drive lookups run for a trip that is closed")
+    }
 }

@@ -178,12 +178,21 @@ public final class PanelModels {
         }
     }
 
+    /// Summary's Day panes and totals read the trip's drives, which only an open build model fetches, and the trip's own page closes the model as it leaves the
+    /// screen (it does when Summary is pushed over it, before or after Summary appears). While Summary is a level on the trip's stack the model is kept open: the
+    /// level calls this when it appears and whenever the model closes.
+    public func keepBuildOpenForSummary(trip: UUID) {
+        guard navigator.path.contains(.tripSummary(trip)) else { return }
+        buildModel(for: trip).open()
+    }
+
     /// The trip left the path: its cost model closes and is let go, which detaches it from the build model (that holds it weakly). Opening the
     /// trip again makes a new one.
     func tripClosed(_ id: UUID) {
         costsScreens[id] = nil
         attached[id] = nil
         costs.removeValue(forKey: id)?.close()
+        builds[id]?.close()   // Summary may have been the only screen that kept it open
     }
 
     /// The day a trip opens on: the day that contains now while the trip is under way; otherwise the first day whose last window has not

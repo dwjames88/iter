@@ -260,7 +260,8 @@ struct TripSummaryLevel: View {
                         .padding(.horizontal, PanelMetrics.margin)
                 }
             }
-            .onAppear { models.showsCosts(for: tripID) }
+            .onAppear { models.keepBuildOpenForSummary(trip: tripID); models.showsCosts(for: tripID) }
+            .onChange(of: build.isOpen) { _, _ in models.keepBuildOpenForSummary(trip: tripID) }
             .onDisappear { models.hidesCosts(for: tripID) }
         }
     }
