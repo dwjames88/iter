@@ -176,8 +176,9 @@ struct PreV6ReadsAnEveningBeforeDefaultTests {
         #expect(temp.store.lastSaveError == nil)
         let tripID = try #require(file.trips.first?.id)
         let record = try #require(temp.store.tripRecord(id: tripID))
-        // The record's column is written against Morning, and its accessor gives the same answers.
-        #expect(record.transferTimingsRaw == "1:eveningBefore,3:eveningBefore,4:eveningBefore")
+        // The record keeps each day's own choice against the trip's default: the one day that differs from Evening Before is day 2,
+        // Morning; its accessor gives the same answers as the file's list.
+        #expect(record.transferTimingsRaw == "2:morning")
         #expect(Self.timings { record.transferTiming(intoDay: $0) } == Self.expectedTimings)
         #expect(record.transferTimingDefaultRaw == "eveningBefore", "the default is kept")
         let value = try #require(temp.store.trips.value(id: tripID))

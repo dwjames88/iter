@@ -412,6 +412,214 @@ import IterModel
         #expect(f.library.costs.trip(f.trip.id) == StoredTripCosts())
     }
 
+    // MARK: Transfer timings in a file: every day against Morning Of
+
+    /// A three-day trip whose default is Evening Before, day 1 set to Morning Of.
+    func eveningBeforeTrip(_ f: Fixture) {
+        f.library.costs.setTrip(StoredTripCosts(transferTimingDefaultRaw: "eveningBefore"), for: f.trip.id)
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .morning)
+    }
+
+    func timings(_ trip: TripRecord) -> [TransferTiming] { (0..<trip.dayCount).map { trip.transferTiming(intoDay: $0) } }
+
+    /// A newer copy of the trip as a build without the cost fields sends it back: no `costs`, the days it lists.
+    func mergeFromABuildWithoutCosts(_ f: Fixture, listing timings: [Int: TransferTiming], at seconds: Double) throws {
+        var back = try #require(f.library.trips.value(id: f.trip.id))
+        back.name += " (older build)"
+        back.updatedAt = Date(timeIntervalSince1970: seconds)
+        back.costs = nil
+        for index in back.stops.indices { back.stops[index].costs = nil }
+        back.transferTimings = timings
+        f.library.importMerging(ITERFileV2.library(trips: [back], places: [], folders: [], tombstones: [], exportedAt: back.updatedAt))
+    }
+
+    /// The writer lists every day whose timing is not Morning Of, whatever the default; the default rides in `costs`.
+    @Test func aFileListsEveryDaysTransferAgainstMorning() throws {
+        let f = try Fixture()
+        eveningBeforeTrip(f)
+        #expect(f.trip.transferTimingsRaw == "1:morning" && timings(f.trip) == [.morning, .morning, .eveningBefore])
+        let value = try #require(f.library.trips.value(id: f.trip.id))
+        #expect(value.transferTimings == [2: .eveningBefore])
+        #expect((0..<3).map { value.transferTiming(intoDay: $0) } == timings(f.trip))
+        let trip = try #require((try TripFileFormTests.json(try #require(f.library.exportV2(tripID: f.trip.id, form: .complete)).encoded())["trips"]
+            as? [[String: Any]])?.first)
+        #expect(trip["transferTimings"] as? [String: String] == ["2": "eveningBefore"])
+        #expect((trip["costs"] as? [String: Any])?["transferTimingDefault"] as? String == "eveningBefore")
+    }
+
+    /// Back from a build without the cost fields, the trip shows what that build showed: a day it lists takes its timing, a day it
+    /// does not is Morning Of; this device's default stays. A day set back to Morning Of there (an empty list) travels.
+    @Test(arguments: [false, true])
+    func aTripBackFromABuildWithoutCostsShowsWhatThatBuildShowed(listEmptied: Bool) throws {
+        let f = try Fixture()
+        eveningBeforeTrip(f)
+        try mergeFromABuildWithoutCosts(f, listing: listEmptied ? [:] : [2: .eveningBefore], at: 1_900_000_000)
+        #expect(f.trip.name.hasSuffix("(older build)"))
+        #expect(f.trip.transferTimingDefault == .eveningBefore)
+        #expect(timings(f.trip) == (listEmptied ? [.morning, .morning, .morning] : [.morning, .morning, .eveningBefore]))
+        #expect(f.trip.transferTimingsRaw == (listEmptied ? "1:morning,2:morning" : "1:morning"))
+    }
+
+    /// A trip from a build without the cost fields, imported as a copy, shows what that build showed.
+    @Test func aTripFromABuildWithoutCostsImportedAsACopyShowsWhatThatBuildShowed() throws {
+        let f = try Fixture()
+        var sent = try #require(f.library.trips.value(id: f.trip.id))
+        sent.costs = nil
+        for index in sent.stops.indices { sent.stops[index].costs = nil }
+        sent.transferTimings = [2: .eveningBefore]
+        let other = try Fixture()
+        let copy = try #require(other.library.importAsCopy(.v2(ITERFileV2.library(trips: [sent], places: [], folders: [], tombstones: [],
+                                                                                    exportedAt: Date(timeIntervalSince1970: 1_900_000_000)))).first)
+        #expect(timings(copy) == [.morning, .morning, .eveningBefore])
+    }
+
+    /// Between two devices with the cost fields a complete file carries the default and every day exactly.
+    @Test func aCompleteFileCarriesTheDefaultAndEveryDayExactly() throws {
+        let sender = try Fixture()
+        eveningBeforeTrip(sender)
+        let receiver = try Fixture()
+        receiver.library.importMerging(try #require(sender.library.exportV2(tripID: sender.trip.id, form: .complete)))
+        let arrived = try #require(receiver.library.trips.trip(id: sender.trip.id))
+        #expect(arrived.transferTimingDefault == .eveningBefore && arrived.transferTimingsRaw == "1:morning")
+        #expect(timings(arrived) == timings(sender.trip))
+    }
+
+    /// THE KNOWN LIMIT, pinned so nobody changes it by accident. A day whose own choice equals the trip's default is sent as following
+    /// the default: if the default is later changed on the other device, that day changes with it there.
+    @Test func aDaysOwnChoiceEqualToTheDefaultTravelsAsFollowingTheDefault() throws {
+        let sender = try Fixture()
+        sender.library.trips.setTransferTiming(sender.trip, intoDay: 2, to: .eveningBefore)
+        sender.library.costs.setTrip(StoredTripCosts(transferTimingDefaultRaw: "eveningBefore"), for: sender.trip.id)
+        #expect(sender.trip.transferTimingsRaw == "2:eveningBefore", "day 2's own choice, now equal to the default")
+        let receiver = try Fixture()
+        receiver.library.importMerging(try #require(sender.library.exportV2(tripID: sender.trip.id, form: .complete)))
+        let arrived = try #require(receiver.library.trips.trip(id: sender.trip.id))
+        #expect(timings(arrived) == timings(sender.trip), "both show the same when the file is sent")
+        for side in [sender, receiver] {
+            var costs = try #require(side.library.costs.trip(sender.trip.id))
+            costs.transferTimingDefaultRaw = nil
+            side.library.costs.setTrip(costs, for: sender.trip.id)
+        }
+        #expect(sender.trip.transferTiming(intoDay: 2) == .eveningBefore)
+        #expect(arrived.transferTiming(intoDay: 2) == .morning)
+    }
+
+    /// A merge over a trip already here: a day's own choice that equals the default is kept while the merge leaves every day's timing
+    /// as it was (the stored string is not rewritten), and goes when the merge changes a day. Its going changes nothing he sees.
+    @Test func aMergeKeepsAnOwnChoiceEqualToTheDefaultUntilItChangesADay() throws {
+        let f = try Fixture()
+        f.library.trips.setTransferTiming(f.trip, intoDay: 2, to: .eveningBefore)
+        f.library.costs.setTrip(StoredTripCosts(transferTimingDefaultRaw: "eveningBefore"), for: f.trip.id)
+        var same = try #require(f.library.trips.value(id: f.trip.id))
+        same.name = "Glacier (phone)"
+        same.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
+        f.library.importMerging(ITERFileV2.library(trips: [same], places: [], folders: [], tombstones: [], exportedAt: same.updatedAt))
+        #expect(f.trip.name == "Glacier (phone)" && f.trip.transferTimingsRaw == "2:eveningBefore")
+        #expect(timings(f.trip) == [.morning, .eveningBefore, .eveningBefore])
+        var changed = try #require(f.library.trips.value(id: f.trip.id))
+        changed.transferTimings = [2: .eveningBefore]
+        changed.updatedAt = Date(timeIntervalSince1970: 1_900_000_100)
+        f.library.importMerging(ITERFileV2.library(trips: [changed], places: [], folders: [], tombstones: [], exportedAt: changed.updatedAt))
+        #expect(f.trip.transferTimingsRaw == "1:morning" && timings(f.trip) == [.morning, .morning, .eveningBefore])
+    }
+
+    /// The record and the trip's value read every day the same: day 0, every day of the trip and two days past its end, under an
+    /// Evening Before default and under none. Past the last day both read Morning Of; the value holds no default.
+    @Test(arguments: [nil, "eveningBefore"] as [String?])
+    func theRecordAndTheTripValueAgreeOnEveryDayAndTwoPastTheEnd(defaultRaw: String?) throws {
+        let f = try Fixture()
+        f.library.costs.setTrip(StoredTripCosts(transferTimingDefaultRaw: defaultRaw), for: f.trip.id)
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: defaultRaw == nil ? .eveningBefore : .morning)
+        let value = try #require(f.library.trips.value(id: f.trip.id))
+        let days = Array(0..<(f.trip.dayCount + 2))
+        #expect(days.map { f.trip.transferTiming(intoDay: $0) } == days.map { value.transferTiming(intoDay: $0) })
+        #expect(f.trip.transferTiming(intoDay: f.trip.dayCount) == .morning && f.trip.transferTiming(intoDay: f.trip.dayCount + 1) == .morning)
+        #expect(f.trip.transferTiming(intoDay: 2) == (defaultRaw == nil ? .morning : .eveningBefore), "a day without its own choice")
+    }
+
+    /// The Evening Before document a build without V6 is tested on (`Fixtures/documents/v6-shaped/trip-with-evening-before-default.iter`):
+    /// a V6 build keeps its default, stores the one day that differs from it as that day's own choice, and writes the trip back with the
+    /// document's per-day list and `costs`, key for key.
+    @Test func theEveningBeforeFixtureDocumentKeepsItsDefaultAndDaysThroughTheStore() throws {
+        let data = try Data(contentsOf: TestSupport.fixturesRoot.appending(path: "documents/v6-shaped/trip-with-evening-before-default.iter"))
+        let file = try ITERFileV2.decode(data)
+        let library = LibraryStore(container: try IterStoreSchema.makeInMemoryContainer())
+        library.importMerging(file)
+        let id = try #require(file.trips.first?.id)
+        let record = try #require(library.trips.trip(id: id))
+        #expect(record.transferTimingDefault == .eveningBefore && record.transferTimingsRaw == "2:morning")
+        #expect(timings(record) == [.morning, .eveningBefore, .morning, .eveningBefore, .eveningBefore])
+        let original = try #require((try TripFileFormTests.json(data)["trips"] as? [[String: Any]])?.first)
+        for form in [ITERFileV2.TripForm.shared, .complete] {
+            let back = try #require((try TripFileFormTests.json(try #require(library.exportV2(tripID: id, form: form)).encoded())["trips"]
+                as? [[String: Any]])?.first)
+            #expect(back["transferTimings"] as? [String: String] == original["transferTimings"] as? [String: String])
+            #expect(back["costs"] as? NSDictionary == original["costs"] as? NSDictionary)
+        }
+    }
+
+    /// Changing one day's transfer keeps an entry this build cannot read for ANOTHER day, byte for byte and after his entries; a merge
+    /// that changes one day keeps it too; changing that very day replaces it; a fragment with no day number stays.
+    @Test func aTransferChangeKeepsTheOtherDaysEntriesThisBuildCannotRead() throws {
+        let f = try Fixture()
+        f.trip.transferTimingsRaw = "1:teleport,x"
+        f.library.trips.setTransferTiming(f.trip, intoDay: 2, to: .eveningBefore)
+        #expect(f.trip.transferTimingsRaw == "2:eveningBefore,1:teleport,x")
+        var newer = try #require(f.library.trips.value(id: f.trip.id))
+        newer.transferTimings = [:]
+        newer.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
+        f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt))
+        #expect(f.trip.transferTimingsRaw == "1:teleport,x", "a merge that sets day 2 back to Morning Of keeps day 1's entry")
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .eveningBefore)
+        #expect(f.trip.transferTimingsRaw == "1:eveningBefore,x", "his own day 1 replaces the entry it could not read")
+    }
+
+    /// A transfer entry this build cannot read is kept by a merge that leaves the days' timings and by a library undo; a change he
+    /// makes writes his.
+    @Test func aTransferEntryThisBuildCannotReadIsKeptUntilATimingChanges() throws {
+        let f = try Fixture()
+        f.trip.transferTimingsRaw = "1:teleport,2:eveningBefore"
+        var newer = try #require(f.library.trips.value(id: f.trip.id))
+        newer.name = "Glacier (phone)"
+        newer.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
+        f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt))
+        #expect(f.trip.name == "Glacier (phone)" && f.trip.transferTimingsRaw == "1:teleport,2:eveningBefore")
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        f.library.undoManager = undo
+        act(undo) { f.library.trips.rename(f.trip, to: "Glacier, renamed") }
+        undo.undo()
+        #expect(f.trip.transferTimingsRaw == "1:teleport,2:eveningBefore")
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .eveningBefore)
+        #expect(f.trip.transferTimingsRaw == "1:eveningBefore,2:eveningBefore")
+    }
+
+    /// A day follows the trip's default unless its own choice differs from it; a stored choice outlives a change of the
+    /// default; a choice equal to the default is not stored.
+    @Test func aDayFollowsTheTripsTransferDefaultUnlessItsOwnChoiceDiffers() throws {
+        let f = try Fixture()
+        func timings() -> [TransferTiming] { (0..<3).map { f.trip.transferTiming(intoDay: $0) } }
+        func setDefault(_ timing: TransferTiming?) {
+            var costs = f.library.costs.trip(f.trip.id) ?? StoredTripCosts()
+            costs.transferTimingDefaultRaw = timing?.rawValue
+            f.library.costs.setTrip(costs, for: f.trip.id)
+        }
+        f.library.trips.setTransferTiming(f.trip, intoDay: 2, to: .eveningBefore)
+        #expect(f.trip.transferTimingsRaw == "2:eveningBefore")
+        setDefault(.eveningBefore)
+        #expect(timings() == [.morning, .eveningBefore, .eveningBefore])
+        setDefault(nil)
+        #expect(timings() == [.morning, .morning, .eveningBefore])
+        setDefault(.eveningBefore)
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .morning)
+        #expect(f.trip.transferTimingsRaw == "1:morning")
+        #expect(timings() == [.morning, .morning, .eveningBefore])
+        #expect(f.library.trips.value(id: f.trip.id).map { v in (0..<3).map { v.transferTiming(intoDay: $0) } } == timings())
+        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .eveningBefore)
+        #expect(f.trip.transferTimingsRaw == "")
+        #expect(timings() == [.morning, .eveningBefore, .eveningBefore])
+    }
+
     @Test func aTripValuesOwnCodingCarriesTheFields() throws {
         let f = try Fixture()
         f.write()

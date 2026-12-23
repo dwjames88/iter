@@ -91,11 +91,13 @@ import IterModel
             #expect(byID(snapshot.folders) == byID([Self.tripFolder, Self.placeFolder]))
             #expect(snapshot.trips.allSatisfy { $0.costs == StoredTripCosts() && $0.stops.allSatisfy { $0.costs == StoredStopCosts() } })
             // No day setting is written by the migration: nil, which reads as the defaults (8:00 AM, 8 h, no latest arrival, Morning
-            // Of), never 480 stored in their place.
+            // Of), never 480 stored in their place. The transfers read as before.
             let canyon = try #require(snapshot.trips.first { $0.id == Self.canyon.id })
             let costs = try #require(canyon.costs)
             #expect(costs.dayStartMinutes == nil && costs.drivingLimitMinutes == nil && costs.latestArrivalMinutes == nil
                     && costs.transferTimingDefaultRaw == nil && costs.dayStartOverrides.isEmpty)
+            #expect(canyon.transferTimingDefault == .morning)
+            #expect((0..<3).map { canyon.transferTiming(intoDay: $0) } == [.morning, .morning, .eveningBefore])
             #expect(library.costs.vehicles().isEmpty)
             let records = try library.context.fetch(FetchDescriptor<TripRecord>())
             #expect(records.allSatisfy { $0.dayStartOverridesRaw == "" && !$0.avoidTolls && !$0.avoidHighways && $0.fuelReservePercent == nil })

@@ -59,9 +59,10 @@ extension TripRecord {
     /// The stops of one day, in order.
     public func orderedStops(onDay day: Int) -> [StopRecord] { orderedStops.filter { $0.dayIndex == day } }
 
-    /// The timing of the transfer into `day`: morning when absent, and always morning for the first day.
+    /// The timing of the transfer into `day`: the day's own choice, else the trip's default; Morning Of for the first day and for a day
+    /// at or past the trip's day count, which the trip's value (holding no default) also reads as Morning Of.
     public func transferTiming(intoDay day: Int) -> TransferTiming {
-        day > 0 ? (transferTimings[day] ?? .morning) : .morning
+        day > 0 && day < dayCount ? (transferTimings[day] ?? transferTimingDefault) : .morning
     }
 }
 

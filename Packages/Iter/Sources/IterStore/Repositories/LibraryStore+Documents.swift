@@ -188,8 +188,11 @@ extension LibraryStore {
             context.insert(record)
             touchNew(trip: trip.id)
         }
-        record.apply(trip)
-        if let localTrip, trip.costs != nil, !withheld.isEmpty { record.costs = record.costs.keeping(withheld, from: localTrip) }
+        // A column the file withholds keeps this device's value, before the trip is written, so its days' transfer timings are read
+        // against the default it ends with.
+        var arriving = trip
+        if let localTrip, let costs = trip.costs, !withheld.isEmpty { arriving.costs = costs.keeping(withheld, from: localTrip) }
+        record.apply(arriving)
         record.folder = trip.folderID.flatMap { folderRecord(id: $0) }
         var existingStops = Dictionary((record.stops ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var perDay: [Int: Int] = [:]

@@ -30,22 +30,28 @@ enum RecordJSON {
 }
 
 /// The old rules for reading the stored transfer timings ("1:eveningBefore,3:eveningBefore"): entries that do not parse,
-/// are for day 0 or past the last day, or are `morning` are ignored.
+/// are for day 0 or past the last day, or are the trip's default (`morning` unless the trip has another) are ignored.
 public enum TransferTimingsCodec {
-    public static func parse(_ raw: String, dayCount: Int) -> [Int: TransferTiming] {
+    public static func parse(_ raw: String, dayCount: Int, default fallback: TransferTiming = .morning) -> [Int: TransferTiming] {
         var out: [Int: TransferTiming] = [:]
         for entry in raw.split(separator: ",") {
             let parts = entry.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let day = Int(parts[0]), day > 0, day < dayCount,
-                  let timing = TransferTiming(rawValue: String(parts[1])), timing != .morning else { continue }
+                  let timing = TransferTiming(rawValue: String(parts[1])), timing != fallback else { continue }
             out[day] = timing
         }
         return out
     }
 
-    /// Only non-morning entries for days after the first, sorted by day.
-    public static func encode(_ timings: [Int: TransferTiming]) -> String {
-        timings.filter { $0.key > 0 && $0.value != .morning }
+    /// An entry this build cannot read: not a whole-number day and a timing it knows.
+    static func isUnreadable(_ entry: Substring) -> Bool {
+        let parts = entry.split(separator: ":", maxSplits: 1)
+        return parts.count != 2 || Int(parts[0]) == nil || TransferTiming(rawValue: String(parts[1])) == nil
+    }
+
+    /// Only entries for days after the first that differ from the default, sorted by day.
+    public static func encode(_ timings: [Int: TransferTiming], default fallback: TransferTiming = .morning) -> String {
+        timings.filter { $0.key > 0 && $0.value != fallback }
             .sorted { $0.key < $1.key }
             .map { "\($0.key):\($0.value.rawValue)" }
             .joined(separator: ",")
@@ -273,8 +279,36 @@ extension TripRecord {
     }
 
     public var transferTimings: [Int: TransferTiming] {
-        get { TransferTimingsCodec.parse(transferTimingsRaw, dayCount: dayCount) }
-        set { transferTimingsRaw = TransferTimingsCodec.encode(newValue) }
+        get { TransferTimingsCodec.parse(transferTimingsRaw, dayCount: dayCount, default: transferTimingDefault) }
+        set {
+            let value = newValue.filter { $0.key > 0 && $0.key < dayCount && $0.value != transferTimingDefault }
+            let stored = transferTimingsRaw
+            let before = TransferTimingsCodec.parse(stored, dayCount: dayCount, default: transferTimingDefault)
+            transferTimingsRaw = RawColumn.kept(value, over: stored, reading: { _ in before }) {
+                RawColumn.carrying(TransferTimingsCodec.encode($0, default: transferTimingDefault), over: stored,
+                                   unreadable: TransferTimingsCodec.isUnreadable, changed: RawColumn.changedDays(before, $0))
+            }
+        }
+    }
+
+    /// Every arriving day whose timing is not Morning Of, whatever the default: the list the trip's value and its file carry.
+    var transferTimingsAgainstMorning: [Int: TransferTiming] {
+        var out: [Int: TransferTiming] = [:]
+        for day in 1..<max(dayCount, 1) where transferTiming(intoDay: day) != .morning { out[day] = transferTiming(intoDay: day) }
+        return out
+    }
+
+    /// Takes a list that gives every arriving day's timing against Morning Of (a day not listed is Morning Of) and keeps, for each
+    /// day, only a choice that differs from this trip's default.
+    func setTransferTimings(againstMorning timings: [Int: TransferTiming]) {
+        var choices: [Int: TransferTiming] = [:]
+        for day in 1..<max(dayCount, 1) where (timings[day] ?? .morning) != transferTimingDefault { choices[day] = timings[day] ?? .morning }
+        transferTimings = choices
+    }
+
+    /// As `Trip.transferTimingDefault`.
+    public var transferTimingDefault: TransferTiming {
+        transferTimingDefaultRaw.flatMap(TransferTiming.init(rawValue:)) ?? .morning
     }
 
     /// Day starts for days past the last are not kept, as transfer timings are not.
@@ -324,7 +358,7 @@ extension TripRecord {
     /// The value form: stops in order, a stop whose place is nil dropped.
     public func value() -> Trip {
         Trip(id: id, name: name, startDay: startDay, dayCount: dayCount, stops: orderedStops.compactMap { $0.value() },
-             notes: notes, transferTimings: transferTimings, folderID: folder?.id, sortOrder: sortOrder,
+             notes: notes, transferTimings: transferTimingsAgainstMorning, folderID: folder?.id, sortOrder: sortOrder,
              isPinned: isPinned, pinnedAt: pinnedAt, createdAt: createdAt, updatedAt: updatedAt,
              startPlaceID: startPlaceID, timeZonePolicy: TimeZonePolicy(rawValue: timeZonePolicyRaw) ?? .spot, costs: costs)
     }
@@ -342,11 +376,12 @@ extension TripRecord {
         sortOrder = trip.sortOrder
         isPinned = trip.isPinned
         pinnedAt = trip.pinnedAt
-        transferTimingsRaw = TransferTimingsCodec.encode(trip.transferTimings.filter { $0.key < trip.dayCount })
         startPlaceID = trip.startPlaceID
         timeZonePolicyRaw = RawColumn.kept(trip.timeZonePolicy, over: timeZonePolicyRaw,
                                            reading: { TimeZonePolicy(rawValue: $0) ?? .spot }) { $0.rawValue }
         if let costs = trip.costs { self.costs = costs }
+        // Against the default the trip now has: the file's when its costs were read, else this device's.
+        setTransferTimings(againstMorning: trip.transferTimings)
     }
 }
 

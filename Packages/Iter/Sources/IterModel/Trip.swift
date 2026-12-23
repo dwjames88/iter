@@ -88,7 +88,8 @@ public struct Trip: Codable, Hashable, Sendable, Identifiable {
     /// Ordered within each day; the array order across days is day-major.
     public var stops: [Stop]
     public var notes: String
-    /// Timing of the transfer into each arriving day (a day after the first). Only non-morning entries need be stored.
+    /// Timing of the transfer into each arriving day (a day after the first). Only non-morning entries need be stored: a day
+    /// not listed is Morning Of, whatever the trip's default, so the list alone gives every day's timing.
     public var transferTimings: [Int: TransferTiming]
 
     // Library metadata
@@ -160,6 +161,13 @@ public struct Trip: Codable, Hashable, Sendable, Identifiable {
     /// The timing of the transfer into `day`: morning when absent, and always morning for the first day.
     public func transferTiming(intoDay day: Int) -> TransferTiming {
         day > 0 ? (transferTimings[day] ?? .morning) : .morning
+    }
+
+    /// The trip-wide default for the drive into a new area, as the costs carry it: Morning Of unless he chose otherwise, or the
+    /// stored value is one this build does not know. The library keeps each day's own choice against it; `transferTimings` does
+    /// not depend on it.
+    public var transferTimingDefault: TransferTiming {
+        costs?.transferTimingDefaultRaw.flatMap(TransferTiming.init(rawValue:)) ?? .morning
     }
 
     public func stops(onDay index: Int) -> [Stop] { stops.filter { $0.dayIndex == index } }

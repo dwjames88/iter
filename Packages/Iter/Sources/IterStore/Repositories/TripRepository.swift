@@ -160,13 +160,14 @@ public struct TripRepository {
         }
     }
 
-    /// Chooses when the transfer into `day` (a day after the first) happens. Morning is the default.
+    /// Chooses when the transfer into `day` (a day after the first) happens. A choice equal to the trip's default (Morning Of
+    /// unless he chose otherwise) is not stored for the day; one that differs is.
     public func setTransferTiming(_ trip: TripRecord, intoDay day: Int, to timing: TransferTiming) {
         guard day > 0, day < trip.dayCount, trip.transferTiming(intoDay: day) != timing else { return }
         store.perform(.setTransferTiming) {
             store.touch(trip)
             var timings = trip.transferTimings
-            timings[day] = timing == .morning ? nil : timing
+            timings[day] = timing == trip.transferTimingDefault ? nil : timing
             trip.transferTimings = timings
             trip.updatedAt = store.clock()
         }
