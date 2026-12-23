@@ -98,7 +98,10 @@ public struct TripView: View {
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
-            if let day = dayHeader { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
+            if let day = dayHeader {
+                // With a cost model the Day pane replaces the title (DESIGN 2.5); with none the title stays until the schedule-only pane (item 2b).
+                if costs != nil { dayBlock(day) } else { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
+            }
             timeline(items)
         }
     }
@@ -118,10 +121,16 @@ public struct TripView: View {
     static let costsBarID = "trip.costsBar"
 
     /// The Day pane of day `day` (0-based): the schedule's facts with the model's costs, or, with no cost model, the schedule's half alone.
-    static func dayPane(day: Int, build: BuildModel, costs: TripCostsModel?, deviceZone: TimeZone, today: LocalDay, locale: Locale) -> DayPane? { nil }
+    static func dayPane(day: Int, build: BuildModel, costs: TripCostsModel?, deviceZone: TimeZone, today: LocalDay, locale: Locale) -> DayPane? {
+        guard let schedule = build.dayFacts.first(where: { $0.dayIndex == day }), let costs, costs.days.indices.contains(day) else { return nil }
+        return DayPane(schedule, costs.days[day], deviceZone: deviceZone, today: today)
+    }
 
-    /// "Moon 4%", under a light bar: only on a day that has one.
-    static func moonCaption(_ d: BuildDayHeader, hasPhotoStop: Bool, locale: Locale) -> String? { nil }
+    /// "Moon 4%", under a light bar: only on a day that has one (DESIGN 2.5, Light bar; it was a pair of the day title).
+    static func moonCaption(_ d: BuildDayHeader, hasPhotoStop: Bool, locale: Locale) -> String? {
+        guard hasPhotoStop, let moon = d.moonIllumination else { return nil }
+        return String(localized: "Moon \(NumberText.percent(moon, locale: locale))", locale: locale, comment: "The day's Moon under the light bar, e.g. Moon 4%")
+    }
 
     /// The Costs bar (DESIGN 2.5): Fuel, Lodging and Total, the gas price line and Your price, the Summary row. Every figure is the model's; a price typed here
     /// is written through the model, so every figure on the screen changes in the same frame.
@@ -257,6 +266,23 @@ public struct TripView: View {
         model.rows.lazy.compactMap { row -> BuildDayHeader? in
             if row.day == model.selectedDay, case .dayHeader(let h) = row.kind { h } else { nil }
         }.first
+    }
+
+    /// The day's block with a cost model: the Day pane in place of the title, then, on a day with a Photo stop, the light bar with the day's Moon under its labels,
+    /// trailing. A day with no Photo stop has neither (DESIGN 2.5).
+    @ViewBuilder private func dayBlock(_ d: BuildDayHeader) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let pane = Self.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale) {
+                pane.environment(\.iterProbePrefix, "day.").iterProbe("trip.dayPane")
+            }
+            if TripTimeline.hasPhotoStop(day: d.index, rows: model.rows) {
+                lightBar(d)
+                if let moon = Self.moonCaption(d, hasPhotoStop: true, locale: locale) {
+                    Text(moon).font(IterFont.caption).foregroundStyle(IterText.secondary).iterProbe("day.moonCaption")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
     }
 
     private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
