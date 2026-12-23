@@ -17,14 +17,27 @@ public struct TripView: View {
     let tripID: UUID
     var detent: PanelDetent = .large
 
+    /// Where Summary and the vehicle chooser are pushed from the Costs bar and the header's Days pair: the host gives them when the move exists. With none the
+    /// Days pair is a plain pair, and the bar's two ways in do nothing (the host places them with its navigator moves).
+    var onOpenSummary: (() -> Void)?
+    var onChooseVehicle: (() -> Void)?
+
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
     @State private var openLeave: String?
+    @FocusState private var priceFocused: Bool
+    @State private var addPrice = AddPriceSequence()
 
     public init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large) {
         self.models = models
         self.tripID = tripID
         self.detent = detent
+    }
+
+    init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large, onOpenSummary: (() -> Void)?, onChooseVehicle: (() -> Void)?) {
+        self.init(models: models, tripID: tripID, detent: detent)
+        self.onOpenSummary = onOpenSummary
+        self.onChooseVehicle = onChooseVehicle
     }
 
     /// The trip with the arithmetic of one Leave row open, as a tap on the row leaves it (the iPhone's disclosure under the row).
@@ -34,21 +47,37 @@ public struct TripView: View {
     }
 
     private var model: BuildModel { models.buildModel(for: tripID) }
+    /// The trip's cost model, made by the window with the container's one store; nil with no store (a live container), which draws nothing of cost.
+    private var costs: TripCostsModel? { models.costsModel(for: tripID) }
     private var today: LocalDay { models.library.today }
 
     public var body: some View {
         if detent != .small {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    PanelStateNotes(models: models, showsSample: false)
-                    if let header = model.header { content(header) } else { notFound }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        PanelStateNotes(models: models, showsSample: false)
+                        if let header = model.header { content(header) } else { notFound }
+                    }
+                    .padding(.horizontal, PanelMetrics.margin)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, PanelMetrics.margin)
-                .padding(.bottom, 24)
+                .scrollBounceBehavior(.basedOnSize)
+                .onAppear {
+                    model.open()
+                    models.showsCosts(for: tripID)
+                    addPrice.scrollTo = { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                    addPrice.focus = { priceFocused = true }
+                }
+                .onDisappear {
+                    model.close()
+                    models.hidesCosts(for: tripID)
+                }
+                // A caller outside the trip screen asks for Add Price (the place card's, a Go module's): the same sequence the drive's own button runs.
+                .onChange(of: models.navigator.addPriceRequest) {
+                    if models.navigator.addPriceTrip == tripID { addPrice.request() }
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .onAppear { model.open() }
-            .onDisappear { model.close() }
         }
     }
 
@@ -56,7 +85,8 @@ public struct TripView: View {
 
     @ViewBuilder private func content(_ header: BuildHeader) -> some View {
         headerView(header, isLoadingDrives: model.rows.contains(where: TripTimeline.isLoadingDrive))
-        readiness(header)
+        if let costs, let bar = costs.bar { costsBar(bar, costs) }
+        readiness(header).iterProbe("trip.readiness")
         if model.stops.isEmpty {
             ContentUnavailableView {
                 Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
@@ -92,6 +122,15 @@ public struct TripView: View {
 
     /// "Moon 4%", under a light bar: only on a day that has one.
     static func moonCaption(_ d: BuildDayHeader, hasPhotoStop: Bool, locale: Locale) -> String? { nil }
+
+    /// The Costs bar (DESIGN 2.5): Fuel, Lodging and Total, the gas price line and Your price, the Summary row. Every figure is the model's; a price typed here
+    /// is written through the model, so every figure on the screen changes in the same frame.
+    private func costsBar(_ bar: CostsBarValues, _ costs: TripCostsModel) -> some View {
+        CostsBar(bar, priceFocus: $priceFocused, onOpenSummary: { onOpenSummary?() }, onChooseVehicle: { onChooseVehicle?() },
+                 onCommitPrice: costs.setYourPrice, onUseAverages: costs.clearYourPrice, onUseLastPrice: costs.useLastPrice)
+            .id(Self.costsBarID)
+            .iterProbe(Self.costsBarID)
+    }
 
     // MARK: Header
 
@@ -385,7 +424,15 @@ public struct TripView: View {
         self.focus = focus
     }
 
-    func request() {}
+    /// The bar scrolls into view now; the field takes focus on the next turn of the main actor, once however many requests came before it.
+    func request() {
+        pending?.cancel()
+        scrollTo(TripView.costsBarID)
+        pending = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, let self else { return }
+            self.focus()
+        }
+    }
 
     func settle() async { await pending?.value }
 }
