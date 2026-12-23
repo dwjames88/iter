@@ -12,11 +12,10 @@ import IterModel
 ///    with `openFailed`, no backup and no manifest are written, and the file stays as it was. Then back up (raw files, then every
 ///    trip as `.iter` v1 from a scratch copy). Any failure removes the partial backup and throws `StoreOpenError.backupFailed`; the
 ///    real store is not opened and not touched.
-/// 5. Open the real store with the full plan. If that throws for a store from the old app (V1 to V4), open an EMPTY current
-///    store under a new name, import the backup's `.iter` files into it, write the manifest and report it, so the app can show a
-///    one-time notice. A store at V5 or later is never recovered so: the open stops with `openFailed`, no manifest is written, and
-///    the file stays as it was for the build that wrote it. The original file is never deleted, moved or
-///    overwritten.
+/// 5. Open the real store with the full plan. If that throws, the open stops with `openFailed`, whatever the version: no store is
+///    rebuilt or replaced, no manifest is written, and the backup (the store's files from before the upgrade began) is kept. A store
+///    from the old app that got through the first of its two stages stays at that stage; the next open carries on from there. The
+///    original file is never deleted, moved or replaced.
 /// 6. Every successful open runs `flattenFolders`.
 public struct StoreOpener: Sendable {
     public var storeURL: URL
@@ -89,18 +88,13 @@ public struct StoreOpener: Sendable {
         if found < .v5 { try rehearse(storeURL) }
         let backupFolder = try backUp(storeURL, found: found)
 
-        // 5. Open the real store with the full plan; fall back to a recovered store only for the old app's.
+        // 5. Open the real store with the full plan; if that fails, stop.
         do {
             let container = try containers.openCurrent(storeURL)
             flatten(container)
             return StoreOpenOutcome(container: container, activeURL: storeURL, backupFolder: backupFolder, recovered: nil)
-        } catch let openError {
-            // Recovery is only for the old app's store. A staged open can move the file on before it fails, so the file is read
-            // again: at V5 or later, or unreadable, it stops as a store of the rebuild's does.
-            let now: StoreSchemaVersion
-            do { now = try detect(storeURL) } catch { throw StoreOpenError.openFailed(openError) }
-            guard found < .v5, now < .v5 else { throw StoreOpenError.openFailed(openError) }
-            return try recover(from: backupFolder, openError: openError)
+        } catch {
+            throw StoreOpenError.openFailed(error)
         }
     }
 
@@ -144,6 +138,7 @@ public struct StoreOpener: Sendable {
 
     // MARK: - Recovery
 
+    /// Not reached: a failed open stops (step 5). Kept in case rebuilding from the backup is wanted back.
     private func recover(from backupFolder: URL, openError: any Error) throws -> StoreOpenOutcome {
         let fm = FileManager.default
         let now = clock()

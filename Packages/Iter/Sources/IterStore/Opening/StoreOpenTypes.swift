@@ -1,8 +1,8 @@
 import Foundation
 import SwiftData
 
-/// Why the store could not be opened. In every case the original store files are untouched (for `openFailed` after a
-/// backup, the recovery path ran or failed; the original is still never deleted, moved or overwritten).
+/// Why the store could not be opened. Nothing is rebuilt or replaced, and the original is never deleted, moved or replaced. Before
+/// the real open (`backupFailed`, `schemaDetectionFailed`, `unrecognizedSchema`, a failed rehearsal) its files are as they were.
 public enum StoreOpenError: Error {
     /// The backup before the first V5 open failed. Nothing was opened and the store was not touched.
     case backupFailed(any Error)
@@ -10,10 +10,10 @@ public enum StoreOpenError: Error {
     case schemaDetectionFailed(any Error)
     /// The store's schema matches no known version (for example it was written by a newer build). Not touched.
     case unrecognizedSchema
-    /// The store could not be opened and there is no backup to recover from (it was already at V5, or the recovered
-    /// store named by the manifest failed to open).
+    /// The rehearsal or the real open failed, whatever the version: the open stops and writes no manifest, and any backup made is
+    /// kept. An old-format store may have finished the first of its two stages.
     case openFailed(any Error)
-    /// The V5 open failed, and so did building the recovered store from the backup.
+    /// Not thrown: no path rebuilds a store from its backup.
     case recoveryFailed(open: any Error, recovery: any Error)
 }
 

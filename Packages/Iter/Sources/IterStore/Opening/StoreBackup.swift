@@ -48,8 +48,8 @@ struct StoreBackup {
         // Cleanup uses FileManager directly: it must work even when the injected operations are the thing failing.
         let fm = FileManager.default
         let prefix = Self.prefix(for: foundVersion)
-        // A store of the rebuild's whose open failed is backed up again on the next launch only if its bytes changed since.
-        if foundVersion >= .v5, let unchanged = Self.unchangedBackup(of: storeURL, in: backupsDirectory, prefix: prefix) { return unchanged }
+        // A store whose open failed is backed up again on the next launch only if its bytes changed since.
+        if let unchanged = Self.unchangedBackup(of: storeURL, in: backupsDirectory, prefix: prefix) { return unchanged }
         var folder = backupsDirectory.appending(path: Self.folderName(for: now, prefix: prefix), directoryHint: .isDirectory)
         var scratch: URL?
         do {
