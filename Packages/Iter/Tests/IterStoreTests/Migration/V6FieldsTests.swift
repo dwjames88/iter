@@ -235,7 +235,7 @@ import IterModel
         var newer = try #require(f.library.trips.value(id: f.trip.id))
         newer.name = "Glacier (phone)"
         newer.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
-        f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt))
+        act(undo) { f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt)) }
         #expect(f.trip.name == "Glacier (phone)" && f.trip.dayStartOverridesRaw == "0:420,1:9999", "a merge that leaves them")
         costs = try #require(f.library.costs.trip(f.trip.id))
         costs.dayStartOverrides = [0: 480]
@@ -590,7 +590,7 @@ import IterModel
         act(undo) { f.library.trips.rename(f.trip, to: "Glacier, renamed") }
         undo.undo()
         #expect(f.trip.transferTimingsRaw == "1:teleport,2:eveningBefore")
-        f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .eveningBefore)
+        act(undo) { f.library.trips.setTransferTiming(f.trip, intoDay: 1, to: .eveningBefore) }
         #expect(f.trip.transferTimingsRaw == "1:eveningBefore,2:eveningBefore")
     }
 
