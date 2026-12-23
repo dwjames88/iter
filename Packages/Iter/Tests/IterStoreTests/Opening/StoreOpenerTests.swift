@@ -373,8 +373,14 @@ import IterModel
     @Test func recoveryFailingLeavesNoRecoveredStoreBehind() throws {
         let h = try harness("v4-realistic")
         defer { h.cleanup() }
-        // Both the original and the recovered open fail.
-        let allFail = StoreContainerFactory(openCurrent: { _ in throw InjectedFailure(label: "any open") },
+        // Both the original and the recovered open fail; the copy opened first in the scratch folder does not.
+        let scratch = h.scratch.standardizedFileURL.path
+        let allFail = StoreContainerFactory(openCurrent: { url in
+                                                guard url.standardizedFileURL.path.hasPrefix(scratch) else {
+                                                    throw InjectedFailure(label: "any open")
+                                                }
+                                                return try StoreContainerFactory.live.openCurrent(url)
+                                            },
                                             openLegacyV4: StoreContainerFactory.live.openLegacyV4)
         do { _ = try opener(h, containers: allFail).open(); Issue.record("should throw") } catch StoreOpenError.recoveryFailed {} catch { Issue.record("wrong error \(error)") }
         #expect(try TestSupport.storeHashes(dir: h.dir) == h.originalHashes)

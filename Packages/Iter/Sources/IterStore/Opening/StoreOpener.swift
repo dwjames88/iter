@@ -8,8 +8,10 @@ import IterModel
 ///    detected as the store is, and backed up first if it is older than the current version.
 /// 2. No store file: a fresh store at the current version, no backup.
 /// 3. The store's schema is read from its metadata WITHOUT opening it with SwiftData. Already current: open, no backup.
-/// 4. Older: back up first (raw files, then every trip as `.iter` v1 from a scratch copy). Any failure removes the
-///    partial backup and throws `StoreOpenError.backupFailed`; the real store is not opened and not touched.
+/// 4. Older: a store from the old app (V1 to V4) is first opened with the full plan on a scratch copy; if that fails the open stops
+///    with `openFailed`, no backup and no manifest are written, and the file stays as it was. Then back up (raw files, then every
+///    trip as `.iter` v1 from a scratch copy). Any failure removes the partial backup and throws `StoreOpenError.backupFailed`; the
+///    real store is not opened and not touched.
 /// 5. Open the real store with the full plan. If that throws for a store from the old app (V1 to V4), open an EMPTY current
 ///    store under a new name, import the backup's `.iter` files into it, write the manifest and report it, so the app can show a
 ///    one-time notice. A store at V5 or later is never recovered so: the open stops with `openFailed`, no manifest is written, and
@@ -83,7 +85,8 @@ public struct StoreOpener: Sendable {
             return StoreOpenOutcome(container: container, activeURL: storeURL, backupFolder: nil, recovered: nil)
         }
 
-        // 4. Older: back up before anything opens it.
+        // 4. Older: the old app's store is opened on a copy first, then backed up before anything opens it.
+        if found < .v5 { try rehearse(storeURL) }
         let backupFolder = try backUp(storeURL, found: found)
 
         // 5. Open the real store with the full plan; fall back to a recovered store only for the old app's.
@@ -106,6 +109,24 @@ public struct StoreOpener: Sendable {
         do { found = try StoreSchemaDetector.detectOnCopy(storeURL: url, scratchDirectory: scratchDirectory) } catch { throw StoreOpenError.schemaDetectionFailed(error) }
         guard let found else { throw StoreOpenError.unrecognizedSchema }
         return found
+    }
+
+    /// Opens a copy of the store with the full plan in the scratch folder, and removes the copy on every path. A failure is
+    /// `openFailed`: the store itself was never opened.
+    private func rehearse(_ url: URL) throws {
+        let fm = FileManager.default
+        let copy = scratchDirectory.appending(path: "iter-backup-scratch-rehearsal-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? fm.removeItem(at: copy) }
+        do {
+            try fm.createDirectory(at: copy, withIntermediateDirectories: true)
+            for name in StoreBackup.storeItemNames(for: url) {
+                let source = url.deletingLastPathComponent().appending(path: name)
+                if fm.fileExists(atPath: source.path) { try fm.copyItem(at: source, to: copy.appending(path: name)) }
+            }
+            try autoreleasepool { _ = try containers.openCurrent(copy.appending(path: url.lastPathComponent)) }
+        } catch {
+            throw StoreOpenError.openFailed(error)
+        }
     }
 
     private func backUp(_ url: URL, found: StoreSchemaVersion) throws -> URL {
