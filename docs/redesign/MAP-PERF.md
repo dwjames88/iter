@@ -1047,6 +1047,47 @@ Tree: `redesign-camera3` merged with `rebuild` 91dd5d57; code head f43405e4. Log
 Not proved: the simulator and hosted suites on this tip (the integration candidate does that); a shot for R5-S5; Mac shots (the screen is locked); a baseline run of the
 clusterer's limits on a clean `rebuild` under load.
 
+## Camera follow-up 4, hand-in A (23 December): the map behind a stop's card
+
+Worker Z, branch `redesign-camera4` from `rebuild` db3c3a5f. The lead's item: with a stop's card open, the map strip above a sheet at the large detent
+shows the map at continental scale. Evidence opened: `Iter-wt-f1/build/j2/trip-stop3.png` (Canyon Country, `-IterPanel trip -IterOpenStop 3`),
+`Iter-wt-c1/build/rig3/set/key-stop-montana-light.png` (Libby's card) and `key-trip-montana-light.png` (the Montana trip, no card), with `trip-day2.png`.
+
+### What the pictures show, and whether they are one cause
+
+- **Not one cause.** The two stop-card pictures show MapKit's own default camera: in `trip-stop3.png` "Arctic Circle" runs along the top edge, and the default
+  camera of a 402 x 874 map (measured in `CameraStopCardHostTests`: 2,636 km across, centre 37.7 N, 100.6 W) puts the Arctic Circle there; `key-stop-montana`
+  shows the Canadian arctic coast, the same view. **No framing ran, or its zoom was lost.** The trip pictures (`key-trip-montana-light.png`, `trip-day2.png`)
+  show a regional map and are right.
+- **The Montana trip picture is not a defect, and its trip is not "tiny".** The sheet in it, and in every picture above, is at the **large** detent (its top edge is
+  62 pt from the top of a 874 pt screen); `-IterPanel trip` opens at medium, so the rig passed a large detent. At large the framing area is "the last medium one"
+  (`PhoneShell2.swift` `SheetResting.insets`: `currentTop: mediumTop ?? screenHeight / 2`, DESIGN 3.7), that is y 75 to 421 on the phone (measured: framing area
+  (16, 75, 314 x 346)), and the sheet covers it. The strip above a large sheet (y 0 to 62) lies **wholly above the framing area**, so it shows the map north of the
+  framed content at every large-sheet picture: Calgary above Montana is where a regional fit leaves it (about 1.6 km a point there, the trip 430 km across). No
+  trip is ever visible in such a strip. That is the design, not a bug; whether it is what the owner wants to see is a question for the lead.
+
+### The defect: a stop chosen in the panel in the turn its trip opens
+
+- **Where:** `MapSession.select(_:from:)` (`MapSession.swift:100-107`) runs rule 3 for a row chosen in the panel; `MapSession.reveal` (`MapSession+Camera.swift:146-163`)
+  does not ask whether a framing that already shows the pin is held or on its way. `framingAreaChanged` (`MapSession.swift:209-215`) does ask (`framingIsComing`), so
+  rule 5 respects a fit on its way and rule 3 does not.
+- **What the shell does:** `Shell2Map.keepLayersCurrent` calls `session.tripOpened()` (a fit of the trip, rule 6) as the trip's layers arrive, and
+  `Shell2Map.keepStopSelected` calls `session.select(stop, from: .panel)` for the stop the panel has open. `-IterOpenStop n` calls the very method a tap on the
+  stop's row calls (`PanelModels.selectStop`, then `navigator.showStop`; read at `redesign-hosts-2` 3f33c1a4, `Shell2.swift:53-54`), so the launch switch makes no
+  special camera move: the defect is in what the two calls do together. A tap made on a trip that has already framed (the map has settled on the fit) is not affected.
+- **Two orders, both wrong, measured by driving the session as the shell does (`CameraStopCardHostTests`, `MapSessionStopCardTests`; db3c3a5f):**
+  1. *The map is not ready yet* (no size or insets: the launch). The pin's `reveal` has no projection and issues `.setCenter` (rowChosen), held beside the trip's held
+     fit. They are released together, `[tripOpened fit, rowChosen centre]`, and the host runs the two back to back: the trip is framed and then centred on the stop, so the
+     trip is off its framing (`framed` becomes nil: the last command is not a fit) and, with animation, the centre is the second animated change of the camera and takes
+     the fit's place, which leaves MapKit's zoom. **That is the likely cause of the continental picture; it is not shown on the Mac:** in an unshown Mac window both
+     animated cases reach the fit's zoom (224 km across; the animation does not run), and the simulator is not in this turn's order. The simulator shot with
+     `-IterMapCameraTrace YES` is the confirmation (not run: the lead's order).
+  2. *The map is ready but has not moved yet.* The trip's fit is issued (`command`), the host has not run it, and the camera is still the default one. `reveal` sees a
+     map 2,600 km across (over `farSpanMeters`, 200 km) and replaces the fit with `CameraFit(pictures: [stop], minimumSpanMeters: 20_000)`. Measured: the map ends **34 km
+     across around the third stop, for a trip 272 km across**, with `last: rowChosen` and one command run (the trip's fit never ran).
+- **The fix is in the session (my files):** `reveal` returns without a command when a fit that holds the pin is held or on its way (`framingIsComing`), as rule 5 does.
+  The fit shows the pin; the selection is drawn selected either way.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
