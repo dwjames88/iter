@@ -80,6 +80,12 @@ public struct PanelRoot: View {
             bar(title: models.barTitle(for: .stop(trip: trip, stop: stop), detent: titleDetent), trailing: { share }) {
                 Self.placeCard(for: screen, models: models, detent: detent).onAppear { models.openStop(trip: trip, stop: stop) }
             }
+        case .garage:
+            bar(title: models.levelTitle(for: .garage), trailing: { EmptyView() }) { GarageLevel(models: models) }
+        case .tripVehicle(let id):
+            bar(title: models.levelTitle(for: .tripVehicle(id)), trailing: { EmptyView() }) { TripVehicleLevel(models: models, tripID: id) }
+        case .tripSummary(let id):
+            bar(title: models.levelTitle(for: .tripSummary(id)), trailing: { EmptyView() }) { TripSummaryLevel(models: models, tripID: id) }
         case .trip(let id):
             // In the inspector the window's toolbar has Share (frame 10), so the bar keeps the trip's More menu alone.
             bar(title: models.barTitle(for: .trip(id), detent: titleDetent), trailing: { if !closesTrip { share }; tripMenu }) {
@@ -153,6 +159,10 @@ public enum PanelScreen: Equatable, Sendable {
     case place(UUID)
     case stop(trip: UUID, stop: UUID)
     case trip(UUID)
+    /// The road-trip levels (each needs the container's costs store): Settings' Garage alone, and the open trip's vehicle chooser and Summary.
+    case garage
+    case tripVehicle(UUID)
+    case tripSummary(UUID)
 
     public init(root: IterFeatures.PanelRoot, top: PanelRoute?) {
         switch top {
@@ -164,6 +174,9 @@ public enum PanelScreen: Equatable, Sendable {
         case .stop(let trip, let stop)?: self = .stop(trip: trip, stop: stop)
         case .trip(let id)?: self = .trip(id)
         case .allTrips?, .savedPlaces?: self = .seeAll
+        case .garage?: self = .garage
+        case .tripVehicle(let id)?: self = .tripVehicle(id)
+        case .tripSummary(let id)?: self = .tripSummary(id)
         }
     }
 }
@@ -180,6 +193,75 @@ extension PanelScreen {
         case .trip: closesTrip ? .close : (canGoBack ? .back : .none)
         case .home, .goTray: .none
         case .homeOverGo, .suggestions, .results, .seeAll, .place, .stop: canGoBack ? .back : .none
+        // The road-trip levels are pushed over the trip, whose own bar shows Close: they never do (Back returns to the trip or the stop under them).
+        case .garage, .tripVehicle, .tripSummary: canGoBack ? .back : .none
+        }
+    }
+}
+
+// MARK: The road-trip levels (each is drawn only with the container's costs store: without one the navigator never pushes it)
+
+/// Settings' Garage as a level, for the render switch `-IterPanel garage`. Add and Edit open the vehicle sheet, by item (`PanelSheet.vehicle`).
+struct GarageLevel: View {
+    let models: PanelModels
+
+    var body: some View {
+        if let garage = models.garageModel() {
+            GarageView(model: garage, onAdd: { models.navigator.openVehicleSheet(editing: nil) },
+                       onEdit: { models.navigator.openVehicleSheet(editing: $0) })
+        }
+    }
+}
+
+/// The trip's vehicle chooser as a level of the trip's stack: `TripVehicleChooser` where the stack can push the Garage's pages, and the same rows with
+/// the vehicle sheet for Add and Edit where it cannot (the Mac's inspector, `PanelModels.pushesGaragePages`). A tap on a row chooses it and comes back.
+struct TripVehicleLevel: View {
+    let models: PanelModels
+    let tripID: UUID
+
+    var body: some View {
+        if let costs = models.costsModel(for: tripID), let garage = models.garageModel() {
+            chooser(costs: costs, garage: garage)
+                .onAppear { models.showsCosts(for: tripID) }
+                .onDisappear { models.hidesCosts(for: tripID) }
+        }
+    }
+
+    @ViewBuilder private func chooser(costs: TripCostsModel, garage: GarageModel) -> some View {
+        if models.pushesGaragePages {
+            TripVehicleChooser(costs: costs, garage: garage, makePicker: { models.makeVehiclePicker() }, makeForm: { models.makeVehicleForm($0) })
+        } else {
+            VehicleChooser(rows: garage.chooserRows, chosen: costs.inputs?.vehicle?.id,
+                           onChoose: { costs.setVehicle($0); models.navigator.back(from: .tripVehicle(tripID)) },
+                           onAddVehicle: { models.navigator.openVehicleSheet(editing: nil, chooseFor: tripID) },
+                           onEditVehicle: { models.navigator.openVehicleSheet(editing: $0) })
+        }
+    }
+}
+
+/// The trip's Summary as a level of the trip's stack (DESIGN 2.12): the level gives the bar ("Summary", Back), the scroll view and the margin.
+struct TripSummaryLevel: View {
+    let models: PanelModels
+    let tripID: UUID
+
+    var body: some View {
+        if let costs = models.costsModel(for: tripID) {
+            let build = models.buildModel(for: tripID)
+            ScrollView {
+                if let summary = costs.summary {
+                    TripSummaryView(summary, schedule: build.dayFacts, deviceZone: models.deviceZone, today: models.library.today,
+                                    onChooseVehicle: { models.navigator.openVehicleChooser(trip: tripID) },
+                                    onSetBasis: { costs.setBasis($0, customText: $1) },
+                                    onCommitPrice: { costs.setYourPrice($0) },
+                                    onUseAverages: { costs.clearYourPrice() },
+                                    onUseLastPrice: { costs.useLastPrice() },
+                                    onSelectDay: { models.selectSummaryDay(trip: tripID, day: $0) },
+                                    onAddLodgingPrice: { models.navigator.addStayPrice(trip: tripID, stop: $0) })
+                        .padding(.horizontal, PanelMetrics.margin)
+                }
+            }
+            .onAppear { models.showsCosts(for: tripID) }
+            .onDisappear { models.hidesCosts(for: tripID) }
         }
     }
 }
