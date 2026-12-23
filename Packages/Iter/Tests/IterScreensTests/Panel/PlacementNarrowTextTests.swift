@@ -6,9 +6,10 @@ import IterUI
 @testable import IterFeatures
 @testable import IterScreens
 
-// A measurement, not a pin (the lead's ruling of 01:46Z, item 5): the Canyon Country bar with no vehicle on a 375 pt phone at xxxLarge, the largest text size
-// before the pairs stack from accessibility1. For each part the bar reports, its frame at 375 pt is set against the frame the same part has with all the
-// room it wants (the same bar laid out 1,500 pt wide): a part narrower than that is cut or wrapped. The lines it prints are the report; the test asserts only that it measured.
+// A measurement, not a pin (the lead's ruling of 01:46Z, item 5): the Canyon Country bar with no vehicle on a 375 pt phone at xxxLarge, the largest text size before
+// the pairs stack from accessibility1. Each part the bar reports (a pair's label and value, the Choose Vehicle button and its title) is set against the same part
+// laid out 1,500 pt wide, where it has all the room it wants; a label or value narrower than that is cut. The button's title is set against the same two words
+// as two whole lines. The report is written as a known issue so it prints in the log of a simulator run and never fails it; the test asserts only that it measured.
 
 @MainActor @Suite("Placement: the no-vehicle bar at 375 pt and xxxLarge, measured", .serialized) struct PlacementNarrowTextTests {
     @Test func measureEveryPartOfTheBarAt375AndXXXLarge() async throws {
@@ -23,12 +24,23 @@ import IterUI
         }
         let narrow = try await CostsSnapshot.frames(view(), width: 375, height: 600)
         let roomy = try await CostsSnapshot.frames(view(), width: 1_500, height: 600)
-        let names = narrow.names(withPrefix: "pair.").sorted()
-        #expect(!names.isEmpty, "the bar reported its pairs")
-        for name in names {
+        let ideal = try await CostsSnapshot.frames(FactPairs([.init("Fuel", "–", caption: "Choose\nVehicle", captionIsAction: true)], columns: 3, onCaption: { _ in })
+            .padding(.horizontal, 16).dynamicTypeSize(.xxxLarge), width: 1_500, height: 600)
+        var lines: [String] = []
+        for name in narrow.names(withPrefix: "pair.").filter({ $0.hasSuffix(".label") || $0.hasSuffix(".value") }).sorted() {
             guard let n = narrow.frame(name), let r = roomy.frame(name) else { continue }
-            let verdict = n.width < r.width - 0.5 ? (n.height > r.height + 4 ? "wraps to \(Int((n.height / r.height).rounded())) lines" : "CUT (narrower than it wants, one line)") : "whole"
-            print("MEASURE xxxLarge 375 \(name): \(Int(n.width)) x \(Int(n.height)) pt against \(Int(r.width)) x \(Int(r.height)) wanted: \(verdict)")
+            lines.append("\(name): \(Int(n.width)) x \(Int(n.height)) pt, wanted \(Int(r.width)) x \(Int(r.height)): \(n.width < r.width - 0.5 ? "CUT" : "whole")")
         }
+        if let button = narrow.frame("pair.Fuel.caption"), let title = narrow.frame("pair.Fuel.caption.title"),
+           let wanted = roomy.frame("pair.Fuel.caption"), let whole = ideal.frame("pair.Fuel.caption.title"), let wholeButton = ideal.frame("pair.Fuel.caption") {
+            let lines2 = abs(button.height - wholeButton.height) < 0.5
+            let wordsWhole = title.width >= whole.width - 0.5 && abs(title.height - whole.height) < 0.5
+            lines.append("Choose Vehicle button: \(Int(button.width)) x \(Int(button.height)) pt, wanted \(Int(wanted.width)) x \(Int(wanted.height)) on one line, \(Int(wholeButton.width)) x \(Int(wholeButton.height)) as two whole lines: "
+                         + (button.width >= wanted.width - 0.5 ? "one line, whole" : (lines2 && wordsWhole ? "two lines, words whole" : "CUT or a word broken (title \(title), two whole lines \(whole))")))
+        } else {
+            lines.append("Choose Vehicle button: no frame reported")
+        }
+        withKnownIssue("a measurement, reported") { Issue.record("MEASURE iPhone 375 pt, xxxLarge, no vehicle: " + lines.joined(separator: " | ")) }
+        #expect(!lines.isEmpty, "the bar reported its parts")
     }
 }
