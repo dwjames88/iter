@@ -46,6 +46,13 @@ import IterUI
         } else {
             lines.append("Choose Vehicle button: no frame reported")
         }
+        // The bar itself, drawn at 375 pt and xxxLarge, for looking at: build/tc8/bar-375-xxxlarge-ios.png (on the simulator), bar-375-xxxlarge.png (on the Mac).
+        let image = try await Snapshot.image(view().frame(width: 375, alignment: .topLeading), appearance: .light, size: CGSize(width: 375, height: 420))
+        var repo = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { repo = repo.deletingLastPathComponent() }
+        let folder = repo.appending(path: "build/tc8", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Snapshot.write(image, to: folder.appending(path: "bar-375-xxxlarge\(Snapshot.suffix).png"))
         let report: String = lines.joined(separator: " | ")
         withKnownIssue("a measurement, reported") { Issue.record("MEASURE iPhone 375 pt, xxxLarge, no vehicle: \(report)") }
         #expect(!lines.isEmpty, "the bar reported its parts")
