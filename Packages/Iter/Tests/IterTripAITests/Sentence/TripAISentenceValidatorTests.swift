@@ -261,6 +261,18 @@ struct TripAISentenceValidatorTests {
         #expect(friday.droppedFromModel.isEmpty)
     }
 
+    @Test func aModelStartThatAgreesWithHisOwnChangesNothing() {
+        // His last day and his count make his start, Saturday, May 1; the model's "Saturday" is the same day. His start
+        // stands as the floor read it (it is not made the model's), nothing is dropped or disputed, and the words stay unread.
+        let own = F.day("2027-05-01")
+        let r = check("to Glacier for 3 days, home by May 3, Saturday works", TripSentenceDTO(startDateWords: "Saturday"))
+        #expect(r.startDay?.value == own && r.startDay?.basis == .fromWords(.openDate(own)))
+        #expect(r.dayCount?.value == 3 && r.endDay?.value == F.day("2027-05-03"))
+        #expect(r.nightlyBudgetCents == nil && r.wishes.isEmpty)
+        #expect(r.droppedFromModel.isEmpty && r.disputes.isEmpty && r.problems.isEmpty)
+        #expect(r.unreadWords == ["Saturday works"])
+    }
+
     @Test func aVehicleNotInHisWordsIsLeftOut() {
         let r = check("Glacier and back in my Subaru", TripSentenceDTO(vehicleWords: "Camry"))
         guard case .notInGarage? = r.vehicle else { Issue.record("the floor's reading was lost"); return }

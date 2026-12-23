@@ -152,6 +152,20 @@ struct TripAISentenceWordsTests {
         #expect(W.night(.even, place: "Lake McDonald") == nil)
     }
 
+    @Test func theDrivingLimitRangeIsStatedShownAndSpoken() {
+        // The floor's refusal and the model's read the one constant: a driving limit is 1 h to 16 h a day.
+        let r = F.read("to Glacier, max 17 hours a day")
+        guard let note = r.notes.first else { Issue.record("no note"); return }
+        #expect(W.note(note, in: r, locale: F.enUS).text
+                == "Left out \u{201C}max 17 hours a day\u{201D}: a driving limit is 1\(nb)h to 16\(nb)h a day")
+        #expect(W.note(note, in: r, locale: F.enUS).spoken == "Left out max 17 hours a day: a driving limit is 1 hour to 16 hours a day")
+        let model = W.dropped(ModelDrop(field: .drivingLimit, said: .hours(20), reason: .outOfRange),
+                              now: F.may1.now, timeZone: F.denver, locale: F.enUS)
+        #expect(model.text == "Left out 20\(nb)h a day: a driving limit is 1\(nb)h to 16\(nb)h a day")
+        #expect(model.spoken == "Left out 20 hours a day: a driving limit is 1 hour to 16 hours a day")
+        #expect(TripReading.drivingLimitRange == 60...960)
+    }
+
     @Test func datesAndTotals() {
         #expect(W.problem(.datesDisagree(dayCount: 5, datesDayCount: 4), locale: F.enUS).text == "5 days does not match your dates, which make 4 days")
         let dates = W.daysFromDates(4, start: F.day("2027-06-12"), last: F.day("2027-06-15"), now: F.may1.now, timeZone: F.denver, locale: F.enUS)
