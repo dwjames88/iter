@@ -9,6 +9,8 @@ public enum CostsWords {
     public static let lodging = "Lodging"
     public static let total = "Total"
     public static let dayTotal = "Day total"
+    /// Summary's Days totals row, shown and spoken by this one word (2.12, frames 16 and 17; a row is spoken by the word it shows).
+    public static let tripTotalsRow = "Trip"
     public static let distance = "Distance"
     public static let driving = "Driving"
     public static let drive = "Drive"
@@ -174,7 +176,7 @@ public enum CostsWords {
         return legs == 0 ? nil : "Replaces the regional average on \(legs) \(legs == 1 ? "leg" : "legs")"
     }
 
-    /// A StatTable row read whole (DESIGN 9: a table with row and column headers, its totals row read as "Total"): the row's header, then
+    /// A StatTable row read whole (DESIGN 9: a table with row and column headers, each totals row read by the word it shows): the row's header, then
     /// each column's header and its value in words. "Total, Distance 501.2 miles, Driving 10 hours 17 minutes, Fuel 48 dollars 64 cents,
     /// Lodging 189 dollars, Total 237 dollars 64 cents". The values come spoken already, a dash as `spokenUnknown`.
     public static func rowSpoken(_ header: String, _ cells: [(column: String, value: String)]) -> String {
