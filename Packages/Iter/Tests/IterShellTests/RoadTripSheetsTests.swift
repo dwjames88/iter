@@ -169,9 +169,10 @@ import IterCosts
         summary.models.showsCosts(for: id)
         #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives Summary's Day panes read")
         summary.models.keepBuildOpenForSummary(trip: id)   // what Summary's level does when it appears
-        // Ready once its figures and the trip's drives are in: turns of the main actor, counted.
+        // Ready once its figures and the trip's drives are in. The sample router answers after a short real delay, so each counted turn lets 10 ms pass:
+        // at most 3,000 turns (thirty seconds), well inside the suite's time limit.
         var turns = 0
-        while !summary.isContentReady && turns < 5_000 { await Task.yield(); turns += 1 }
+        while !summary.isContentReady && turns < 3_000 { try? await Task.sleep(for: .milliseconds(10)); turns += 1 }
         #expect(summary.isContentReady, "ready once the figures and the drives are in")
         #expect(summary.models.costsModel(for: id)?.summary != nil && summary.openTrip?.isLoadingDrives == false)
     }
