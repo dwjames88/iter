@@ -29,7 +29,8 @@ import IterUI
 }
 
 @MainActor @Suite("Trip screen: the header's pairs, measured", .serialized) struct TripHeaderPairsTests {
-    private let labels = ["Dates", "Stops", "Driving", "Distance"]
+    /// The fixtures' trips have a cost model, so the second pair is Days.
+    private let labels = ["Dates", "Days", "Driving", "Distance"]
     /// The Mac's inspector (300 and 440), the two phones, and the width of a wide sheet.
     private let widths: [CGFloat] = [300, 375, 402, 440]
 
@@ -80,8 +81,8 @@ import IterUI
         let dates = try #require(narrow.frame("header.pair.Dates.value")), driving = try #require(narrow.frame("header.pair.Driving.value"))
         #expect(dates.minX == driving.minX && dates.minY < driving.minY, "Dates and Driving share a column, Driving a row below Dates: \(dates) \(driving)")
         let phone = try await probe(f, opened.id, width: 375)
-        let phoneDates = try #require(phone.frame("header.pair.Dates.value")), phoneStops = try #require(phone.frame("header.pair.Stops.value"))
-        #expect(phoneDates.minY == phoneStops.minY && phoneDates.minX < phoneStops.minX, "Dates and Stops share the first row at 375: \(phoneDates) \(phoneStops)")
+        let phoneDates = try #require(phone.frame("header.pair.Dates.value")), phoneDays = try #require(phone.frame("header.pair.Days.value"))
+        #expect(phoneDates.minY == phoneDays.minY && phoneDates.minX < phoneDays.minX, "Dates and Days share the first row at 375: \(phoneDates) \(phoneDays)")
     }
 
     @Test func canyonCountrysPairsStayOneRowWhereTheyFit() async throws {
