@@ -36,7 +36,7 @@ struct PanelPage: View {
     var body: some View {
         IterScreens.PanelRoot(models: models, level: route, showsSearchRow: false, showsBars: false)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationTitle(models.barTitle(for: route, detent: models.navigator.detent) ?? "")
+            .navigationTitle(models.levelTitle(for: route) ?? models.barTitle(for: route, detent: models.navigator.detent) ?? "")
             .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { trailing } }
     }
 
