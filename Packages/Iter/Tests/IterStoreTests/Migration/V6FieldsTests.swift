@@ -441,8 +441,8 @@ import IterModel
         let value = try #require(f.library.trips.value(id: f.trip.id))
         #expect(value.transferTimings == [2: .eveningBefore])
         #expect((0..<3).map { value.transferTiming(intoDay: $0) } == timings(f.trip))
-        let trip = try #require((try TripFileFormTests.json(try #require(f.library.exportV2(tripID: f.trip.id, form: .complete)).encoded())["trips"]
-            as? [[String: Any]])?.first)
+        let exported = try #require(f.library.exportV2(tripID: f.trip.id, form: .complete))
+        let trip = try #require((try TripFileFormTests.json(exported.encoded())["trips"] as? [[String: Any]])?.first)
         #expect(trip["transferTimings"] as? [String: String] == ["2": "eveningBefore"])
         #expect((trip["costs"] as? [String: Any])?["transferTimingDefault"] as? String == "eveningBefore")
     }
@@ -551,8 +551,8 @@ import IterModel
         #expect(timings(record) == [.morning, .eveningBefore, .morning, .eveningBefore, .eveningBefore])
         let original = try #require((try TripFileFormTests.json(data)["trips"] as? [[String: Any]])?.first)
         for form in [ITERFileV2.TripForm.shared, .complete] {
-            let back = try #require((try TripFileFormTests.json(try #require(library.exportV2(tripID: id, form: form)).encoded())["trips"]
-                as? [[String: Any]])?.first)
+            let exported = try #require(library.exportV2(tripID: id, form: form))
+            let back = try #require((try TripFileFormTests.json(exported.encoded())["trips"] as? [[String: Any]])?.first)
             #expect(back["transferTimings"] as? [String: String] == original["transferTimings"] as? [String: String])
             #expect(back["costs"] as? NSDictionary == original["costs"] as? NSDictionary)
         }
