@@ -36,10 +36,12 @@ import IterUI
             let twoLines = abs(button.height - wholeButton.height) < 0.5
             let wordsWhole = title.width >= whole.width - 0.5 && abs(title.height - whole.height) < 0.5
             let verdict: String
+            let oneLineTitle: Bool = roomy.frame("pair.Fuel.caption.title").map { title.width >= $0.width - 0.5 && abs(title.height - $0.height) < 0.5 } ?? false
             if button.width >= wanted.width - 0.5 { verdict = "one line, whole" }
+            else if oneLineTitle { verdict = "one line, whole (the bezel's side padding is tighter)" }
             else if twoLines && wordsWhole { verdict = "two lines, words whole" }
             else { verdict = "CUT or a word broken (title \(title), two whole lines \(whole))" }
-            let sizes = "\(Int(button.width)) x \(Int(button.height)) pt, wanted \(Int(wanted.width)) x \(Int(wanted.height)) on one line, \(Int(wholeButton.width)) x \(Int(wholeButton.height)) as two whole lines"
+            let sizes = "title \(Int(title.width)) x \(Int(title.height)), \(Int(button.width)) x \(Int(button.height)) pt, wanted \(Int(wanted.width)) x \(Int(wanted.height)) on one line, \(Int(wholeButton.width)) x \(Int(wholeButton.height)) as two whole lines"
             lines.append("Choose Vehicle button: " + sizes + ": " + verdict)
         } else {
             lines.append("Choose Vehicle button: no frame reported")
