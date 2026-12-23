@@ -18,24 +18,28 @@ struct FactPairsCaptionButtonTests {
             .padding(.horizontal, 16)
     }
 
-    private func button(_ title: String, width: CGFloat) async throws -> CGRect {
+    /// The frames of the caption button and of its title at `width`, for a caption `title`.
+    private func button(_ title: String, width: CGFloat) async throws -> (button: CGRect, title: CGRect) {
         let view = FactPairs([.init("Fuel", "–", caption: title, captionIsAction: true)], columns: 3, onCaption: { _ in }).padding(.horizontal, 16)
-        return try await Measure.frames(view, width: width).rect("pair.Fuel.caption")
+        let probe = try await Measure.frames(view, width: width)
+        return (probe.rect("pair.Fuel.caption"), probe.rect("pair.Fuel.caption.title"))
     }
 
     @Test func atThreeHundredPointsTheTitleTakesTwoLinesAndIsNotCut() async throws {
         let roomy = try await Measure.frames(bar(), width: 1_200).rect("pair.Fuel.caption")
-        let narrow = try await Measure.frames(bar(), width: 300).rect("pair.Fuel.caption")
-        // The same two words set as two whole lines with all the room they want: the button a title broken between its words has.
+        let narrowProbe = try await Measure.frames(bar(), width: 300)
+        let narrow = narrowProbe.rect("pair.Fuel.caption"), title = narrowProbe.rect("pair.Fuel.caption.title")
+        // The same two words set as two whole lines with all the room they want: what a title broken between its words looks like.
         let ideal = try await button("Choose\nVehicle", width: 1_200)
         #expect(roomy.height > 0 && narrow.width > 0)
         // Not cut: either the whole title fits on one line (the button is as wide as it wants to be) or it took a second line (the button is taller).
         #expect(narrow.width >= roomy.width - 0.5 || narrow.height >= roomy.height + 8, "one line, cut: roomy \(roomy), narrow \(narrow)")
-        // In this column it does not fit on one line, so it took two.
-        #expect(narrow.height >= roomy.height + 8, "the title wraps to a second line at 300 pt: roomy \(roomy), narrow \(narrow)")
-        // Between its words only, no ellipsis: the button is exactly the one that "Choose" over "Vehicle", both whole, makes. A word broken or ended in "…" is
-        // narrower or shorter than that.
-        #expect(abs(narrow.width - ideal.width) < 0.5 && abs(narrow.height - ideal.height) < 0.5, "two whole lines: ideal \(ideal), at 300 pt \(narrow)")
+        // In this column it does not fit on one line, so it took two, as tall as the two whole lines make it.
+        #expect(abs(narrow.height - ideal.button.height) < 0.5, "two lines: ideal \(ideal.button), at 300 pt \(narrow)")
+        // Between its words only, no ellipsis: a title that wraps takes the room it was offered (the frame of a wrapped Text is its proposal), so it is never
+        // narrower than its longest whole word, "Choose" (a word that did not fit would make it narrower, and break or end in an ellipsis); and it is two lines
+        // high, as the two whole lines are (a word broken onto a third line would make it taller).
+        #expect(title.width >= ideal.title.width - 0.5 && abs(title.height - ideal.title.height) < 0.5, "whole words: ideal title \(ideal.title), at 300 pt \(title)")
     }
 
     @Test func whereItFitsItStaysOnOneLineAsItWas() async throws {
