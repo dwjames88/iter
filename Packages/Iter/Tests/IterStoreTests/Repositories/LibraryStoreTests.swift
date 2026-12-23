@@ -77,7 +77,7 @@ import Testing
         // Through the bytes and back.
         guard case .v1(let read) = try ITERFile.read(try file.encoded()) else { Issue.record("expected v1"); return }
         #expect(read == file)
-        #expect(f.store.exportV1(tripID: UUID()) == nil && f.store.exportV2(tripID: UUID()) == nil)
+        #expect(f.store.exportV1(tripID: UUID()) == nil && f.store.exportV2(tripID: UUID(), form: .complete) == nil)
     }
 
     @Test func exportV2CarriesTheV5Fields() throws {
@@ -88,7 +88,7 @@ import Testing
         f.store.trips.setKind(trip.orderedStops[0], to: .lodging)
         f.store.trips.setFixedArrival(trip.orderedStops[0], to: LocalTime(hour: 21, minute: 0))
         f.store.trips.setStartPlace(trip, to: home.id)
-        let file = try #require(f.store.exportV2(tripID: trip.id))
+        let file = try #require(f.store.exportV2(tripID: trip.id, form: .complete))
         #expect(file.kind == .trip)
         let read = try ITERFileV2.decode(try file.encoded())
         #expect(read.trips == [try #require(f.store.trips.value(id: trip.id))])
@@ -116,7 +116,7 @@ import Testing
     @Test func importAsCopyOfAV2FileAlsoGivesNewTrips() throws {
         let f = try StoreFixture()
         let source = f.trip3()
-        let file = try #require(f.store.exportV2(tripID: source.id))
+        let file = try #require(f.store.exportV2(tripID: source.id, form: .complete))
         let a = try #require(f.store.importAsCopy(.v2(file)).first)
         let b = try #require(f.store.importAsCopy(.v2(file)).first)
         #expect(Set([source.id, a.id, b.id]).count == 3)

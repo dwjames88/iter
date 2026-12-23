@@ -1,7 +1,7 @@
 import Foundation
 import IterModel
 
-// V5 records <-> IterModel values. Pure conversions: relationships to other records (folder, place, trip) are the
+// V6 records <-> IterModel values. Pure conversions: relationships to other records (folder, place, trip) are the
 // caller's job (the repositories), except where a read can follow them (a trip's stops and their places).
 
 /// The JSON coding used for the `citationsJSON` and `horizonJSON` columns.
@@ -48,6 +48,29 @@ public enum TransferTimingsCodec {
         timings.filter { $0.key > 0 && $0.value != .morning }
             .sorted { $0.key < $1.key }
             .map { "\($0.key):\($0.value.rawValue)" }
+            .joined(separator: ",")
+    }
+}
+
+/// A trip's own day starts by day, stored like the transfer timings ("0:420,2:360", day:minutes): entries that do not
+/// parse, are for a day outside the trip, or are not a time of day (0 to 1,439 minutes) are ignored.
+public enum DayStartOverridesCodec {
+    public static func parse(_ raw: String, dayCount: Int) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for entry in raw.split(separator: ",") {
+            let parts = entry.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2, let day = Int(parts[0]), let minutes = Int(parts[1]), day >= 0, day < dayCount,
+                  (0..<1440).contains(minutes) else { continue }
+            out[day] = minutes
+        }
+        return out
+    }
+
+    /// Sorted by day; entries `parse` would ignore are left out.
+    public static func encode(_ overrides: [Int: Int]) -> String {
+        overrides.filter { $0.key >= 0 && (0..<1440).contains($0.value) }
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key):\($0.value)" }
             .joined(separator: ",")
     }
 }
@@ -144,7 +167,7 @@ extension StopRecord {
                     session: LightWindowKind(rawValue: sessionRaw) ?? .goldenEvening,
                     setUpBufferMinutes: setUpBufferMinutes, note: note, driveNote: driveNote,
                     dwellMinutes: dwellMinutes, fixedArrival: LocalTime(iso: fixedArrivalISO),
-                    kind: StopKind(rawValue: kindRaw) ?? .light)
+                    kind: StopKind(rawValue: kindRaw) ?? .light, costs: costs)
     }
 
     /// Writes every stored scalar of `stop` (not `id`, not the trip or place relationships). `sortOrder` is the stop's
@@ -159,6 +182,30 @@ extension StopRecord {
         dwellMinutes = stop.dwellMinutes
         fixedArrivalISO = stop.fixedArrival?.iso ?? ""
         kindRaw = stop.kind.rawValue
+        if let costs = stop.costs { self.costs = costs }
+    }
+
+    /// The V6 columns as one value. A charging stop is written without a typed price (`StoredStopCosts.droppingPriceAtCharge()`).
+    public var costs: StoredStopCosts {
+        get {
+            StoredStopCosts(roleRaw: roleRaw, isSkipped: isSkipped, stayNights: stayNights, stayTotalCents: stayTotalCents,
+                            stayURL: stayURL, stayConfirmation: stayConfirmation, stayNotes: stayNotes, stayMapItemID: stayMapItemID,
+                            fuelPriceMilli: fuelPriceMilli, fuelPriceSetAt: fuelPriceSetAt, fuelPriceGradeRaw: fuelPriceGradeRaw)
+        }
+        set {
+            let kept = newValue.droppingPriceAtCharge()
+            roleRaw = kept.roleRaw
+            isSkipped = kept.isSkipped
+            stayNights = kept.stayNights
+            stayTotalCents = kept.stayTotalCents
+            stayURL = kept.stayURL
+            stayConfirmation = kept.stayConfirmation
+            stayNotes = kept.stayNotes
+            stayMapItemID = kept.stayMapItemID
+            fuelPriceMilli = kept.fuelPriceMilli
+            fuelPriceSetAt = kept.fuelPriceSetAt
+            fuelPriceGradeRaw = kept.fuelPriceGradeRaw
+        }
     }
 }
 
@@ -180,15 +227,55 @@ extension TripRecord {
         set { transferTimingsRaw = TransferTimingsCodec.encode(newValue) }
     }
 
+    /// Day starts for days past the last are not kept, as transfer timings are not.
+    public var dayStartOverrides: [Int: Int] {
+        get { DayStartOverridesCodec.parse(dayStartOverridesRaw, dayCount: dayCount) }
+        set { dayStartOverridesRaw = DayStartOverridesCodec.encode(newValue.filter { $0.key < dayCount }) }
+    }
+
+    /// The V6 columns as one value. Set it after `dayCount`.
+    public var costs: StoredTripCosts {
+        get {
+            StoredTripCosts(vehicleID: vehicleID, fuelBasisRaw: fuelBasisRaw, customMPG: customMPG, gasPriceMilli: gasPriceMilli,
+                            gasPriceSetAt: gasPriceSetAt, gasPriceGradeRaw: gasPriceGradeRaw, electricityPriceMilli: electricityPriceMilli,
+                            dayStartMinutes: dayStartMinutes, dayStartOverrides: dayStartOverrides,
+                            drivingLimitMinutes: drivingLimitMinutes, latestArrivalMinutes: latestArrivalMinutes,
+                            fuelGradeRaw: fuelGradeRaw, transferTimingDefaultRaw: transferTimingDefaultRaw,
+                            nightlyBudgetCents: nightlyBudgetCents, avoidTolls: avoidTolls, avoidHighways: avoidHighways,
+                            fuelReservePercent: fuelReservePercent)
+        }
+        set {
+            vehicleID = newValue.vehicleID
+            fuelBasisRaw = newValue.fuelBasisRaw
+            customMPG = newValue.customMPG
+            gasPriceMilli = newValue.gasPriceMilli
+            gasPriceSetAt = newValue.gasPriceSetAt
+            gasPriceGradeRaw = newValue.gasPriceGradeRaw
+            electricityPriceMilli = newValue.electricityPriceMilli
+            dayStartMinutes = newValue.dayStartMinutes
+            dayStartOverrides = newValue.dayStartOverrides
+            drivingLimitMinutes = newValue.drivingLimitMinutes
+            latestArrivalMinutes = newValue.latestArrivalMinutes
+            fuelGradeRaw = newValue.fuelGradeRaw
+            transferTimingDefaultRaw = newValue.transferTimingDefaultRaw
+            nightlyBudgetCents = newValue.nightlyBudgetCents
+            avoidTolls = newValue.avoidTolls
+            avoidHighways = newValue.avoidHighways
+            fuelReservePercent = newValue.fuelReservePercent
+        }
+    }
+
     /// The value form: stops in order, a stop whose place is nil dropped.
     public func value() -> Trip {
         Trip(id: id, name: name, startDay: startDay, dayCount: dayCount, stops: orderedStops.compactMap { $0.value() },
              notes: notes, transferTimings: transferTimings, folderID: folder?.id, sortOrder: sortOrder,
              isPinned: isPinned, pinnedAt: pinnedAt, createdAt: createdAt, updatedAt: updatedAt,
-             startPlaceID: startPlaceID, timeZonePolicy: TimeZonePolicy(rawValue: timeZonePolicyRaw) ?? .spot)
+             startPlaceID: startPlaceID, timeZonePolicy: TimeZonePolicy(rawValue: timeZonePolicyRaw) ?? .spot, costs: costs)
     }
 
     /// Writes every stored scalar of `trip` (not `id`, not the folder or stops relationships).
+    /// Used by imports, with values read from a file. A `Trip` made by hand carries default costs (`Trip.init`), and applying it
+    /// replaces every cost column; pass `costs: nil` to leave them.
     public func apply(_ trip: Trip) {
         name = trip.name
         startDayISO = trip.startDay.iso
@@ -201,6 +288,42 @@ extension TripRecord {
         pinnedAt = trip.pinnedAt
         transferTimingsRaw = TransferTimingsCodec.encode(trip.transferTimings.filter { $0.key < trip.dayCount })
         startPlaceID = trip.startPlaceID
-        timeZonePolicyRaw = trip.timeZonePolicy.rawValue
+        // A policy this build does not know reads as Spot; it is written back unchanged unless the trip's policy is another.
+        if (TimeZonePolicy(rawValue: timeZonePolicyRaw) ?? .spot) != trip.timeZonePolicy {
+            timeZonePolicyRaw = trip.timeZonePolicy.rawValue
+        }
+        if let costs = trip.costs { self.costs = costs }
+    }
+}
+
+// MARK: - Vehicle
+
+extension VehicleRecord {
+    public func value() -> StoredVehicle {
+        StoredVehicle(id: id, name: name, year: year, make: make, model: model, trim: trim, kindRaw: kindRaw, fuelGradeRaw: fuelGradeRaw,
+                      cityMPG: cityMPG, highwayMPG: highwayMPG, combinedMPG: combinedMPG, kWhPer100Miles: kWhPer100Miles,
+                      rangeMiles: rangeMiles, tankGallons: tankGallons, epaID: epaID, isDefault: isDefault, createdAt: createdAt,
+                      updatedAt: updatedAt)
+    }
+
+    /// Writes every stored scalar of `vehicle` (not `id`).
+    public func apply(_ vehicle: StoredVehicle) {
+        name = vehicle.name
+        year = vehicle.year
+        make = vehicle.make
+        model = vehicle.model
+        trim = vehicle.trim
+        kindRaw = vehicle.kindRaw
+        fuelGradeRaw = vehicle.fuelGradeRaw
+        cityMPG = vehicle.cityMPG
+        highwayMPG = vehicle.highwayMPG
+        combinedMPG = vehicle.combinedMPG
+        kWhPer100Miles = vehicle.kWhPer100Miles
+        rangeMiles = vehicle.rangeMiles
+        tankGallons = vehicle.tankGallons
+        epaID = vehicle.epaID
+        isDefault = vehicle.isDefault
+        createdAt = vehicle.createdAt
+        updatedAt = vehicle.updatedAt
     }
 }

@@ -42,7 +42,7 @@ public struct DefaultStoreFileOperations: StoreFileOperations {
 
 /// How the opener builds containers, so a test can make the V5 open or the scratch open fail.
 public struct StoreContainerFactory: Sendable {
-    /// Opens (and migrates to V5) the store at a URL.
+    /// Opens (and migrates to the current version) the store at a URL.
     public var openCurrent: @Sendable (URL) throws -> ModelContainer
     /// Opens a scratch copy on the frozen V4 schema, migrating V1 to V3 stores up to V4 and no further.
     public var openLegacyV4: @Sendable (URL) throws -> ModelContainer

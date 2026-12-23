@@ -67,7 +67,7 @@ struct ITERFileV1Tests {
     }
 
     @Test func v2FileIsUnsupportedForV1() throws {
-        let v2 = try ITERFileV2.trip(sampleTrip(1), exportedAt: at(0)).encoded()
+        let v2 = try ITERFileV2.trip(sampleTrip(1), exportedAt: at(0), form: .complete).encoded()
         #expect(throws: ITERFileError.unsupportedVersion(2)) { try ITERFileV1.decode(v2) }
     }
 

@@ -222,7 +222,7 @@ import IterStore
 
         // One trip.
         let id = try #require(source.model.trips.first { $0.name == SampleLibrary.scoutingTripName }?.id)
-        let one = try #require(try source.model.exportTrip(id))
+        let one = try #require(try source.model.exportTrip(id, form: .complete))
         #expect(one.suggestedFileName == "Moab Recon.iter")
     }
 

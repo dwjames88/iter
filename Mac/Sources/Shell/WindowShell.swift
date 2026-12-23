@@ -172,7 +172,7 @@ final class WindowShell {
     func exportCurrentTrip() {
         guard case .trip(let id) = route else { return }
         do {
-            guard let file = try library.exportTrip(id) else { notice = .exportFailed("That trip is no longer in your library."); return }
+            guard let file = try library.exportTrip(id, form: .shared) else { notice = .exportFailed("That trip is no longer in your library."); return }
             beginExport(file)
         } catch {
             notice = .exportFailed(error.localizedDescription)

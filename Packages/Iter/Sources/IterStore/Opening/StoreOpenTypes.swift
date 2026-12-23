@@ -105,7 +105,11 @@ struct RecoveryManifest: Codable, Equatable {
 
 /// `backup.json`, inside a backup folder.
 struct BackupManifest: Codable {
-    struct Counts: Codable { var trips: Int; var stops: Int; var places: Int; var folders: Int }
+    struct Counts: Codable {
+        var trips: Int; var stops: Int; var places: Int; var folders: Int
+        /// The entities of V5 and later (nil for a store from the old app, which has none), so the counts cover every entity.
+        var runs: Int?; var visits: Int?; var tombstones: Int?; var syncPeers: Int?; var vehicles: Int?
+    }
     var createdAt: Date
     var schemaVersionFound: String
     var sourceStore: String

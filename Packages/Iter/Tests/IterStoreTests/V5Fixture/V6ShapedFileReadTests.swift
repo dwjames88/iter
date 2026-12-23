@@ -4,20 +4,19 @@ import Testing
 import IterModel
 @testable import IterStore
 
-/// Checklist item 2 of V6-RULINGS.md: a build with NO V6 code reads a V6-shaped `.iter` v2 file.
+/// A V6-shaped `.iter` v2 file, read by a build that has the cost fields.
 ///
 /// `Fixtures/documents/v6-shaped/library-with-full-costs.iter` is written by hand: every trip and every stop carries a `costs`
-/// object with every key the other team's draft (`~/Developer/claude/iter-trip-costs/v6/V6-FIELDS.md`) will write, with the JSON
-/// type that file gives each key. `library-with-default-costs.iter` is what a V6 build is expected to write for trips nobody
-/// priced: nil optionals left out, the plain Bools kept.
+/// object with every cost key, with the JSON type each key has in a file. `library-with-default-costs.iter` is what a build writes
+/// for trips nobody priced: nil optionals left out, the plain Bools kept. A build without the cost fields was shown, before they
+/// landed, to read both and to drop `costs` on its next export.
 ///
-/// What these tests PIN, on today's code: the file decodes; it decodes to exactly what it does without the `costs` objects; it
-/// imports (as a copy, and as a merge); and what today's code exports from the result has no `costs` key. The last one is a
-/// KNOWN LOSS, not a wish: a V5 build drops `costs` without a word, so a file that goes through an older build and comes back
-/// has lost every cost field. V6-RULINGS.md decision 5 (keep-local) is the ruling that stops the newer build from blanking its
-/// own costs when such a file is merged.
+/// What these tests pin: the file decodes; every cost key is read and written back as the document has it; it imports as a copy and
+/// as a merge with every cost field, and a library or single-trip export carries them (the shared form without the stays' booking
+/// text); a `costs` value this build cannot read is taken as no `costs`, so a merge leaves this device's costs as they are, and it
+/// is counted; and a file this build cannot read whole (a newer format, a time-zone policy it does not know) writes nothing.
 @MainActor
-@Suite("A pre-V6 build reads a V6-shaped .iter file")
+@Suite("A V6 build reads a V6-shaped .iter file")
 struct V6ShapedFileReadTests {
     nonisolated static let tripKeys: Set<String> = [
         "vehicleID", "fuelBasis", "customMPG", "gasPriceMilli", "gasPriceSetAt", "gasPriceGrade", "electricityPriceMilli",
@@ -64,6 +63,18 @@ struct V6ShapedFileReadTests {
         case let array as [Any]: Set(array.flatMap { allKeys($0) })
         default: []
         }
+    }
+
+    /// Every trip's and every stop's `costs` object, by "trip <id>" and "stop <id>".
+    static func costsByID(_ root: [String: Any]) throws -> [String: NSDictionary] {
+        var out: [String: NSDictionary] = [:]
+        for trip in try #require(root["trips"] as? [[String: Any]]) {
+            out["trip " + (try #require(trip["id"] as? String))] = trip["costs"] as? NSDictionary
+            for stop in (trip["stops"] as? [[String: Any]]) ?? [] {
+                out["stop " + (try #require(stop["id"] as? String))] = stop["costs"] as? NSDictionary
+            }
+        }
+        return out
     }
 
     struct TempStore {
@@ -133,92 +144,104 @@ struct V6ShapedFileReadTests {
         #expect(file.trips.allSatisfy { !$0.name.isEmpty && !$0.stops.isEmpty })
     }
 
+    /// Every key of every `costs` object is read: written back by this build, each object is the document's own, key for key and
+    /// value for value. Everything else in the file reads as it does without the `costs` objects.
     @Test(arguments: V6ShapedFileReadTests.documents)
-    func itDecodesToExactlyWhatItIsWithoutTheCostsObjects(name: String) throws {
-        let root = try Self.object(Self.data(name))
-        let stripped = try Self.withoutCosts(root)
-        let strippedKeys = Self.allKeys(stripped)
-        #expect(!strippedKeys.contains("costs"))
-        #expect(Self.allKeys(root).contains("costs"), "the original really has costs objects, so the comparison is not vacuous")
-        let with = try ITERFileV2.decode(Self.serialized(root))
-        let without = try ITERFileV2.decode(Self.serialized(stripped))
-        #expect(with == without)
-        #expect(with.trips == without.trips)
-        #expect(with.places == without.places)
-        #expect(with.folders == without.folders)
-        #expect(with.tombstones == without.tombstones)
-        // Re-encoding gives the same bytes: nothing of `costs` is held anywhere.
-        #expect(try with.encoded() == without.encoded())
+    func everyCostKeyIsReadAndWrittenBackAsTheDocumentHasIt(name: String) throws {
+        let data = try Self.data(name)
+        let root = try Self.object(data)
+        let file = try ITERFileV2.decode(data)
+        #expect(try Self.costsByID(Self.object(file.encoded())) == Self.costsByID(root))
+        #expect(try Self.costsByID(root).count == file.trips.count + file.trips.map(\.stops.count).reduce(0, +), "not vacuous")
+        let without = try ITERFileV2.decode(Self.serialized(Self.withoutCosts(root)))
+        #expect(file.places == without.places && file.folders == without.folders && file.tombstones == without.tombstones)
+        let stripped = file.trips.map { trip -> Trip in
+            var trip = trip
+            trip.costs = nil
+            trip.stops = trip.stops.map { stop in
+                var stop = stop
+                stop.costs = nil
+                return stop
+            }
+            return trip
+        }
+        #expect(stripped == without.trips)
     }
 
+    /// Imported as a copy, every cost field comes along; merged, the ids are kept and a library export gives back every `costs`
+    /// object as the document has it. Exports are compared by id, never by bytes: a store returns records in no promised order.
     @Test(arguments: V6ShapedFileReadTests.documents)
-    func itImportsAsACopyAndMergesIntoAStoreInATempFolder(name: String) throws {
+    func itImportsAsACopyAndAsAMergeWithEveryCostField(name: String) throws {
         let data = try Self.data(name)
-        let withFile = try ITERFileV2.decode(data)
-        let withoutFile = try ITERFileV2.decode(Self.serialized(Self.withoutCosts(Self.object(data))))
+        let file = try ITERFileV2.decode(data)
 
-        // As a copy: new trips, every stop kept.
         let copy = try Self.makeStore()
         defer { copy.remove() }
-        let copied = copy.store.importAsCopy(.v2(withFile))
+        let copied = copy.store.importAsCopy(.v2(file))
         copy.store.flush()
-        #expect(copied.count == withFile.trips.count)
-        #expect(copied.map { $0.stops?.count ?? 0 }.sorted() == withFile.trips.map(\.stops.count).sorted())
-        #expect(copy.store.lastSaveError == nil)
-        #expect(Set(copied.map(\.id)).isDisjoint(with: Set(withFile.trips.map(\.id))), "a copy has new ids")
+        #expect(copied.count == file.trips.count && copy.store.lastSaveError == nil)
+        #expect(Set(copied.map(\.id)).isDisjoint(with: Set(file.trips.map(\.id))), "a copy has new ids")
+        #expect(Set(copied.map(\.costs)) == Set(file.trips.compactMap(\.costs)))
+        #expect(copied.flatMap { $0.orderedStops.map(\.costs) }.count == file.trips.flatMap(\.stops).count)
+        #expect(Set(copied.flatMap { $0.orderedStops.map(\.costs) }) == Set(file.trips.flatMap(\.stops).compactMap(\.costs)))
 
-        // As a merge: the ids are kept, and the store ends exactly as if the file had no costs objects.
-        let with = try Self.makeStore(), without = try Self.makeStore()
-        defer { with.remove(); without.remove() }
-        let plan = with.store.importMerging(withFile)
-        without.store.importMerging(withoutFile)
-        with.store.flush(); without.store.flush()
-        #expect(plan.trips.inserts.count == withFile.trips.count)
-        #expect(with.store.lastSaveError == nil && without.store.lastSaveError == nil)
-        #expect(Set(with.store.trips.values().map(\.id)) == Set(withFile.trips.map(\.id)))
-        #expect(Self.counts(with.store) == Self.counts(without.store))
-        let fixed = Date(timeIntervalSince1970: 0)
-        with.store.clock = { fixed }
-        without.store.clock = { fixed }
-        // The export lists records in whatever order the store returns them, which is not promised: compare by id.
-        let a = try ITERFileV2.decode(with.store.exportLibrary().encoded())
+        let merged = try Self.makeStore()
+        defer { merged.remove() }
+        let plan = merged.store.importMerging(file)
+        merged.store.flush()
+        #expect(plan.trips.inserts.count == file.trips.count && merged.store.lastSaveError == nil)
+        #expect(Set(merged.store.trips.values().map(\.id)) == Set(file.trips.map(\.id)))
+        let exported = try Self.object(merged.store.exportLibrary().encoded())
+        #expect(try Self.costsByID(exported) == Self.costsByID(Self.object(data)))
+
+        // Everything but the costs is what a merge of the same file without them gives, compared by id.
+        let without = try Self.makeStore()
+        defer { without.remove() }
+        without.store.importMerging(try ITERFileV2.decode(Self.serialized(Self.withoutCosts(Self.object(data)))))
+        without.store.flush()
+        let a = try ITERFileV2.decode(merged.store.exportLibrary().encoded())
         let b = try ITERFileV2.decode(without.store.exportLibrary().encoded())
         func byID<T>(_ items: [T], _ id: (T) -> UUID) -> [T] { items.sorted { id($0).uuidString < id($1).uuidString } }
-        #expect(byID(a.trips, \.id) == byID(b.trips, \.id))
         #expect(byID(a.places, \.id) == byID(b.places, \.id))
         #expect(byID(a.folders, \.id) == byID(b.folders, \.id))
         #expect(byID(a.tombstones, \.id) == byID(b.tombstones, \.id))
-        #expect(a.trips.count == withFile.trips.count)
+        #expect(Self.counts(merged.store) == Self.counts(without.store))
     }
 
-    /// THE KNOWN LOSS (V6-RULINGS.md decision 5 and its Q5 risk): today's code keeps nothing of `costs`, so what it exports from
-    /// a V6-shaped file has no `costs` key and none of the V6 key names. A file that goes through a pre-V6 build and back has
-    /// lost its cost fields, silently. This test pins that as a fact; it is not an endorsement.
+    /// A single trip leaves with its costs: the complete form with every key, the shared form with every key but the stays' link,
+    /// confirmation and notes, which it names as withheld.
     @Test(arguments: V6ShapedFileReadTests.documents)
-    func whatTodaysCodeExportsFromItHasNoCostsKeyAtAll(name: String) throws {
-        let file = try ITERFileV2.decode(Self.data(name))
+    func aSingleTripExportCarriesItsCosts(name: String) throws {
+        let data = try Self.data(name)
+        let file = try ITERFileV2.decode(data)
+        let original = try Self.costsByID(Self.object(data))
         let temp = try Self.makeStore()
         defer { temp.remove() }
         temp.store.importMerging(file)
         temp.store.flush()
-        let exported = try temp.store.exportLibrary().encoded()
-        let keys = Self.allKeys(try JSONSerialization.jsonObject(with: exported))
-        #expect(!keys.contains("costs"))
-        #expect(keys.isDisjoint(with: Self.tripKeys.union(Self.stopKeys)), "no V6 key survives the round trip: \(keys.intersection(Self.tripKeys.union(Self.stopKeys)))")
-        // And a single-trip export of the same data.
-        let tripID = try #require(file.trips.first?.id)
-        let single = try #require(temp.store.exportV2(tripID: tripID)).encoded()
-        let singleKeys = Self.allKeys(try JSONSerialization.jsonObject(with: single))
-        #expect(!singleKeys.contains("costs") && singleKeys.isDisjoint(with: Self.tripKeys.union(Self.stopKeys)))
+        let trip = try #require(file.trips.first)
+        let complete = try Self.object(try #require(temp.store.exportV2(tripID: trip.id, form: .complete)).encoded())
+        let shared = try Self.object(try #require(temp.store.exportV2(tripID: trip.id, form: .shared)).encoded())
+        let completeCosts = try Self.costsByID(complete), sharedCosts = try Self.costsByID(shared)
+        #expect(completeCosts.count == 1 + trip.stops.count && sharedCosts.count == completeCosts.count)
+        for (key, value) in completeCosts { #expect(original[key] == value, "\(key)") }
+        let withheld = ["stayURL", "stayConfirmation", "stayNotes"]
+        for (key, value) in sharedCosts {
+            let expected = try #require(original[key]?.mutableCopy() as? NSMutableDictionary)
+            if key.hasPrefix("stop ") { expected.removeObjects(forKeys: withheld) }
+            #expect(expected.isEqual(value), "\(key)")
+        }
+        #expect(complete["withheld"] == nil)
+        #expect(shared["withheld"] as? [String] == withheld.map { "stop.costs." + $0 })
     }
 
-    /// A V6 writer may change the shape of `costs` (an array, a string, null, new nested keys); today's reader must not care.
-    @Test func costsOfAnyJSONTypeIsIgnored() throws {
+    /// A `costs` value this build cannot read reads as no `costs` at all, which a merge takes as "leave this device's costs as they
+    /// are", and it is counted for the import's report (a count, nothing of the file's content). That is a value of another JSON type,
+    /// and an object holding none of the keys a writer always writes (`{}`, or only keys this build does not know).
+    @Test func aCostsValueThisBuildCannotReadIsReadAsNone() throws {
         let root = try Self.object(Self.data("library-with-full-costs.iter"))
         let baseline = try ITERFileV2.decode(Self.serialized(Self.withoutCosts(root)))
-        let nested: [String: Any] = ["unknownKey": ["deep": [1, 2]]]
-        let shapes: [Any] = ["text", 7, 2.5, true, NSNull(), [1, 2, 3], [String: Any](), nested]
-        for shape in shapes {
+        func replacingCosts(with shape: Any) throws -> Data {
             var changed = root
             var trips = try #require(root["trips"] as? [[String: Any]])
             for t in trips.indices {
@@ -228,9 +251,25 @@ struct V6ShapedFileReadTests {
                 trips[t]["stops"] = stops
             }
             changed["trips"] = trips
-            let file = try ITERFileV2.decode(Self.serialized(changed))
-            #expect(file == baseline, "costs = \(shape)")
+            return try Self.serialized(changed)
         }
+        let trips = baseline.trips.count, stops = baseline.trips.map(\.stops.count).reduce(0, +)
+        let shapes: [Any] = ["text", 7, 2.5, true, [1, 2, 3]]
+        for shape in shapes {
+            let file = try ITERFileV2.decode(replacingCosts(with: shape))
+            #expect(file.trips == baseline.trips && file.places == baseline.places, "costs = \(shape)")
+            #expect(file.unreadableCosts.trips == trips && file.unreadableCosts.stops == stops, "costs = \(shape)")
+        }
+        // null is no `costs`, as an absent key is: nothing to count.
+        let null = try ITERFileV2.decode(replacingCosts(with: NSNull()))
+        #expect(null.trips == baseline.trips && null.unreadableCosts.trips == 0 && null.unreadableCosts.stops == 0)
+        let objects: [[String: Any]] = [[:], ["unknownKey": ["deep": [1, 2]]]]
+        for shape in objects {
+            let file = try ITERFileV2.decode(replacingCosts(with: shape))
+            #expect(file.trips == baseline.trips, "costs = \(shape)")
+            #expect(file.unreadableCosts.trips == trips && file.unreadableCosts.stops == stops, "costs = \(shape)")
+        }
+        #expect(stops > trips && trips == 2, "not vacuous")
     }
 
     // MARK: A newer format version
@@ -264,6 +303,36 @@ struct V6ShapedFileReadTests {
         #expect(temp.store.revision == before.1 && temp.store.saveCount == before.2)
         #expect(temp.store.lastSaveError == nil)
         #expect(!temp.store.context.hasChanges)
+        #expect(try TestSupport.sha256(storeFile) == bytesBefore, "the store file is byte for byte as it was")
+    }
+
+    /// A trip whose time-zone policy this build does not know: the whole file is refused and nothing is written. Read as Spot, it
+    /// would silently change every time shown for that trip.
+    @Test func aTimeZonePolicyThisBuildDoesNotKnowIsRefusedWholeAndWritesNothing() throws {
+        var root = try Self.object(Self.data("library-with-full-costs.iter"))
+        var trips = try #require(root["trips"] as? [[String: Any]])
+        #expect(trips[0]["timeZonePolicy"] as? String == "spot", "the key the change replaces is there")
+        trips[0]["timeZonePolicy"] = "home"
+        root["trips"] = trips
+        let data = try Self.serialized(root)
+        #expect(throws: (any Error).self) { try ITERFile.read(data) }
+
+        let temp = try Self.makeStore()
+        defer { temp.remove() }
+        let before = (Self.counts(temp.store), temp.store.revision, temp.store.saveCount)
+        let storeFile = temp.directory.appending(path: "Iter.store")
+        temp.store.flush()
+        let bytesBefore = try TestSupport.sha256(storeFile)
+        var imported = false
+        do {
+            let file = try ITERFile.read(data)
+            imported = true
+            temp.store.importMerging(file)
+        } catch {}
+        temp.store.flush()
+        #expect(!imported)
+        #expect(Self.counts(temp.store) == before.0)
+        #expect(temp.store.revision == before.1 && temp.store.saveCount == before.2)
         #expect(try TestSupport.sha256(storeFile) == bytesBefore, "the store file is byte for byte as it was")
     }
 }

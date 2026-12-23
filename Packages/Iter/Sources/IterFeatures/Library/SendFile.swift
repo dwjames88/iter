@@ -12,10 +12,11 @@ public enum SendFile {
         return url
     }
 
-    /// The one trip as a ready-to-send file, or nil when the trip is gone.
+    /// The one trip as a ready-to-send file, or nil when the trip is gone. The complete form: Send to iPhone moves a trip between his
+    /// own devices.
     @MainActor
     public static func trip(_ id: UUID, from library: LibraryModel) throws -> URL? {
-        guard let file = try library.exportTrip(id) else { return nil }
+        guard let file = try library.exportTrip(id, form: .complete) else { return nil }
         return try write(file)
     }
 

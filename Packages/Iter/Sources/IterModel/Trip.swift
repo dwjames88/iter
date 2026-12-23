@@ -38,10 +38,13 @@ public struct Stop: Codable, Hashable, Sendable, Identifiable {
     /// A user-fixed arrival time, for stops not driven by light (lodging, a meal).
     public var fixedArrival: LocalTime?
     public var kind: StopKind
+    /// V6: his road role, Skip, the stay and the price at a Fuel stop (DESIGN 1.7). nil only for a stop read from a file written
+    /// before V6: applied to a record, it leaves the record's costs as they are.
+    public var costs: StoredStopCosts?
 
     public init(id: UUID = UUID(), place: Place, dayIndex: Int, session: LightWindowKind, setUpBufferMinutes: Int = 20,
                 note: String = "", driveNote: String = "", dwellMinutes: Int = 0, fixedArrival: LocalTime? = nil,
-                kind: StopKind = .light) {
+                kind: StopKind = .light, costs: StoredStopCosts? = StoredStopCosts()) {
         self.id = id
         self.place = place
         self.dayIndex = dayIndex
@@ -52,10 +55,11 @@ public struct Stop: Codable, Hashable, Sendable, Identifiable {
         self.dwellMinutes = dwellMinutes
         self.fixedArrival = fixedArrival
         self.kind = kind
+        self.costs = costs
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, place, dayIndex, session, setUpBufferMinutes, note, driveNote, dwellMinutes, fixedArrival, kind
+        case id, place, dayIndex, session, setUpBufferMinutes, note, driveNote, dwellMinutes, fixedArrival, kind, costs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -70,6 +74,7 @@ public struct Stop: Codable, Hashable, Sendable, Identifiable {
         dwellMinutes = try c.decodeIfPresent(Int.self, forKey: .dwellMinutes) ?? 0
         fixedArrival = try c.decodeIfPresent(LocalTime.self, forKey: .fixedArrival)
         kind = try c.decodeIfPresent(StopKind.self, forKey: .kind) ?? .light
+        costs = try c.decodeIfPresent(StoredStopCosts.self, forKey: .costs)
     }
 }
 
@@ -100,10 +105,15 @@ public struct Trip: Codable, Hashable, Sendable, Identifiable {
     public var startPlaceID: UUID?
     public var timeZonePolicy: TimeZonePolicy
 
+    // V6
+    /// His costs and day settings for the trip (DESIGN 1.7). nil only for a trip read from a file written before V6: applied to a
+    /// record, it leaves the record's costs as they are.
+    public var costs: StoredTripCosts?
+
     public init(id: UUID = UUID(), name: String, startDay: LocalDay, dayCount: Int, stops: [Stop] = [], notes: String = "",
                 transferTimings: [Int: TransferTiming] = [:], folderID: UUID? = nil, sortOrder: Double = 0,
                 isPinned: Bool = false, pinnedAt: Date? = nil, createdAt: Date = .distantPast, updatedAt: Date = .distantPast,
-                startPlaceID: UUID? = nil, timeZonePolicy: TimeZonePolicy = .spot) {
+                startPlaceID: UUID? = nil, timeZonePolicy: TimeZonePolicy = .spot, costs: StoredTripCosts? = StoredTripCosts()) {
         self.id = id
         self.name = name
         self.startDay = startDay
@@ -119,11 +129,12 @@ public struct Trip: Codable, Hashable, Sendable, Identifiable {
         self.updatedAt = updatedAt
         self.startPlaceID = startPlaceID
         self.timeZonePolicy = timeZonePolicy
+        self.costs = costs
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, startDay, dayCount, stops, notes, transferTimings, folderID, sortOrder, isPinned, pinnedAt
-        case createdAt, updatedAt, startPlaceID, timeZonePolicy
+        case createdAt, updatedAt, startPlaceID, timeZonePolicy, costs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -143,6 +154,7 @@ public struct Trip: Codable, Hashable, Sendable, Identifiable {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
         startPlaceID = try c.decodeIfPresent(UUID.self, forKey: .startPlaceID)
         timeZonePolicy = try c.decodeIfPresent(TimeZonePolicy.self, forKey: .timeZonePolicy) ?? .spot
+        costs = try c.decodeIfPresent(StoredTripCosts.self, forKey: .costs)
     }
 
     /// The timing of the transfer into `day`: morning when absent, and always morning for the first day.

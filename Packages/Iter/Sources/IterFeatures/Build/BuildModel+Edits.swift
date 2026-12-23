@@ -183,12 +183,12 @@ extension BuildModel {
     /// The file name a shared trip is saved under ("Canyon Country.iter").
     public var suggestedFileName: String { ITERFileInfo.suggestedFileName(forTripNamed: trip?.name ?? "Trip") }
 
-    /// The trip as an `.iter` document, built when asked (never from a view body). v2 keeps everything and merges by id on
-    /// import; "for older Iter" is format 1, readable before the rebuild. Throws `BuildExportError.tripMissing` for a deleted trip.
+    /// The trip as an `.iter` document, built when asked (never from a view body). v2 is the shared form (everything but the stays'
+    /// booking text) and merges by id on import; "for older Iter" is format 1, readable before the rebuild. Throws `BuildExportError.tripMissing` for a deleted trip.
     public func exportDocument(format: BuildExportFormat) throws -> Data {
         switch format {
         case .v2:
-            guard let file = library.exportV2(tripID: tripID) else { throw BuildExportError.tripMissing }
+            guard let file = library.exportV2(tripID: tripID, form: .shared) else { throw BuildExportError.tripMissing }
             return try file.encoded()
         case .v1ForOlderIter:
             guard let file = library.exportV1(tripID: tripID) else { throw BuildExportError.tripMissing }

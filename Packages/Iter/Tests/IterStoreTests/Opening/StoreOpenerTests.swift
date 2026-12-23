@@ -160,7 +160,7 @@ import IterModel
         #expect(try ModelContext(outcome.container).fetchCount(FetchDescriptor<TripRecord>()) == 0)
         let scratch = try TestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        #expect(try StoreSchemaDetector.detectOnCopy(storeURL: url, scratchDirectory: scratch) == .v5)
+        #expect(try StoreSchemaDetector.detectOnCopy(storeURL: url, scratchDirectory: scratch) == .current)
     }
 
     @Test func alreadyV5MakesNoBackup() throws {

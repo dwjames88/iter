@@ -44,6 +44,14 @@ public enum ITERFile: Sendable {
 public struct ITERFileV2: Codable, Hashable, Sendable {
     public static let currentFormatVersion = 2
 
+    /// The two forms of a one-trip file. The caller always says which.
+    public enum TripForm: Sendable {
+        /// Every field: for his own devices (Send to iPhone).
+        case complete
+        /// Without the stays' booking text, and saying so in `withheld`: for a file that may reach anyone else.
+        case shared
+    }
+
     public enum Kind: String, Codable, Hashable, Sendable {
         case trip, library
     }
@@ -55,17 +63,22 @@ public struct ITERFileV2: Codable, Hashable, Sendable {
     public var placeDTOs: [PlaceDTO]
     public var folderDTOs: [FolderDTO]
     public var tombstoneDTOs: [TombstoneDTO]
+    /// The fields a shared file leaves out, by name ("stop.costs.stayURL"): absent from the file, they are not empty, so an import keeps
+    /// this device's values for them. nil in a complete file and in every file written before V6; an older build ignores the key.
+    public var withheld: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, exportedAt, kind
         case tripDTOs = "trips", placeDTOs = "places", folderDTOs = "folders", tombstoneDTOs = "tombstones"
+        case withheld
     }
 
     // MARK: Builders
 
-    /// One trip and the places its stops use.
-    public static func trip(_ trip: Trip, exportedAt: Date) -> ITERFileV2 {
-        ITERFileV2(kind: .trip, trips: [trip], places: [], folders: [], tombstones: [], exportedAt: exportedAt)
+    /// One trip and the places its stops use, in the form the caller names.
+    public static func trip(_ trip: Trip, exportedAt: Date, form: TripForm) -> ITERFileV2 {
+        ITERFileV2(kind: .trip, trips: [trip], places: [], folders: [], tombstones: [], exportedAt: exportedAt,
+                   withholding: form == .shared)
     }
 
     /// The library. `places` are the saved and own places; every place a trip's stops use is added, deduplicated by id
@@ -73,11 +86,11 @@ public struct ITERFileV2: Codable, Hashable, Sendable {
     public static func library(trips: [Trip], places: [Place], folders: [Folder], tombstones: [LibraryTombstone],
                                exportedAt: Date) -> ITERFileV2 {
         ITERFileV2(kind: .library, trips: trips, places: places, folders: folders, tombstones: tombstones,
-                   exportedAt: exportedAt)
+                   exportedAt: exportedAt, withholding: false)
     }
 
     private init(kind: Kind, trips: [Trip], places: [Place], folders: [Folder], tombstones: [LibraryTombstone],
-                 exportedAt: Date) {
+                 exportedAt: Date, withholding: Bool) {
         formatVersion = Self.currentFormatVersion
         // Milliseconds: the precision a v2 file keeps, so a document survives encode and decode unchanged.
         self.exportedAt = exportedAt.millisecondRounded
@@ -92,7 +105,8 @@ public struct ITERFileV2: Codable, Hashable, Sendable {
                 order.append(place.id)
             }
         }
-        tripDTOs = trips.map(TripDTO.init(trip:))
+        tripDTOs = trips.map { TripDTO(trip: $0, withholdingBookingText: withholding) }
+        withheld = withholding ? StoredStopCosts.withheldInSharedFiles : nil
         placeDTOs = order.compactMap { byID[$0] }.map(PlaceDTO.init(place:))
         folderDTOs = folders.map(FolderDTO.init(folder:))
         tombstoneDTOs = tombstones.map(TombstoneDTO.init(tombstone:))
@@ -136,6 +150,37 @@ public struct ITERFileV2: Codable, Hashable, Sendable {
         placeDTOs = try c.decodeIfPresent([PlaceDTO].self, forKey: .placeDTOs) ?? []
         folderDTOs = try c.decodeIfPresent([FolderDTO].self, forKey: .folderDTOs) ?? []
         tombstoneDTOs = try c.decodeIfPresent([TombstoneDTO].self, forKey: .tombstoneDTOs) ?? []
+        do {
+            withheld = try c.decodeIfPresent([String].self, forKey: .withheld)
+        } catch {
+            // A marker this build cannot read withholds every private field, so an import keeps this device's.
+            withheld = StoredStopCosts.withheldInSharedFiles
+        }
+    }
+
+    /// The names in `withheld` that this build honours: every cost column it stores, a trip's or a stop's. A name it does not know is
+    /// ignored.
+    public var withheldCosts: Set<String> {
+        Set(withheld ?? []).intersection(StoredStopCosts.withheldNames.union(StoredTripCosts.withheldNames))
+    }
+
+    /// How many trips and stops carried a `costs` value this build could not read. Each was read as having none, so an import keeps
+    /// this device's costs for it, and says so with these counts: nothing of the file's content.
+    public struct UnreadableCosts: Hashable, Sendable {
+        public var tripIDs: Set<UUID>
+        public var stopIDs: Set<UUID>
+        public var trips: Int { tripIDs.count }
+        public var stops: Int { stopIDs.count }
+
+        public init(tripIDs: Set<UUID>, stopIDs: Set<UUID>) {
+            self.tripIDs = tripIDs
+            self.stopIDs = stopIDs
+        }
+    }
+
+    public var unreadableCosts: UnreadableCosts {
+        UnreadableCosts(tripIDs: Set(tripDTOs.filter(\.costsUnreadable).map(\.id)),
+                        stopIDs: Set(tripDTOs.flatMap(\.stops).filter(\.costsUnreadable).map(\.id)))
     }
 }
 
@@ -166,20 +211,25 @@ extension ITERFileV2 {
         public var updatedAt: Date
         public var startPlaceID: UUID?
         public var timeZonePolicy: TimeZonePolicy
+        /// V6. nil: a file written before V6, or a `costs` value this build cannot read, which leaves this device's costs as they are.
+        public var costs: TripCostsDTO?
+        /// The file's `costs` for this trip was there and could not be read: it is read as none and counted (`unreadableCosts`).
+        /// Never written to a file.
+        public internal(set) var costsUnreadable = false
 
         private enum CodingKeys: String, CodingKey {
             case id, name, startDay, dayCount, notes, transferTimings, stops, folderID, sortOrder, isPinned, pinnedAt
-            case createdAt, updatedAt, startPlaceID, timeZonePolicy
+            case createdAt, updatedAt, startPlaceID, timeZonePolicy, costs
         }
 
-        init(trip: Trip) {
+        init(trip: Trip, withholdingBookingText: Bool) {
             id = trip.id
             name = trip.name
             startDay = trip.startDay.iso
             dayCount = trip.dayCount
             notes = trip.notes
             transferTimings = trip.transferTimings
-            stops = trip.stops.map(StopDTO.init(stop:))
+            stops = trip.stops.map { StopDTO(stop: $0, withholdingBookingText: withholdingBookingText) }
             folderID = trip.folderID
             sortOrder = trip.sortOrder
             isPinned = trip.isPinned
@@ -188,6 +238,7 @@ extension ITERFileV2 {
             updatedAt = trip.updatedAt
             startPlaceID = trip.startPlaceID
             timeZonePolicy = trip.timeZonePolicy
+            costs = trip.costs.map(TripCostsDTO.init(costs:))
         }
 
         public init(from decoder: any Decoder) throws {
@@ -210,6 +261,13 @@ extension ITERFileV2 {
             updatedAt = try c.value(.updatedAt, default: .distantPast)
             startPlaceID = try c.decodeIfPresent(UUID.self, forKey: .startPlaceID)
             timeZonePolicy = try c.decodeIfPresent(TimeZonePolicy.self, forKey: .timeZonePolicy) ?? .spot
+            do {
+                costs = try c.decodeIfPresent(TripCostsDTO.self, forKey: .costs)
+            } catch {
+                // Read as none, so this device's are kept; counted, never passed over in silence.
+                costs = nil
+                costsUnreadable = true
+            }
         }
 
         func trip(places: [UUID: Place]) -> Trip {
@@ -217,7 +275,90 @@ extension ITERFileV2 {
                  dayCount: dayCount, stops: stops.compactMap { $0.stop(places: places) }, notes: notes,
                  transferTimings: transferTimings, folderID: folderID, sortOrder: sortOrder, isPinned: isPinned,
                  pinnedAt: pinnedAt, createdAt: createdAt, updatedAt: updatedAt, startPlaceID: startPlaceID,
-                 timeZonePolicy: timeZonePolicy)
+                 timeZonePolicy: timeZonePolicy, costs: costs?.costs)
+        }
+    }
+
+    /// A trip's V6 fields (DESIGN 1.7). Grades, the basis and the timing default stay raw strings, so a value this reader does
+    /// not know is carried rather than refused.
+    public struct TripCostsDTO: Codable, Hashable, Sendable {
+        public var vehicleID: UUID?
+        public var fuelBasis: String?
+        public var customMPG: Double?
+        public var gasPriceMilli: Int?
+        public var gasPriceSetAt: Date?
+        public var gasPriceGrade: String?
+        public var electricityPriceMilli: Int?
+        public var dayStartMinutes: Int?
+        public var dayStartOverrides: [Int: Int]
+        public var drivingLimitMinutes: Int?
+        public var latestArrivalMinutes: Int?
+        public var fuelGrade: String?
+        public var transferTimingDefault: String?
+        public var nightlyBudgetCents: Int?
+        public var avoidTolls: Bool
+        public var avoidHighways: Bool
+        public var fuelReservePercent: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case vehicleID, fuelBasis, customMPG, gasPriceMilli, gasPriceSetAt, gasPriceGrade, electricityPriceMilli
+            case dayStartMinutes, dayStartOverrides, drivingLimitMinutes, latestArrivalMinutes, fuelGrade, transferTimingDefault
+            case nightlyBudgetCents, avoidTolls, avoidHighways, fuelReservePercent
+        }
+
+        init(costs: StoredTripCosts) {
+            vehicleID = costs.vehicleID
+            fuelBasis = costs.fuelBasisRaw
+            customMPG = costs.customMPG
+            gasPriceMilli = costs.gasPriceMilli
+            gasPriceSetAt = costs.gasPriceSetAt
+            gasPriceGrade = costs.gasPriceGradeRaw
+            electricityPriceMilli = costs.electricityPriceMilli
+            dayStartMinutes = costs.dayStartMinutes
+            dayStartOverrides = costs.dayStartOverrides
+            drivingLimitMinutes = costs.drivingLimitMinutes
+            latestArrivalMinutes = costs.latestArrivalMinutes
+            fuelGrade = costs.fuelGradeRaw
+            transferTimingDefault = costs.transferTimingDefaultRaw
+            nightlyBudgetCents = costs.nightlyBudgetCents
+            avoidTolls = costs.avoidTolls
+            avoidHighways = costs.avoidHighways
+            fuelReservePercent = costs.fuelReservePercent
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            // These three are always written. An object holding none of them was not written as costs this build reads.
+            guard c.contains(.dayStartOverrides) || c.contains(.avoidTolls) || c.contains(.avoidHighways) else {
+                throw DecodingError.dataCorruptedError(forKey: .avoidTolls, in: c, debugDescription: "no key of a trip's costs")
+            }
+            vehicleID = try c.decodeIfPresent(UUID.self, forKey: .vehicleID)
+            fuelBasis = try c.decodeIfPresent(String.self, forKey: .fuelBasis)
+            customMPG = try c.decodeIfPresent(Double.self, forKey: .customMPG)
+            gasPriceMilli = try c.decodeIfPresent(Int.self, forKey: .gasPriceMilli)
+            gasPriceSetAt = try c.decodeIfPresent(Date.self, forKey: .gasPriceSetAt)
+            gasPriceGrade = try c.decodeIfPresent(String.self, forKey: .gasPriceGrade)
+            electricityPriceMilli = try c.decodeIfPresent(Int.self, forKey: .electricityPriceMilli)
+            dayStartMinutes = try c.decodeIfPresent(Int.self, forKey: .dayStartMinutes)
+            dayStartOverrides = try c.value(.dayStartOverrides, default: [:])
+            drivingLimitMinutes = try c.decodeIfPresent(Int.self, forKey: .drivingLimitMinutes)
+            latestArrivalMinutes = try c.decodeIfPresent(Int.self, forKey: .latestArrivalMinutes)
+            fuelGrade = try c.decodeIfPresent(String.self, forKey: .fuelGrade)
+            transferTimingDefault = try c.decodeIfPresent(String.self, forKey: .transferTimingDefault)
+            nightlyBudgetCents = try c.decodeIfPresent(Int.self, forKey: .nightlyBudgetCents)
+            avoidTolls = try c.value(.avoidTolls, default: false)
+            avoidHighways = try c.value(.avoidHighways, default: false)
+            fuelReservePercent = try c.decodeIfPresent(Int.self, forKey: .fuelReservePercent)
+        }
+
+        var costs: StoredTripCosts {
+            StoredTripCosts(vehicleID: vehicleID, fuelBasisRaw: fuelBasis, customMPG: customMPG, gasPriceMilli: gasPriceMilli,
+                            gasPriceSetAt: gasPriceSetAt, gasPriceGradeRaw: gasPriceGrade, electricityPriceMilli: electricityPriceMilli,
+                            dayStartMinutes: dayStartMinutes, dayStartOverrides: dayStartOverrides,
+                            drivingLimitMinutes: drivingLimitMinutes, latestArrivalMinutes: latestArrivalMinutes,
+                            fuelGradeRaw: fuelGrade, transferTimingDefaultRaw: transferTimingDefault,
+                            nightlyBudgetCents: nightlyBudgetCents, avoidTolls: avoidTolls, avoidHighways: avoidHighways,
+                            fuelReservePercent: fuelReservePercent)
         }
     }
 
@@ -233,12 +374,17 @@ extension ITERFileV2 {
         /// "HH:mm".
         public var fixedArrival: String?
         public var kind: StopKind
+        /// V6. nil: a file written before V6, or a `costs` value this build cannot read, which leaves this device's costs for the stop
+        /// as they are.
+        public var costs: StopCostsDTO?
+        /// As `TripDTO.costsUnreadable`, for the stop.
+        public internal(set) var costsUnreadable = false
 
         private enum CodingKeys: String, CodingKey {
-            case id, placeID, dayIndex, session, setUpBufferMinutes, note, driveNote, dwellMinutes, fixedArrival, kind
+            case id, placeID, dayIndex, session, setUpBufferMinutes, note, driveNote, dwellMinutes, fixedArrival, kind, costs
         }
 
-        init(stop: Stop) {
+        init(stop: Stop, withholdingBookingText: Bool) {
             id = stop.id
             placeID = stop.place.id
             dayIndex = stop.dayIndex
@@ -249,6 +395,7 @@ extension ITERFileV2 {
             dwellMinutes = stop.dwellMinutes
             fixedArrival = stop.fixedArrival?.iso
             kind = stop.kind
+            costs = stop.costs.map { StopCostsDTO(costs: $0, withholdingBookingText: withholdingBookingText) }
         }
 
         public init(from decoder: any Decoder) throws {
@@ -263,13 +410,79 @@ extension ITERFileV2 {
             dwellMinutes = try c.value(.dwellMinutes, default: 0)
             fixedArrival = try c.decodeIfPresent(String.self, forKey: .fixedArrival)
             kind = try c.decodeIfPresent(StopKind.self, forKey: .kind) ?? .light
+            do {
+                costs = try c.decodeIfPresent(StopCostsDTO.self, forKey: .costs)
+            } catch {
+                costs = nil
+                costsUnreadable = true
+            }
         }
 
         func stop(places: [UUID: Place]) -> Stop? {
             guard let place = places[placeID] else { return nil }
             return Stop(id: id, place: place, dayIndex: dayIndex, session: session, setUpBufferMinutes: setUpBufferMinutes,
                         note: note, driveNote: driveNote, dwellMinutes: dwellMinutes,
-                        fixedArrival: fixedArrival.flatMap { LocalTime(iso: $0) }, kind: kind)
+                        fixedArrival: fixedArrival.flatMap { LocalTime(iso: $0) }, kind: kind, costs: costs?.costs)
+        }
+    }
+
+    /// A stop's V6 fields (DESIGN 1.7): his own booking text and prices, and of Apple Maps only a Place ID.
+    public struct StopCostsDTO: Codable, Hashable, Sendable {
+        public var role: String?
+        public var isSkipped: Bool
+        public var stayNights: Int?
+        public var stayTotalCents: Int?
+        public var stayURL: String?
+        public var stayConfirmation: String?
+        public var stayNotes: String?
+        public var stayMapItemID: String?
+        public var fuelPriceMilli: Int?
+        public var fuelPriceSetAt: Date?
+        public var fuelPriceGrade: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case role, isSkipped, stayNights, stayTotalCents, stayURL, stayConfirmation, stayNotes, stayMapItemID
+            case fuelPriceMilli, fuelPriceSetAt, fuelPriceGrade
+        }
+
+        init(costs stored: StoredStopCosts, withholdingBookingText: Bool) {
+            let costs = withholdingBookingText ? stored.withoutPrivateFields : stored
+            role = costs.roleRaw
+            isSkipped = costs.isSkipped
+            stayNights = costs.stayNights
+            stayTotalCents = costs.stayTotalCents
+            stayURL = costs.stayURL
+            stayConfirmation = costs.stayConfirmation
+            stayNotes = costs.stayNotes
+            stayMapItemID = costs.stayMapItemID
+            fuelPriceMilli = costs.fuelPriceMilli
+            fuelPriceSetAt = costs.fuelPriceSetAt
+            fuelPriceGrade = costs.fuelPriceGradeRaw
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            // Always written; an object without it was not written as a stop's costs this build reads.
+            guard c.contains(.isSkipped) else {
+                throw DecodingError.dataCorruptedError(forKey: .isSkipped, in: c, debugDescription: "no key of a stop's costs")
+            }
+            role = try c.decodeIfPresent(String.self, forKey: .role)
+            isSkipped = try c.value(.isSkipped, default: false)
+            stayNights = try c.decodeIfPresent(Int.self, forKey: .stayNights)
+            stayTotalCents = try c.decodeIfPresent(Int.self, forKey: .stayTotalCents)
+            stayURL = try c.decodeIfPresent(String.self, forKey: .stayURL)
+            stayConfirmation = try c.decodeIfPresent(String.self, forKey: .stayConfirmation)
+            stayNotes = try c.decodeIfPresent(String.self, forKey: .stayNotes)
+            stayMapItemID = try c.decodeIfPresent(String.self, forKey: .stayMapItemID)
+            fuelPriceMilli = try c.decodeIfPresent(Int.self, forKey: .fuelPriceMilli)
+            fuelPriceSetAt = try c.decodeIfPresent(Date.self, forKey: .fuelPriceSetAt)
+            fuelPriceGrade = try c.decodeIfPresent(String.self, forKey: .fuelPriceGrade)
+        }
+
+        var costs: StoredStopCosts {
+            StoredStopCosts(roleRaw: role, isSkipped: isSkipped, stayNights: stayNights, stayTotalCents: stayTotalCents, stayURL: stayURL,
+                            stayConfirmation: stayConfirmation, stayNotes: stayNotes, stayMapItemID: stayMapItemID,
+                            fuelPriceMilli: fuelPriceMilli, fuelPriceSetAt: fuelPriceSetAt, fuelPriceGradeRaw: fuelPriceGrade)
         }
     }
 

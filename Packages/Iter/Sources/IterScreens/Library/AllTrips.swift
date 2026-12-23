@@ -274,7 +274,7 @@ struct TripMenuItems: View {
         Button { navigator.open(.trip(row.id)) } label: { Text("Open", comment: "Menu item") }
         Button { if let copy = library.duplicateTrip(row.id) { navigator.open(.trip(copy)) } } label: { Text("Duplicate", comment: "Menu item") }
         ShareLink(item: LibraryTripExport(fileName: ITERFileNaming.name(row.name)) { [library, id = row.id] in
-            (try? library.exportTrip(id))??.data
+            (try? library.exportTrip(id, form: .shared))??.data
         }, preview: SharePreview(row.name)) { Text("Share…", comment: "Menu item") }
         Button { library.setTripPinned(row.id, !row.isPinned) } label: { Text(row.isPinned ? "Unpin" : "Pin", comment: "Menu item") }
         Menu {
