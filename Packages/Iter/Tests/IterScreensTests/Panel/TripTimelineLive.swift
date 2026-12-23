@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Testing
 import IterConditions
 import IterModel
 import IterSources
@@ -69,4 +70,25 @@ import IterSources
         return model.isLoadingDrives ? nil : (record.id, model)
     }
 
+    /// Montana through the app's own seed (`-IterSeedTrip montana`): a sample, in-memory container with the trip, the Camry as the default vehicle, the lodge's night and
+    /// Kootenai Falls' Skip, and the sample router answering its five drives; opened on `day` (0-based) with every drive answered, in a window's own models.
+    static func montanaSeeded(day: Int = 1) async throws -> (models: PanelModels, id: UUID, build: BuildModel, costs: TripCostsModel) {
+        let container = try AppContainer.live(
+            options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterSeedTrip", "montana", "-IterLocation", "47.50024,-111.30081",
+                                               "-IterNow", "2027-06-12T07:30:00-06:00"]),
+            bundleID: "com.dwjames.iter.render", environment: [:])
+        guard case .seeded(let id, let withCosts) = MontanaSample.seedIfRequested(container), withCosts else {
+            Issue.record("the Montana seed did not write the trip and its costs")
+            throw CancellationError()
+        }
+        let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)
+        let build = models.buildModel(for: id)
+        build.selectDay(day)
+        build.open()
+        var turns = 0
+        while (build.rows.isEmpty || build.isLoadingDrives) && turns < 400_000 { await Task.yield(); turns += 1 }
+        #expect(!build.rows.isEmpty && !build.isLoadingDrives, "the five drives are answered")
+        let costs = try #require(models.costsModel(for: id))
+        return (models, id, build, costs)
+    }
 }

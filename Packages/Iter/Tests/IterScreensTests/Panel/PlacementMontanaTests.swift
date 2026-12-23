@@ -18,23 +18,7 @@ import IterUI
     private func plain(_ text: String?) -> String? { text.map(TimelineLines.plain) }
 
     private func montana(day: Int = 1) async throws -> (models: PanelModels, id: UUID, build: BuildModel, costs: TripCostsModel) {
-        let container = try AppContainer.live(
-            options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterSeedTrip", "montana", "-IterLocation", "47.50024,-111.30081",
-                                               "-IterNow", "2027-06-12T07:30:00-06:00"]),
-            bundleID: "com.dwjames.iter.render", environment: [:])
-        guard case .seeded(let id, let withCosts) = MontanaSample.seedIfRequested(container), withCosts else {
-            Issue.record("the Montana seed did not write the trip and its costs")
-            throw CancellationError()
-        }
-        let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)
-        let build = models.buildModel(for: id)
-        build.selectDay(day)
-        build.open()
-        var turns = 0
-        while (build.rows.isEmpty || build.isLoadingDrives) && turns < 400_000 { await Task.yield(); turns += 1 }
-        #expect(!build.rows.isEmpty && !build.isLoadingDrives, "the five drives are answered")
-        let costs = try #require(models.costsModel(for: id))
-        return (models, id, build, costs)
+        try await TimelineLive.montanaSeeded(day: day)
     }
 
     @Test func theHeaderAndBarReadAsAcceptance11() async throws {
