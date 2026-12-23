@@ -67,8 +67,10 @@ public final class Shell2 {
         case .place?: models.find.card != nil
         case .trip?, .tripVehicle?: openTrip?.rows.isEmpty == false
         // Summary has its figures once the trip's cost model has opened and worked them out, and the trip's drives are in (a Day pane's Driving and
-        // Distance read them: a shot taken before them shows dashes).
-        case .tripSummary(let id)?: openTrip?.rows.isEmpty == false && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
+        // Distance read them: a shot taken before them shows dashes). The drives are fetched only by an open build model, which Summary's level opens,
+        // so "no lookup pending" counts only once the model is open.
+        case .tripSummary(let id)?:
+            openTrip?.rows.isEmpty == false && openTrip?.isOpen == true && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
         case .garage?: models.garageModel() != nil
         default: true
         }

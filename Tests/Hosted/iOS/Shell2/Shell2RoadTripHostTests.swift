@@ -85,6 +85,7 @@ import IterShell
         }
         let trip = try #require(h.navigator.split.trip)
         h.shell.models.showsCosts(for: trip)
+        h.shell.models.keepBuildOpenForSummary(trip: trip)   // what Summary's level does when it appears
         #expect(await h.wait(20) { h.shell.isContentReady }, "Summary is ready: its figures and the trip's drives are in")
         let level = IterScreens.PanelRoot(models: h.shell.models, level: .tripSummary(trip), showsSearchRow: false, showsBars: false)
         let root = ProcessInfo.processInfo.environment["ITER_REPO_ROOT"].map { URL(fileURLWithPath: $0) } ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

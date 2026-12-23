@@ -167,6 +167,8 @@ import IterCosts
         let id = try #require(summary.navigator.split.trip)
         #expect(summary.navigator.split.inspector == [.tripSummary(id)])
         summary.models.showsCosts(for: id)
+        #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives Summary's Day panes read")
+        summary.models.keepBuildOpenForSummary(trip: id)   // what Summary's level does when it appears
         // Ready once its figures and the trip's drives are in: turns of the main actor, counted.
         var turns = 0
         while !summary.isContentReady && turns < 5_000 { await Task.yield(); turns += 1 }
