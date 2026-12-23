@@ -113,11 +113,12 @@ struct V5FixtureUpgradeTests {
                 let info = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "backup.json")))
                     as? [String: Any])
                 #expect(info["schemaVersionFound"] as? String == "5.0.0")
-                #expect(info["counts"] as? [String: Int] == [
+                let expectedCounts: [String: Int] = [
                     "trips": expected.trips.count, "stops": expected.stops.count, "places": expected.places.count,
                     "folders": expected.folders.count, "runs": expected.tripRuns.count, "visits": expected.stopVisits.count,
                     "tombstones": expected.deletions.count, "syncPeers": expected.syncPeers.count, "vehicles": 0,
-                ])
+                ]
+                #expect(info["counts"] as? [String: Int] == expectedCounts)
                 #expect(TestSupport.names(in: folder).filter { $0.hasSuffix(".iter") }.count == expected.trips.count, "one file per trip")
                 #expect(TestSupport.names(in: copy.scratch).isEmpty, "nothing is left in the scratch folder")
                 try Self.assertUpgraded(outcome.container)
