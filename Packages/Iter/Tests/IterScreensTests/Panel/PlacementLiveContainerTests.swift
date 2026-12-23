@@ -58,8 +58,8 @@ import IterUI
         let v = pane.values(locale: us)
         #expect(v.title.hasPrefix("Day 3 · Thu") && v.route == "Lodging in Moab → Delicate Arch", "\(v.title), \(String(describing: v.route))")
         #expect(v.facts.map(\.label) == ["Leave", "Arrive", "Driving", "Distance", "Stops"], "the schedule's pairs only: \(v.facts.map(\.label))")
-        #expect(v.facts.first { $0.label == "Leave" }?.value == "6:08 AM" && v.facts.first { $0.label == "Driving" }?.value == "1 h 35 min"
-                && v.facts.first { $0.label == "Distance" }?.value == "68.8 mi", "\(v.facts)")
+        func text(_ label: String) -> String? { v.facts.first { $0.label == label }.map { TimelineLines.plain($0.value) } }
+        #expect(text("Leave") == "6:08 AM" && text("Driving") == "1 h 35 min" && text("Distance") == "68.8 mi", "\(v.facts)")
         #expect(v.gasLine == nil && !v.flags.contains { $0.title == "No place to stay" }, "no cost flag either: \(v.flags.map(\.title))")
         let p = try await TripScreenFrames.probe(models: models, id, width: 402)
         #expect(p.frame("trip.dayPane") != nil && p.frame("day.pair.Leave.value") != nil && p.frame("day.pair.Stops.value") != nil, "\(p.frames.keys.sorted())")

@@ -14,6 +14,9 @@ import IterUI
 
     private func fact(_ v: DayPaneValues, _ label: String) -> FactPairs.Fact? { v.facts.first { $0.label == label } }
 
+    /// A pair's value as plain text: the clock and the units are joined by no-break spaces.
+    private func text(_ v: DayPaneValues, _ label: String) -> String? { fact(v, label).map { TimelineLines.plain($0.value) } }
+
     private func dayHeader(_ build: BuildModel, _ day: Int) -> BuildDayHeader? {
         build.rows.lazy.compactMap { row -> BuildDayHeader? in if case .dayHeader(let h) = row.kind, h.index == day { h } else { nil } }.first
     }
@@ -28,10 +31,10 @@ import IterUI
         let v = pane.values(locale: us)
         #expect(v.title.hasPrefix("Day 3 · Thu"), "\(v.title)")
         #expect(v.route == "Lodging in Moab → Delicate Arch", "\(String(describing: v.route))")
-        #expect(fact(v, "Leave")?.value == "6:08 AM", "\(v.facts)")
-        #expect(v.facts.first { $0.label.hasPrefix("Arrive") }?.value == "2:54 PM", "\(v.facts)")
-        #expect(fact(v, "Driving")?.value == "1 h 35 min" && fact(v, "Distance")?.value == "68.8 mi" && fact(v, "Stops")?.value == "2", "\(v.facts)")
-        #expect(["Fuel", "Lodging", "Day total"].allSatisfy { fact(v, $0)?.value == "–" }, "no vehicle and nothing priced: \(v.facts)")
+        #expect(text(v, "Leave") == "6:08 AM", "\(v.facts)")
+        #expect(v.facts.first { $0.label.hasPrefix("Arrive") }.map { TimelineLines.plain($0.value) } == "2:54 PM", "\(v.facts)")
+        #expect(text(v, "Driving") == "1 h 35 min" && text(v, "Distance") == "68.8 mi" && text(v, "Stops") == "2", "\(v.facts)")
+        #expect(["Fuel", "Lodging", "Day total"].allSatisfy { text(v, $0) == "–" }, "no vehicle and nothing priced: \(v.facts)")
         let flags = v.flags.map(\.title)
         #expect(flags.contains("No place to stay") && flags.contains("Drives estimated"), "\(flags)")
     }
@@ -71,10 +74,10 @@ import IterUI
         let v = pane.values(locale: us)
         #expect(v.title.hasPrefix("Day 2 · Sun"), "\(v.title)")
         #expect(v.route == "Lodge at Whitefish Lake → Spokane", "\(String(describing: v.route))")
-        #expect(fact(v, "Leave")?.value == "8:00 AM", "\(v.facts)")
-        #expect(fact(v, "Arrive about")?.value == "12:18 PM PDT", "\(v.facts)")
-        #expect(fact(v, "Driving")?.value == "5 h 3 min" && fact(v, "Distance")?.value == "267.8 mi", "\(v.facts)")
-        #expect(fact(v, "Stops")?.value == "3" && fact(v, "Stops")?.caption == "1 skipped", "\(v.facts)")
+        #expect(text(v, "Leave") == "8:00 AM", "\(v.facts)")
+        #expect(text(v, "Arrive about") == "12:18 PM PDT", "\(v.facts)")
+        #expect(text(v, "Driving") == "5 h 3 min" && text(v, "Distance") == "267.8 mi", "\(v.facts)")
+        #expect(text(v, "Stops") == "3" && fact(v, "Stops").flatMap(\.caption).map(TimelineLines.plain) == "1 skipped", "\(v.facts)")
         #expect(v.gasLine == nil, "one source, or none, so no Gas price line")
         let p = try await TripScreenFrames.probe(f, opened.id, width: 402)
         #expect(p.frame("trip.dayPane") != nil && p.frame("day.lightBar") == nil && p.frame("day.moonCaption") == nil, "\(p.frames.keys.sorted())")
@@ -92,6 +95,6 @@ import IterUI
         #expect(model.isLoadingDrives)
         let pane = try #require(TripView.dayPane(day: 2, build: model, costs: f.models.costsModel(for: id), deviceZone: PanelFixture.denver, today: f.models.library.today, locale: us))
         let v = pane.values(locale: us)
-        #expect(["Driving", "Distance", "Fuel", "Day total"].allSatisfy { fact(v, $0)?.value == "–" }, "\(v.facts)")
+        #expect(["Driving", "Distance", "Fuel", "Day total"].allSatisfy { text(v, $0) == "–" }, "\(v.facts)")
     }
 }
