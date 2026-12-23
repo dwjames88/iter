@@ -33,10 +33,14 @@ import IterUI
         }
         if let button = narrow.frame("pair.Fuel.caption"), let title = narrow.frame("pair.Fuel.caption.title"),
            let wanted = roomy.frame("pair.Fuel.caption"), let whole = ideal.frame("pair.Fuel.caption.title"), let wholeButton = ideal.frame("pair.Fuel.caption") {
-            let lines2 = abs(button.height - wholeButton.height) < 0.5
+            let twoLines = abs(button.height - wholeButton.height) < 0.5
             let wordsWhole = title.width >= whole.width - 0.5 && abs(title.height - whole.height) < 0.5
-            lines.append("Choose Vehicle button: \(Int(button.width)) x \(Int(button.height)) pt, wanted \(Int(wanted.width)) x \(Int(wanted.height)) on one line, \(Int(wholeButton.width)) x \(Int(wholeButton.height)) as two whole lines: "
-                         + (button.width >= wanted.width - 0.5 ? "one line, whole" : (lines2 && wordsWhole ? "two lines, words whole" : "CUT or a word broken (title \(title), two whole lines \(whole))")))
+            let verdict: String
+            if button.width >= wanted.width - 0.5 { verdict = "one line, whole" }
+            else if twoLines && wordsWhole { verdict = "two lines, words whole" }
+            else { verdict = "CUT or a word broken (title \(title), two whole lines \(whole))" }
+            let sizes = "\(Int(button.width)) x \(Int(button.height)) pt, wanted \(Int(wanted.width)) x \(Int(wanted.height)) on one line, \(Int(wholeButton.width)) x \(Int(wholeButton.height)) as two whole lines"
+            lines.append("Choose Vehicle button: " + sizes + ": " + verdict)
         } else {
             lines.append("Choose Vehicle button: no frame reported")
         }
