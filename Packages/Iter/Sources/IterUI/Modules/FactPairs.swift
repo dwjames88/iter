@@ -118,7 +118,11 @@ public struct FactPairs: View {
     }
 
     private func captionButton(_ fact: Fact, _ title: String) -> some View {
-        Button(title) { onCaption?(fact.id) }
+        // The title takes a second line, between its two words, where its column is too narrow for one: never cut, never broken inside a word.
+        Button { onCaption?(fact.id) } label: {
+            Text(title).lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .iterProbe("pair.\(fact.id).caption.title")
+        }
             .buttonStyle(.bordered).controlSize(.large)
             .iterProbe("pair.\(fact.id).caption")
             .padding(.top, IterSpace.xs)
