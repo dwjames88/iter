@@ -1,0 +1,68 @@
+import Foundation
+import SwiftUI
+import Testing
+import IterConditions
+import IterModel
+import IterSources
+import IterUI
+@testable import IterFeatures
+@testable import IterScreens
+
+// BUILD-PLAN:334: "no screen reachable in a live container is backed by `InMemoryCostsStore`". A live container has no costs store, so the trip draws nothing that
+// shows or needs a cost (the lead's ruling 1 of 21:40Z): no bar, no fuel lines, no Days tap; the header keeps Stops; the Day pane still replaces the title
+// and draws its schedule half alone (the owner's "a pane with each day info including mileage and timing"), with no cost pair standing as a dash.
+// The container is a real live composition (live data adapters, an in-memory library, the sample trip seeded). Its trip's build model is made here with the
+// sample's router and conditions, so nothing in these tests reaches a network.
+
+@MainActor @Suite("Placement: a live container draws no cost figure or control", .serialized) struct PlacementLiveContainerTests {
+    private let us = TimelineLines.us
+
+    private func live() async throws -> (models: PanelModels, id: UUID, build: BuildModel) {
+        let container = try AppContainer.live(options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498",
+                                                                                   "-IterNow", "2026-12-07T18:20:00-07:00"]),
+                                              bundleID: "com.dwjames.iter.render", environment: [:])
+        try #require(container.costsStore == nil, "a live container has no costs store: stop here if it has one")
+        let sample = try PanelFixture()
+        let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)
+        let trip = try #require(models.library.trips.first { $0.name == "Canyon Country" })
+        let build = BuildModel(tripID: trip.id, library: container.library, conditions: StoreConditions(sample.container.conditions), packs: sample.container.conditionsService,
+                               routing: SampleRouting(), now: container.now, legStore: nil, isSampleData: false)
+        models.builds[trip.id] = build
+        build.selectDay(2)
+        build.open()
+        var turns = 0
+        while (build.rows.isEmpty || build.isLoadingDrives) && turns < 400_000 { await Task.yield(); turns += 1 }
+        #expect(!build.rows.isEmpty && !build.isLoadingDrives, "the trip is planned")
+        return (models, trip.id, build)
+    }
+
+    @Test func noCostModelIsMadeAndNothingCostRelatedIsDrawn() async throws {
+        let (models, id, _) = try await live()
+        #expect(models.costsModel(for: id) == nil && models.showsCosts(for: id) == nil)
+        let p = try await TripScreenFrames.probe(models: models, id, width: 402)
+        #expect(p.frame("header.pair.Dates.value") != nil, "the trip is drawn: \(p.frames.keys.sorted())")
+        // The bar (and the price field and gas line in it), a drive's fuel lines and Add Price: none.
+        #expect(p.frame("trip.costsBar") == nil && p.frame("costs.yourPrice") == nil && p.frame("costs.gasLine") == nil)
+        #expect(p.frame("drive.lines") == nil && p.frame("drive.fuelLine") == nil && p.names(withPrefix: "drive.").filter { $0.hasSuffix(".fuel") }.isEmpty)
+    }
+
+    @Test func theHeaderKeepsStopsAndHasNoDaysPair() async throws {
+        let (models, id, _) = try await live()
+        let p = try await TripScreenFrames.probe(models: models, id, width: 402)
+        #expect(p.frame("header.pair.Stops.value") != nil && p.frame("header.pair.Days.value") == nil, "\(p.frames.keys.sorted())")
+    }
+
+    @Test func theDayPaneDrawsItsScheduleHalfAloneWithNoCostPairAndNoDash() async throws {
+        let (models, id, build) = try await live()
+        let pane = try #require(TripView.dayPane(day: 2, build: build, costs: nil, deviceZone: PanelFixture.denver, today: models.library.today, locale: us))
+        let v = pane.values(locale: us)
+        #expect(v.title.hasPrefix("Day 3 · Thu") && v.route == "Lodging in Moab → Delicate Arch", "\(v.title), \(String(describing: v.route))")
+        #expect(v.facts.map(\.label) == ["Leave", "Arrive", "Driving", "Distance", "Stops"], "the schedule's pairs only: \(v.facts.map(\.label))")
+        #expect(v.facts.first { $0.label == "Leave" }?.value == "6:08 AM" && v.facts.first { $0.label == "Driving" }?.value == "1 h 35 min"
+                && v.facts.first { $0.label == "Distance" }?.value == "68.8 mi", "\(v.facts)")
+        #expect(v.gasLine == nil && !v.flags.contains { $0.title == "No place to stay" }, "no cost flag either: \(v.flags.map(\.title))")
+        let p = try await TripScreenFrames.probe(models: models, id, width: 402)
+        #expect(p.frame("trip.dayPane") != nil && p.frame("day.pair.Leave.value") != nil && p.frame("day.pair.Stops.value") != nil, "\(p.frames.keys.sorted())")
+        #expect(["Fuel", "Lodging", "Day total"].allSatisfy { p.frame("day.pair.\($0).value") == nil }, "no cost pair, and no dash for one")
+    }
+}
