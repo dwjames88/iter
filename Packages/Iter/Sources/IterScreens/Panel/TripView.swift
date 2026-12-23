@@ -164,7 +164,7 @@ public struct TripView: View {
 
     /// While a drive of the trip is being worked out, the totals that depend on it are "–" (DESIGN 2.5 States).
     private func headerView(_ h: BuildHeader, isLoadingDrives: Bool) -> some View {
-        let facts = Self.headerFacts(h, costsHeader: nil, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: false)
+        let facts = Self.headerFacts(h, costsHeader: costs?.header, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: onOpenSummary != nil)
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             // Start Trip sits beside the name; when the text size leaves the name no room it goes under it.
@@ -172,7 +172,7 @@ public struct TripView: View {
                 HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
                 VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
             }
-            HeaderPairs(facts: facts).environment(\.iterProbePrefix, "header.")
+            HeaderPairs(facts: facts, onTap: onOpenSummary).environment(\.iterProbePrefix, "header.")
         }
     }
 
@@ -182,18 +182,22 @@ public struct TripView: View {
     /// `ViewThatFits` takes it only when that row fits the width.
     private struct HeaderPairs: View {
         let facts: [FactPairs.Fact]
+        /// Days opens Summary where the host can push it; the other three pairs are plain readouts (`isTappable` is false for them).
+        var onTap: (() -> Void)?
         @Environment(\.dynamicTypeSize) private var typeSize
+
+        private func pairs(columns: Int) -> FactPairs { FactPairs(facts, columns: columns, onTap: onTap.map { tap in { _ in tap() } }) }
 
         var body: some View {
             if typeSize >= .accessibility1 {
-                FactPairs(facts, columns: 4)
+                pairs(columns: 4)
             } else {
                 ViewThatFits(in: .horizontal) {
                     ZStack(alignment: .topLeading) {
                         columnsOfTheWidestText
-                        FactPairs(facts, columns: 4)
+                        pairs(columns: 4)
                     }
-                    FactPairs(facts, columns: 2)
+                    pairs(columns: 2)
                 }
             }
         }
@@ -216,11 +220,16 @@ public struct TripView: View {
 
     /// The header's four pairs: Dates, Stops (Days where the trip has a cost model: "4 · 3 nights"), Driving, Distance.
     static func headerFacts(_ h: BuildHeader, costsHeader: TripHeaderCostValues?, isLoadingDrives: Bool, today: LocalDay, locale: Locale, opensSummary: Bool) -> [FactPairs.Fact] {
-        [
-            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
-            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
+        let second: FactPairs.Fact = if let costsHeader {
+            .init(String(localized: "Days", locale: locale), costsHeader.days, isTappable: opensSummary)
+        } else {
+            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale)), isTappable: false)
+        }
+        return [
+            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale), isTappable: false),
+            second,
+            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale), isTappable: false),
+            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale), isTappable: false),
         ]
     }
 
