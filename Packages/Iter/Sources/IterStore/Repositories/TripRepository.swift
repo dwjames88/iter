@@ -76,8 +76,9 @@ public struct TripRepository {
             let displaced = ordered.filter { $0.dayIndex > last }
             trip.startDay = startDay
             trip.dayCount = count
-            trip.transferTimings = trip.transferTimings.filter { $0.key < count }
-            trip.dayStartOverrides = trip.dayStartOverrides.filter { $0.key < count }
+            // The days past the new last day leave the stored strings themselves; every other entry stays as stored.
+            trip.transferTimingsRaw = RawColumn.trimmed(trip.transferTimingsRaw, toDays: count)
+            trip.dayStartOverridesRaw = RawColumn.trimmed(trip.dayStartOverridesRaw, toDays: count)
             if !displaced.isEmpty {
                 let kept = ordered.filter { $0.dayIndex == last }
                 for stop in displaced { stop.dayIndex = last }
@@ -98,6 +99,7 @@ public struct TripRepository {
             copy.startPlaceID = trip.startPlaceID
             copy.timeZonePolicyRaw = trip.timeZonePolicyRaw
             copy.costs = trip.costs
+            copy.dayStartOverridesRaw = trip.dayStartOverridesRaw
             for stop in trip.orderedStops {
                 let new = StopRecord()
                 store.context.insert(new)

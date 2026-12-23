@@ -66,6 +66,13 @@ public enum DayStartOverridesCodec {
         return out
     }
 
+    /// An entry this build cannot read: not a whole-number day and a minute of the day (0 to 1439).
+    static func isUnreadable(_ entry: Substring) -> Bool {
+        let parts = entry.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, Int(parts[0]) != nil, let minutes = Int(parts[1]) else { return true }
+        return !(0..<1440).contains(minutes)
+    }
+
     /// Sorted by day; entries `parse` would ignore are left out.
     public static func encode(_ overrides: [Int: Int]) -> String {
         overrides.filter { $0.key >= 0 && (0..<1440).contains($0.value) }
@@ -77,6 +84,42 @@ public enum DayStartOverridesCodec {
 
 enum Fallback {
     static let startDay = LocalDay(year: 1970, month: 1, day: 1)
+}
+
+/// A raw column holds what was stored. A value this build does not know reads as the column's fallback, and is written back
+/// unchanged by any write whose typed value equals what the stored string reads as; a list is kept whole the same way. Only a write
+/// that changes the value replaces the string, and a "day:value" list it rewrites still carries every entry this build cannot read for a
+/// day the write did not change.
+enum RawColumn {
+    static func kept<Value: Equatable>(_ value: Value, over stored: String, reading: (String) -> Value,
+                                       writing: (Value) -> String) -> String {
+        reading(stored) == value ? stored : writing(value)
+    }
+
+    /// The days whose value differs between two readings of a "day:value" list.
+    static func changedDays<Value: Equatable>(_ before: [Int: Value], _ after: [Int: Value]) -> Set<Int> {
+        Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+    }
+
+    /// `written`, this build's entries, followed by every stored entry it cannot read, unchanged and in stored order, so a second write
+    /// keeps them where they are. One whose day is among `changed` is replaced by his value for that day; one with no day number stays.
+    static func carrying(_ written: String, over stored: String, unreadable: (Substring) -> Bool, changed: Set<Int>) -> String {
+        let carried = stored.split(separator: ",").filter { entry in
+            guard unreadable(entry) else { return false }
+            guard let day = Int(entry.split(separator: ":", maxSplits: 1).first ?? "") else { return true }
+            return !changed.contains(day)
+        }
+        return ([Substring(written)] + carried).filter { !$0.isEmpty }.joined(separator: ",")
+    }
+
+    /// A "day:value" list without the entries for days at or past `dayCount`, every other entry as stored (one whose day does not read
+    /// as a number stays too).
+    static func trimmed(_ stored: String, toDays dayCount: Int) -> String {
+        stored.split(separator: ",", omittingEmptySubsequences: false).filter { entry in
+            guard let day = Int(entry.split(separator: ":", maxSplits: 1).first ?? "") else { return true }
+            return day < dayCount
+        }.joined(separator: ",")
+    }
 }
 
 // MARK: - Place
@@ -119,19 +162,26 @@ extension PlaceRecord {
         latitude = place.coordinate.latitude
         longitude = place.coordinate.longitude
         timeZoneIdentifier = place.timeZoneIdentifier
-        categoryRaw = place.category.rawValue
-        bestLightRaw = place.bestLight.map(\.rawValue).joined(separator: ",")
+        categoryRaw = RawColumn.kept(place.category, over: categoryRaw, reading: { PlaceCategory(rawValue: $0) ?? .landscape }) { $0.rawValue }
+        bestLightRaw = RawColumn.kept(place.bestLight, over: bestLightRaw,
+                                      reading: { $0.split(separator: ",").compactMap { BestLight(rawValue: String($0)) } }) {
+            $0.map(\.rawValue).joined(separator: ",")
+        }
         facing = place.facing
         blurb = place.blurb
         notes = place.notes
         walkInMinutes = place.walkInMinutes
         elevationMeters = place.elevationMeters
         popularity = place.popularity
-        tagsRaw = place.tags.joined(separator: ",")
-        originRaw = place.origin.rawValue
-        sourcesRaw = place.sources.map(\.rawValue).joined(separator: ",")
+        tags = place.tags
+        originRaw = RawColumn.kept(place.origin, over: originRaw, reading: { PlaceOrigin(rawValue: $0) ?? .user }) { $0.rawValue }
+        sourcesRaw = RawColumn.kept(place.sources, over: sourcesRaw, reading: { $0.split(separator: ",").map { SourceID(String($0)) } }) {
+            $0.map(\.rawValue).joined(separator: ",")
+        }
         citationsJSON = place.citations.isEmpty ? "" : RecordJSON.string(place.citations)
-        verificationRaw = place.verification?.rawValue ?? ""
+        verificationRaw = RawColumn.kept(place.verification, over: verificationRaw, reading: { Verification(rawValue: $0) }) {
+            $0?.rawValue ?? ""
+        }
         discoveredAt = place.discoveredAt
         horizonJSON = place.horizon.map { RecordJSON.string($0) } ?? ""
     }
@@ -148,7 +198,7 @@ extension FolderRecord {
     /// Writes every stored scalar of `folder` (not `id`, not the relationships).
     public func apply(_ folder: Folder) {
         name = folder.name
-        kindRaw = folder.kind.rawValue
+        kindRaw = RawColumn.kept(folder.kind, over: kindRaw, reading: { FolderKind(rawValue: $0) ?? .trips }) { $0.rawValue }
         sortOrder = folder.sortOrder
         createdAt = folder.createdAt
         updatedAt = folder.updatedAt
@@ -175,13 +225,13 @@ extension StopRecord {
     public func apply(_ stop: Stop, sortOrder: Double) {
         dayIndex = stop.dayIndex
         self.sortOrder = sortOrder
-        sessionRaw = stop.session.rawValue
+        sessionRaw = RawColumn.kept(stop.session, over: sessionRaw, reading: { LightWindowKind(rawValue: $0) ?? .goldenEvening }) { $0.rawValue }
         setUpBufferMinutes = stop.setUpBufferMinutes
         note = stop.note
         driveNote = stop.driveNote
         dwellMinutes = stop.dwellMinutes
-        fixedArrivalISO = stop.fixedArrival?.iso ?? ""
-        kindRaw = stop.kind.rawValue
+        fixedArrival = stop.fixedArrival
+        kindRaw = RawColumn.kept(stop.kind, over: kindRaw, reading: { StopKind(rawValue: $0) ?? .light }) { $0.rawValue }
         if let costs = stop.costs { self.costs = costs }
     }
 
@@ -219,7 +269,7 @@ extension TripRecord {
 
     public var startDay: LocalDay {
         get { LocalDay(iso: startDayISO) ?? Fallback.startDay }
-        set { startDayISO = newValue.iso }
+        set { startDayISO = RawColumn.kept(newValue, over: startDayISO, reading: { LocalDay(iso: $0) ?? Fallback.startDay }) { $0.iso } }
     }
 
     public var transferTimings: [Int: TransferTiming] {
@@ -230,7 +280,13 @@ extension TripRecord {
     /// Day starts for days past the last are not kept, as transfer timings are not.
     public var dayStartOverrides: [Int: Int] {
         get { DayStartOverridesCodec.parse(dayStartOverridesRaw, dayCount: dayCount) }
-        set { dayStartOverridesRaw = DayStartOverridesCodec.encode(newValue.filter { $0.key < dayCount }) }
+        set {
+            let stored = dayStartOverridesRaw, before = DayStartOverridesCodec.parse(stored, dayCount: dayCount)
+            dayStartOverridesRaw = RawColumn.kept(newValue.filter { $0.key < dayCount }, over: stored, reading: { _ in before }) {
+                RawColumn.carrying(DayStartOverridesCodec.encode($0), over: stored, unreadable: DayStartOverridesCodec.isUnreadable,
+                                   changed: RawColumn.changedDays(before, $0))
+            }
+        }
     }
 
     /// The V6 columns as one value. Set it after `dayCount`.
@@ -278,7 +334,7 @@ extension TripRecord {
     /// replaces every cost column; pass `costs: nil` to leave them.
     public func apply(_ trip: Trip) {
         name = trip.name
-        startDayISO = trip.startDay.iso
+        startDay = trip.startDay
         dayCount = trip.dayCount
         notes = trip.notes
         createdAt = trip.createdAt
@@ -288,10 +344,8 @@ extension TripRecord {
         pinnedAt = trip.pinnedAt
         transferTimingsRaw = TransferTimingsCodec.encode(trip.transferTimings.filter { $0.key < trip.dayCount })
         startPlaceID = trip.startPlaceID
-        // A policy this build does not know reads as Spot; it is written back unchanged unless the trip's policy is another.
-        if (TimeZonePolicy(rawValue: timeZonePolicyRaw) ?? .spot) != trip.timeZonePolicy {
-            timeZonePolicyRaw = trip.timeZonePolicy.rawValue
-        }
+        timeZonePolicyRaw = RawColumn.kept(trip.timeZonePolicy, over: timeZonePolicyRaw,
+                                           reading: { TimeZonePolicy(rawValue: $0) ?? .spot }) { $0.rawValue }
         if let costs = trip.costs { self.costs = costs }
     }
 }

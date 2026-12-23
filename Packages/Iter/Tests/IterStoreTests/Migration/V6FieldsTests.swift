@@ -215,6 +215,84 @@ import IterModel
         #expect(f.library.costs.stop(f.stops[1].id) == expected)
     }
 
+    /// A day-start entry this build cannot read (a minute past 23:59 here) is kept, byte for byte, by every write that leaves the day
+    /// starts as they read: a library undo of a rename, a gas-price edit, a merge. A change he makes writes his.
+    @Test func aDayStartEntryThisBuildCannotReadIsKeptByEveryWriteThatLeavesTheDayStarts() throws {
+        let f = try Fixture()
+        f.library.costs.setTrip(StoredTripCosts(dayStartOverrides: [0: 420]), for: f.trip.id)
+        f.trip.dayStartOverridesRaw = "0:420,1:9999"
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        f.library.undoManager = undo
+        act(undo) { f.library.trips.rename(f.trip, to: "Glacier, renamed") }
+        undo.undo()
+        #expect(f.trip.name == "Glacier" && f.trip.dayStartOverridesRaw == "0:420,1:9999", "a library undo")
+        var costs = try #require(f.library.costs.trip(f.trip.id))
+        costs.gasPriceMilli = 3_199
+        costs.gasPriceSetAt = Date(timeIntervalSince1970: 1_812_000_000)
+        f.library.costs.setTrip(costs, for: f.trip.id)
+        #expect(f.trip.dayStartOverridesRaw == "0:420,1:9999", "a gas-price edit")
+        var newer = try #require(f.library.trips.value(id: f.trip.id))
+        newer.name = "Glacier (phone)"
+        newer.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
+        f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt))
+        #expect(f.trip.name == "Glacier (phone)" && f.trip.dayStartOverridesRaw == "0:420,1:9999", "a merge that leaves them")
+        costs = try #require(f.library.costs.trip(f.trip.id))
+        costs.dayStartOverrides = [0: 480]
+        f.library.costs.setTrip(costs, for: f.trip.id)
+        #expect(f.trip.dayStartOverridesRaw == "0:480,1:9999", "his change is written, and day 1's entry it cannot read stays")
+    }
+
+    /// Changing one day's start keeps an entry this build cannot read for ANOTHER day, byte for byte and after his entries, and a second
+    /// write keeps their order; changing that very day replaces it; a fragment with no day number stays whatever changes.
+    @Test func aDayStartChangeKeepsTheOtherDaysEntriesThisBuildCannotRead() throws {
+        let f = try Fixture()
+        f.library.costs.setTrip(StoredTripCosts(dayStartOverrides: [0: 420]), for: f.trip.id)
+        f.trip.dayStartOverridesRaw = "0:420,1:9999,x"
+        var costs = try #require(f.library.costs.trip(f.trip.id))
+        costs.dayStartOverrides = [0: 480]
+        f.library.costs.setTrip(costs, for: f.trip.id)
+        #expect(f.trip.dayStartOverridesRaw == "0:480,1:9999,x")
+        costs.dayStartOverrides = [0: 480, 2: 540]
+        f.library.costs.setTrip(costs, for: f.trip.id)
+        #expect(f.trip.dayStartOverridesRaw == "0:480,2:540,1:9999,x", "a second write keeps them where they were")
+        costs.dayStartOverrides = [0: 480, 1: 360, 2: 540]
+        f.library.costs.setTrip(costs, for: f.trip.id)
+        #expect(f.trip.dayStartOverridesRaw == "0:480,1:360,2:540,x", "his own day 1 replaces the entry it could not read")
+    }
+
+    /// A merge that changes one day's start keeps another day's entry this build cannot read.
+    @Test func aMergeThatChangesOneDayStartKeepsAnotherDaysEntryThisBuildCannotRead() throws {
+        let f = try Fixture()
+        f.library.costs.setTrip(StoredTripCosts(dayStartOverrides: [0: 420]), for: f.trip.id)
+        f.trip.dayStartOverridesRaw = "0:420,1:9999"
+        var newer = try #require(f.library.trips.value(id: f.trip.id))
+        newer.costs?.dayStartOverrides = [0: 450]
+        newer.updatedAt = Date(timeIntervalSince1970: 1_900_000_000)
+        f.library.importMerging(ITERFileV2.library(trips: [newer], places: [], folders: [], tombstones: [], exportedAt: newer.updatedAt))
+        #expect(f.trip.dayStartOverridesRaw == "0:450,1:9999")
+    }
+
+    /// A duplicate carries a day-start entry this build cannot read, as it carries every other stored string.
+    @Test func aDuplicateCarriesADayStartEntryThisBuildCannotRead() throws {
+        let f = try Fixture()
+        f.library.costs.setTrip(StoredTripCosts(dayStartOverrides: [0: 420]), for: f.trip.id)
+        f.trip.dayStartOverridesRaw = "0:420,1:9999,x"
+        let copy = f.library.trips.duplicate(f.trip)
+        #expect(copy.dayStartOverridesRaw == "0:420,1:9999,x")
+    }
+
+    /// A date change takes the day-start and transfer entries of the days it removes out of the stored strings, readable or not, and
+    /// keeps every other entry as stored, one this build cannot read included. An entry whose day number cannot be read stays.
+    @Test func aDateChangeTrimsOnlyTheDaysItRemoves() throws {
+        let f = try Fixture()
+        f.trip.dayStartOverridesRaw = "0:420,1:9999,2:540,x,5:9999"
+        f.trip.transferTimingsRaw = "1:teleport,2:eveningBefore,y,2:teleport"
+        _ = f.library.trips.setDates(f.trip, startDay: LocalDay(year: 2027, month: 6, day: 10), dayCount: 2)
+        #expect(f.trip.dayStartOverridesRaw == "0:420,1:9999,x")
+        #expect(f.trip.transferTimingsRaw == "1:teleport,y")
+    }
+
     /// A time-zone policy this build does not know (the V5 fixture holds one, "home") reads as Spot, and a merge that did not change
     /// the policy writes the stored string back unchanged.
     @Test func anUnknownTimeZonePolicyIsKeptByAMergeThatDidNotChangeIt() throws {
