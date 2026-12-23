@@ -159,7 +159,7 @@ struct V5FixtureUpgradeTests {
             let backups = dir.appending(path: "Backups", directoryHint: .isDirectory)
             let manifest = RecoveryManifest(activeFileName: activeName, originalFileName: "Iter.store",
                                             backupFolder: backups.appending(path: "pre-v5-2026-11-30-120000").path,
-                                            recoveredAt: V5FixtureData.clockStart, noticeShown: true)
+                                            recoveredAt: V5FixtureData.clockStart, noticeShown: true, skippedFiles: [])
             try RecoveryManifest.encoder().encode(manifest).write(to: dir.appending(path: RecoveryManifest.fileName))
             let before = try TestSupport.storeHashes(dir: dir, storeName: activeName)
             let scratch = dir.appending(path: "scratch", directoryHint: .isDirectory)

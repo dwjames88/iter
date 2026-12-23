@@ -207,7 +207,7 @@ import IterModel
         let backups = dir.appending(path: "Backups", directoryHint: .isDirectory)
         let manifest = RecoveryManifest(activeFileName: activeName, originalFileName: "Iter.store",
                                         backupFolder: backups.appending(path: "pre-v5-2026-12-01-101500").path,
-                                        recoveredAt: Self.at(30), noticeShown: true)
+                                        recoveredAt: Self.at(30), noticeShown: true, skippedFiles: [])
         try RecoveryManifest.encoder().encode(manifest).write(to: dir.appending(path: RecoveryManifest.fileName))
         let before = try TestSupport.storeHashes(dir: dir, storeName: activeName)
         let scratch = dir.appending(path: "scratch", directoryHint: .isDirectory)
