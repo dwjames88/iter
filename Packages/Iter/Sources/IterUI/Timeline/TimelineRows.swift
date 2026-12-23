@@ -335,17 +335,6 @@ public struct ParkRow: View {
         self.spine = spine
     }
 
-    // TRANSITIONAL, to be removed by worker TL together with its callers (`TripView`, `TripTimeline`): they still pass a `next` that is nil for a drive
-    // with no margin, which the screen must stop emitting as a Park row (R7-3). Such a row reads "Park" alone, as while the drive is worked out.
-    public init(park: Date, next: Date?, zone: TimeZone, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
-        self.lane = nil
-        self.park = park
-        self.next = next
-        self.zone = zone
-        self.hasWalkIn = hasWalkIn
-        self.spine = spine
-    }
-
     /// A park row whose drive is still being worked out: `time` is `TimelineTime("–:––", weight: .quiet)`.
     public init(time: TimelineTime, hasWalkIn: Bool = true, spine: TimelineSpine = .through) {
         self.lane = time
@@ -375,7 +364,7 @@ public struct ParkRow: View {
 
     private var line: String { Self.line(park: lane == nil ? park : nil, next: next, locale: locale) }
 
-    /// "Park · 10 min margin"; "Park" alone while the drive is worked out (`park` nil) and for the transitional row with no `next`.
+    /// "Park · 10 min margin"; "Park" alone while the drive is worked out (`park` nil).
     static func line(park: Date?, next: Date?, locale: Locale) -> String {
         guard let park, let next else { return String(localized: "Park", bundle: .module, locale: locale, comment: "Park row while the drive is being worked out") }
         let m = TimeText.shortDuration(TripText.shownSeconds(from: park, to: next), locale: locale)

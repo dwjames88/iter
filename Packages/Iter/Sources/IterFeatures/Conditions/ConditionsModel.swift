@@ -78,6 +78,18 @@ public final class ConditionsModel {
     public internal(set) var compass: CompassReadout
     public internal(set) var hours: [HourRow] = []
 
+    /// The forecast's hourly rows from the hour `instant` is in onward, in order: the rest of that day's, then the next day's when the
+    /// feed already holds that day's state, and fewer when it does not; none when it holds nothing for `instant`'s own day. Each row as
+    /// `hours` builds it. A read of what is held: it asks for nothing (at most the store makes its empty slot for a day, as every reader
+    /// does) and changes nothing of the model (`hours` stays the selected day's).
+    public func hours(from instant: Date) -> [HourRow] {
+        let zone = place.timeZone, day = LocalDay(instant, in: zone), next = day.adding(days: 1)
+        guard let report = feed.state(for: place.id, day: day).report else { return [] }
+        let rows = ConditionsDerivation.hours(report, day: day, zone: zone)
+            + ConditionsDerivation.hours(feed.state(for: place.id, day: next).report, day: next, zone: zone)
+        return rows.filter { $0.time.addingTimeInterval(3600) > instant }
+    }
+
     // MARK: Around the place
 
     public internal(set) var observation: StationObservation?

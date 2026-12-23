@@ -1,4 +1,5 @@
 import SwiftUI
+import IterCosts
 import IterFeatures
 import IterModel
 import IterPlan
@@ -65,7 +66,7 @@ public struct TripView: View {
                 Button("Add Stop") {}.buttonStyle(PanelCapsuleStyle())
             }
         } else {
-            let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale)
+            let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
             if let day = dayHeader { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
             timeline(items)
@@ -89,7 +90,7 @@ public struct TripView: View {
             .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
             .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
             .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), isLoadingDrives ? "–" : TimeText.roadDistance(meters: h.drivingMeters, locale: locale)),
+            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
         ]
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -98,17 +99,65 @@ public struct TripView: View {
                 HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
                 VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
             }
-            FactPairs(facts, columns: 4)
+            HeaderPairs(facts: facts).environment(\.iterProbePrefix, "header.")
         }
     }
 
-    /// Start Trip: on a phone or iPad, when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
+    /// The header's four pairs (DESIGN 546): one row of four equal columns when every value (and label) fits a column on one line, else two rows of
+    /// two; a value is never wrapped, shortened or shrunk. From `accessibility1` the kit stacks the pairs as it always has. The fit is asked of
+    /// the layout, not guessed: the first form carries a row of four columns, hidden, each as wide as the widest text of the header, and
+    /// `ViewThatFits` takes it only when that row fits the width.
+    private struct HeaderPairs: View {
+        let facts: [FactPairs.Fact]
+        @Environment(\.dynamicTypeSize) private var typeSize
+
+        var body: some View {
+            if typeSize >= .accessibility1 {
+                FactPairs(facts, columns: 4)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ZStack(alignment: .topLeading) {
+                        columnsOfTheWidestText
+                        FactPairs(facts, columns: 4)
+                    }
+                    FactPairs(facts, columns: 2)
+                }
+            }
+        }
+
+        /// What four equal columns need: the kit's value and label fonts, on one line, in each of the four.
+        private var columnsOfTheWidestText: some View {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(0..<4, id: \.self) { _ in
+                    ZStack(alignment: .leading) {
+                        ForEach(facts) { fact in
+                            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).fixedSize()
+                            Text(fact.label).font(IterFont.caption).fixedSize()
+                        }
+                    }
+                }
+            }
+            .hidden()
+        }
+    }
+
+    /// The header's Distance: the sum of the days' distances in tenths of the trip's unit, "432.7 mi" (6.1, RP21), with no "about"; "–" while a drive is
+    /// being worked out and when a leg's distance is unknown.
+    static func distanceText(_ h: BuildHeader, isLoadingDrives: Bool, locale: Locale) -> String {
+        guard !isLoadingDrives, let tenths = h.distanceTenths else { return "–" }
+        return CostsText.distance(miles: tenths, kilometers: tenths, unit: h.distanceUnit, locale: locale)
+    }
+
+    /// Start Trip: when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
-        #if os(iOS)
-        if (0...1).contains(today.days(until: h.startDay)) {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today) {
             Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
         }
-        #endif
+    }
+
+    /// Whether the header offers Start Trip: the trip's first day is today or tomorrow, on every platform (R11-12).
+    static func showsStartTrip(firstDay: LocalDay, today: LocalDay) -> Bool {
+        (0...1).contains(today.days(until: firstDay))
     }
 
     /// "Sample data · forecasts for all 9 stops · drives estimated": one status line, led by the flask in sample mode and a check otherwise.
@@ -156,16 +205,18 @@ public struct TripView: View {
     }
 
     private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
+        // A day with no Photo stop has neither the light bar nor the Moon (DESIGN 551): the bar marks stop windows and the Moon belongs to it.
+        let hasLight = TripTimeline.hasPhotoStop(day: d.index, rows: model.rows)
         var facts: [FactPairs.Fact] = [
             .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
             .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(d.drivingSeconds, locale: locale)),
         ]
-        if let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
+        if hasLight, let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
         return VStack(alignment: .leading, spacing: 8) {
             Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
                 .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
-            FactPairs(facts, columns: 4)
-            lightBar(d)
+            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "day.")
+            if hasLight { lightBar(d) }
         }
     }
 
@@ -179,6 +230,7 @@ public struct TripView: View {
                                goldenMorningEnd: m?.sixDegreesUp, goldenEveningStart: e?.sixDegreesDown, sunset: e?.sunset, civilDusk: e?.civilDusk)
         return LightBar(day: day, windows: windows, now: d.date == LocalDay(models.now, in: zone) ? models.now : nil,
                         labels: .sun(sunrise: m?.sunrise, sunset: e?.sunset), summary: lightSummary(d, m, e))
+            .iterProbe("day.lightBar")
     }
 
     private func stopDay(_ s: BuildStop) -> Int? {
@@ -212,18 +264,28 @@ public struct TripView: View {
         let item = items[i], s = spine(i, of: items.count)
         switch item.kind {
         case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
-        case .leave(let leaveBy, let zone, let title, let detail, let arithmetic, let spoken):
+        case .leave(let leave):
+            // The sentence speaks the leave and the drive after it (a leave and its drive are one element, DESIGN 4.4); the Drive row is hidden from
+            // VoiceOver where a Leave row goes before it.
             VStack(spacing: 0) {
-                leaveRow(item.id, leaveBy: leaveBy, zone: zone, title: title, detail: detail, arithmetic: arithmetic, spine: s)
-                if openLeave == item.id, presentation == .sheet, let arithmetic {
+                leaveRow(item.id, leave, spine: s)
+                if openLeave == item.id, presentation == .sheet, let arithmetic = leave.arithmetic {
                     TimelineDetailRow { LeaveArithmetic(arithmetic).padding(.vertical, 8) }
                 }
-                if i + 1 < items.count { driveRow(items[i + 1], spine: spine(i + 1, of: items.count)) }
             }
-            .timelineLeg(spoken: spoken)
-        case .drive, .driveLoading: EmptyView()
+            .timelineLeg(spoken: leave.spoken)
+        case .drive(let d):
+            // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
+            VStack(spacing: 0) {
+                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: !d.lines.isEmpty, spine: s)
+                    .accessibilityHidden(isSpokenByLeave(items, i))
+                // The lines are a row of their own, outside the leg's spoken element: each is read as its text.
+                if !d.lines.isEmpty { DriveLinesRow(spine: s) { ForEach(d.lines, id: \.self) { DriveLine($0) } } }
+            }
+        case .driveLoading: DriveRow(spine: s)
+        case .skipped(let name): SkippedStopRow(name: name, spine: s)
         case .park(let park, let next, let zone, let hasWalkIn):
-            if let park { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
+            if let park, let next { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
             else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
         case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
         case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
@@ -232,23 +294,24 @@ public struct TripView: View {
     }
 
     /// Leave: the arithmetic opens as a disclosure under the row in the sheet (iPhone) and as a popover in a sidebar or inspector (Mac, iPad).
-    @ViewBuilder private func leaveRow(_ id: String, leaveBy: Date?, zone: TimeZone, title: String, detail: LeaveDetail?, arithmetic: LeaveArithmetic.Inputs?, spine: TimelineSpine) -> some View {
-        let toggle: (() -> Void)? = arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
+    @ViewBuilder private func leaveRow(_ id: String, _ leave: TimelineItem.Leave, spine: TimelineSpine) -> some View {
+        let toggle: (() -> Void)? = leave.arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
         Group {
-            if let leaveBy { LeaveRow(leaveBy: leaveBy, zone: zone, title: title, detail: detail, spine: spine, action: toggle) }
-            else { LeaveRow(time: TimelineTime("–:––"), title: title, detail: detail, spine: spine) }
+            if let leaveBy = leave.leaveBy {
+                LeaveRow(leaveBy: leaveBy, zone: leave.zone, title: leave.title, detail: leave.detail, paneDay: leave.paneDay, today: leave.today, spine: spine, action: toggle)
+            } else { LeaveRow(time: TimelineTime("–:––"), title: leave.title, detail: leave.detail, spine: spine) }
         }
         .popover(isPresented: Binding(get: { openLeave == id && presentation != .sheet }, set: { if !$0 { openLeave = nil } })) {
-            if let arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
+            if let arithmetic = leave.arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
         }
     }
 
-    @ViewBuilder private func driveRow(_ next: TimelineItem, spine: TimelineSpine) -> some View {
-        switch next.kind {
-        case .drive(let leave, let park, let meters, let basis): DriveRow(leave: leave, park: park, meters: meters, basis: basis, spine: spine)
-        case .driveLoading: DriveRow(spine: spine)
-        default: EmptyView()
-        }
+    /// The Drive row at `i` is read as part of the Leave row before it (past any skipped stops the leg bridges).
+    private func isSpokenByLeave(_ items: [TimelineItem], _ i: Int) -> Bool {
+        var before = i - 1
+        while before >= 0, case .skipped = items[before].kind { before -= 1 }
+        if before >= 0, case .leave = items[before].kind { return true }
+        return false
     }
 
     @ViewBuilder private func stopRow(_ s: BuildStop, arriveBy: Date?, spine: TimelineSpine) -> some View {
@@ -257,8 +320,10 @@ public struct TripView: View {
                     terrainNote: s.terrainNote.map { RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: locale) },
                     spine: spine, action: { open(s) })
         } else {
+            let plate = TripTimeline.plate(s)
             Button { open(s) } label: {
-                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), symbol: symbol(s), title: s.name, subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
+                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), number: plate.number, symbol: plate.symbol, title: s.name,
+                             subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -275,14 +340,6 @@ public struct TripView: View {
         if s.score == nil { state.insert(.loading) } else if s.isProvisional { state.insert(.lowConfidence) }
         return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
                                  band: s.score.flatMap { PanelMapping.band(LightBand(score: $0)) })
-    }
-
-    private func symbol(_ s: BuildStop) -> String {
-        switch s.kind {
-        case .lodging: "bed.double.fill"
-        case .waypoint: "mappin"
-        case .light: "sun.max"
-        }
     }
 
     /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward

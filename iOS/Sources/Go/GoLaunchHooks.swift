@@ -12,8 +12,9 @@ enum GoLaunchHooks {
     private static var registeredBackground = false
 
     /// Registers the background refresh task and installs the notification delegate (foreground banners, action
-    /// forwarding). `shell` resolves the app's shell lazily. Never asks for any permission.
-    static func install(shell: @escaping @MainActor () -> IOSShell?) {
+    /// forwarding). `shell` resolves the app's shell lazily and, while the library is still opening, waits for it (nil: the open failed).
+    /// Never asks for any permission.
+    static func install(shell: @escaping @MainActor () async -> IOSShell?) {
         guard !isTestHost(ProcessInfo.processInfo.environment) else { return }
         registerBackgroundRefresh(shell: shell, permitted: permittedIdentifiers(Bundle.main))
         let delegate = GoNotificationDelegate(shell: shell)
@@ -32,23 +33,29 @@ enum GoLaunchHooks {
     }
 
     /// `BGTaskScheduler.register` raises when the identifier is not in the plist, so it is registered only when it is (and once).
-    static func registerBackgroundRefresh(shell: @escaping @MainActor () -> IOSShell?, permitted: [String]) {
+    static func registerBackgroundRefresh(shell: @escaping @MainActor () async -> IOSShell?, permitted: [String]) {
         guard !registeredBackground, permitted.contains(GoBackground.refreshTaskIdentifier) else { return }
         registeredBackground = true
         BackgroundTaskScheduler.register { completion in
-            Task { @MainActor in
-                await shell()?.go.model.backgroundRefresh()
-                completion(true)
-            }
+            Task { @MainActor in completion(await runBackgroundRefresh(shell: shell)) }
         }
+    }
+
+    /// The refresh itself: waits for the shell (the library may still be opening), does its work, and says so. False when there is no shell, because
+    /// the open failed: the task then completes as failed, never as a success that did nothing. `work` is what a test counts.
+    static func runBackgroundRefresh(shell: @MainActor () async -> IOSShell?,
+                                     work: @MainActor (IOSShell) async -> Void = { await $0.go.model.backgroundRefresh() }) async -> Bool {
+        guard let shell = await shell() else { return false }
+        await work(shell)
+        return true
     }
 }
 
 /// Shows Go's notifications as banners while the app is open and sends their actions to the Go model. Setting it asks for nothing.
 final class GoNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
-    private let shell: @MainActor () -> IOSShell?
+    private let shell: @MainActor () async -> IOSShell?
 
-    init(shell: @escaping @MainActor () -> IOSShell?) { self.shell = shell }
+    init(shell: @escaping @MainActor () async -> IOSShell?) { self.shell = shell }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -72,7 +79,9 @@ final class GoNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, 
     /// Not yet actions go to the model. A cold launch from a notification restores the run first.
     @MainActor
     func handle(actionIdentifier: String, categoryIdentifier: String, userInfo: [String: String]) async {
-        guard categoryIdentifier.hasPrefix("iter.go."), let shell = shell() else { return }
+        // While the library opens the shell is awaited, not dropped: a cold launch from a notification delivers its action before the open ends.
+        // After a failed open there is no shell and the action is dropped.
+        guard categoryIdentifier.hasPrefix("iter.go."), let shell = await shell() else { return }
         shell.tab = .go
         _ = await shell.go.restoreAtLaunch()
         guard actionIdentifier != UNNotificationDefaultActionIdentifier, actionIdentifier != UNNotificationDismissActionIdentifier else { return }

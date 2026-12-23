@@ -23,15 +23,17 @@ extension DayScheduleFacts {
     /// The route runs from where the day leaves (the previous kept stop, the night's lodging when it was the last one, else the start place;
     /// the day's own first stop when it was reached the evening before) to the day's last kept stop (the next day's first, when the day ends
     /// with the evening-before drive into it). **A drive belongs to the day it is made on** (R19-3), so an evening-before drive is the
-    /// previous day's: that day's route ends at the stop it reaches, its Arrive is that drive's ("about", `arriveIsAbout`), and its Leave is
-    /// its first drive of the day, the evening one only when it has no earlier one; the next day has no drive into its first stop, so its
-    /// Leave is the first drive after it (nil when there is none). **Leave** is the day's first Leave row, in the zone of the place it
-    /// leaves from. **Arrive** is otherwise the last kept stop's Park row, the leave-by plus the drive, in that stop's own zone, "about" when
+    /// previous day's: that day's route ends at the stop it reaches and its Arrive is that drive's ("about", `arriveIsAbout`); the next day
+    /// has no drive into its first stop, so its Leave is the first drive after it (nil when there is none). **Leave** is the leave-by of the
+    /// day's FIRST drive, in the zone of the place it leaves from; a stop with no drive into it is not a drive, and a first drive with no
+    /// leave-by makes the Leave nil (a later drive's time is not when the day leaves). The evening-before drive is the Leave only for a
+    /// day with no drive of its own. **Arrive** is otherwise the last kept stop's Park row, the leave-by plus the drive, in that stop's own zone, "about" when
     /// the stop has no deadline of its own and was timed forward (`LeaveRule.flexible` with no margin); nil for a day's only stop when it
     /// was reached the evening before. A day with no kept stop has no route, leave or arrive. **`flags`** are the scheduler's five
-    /// kinds as values, in the scheduler's order and never sorted (`DayPaneFlag.forDay` orders a day's flags): one `.doesNotFit` when a stop of
-    /// the day does not fit, then the day's `TripSchedule.dayFlags` each as its `DayPaneFlag`, with the figures the flag needs read from the
-    /// schedule and from `settings` (a wall time, printed as set). A flag whose figure is not there is not built; the scheduler raises none
+    /// kinds as values, in the scheduler's order and never sorted (`DayPaneFlag.forDay` orders a day's flags): one `.doesNotFit` when a drive
+    /// made on the day does not fit (an evening-before drive is made on the day of the stop it leaves, so it flags that day), then the day's
+    /// `TripSchedule.dayFlags` each as its `DayPaneFlag`, with the figures the flag needs read from the schedule and from `settings` (a wall
+    /// time, printed as set). A flag whose figure is not there is not built; the scheduler raises none
     /// of those. No Fuel stop, No place to stay and Drives estimated are never built here.
     public static func make(day: Int, trip: Trip, start: Place?, skipped: Set<UUID>, schedule: TripSchedule,
                             settings: DaySettings) -> DayScheduleFacts? {
@@ -47,27 +49,28 @@ extension DayScheduleFacts {
         }
         // A drive belongs to the day it is made on (R19-3): an evening-before drive into the next kept stop is made on the day of the stop
         // it leaves, so that day holds it (it ends the day) and the next day opens at the stop it reached, with no drive into it.
-        func eveningDrive(into index: Int) -> StopSchedule? {
-            guard index > 0, index < kept.count, kept[index].dayIndex > kept[index - 1].dayIndex, let entry = schedule.schedule(for: kept[index].id),
-                  entry.transferTiming == .eveningBefore, entry.legFromPrevious != nil else { return nil }
-            return entry
-        }
         var holdsEvening: (index: Int, entry: StopSchedule)?
-        if let entry = eveningDrive(into: last.offset + 1) { holdsEvening = (last.offset + 1, entry) }
-        let opensEvening = eveningDrive(into: first.offset) != nil
+        if let entry = eveningDrive(into: last.offset + 1, kept: kept, schedule: schedule) { holdsEvening = (last.offset + 1, entry) }
+        let opensEvening = eveningDrive(into: first.offset, kept: kept, schedule: schedule) != nil
         let routeFrom = opensEvening ? first.element.place.name : kept[..<first.offset].last?.place.name ?? start?.name
         let routeTo = holdsEvening.map { kept[$0.index].place.name } ?? last.element.place.name
 
-        // The first Leave row of the day: a drive made on the day, into one of its stops (the first, when it was not reached the evening
-        // before) or, after them, the evening-before drive into the next day's first stop.
+        // The day's Leave is the leave-by of the FIRST drive made on the day (DESIGN 2.5: "the day's first Leave row's time"; unknown is
+        // "–"): a drive into one of its stops, the first when it was not reached the evening before. A stop with no drive into it is not a
+        // drive and is passed over. If that first drive has no leave-by the Leave is unknown: a later drive's time is not when the day
+        // leaves. The evening-before drive into the next day's first stop is the day's Leave only for a day with no other drive of its own.
         var leave: Date?, leaveZone: TimeZone?
+        var hasOwnDrive = false
         for (index, stop) in today where !(index == first.offset && opensEvening) {
-            guard let entry = schedule.schedule(for: stop.id), let leaveBy = entry.leaveBy, entry.legFromPrevious != nil else { continue }
-            leave = leaveBy
-            leaveZone = index > 0 ? kept[index - 1].place.timeZone : start?.timeZone
+            guard let entry = schedule.schedule(for: stop.id), entry.legFromPrevious != nil else { continue }
+            hasOwnDrive = true
+            if let leaveBy = entry.leaveBy {
+                leave = leaveBy
+                leaveZone = index > 0 ? kept[index - 1].place.timeZone : start?.timeZone
+            }
             break
         }
-        if leave == nil, let held = holdsEvening, let leaveBy = held.entry.leaveBy {
+        if !hasOwnDrive, let held = holdsEvening, let leaveBy = held.entry.leaveBy {
             leave = leaveBy
             leaveZone = last.element.place.timeZone
         }
@@ -97,11 +100,26 @@ extension DayScheduleFacts {
                                 flags: flags(day: day, openerAt: first.offset, kept: kept, schedule: schedule, settings: settings))
     }
 
+    /// The evening-before drive into `kept[index]`, when the scheduler used one: a drive into the first kept stop of a later day, left when
+    /// the previous kept stop frees you, made on that stop's day (`TripStopEntry.drivenOnDay` says the same for the rows).
+    private static func eveningDrive(into index: Int, kept: [Stop], schedule: TripSchedule) -> StopSchedule? {
+        guard index > 0, index < kept.count, kept[index].dayIndex > kept[index - 1].dayIndex, let entry = schedule.schedule(for: kept[index].id),
+              entry.transferTiming == .eveningBefore, entry.legFromPrevious != nil else { return nil }
+        return entry
+    }
+
     /// The day's scheduler flags as values, in the scheduler's order (FLAG-TEXT-INPUTS sections 1 to 3). `openerAt` is the index in `kept` of
     /// the day's first kept stop, the stop the scheduler's day flags are about; nil for a day with none.
     private static func flags(day: Int, openerAt: Int?, kept: [Stop], schedule: TripSchedule, settings: DaySettings) -> [DayPaneFlag] {
         var out: [DayPaneFlag] = []
-        if kept.contains(where: { $0.dayIndex == day && schedule.schedule(for: $0.id)?.shortBySeconds != nil }) { out.append(.doesNotFit) }
+        // Does not fit is about a drive, so it is on the day that makes the drive (R19-3): an evening-before drive into a day's first stop
+        // is the previous day's, whose Leave row says so, and not the day of the stop it reaches.
+        let doesNotFit = kept.indices.contains { index in
+            guard schedule.schedule(for: kept[index].id)?.shortBySeconds != nil else { return false }
+            let madeOn = eveningDrive(into: index, kept: kept, schedule: schedule) != nil ? kept[index - 1].dayIndex : kept[index].dayIndex
+            return madeOn == day
+        }
+        if doesNotFit { out.append(.doesNotFit) }
         for flag in schedule.dayFlags[day] ?? [] {
             switch flag {
             case .noRest:

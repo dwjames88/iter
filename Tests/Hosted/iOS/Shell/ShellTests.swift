@@ -118,6 +118,6 @@ func makeTestShell(seedTrip: Bool = true) throws -> IOSShell {
         struct Boom: Error {}
         let result = IOSLaunch.launch(makeContainer: { throw Boom() })
         guard case .failed(let failure) = result else { Issue.record("expected failure"); return }
-        #expect(failure.message.contains("Nothing was changed") && !failure.message.contains("Finder"))
+        #expect(failure.message.contains("Nothing was deleted.") && !failure.message.contains("Nothing was changed") && !failure.message.contains("Finder"))
     }
 }

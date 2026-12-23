@@ -29,7 +29,7 @@ extension TripCostsFrame {
             days: isEmpty ? [] : days,
             totals: StatRowValue(distance: tripDistance, drivingMinutes: basis.driving.trip, driving: driving, fuel: bar.fuel.value, fuelCaption: nil,
                                  lodging: bar.lodging.value, total: bar.total.value, totalCaption: lodgingOnly(totalCents),
-                                 spoken: CostsWords.rowSpoken(CostsWords.total, [
+                                 spoken: CostsWords.rowSpoken(CostsWords.tripTotalsRow, [
                                      (column: CostsWords.distance, value: spokenDistance),
                                      (column: CostsWords.driving, value: spokenDriving),
                                      (column: CostsWords.fuel, value: spokenFuel),
