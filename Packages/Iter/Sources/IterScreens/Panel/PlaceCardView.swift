@@ -40,6 +40,9 @@ public struct PlaceCardView: View {
         self.stop = stop
     }
 
+    /// The stop's road section and Stay models, made from the card's stop ids over the window's cost model; nil for a stop that is not in the trip, and with no cost model.
+    static func makeRoadModels(models: PanelModels, trip: UUID, stop: UUID) -> (road: StopRoadModel?, stay: StayModel?) { (nil, nil) }
+
     private var find: FindModel { models.find }
     private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
 

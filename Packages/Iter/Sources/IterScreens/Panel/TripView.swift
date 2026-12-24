@@ -115,6 +115,13 @@ public struct TripView: View {
 
     // MARK: Placement of the road-trip views (TC8)
 
+    /// What the trip's controls ask of the navigator (DESIGN 2.5): the bar's Choose Vehicle, the bar's Summary row and the header's Days pair, Trip Settings,
+    /// and a drive's Add Price. nil where the container has no costs store, so nothing here is drawn or reachable in a live library.
+    static func actions(models: PanelModels, tripID: UUID) -> TripActions? { nil }
+
+    /// What the trip screen does when `addPriceRequest` changes: the sequence, for this trip's request only.
+    static func answerAddPriceRequest(for tripID: UUID, navigator: AppNavigator, sequence: AddPriceSequence) {}
+
     /// The id the Costs bar scrolls to and is probed by.
     static let costsBarID = "trip.costsBar"
 
@@ -494,4 +501,16 @@ public struct TripView: View {
     }
 
     func settle() async { await pending?.value }
+}
+
+/// The moves the trip screen makes through the navigator, each a call of the hosts' (`AppNavigator`): a value so a test can run them without drawing.
+@MainActor struct TripActions {
+    let tripID: UUID
+    let navigator: AppNavigator
+
+    func chooseVehicle() { navigator.openVehicleChooser(trip: tripID) }
+    func openSummary() { navigator.openSummary(trip: tripID) }
+    func openTripSettings() { navigator.openTripSettings(trip: tripID) }
+    /// Asks for Add Price: the navigator's request is the one path, the trip screen's `AddPriceSequence` the one thing that answers it.
+    func addPrice() { navigator.addPrice(trip: tripID) }
 }

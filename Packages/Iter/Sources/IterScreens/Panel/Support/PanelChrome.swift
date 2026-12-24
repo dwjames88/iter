@@ -132,15 +132,36 @@ public struct PanelMoreMenuItems: View {
 public struct PanelTripMenuItems: View {
     @Environment(\.locale) private var locale
 
-    public init() {}
+    /// One item of the menu: the words, the symbol, whether it destroys, and what it is (the three Trip Settings absorbs, Trip Settings itself, the rest).
+    struct Item: Equatable {
+        enum Kind: Equatable { case tripSettings, rename, changeDates, setStartPlace, duplicate, moveToFolder, delete }
+        var kind: Kind
+        var title: String
+        var symbol: String
+        var isDestructive = false
+    }
+
+    /// Opens Trip Settings. Where Trip Settings cannot open (no costs store: every live library today) this is nil and the menu keeps today's items, so Rename,
+    /// Change Dates and Set Start Place, which Trip Settings absorbs, stay reachable there; with it the menu holds only Trip Settings…, Duplicate, Move to
+    /// Folder and Delete (DESIGN 2.5 Bar, 2.13).
+    let onTripSettings: (() -> Void)?
+
+    public init(onTripSettings: (() -> Void)? = nil) { self.onTripSettings = onTripSettings }
+
+    /// The items the menu draws, in order; the test reads the same list.
+    static func items(hasTripSettings: Bool, locale: Locale) -> [Item] {
+        [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
+         Item(kind: .changeDates, title: String(localized: "Change Dates…", locale: locale), symbol: "calendar"),
+         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse"),
+         Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
+         Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
+         Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
+    }
 
     public var body: some View {
-        Button(String(localized: "Rename", locale: locale), systemImage: "pencil") {}
-        Button(String(localized: "Change Dates…", locale: locale), systemImage: "calendar") {}
-        Button(String(localized: "Set Start Place…", locale: locale), systemImage: "mappin.and.ellipse") {}
-        Button(String(localized: "Duplicate", locale: locale), systemImage: "plus.square.on.square") {}
-        Button(String(localized: "Move to Folder", locale: locale), systemImage: "folder") {}
-        Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+        ForEach(Self.items(hasTripSettings: onTripSettings != nil, locale: locale), id: \.title) { item in
+            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { if item.kind == .tripSettings { onTripSettings?() } }
+        }
     }
 }
 

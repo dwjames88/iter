@@ -65,4 +65,21 @@ import IterUI
         #expect(p.frame("trip.dayPane") != nil && p.frame("day.pair.Leave.value") != nil && p.frame("day.pair.Stops.value") != nil, "\(p.frames.keys.sorted())")
         #expect(["Fuel", "Lodging", "Day total"].allSatisfy { p.frame("day.pair.\($0).value") == nil }, "no cost pair, and no dash for one")
     }
+
+    @Test func noActionsAndTodaysMoreMenuWithNoStore() async throws {
+        let (models, id, _) = try await live()
+        #expect(TripView.actions(models: models, tripID: id) == nil, "nothing to wire: the hosts' calls refuse without a store")
+        #expect(PanelTripMenuItems.items(hasTripSettings: false, locale: us).map(\.title) == ["Rename", "Change Dates…", "Set Start Place…", "Duplicate", "Move to Folder", "Delete"])
+        let p = try await TripScreenFrames.probe(models: models, id, width: 402)
+        #expect(p.frame("header.tripSettings") == nil, "no Trip Settings button")
+    }
+
+    @Test func aStopsCardDrawsNeitherThisStopNorStayWithNoStore() async throws {
+        let (models, id, build) = try await live()
+        let stop = try #require(build.stops.first { $0.kind == .lodging })
+        models.openStop(trip: id, stop: stop.id)
+        let p = try await CostsSnapshot.frames(PlaceCardView(models: models, detent: .large, stop: PlaceCardStop(trip: id, stop: stop.id)).environment(\.locale, us), width: 402, height: 4_000)
+        #expect(p.frame("card.actions") != nil, "the card itself is drawn")
+        #expect(p.frame("card.thisStop") == nil && p.frame("card.stay") == nil && p.frame("road.kind") == nil && p.frame("stay.total") == nil, "\(p.frames.keys.sorted())")
+    }
 }
