@@ -210,6 +210,7 @@ struct InlineValueField: View {
         .hidden()
         .accessibilityHidden(true)
         .padding(.horizontal, IterSpace.sm)
+        .frame(minHeight: IterSize.hitTargetPlatform)
         .overlay(alignment: .leading) { field }
         .font(IterFont.body.monospacedDigit())
         .fixedSize(horizontal: true, vertical: false)
