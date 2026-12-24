@@ -57,17 +57,23 @@ import Testing
         base.expectFramed(h, h.pictures(h.isStop), "the trip, after the inspector took its width", fit: h.fitInForce)
     }
 
-    @Test func theSameLaunchAtTheLargerWindowIsFramedToo() {
+    /// At 1440 the inspector's first width leaves a room of 280, which the trip fits: the first fit is solved and settles, and the inspector's
+    /// real width is then only a change of the area with a stop selected, which is rule 5, a pan: the zoom stays and the stop stays in sight.
+    @Test func theSameLaunchAtTheLargerWindowIsRegionalAndKeepsTheStopInSight() {
         let size = CGSize(width: 1440, height: 900)
-        let h = Host(size: size, insets: base.macInsets(inspector: 720), systemSafeArea: .zero)   // the inspector's first width, as the trace has it: a room of 280 here
+        let h = Host(size: size, insets: base.macInsets(inspector: 720), systemSafeArea: .zero)   // the inspector's first width, as the trace has it
         defer { h.close() }
         let trip = base.appTrip()
+        let stop = trip.stops[min(2, trip.stops.count - 1)]
         h.session.layers.trip = trip
         h.session.tripOpened()
-        h.session.select(trip.stops[min(2, trip.stops.count - 1)].selection, from: .panel)
+        h.session.select(stop.selection, from: .panel)
         h.run()
         h.setInsets(settledPass())
         h.run()
-        base.expectFramed(h, h.pictures(h.isStop), "1440 by 900: the trip, after the inspector took its width", fit: h.fitInForce)
+        let extent = trip.stops.flatMap { a in trip.stops.map { a.coordinate.distance(to: $0.coordinate) } }.max().map { $0 / 1000 } ?? 0
+        #expect(spanKm(h) < 8 * extent, "regional: \(Int(spanKm(h))) km across for a trip \(Int(extent)) km across")
+        let area = h.area.insetBy(dx: -0.75, dy: -0.75)
+        #expect(area.contains(h.pictures(h.isStop)), "every stop is in the framing area \(h.area): \(h.pictures(h.isStop))")
     }
 }

@@ -26,7 +26,7 @@ import Testing
     }
 
     /// A ready map with its trip opened and a stop of it selected from the panel: the fit has been sent (`command`) and the host has not run it.
-    func opened() -> (session: MapSession, fit: CameraCommand, stop: StopPin) {
+    func opened(selecting: Bool = true) -> (session: MapSession, fit: CameraCommand, stop: StopPin) {
         let s = MapSession()
         s.framingSettleInterval = .zero
         s.viewportChanged(Self.viewport)
@@ -35,7 +35,7 @@ import Testing
         let layer = trip()
         s.layers.trip = layer
         s.tripOpened()
-        s.select(.stop(tripID: layer.tripID, stopID: layer.stops[1].stopID), from: .panel)
+        if selecting { s.select(.stop(tripID: layer.tripID, stopID: layer.stops[1].stopID), from: .panel) }
         return (s, s.command!, layer.stops[1])
     }
 
@@ -51,14 +51,24 @@ import Testing
                 "the area changed: the trip's framing is applied again, and not a rule 5 pan on a camera it never left: \(again)")
     }
 
-    @Test func onceTheFitHasSettledOnItsOwnSerialItIsNoLongerOnItsWay() {
+    @Test func onceTheFitHasSettledOnItsOwnSerialItIsNoLongerOnItsWayAndAPinIsPannedToAsBefore() throws {
         let (s, fit, stop) = opened()
+        #expect(s.framingIsComing(showing: stop.coordinate))
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false, commandSerial: fit.serial))
         #expect(!s.framingIsComing(showing: stop.coordinate), "settled on its own serial: the camera is the one it left")
-        // A later fit is on its way in its turn, until it too settles.
-        s.setInsets(MapInsets(mark: .zero, framing: Self.moved))
+        // With the stop selected, a change of the area is rule 5: a pan to uncover it, never a new fit (DESIGN 3.6).
+        s.setInsets(MapInsets(mark: .zero, framing: MapEdgeInsets(top: 60, leading: 16, bottom: 640, trailing: 70)))
+        let pan = try #require(s.command)
+        #expect(pan.reason == .panelChanged && !pan.isFit, "rule 5, as before: \(pan)")
+    }
+
+    @Test func aLaterFitIsOnItsWayInItsTurnUntilItToSettles() {
+        let (s, fit, stop) = opened(selecting: false)
+        s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false, commandSerial: fit.serial))
+        s.setInsets(MapInsets(mark: .zero, framing: Self.moved))   // nothing is selected: the framing is applied to the new area
         let next = s.command!
-        #expect(next.isFit && next.serial > fit.serial && s.framingIsComing(showing: stop.coordinate))
+        #expect(next.isFit && next.serial > fit.serial, "\(next)")
+        #expect(s.framingIsComing(showing: stop.coordinate))
         s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false, commandSerial: next.serial))
         #expect(!s.framingIsComing(showing: stop.coordinate))
     }
