@@ -150,12 +150,15 @@ public struct PanelTripMenuItems: View {
 
     /// The items the menu draws, in order; the test reads the same list.
     static func items(hasTripSettings: Bool, locale: Locale) -> [Item] {
-        [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
+        let rest = [Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
+                    Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
+                    Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
+        if hasTripSettings {
+            return [Item(kind: .tripSettings, title: String(localized: "Trip Settings…", locale: locale, comment: "The trip's More menu: opens Trip Settings"), symbol: "slider.horizontal.3")] + rest
+        }
+        return [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
          Item(kind: .changeDates, title: String(localized: "Change Dates…", locale: locale), symbol: "calendar"),
-         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse"),
-         Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
-         Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
-         Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
+         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse")] + rest
     }
 
     public var body: some View {
