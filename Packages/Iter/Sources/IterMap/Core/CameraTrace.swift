@@ -25,6 +25,27 @@ enum CameraTrace {
     private static func g(_ v: Double) -> String { String(format: "%g", (v * 10).rounded() / 10) }
 }
 
+extension CameraTrace {
+    /// The route as it is about to be drawn, in numbers only (stop numbers, point counts: no coordinate and no name of anything): which stops
+    /// the clusters hold, and for each leg, from stop to stop, its day, the points its road has, whether it is an estimate, whether it is drawn
+    /// and whether an end of it was moved to a cluster. A line the owner cannot explain is read here.
+    static func routes(of trip: TripLayer, clusters: [UUID: ClusterEngine.StopCluster]) -> String {
+        let number = Dictionary(trip.stops.map { ($0.stopID, $0.number) }, uniquingKeysWith: { first, _ in first })
+        var byCluster: [String: [Int]] = [:]
+        for (stop, cluster) in clusters { byCluster[cluster.id, default: []].append(number[stop] ?? -1) }
+        let held = byCluster.values.map { $0.sorted().map(String.init).joined(separator: ",") }.sorted().joined(separator: " | ")
+        let legs = trip.legs.map { leg -> String in
+            let ends = trip.endStops(of: leg).map { "\($0.from.number)>\($0.to.number)" } ?? "?"
+            let drawn = RouteOverlayProvider.path(of: leg, in: trip, clusters: clusters)
+            var state = drawn.isEmpty ? "not drawn" : "drawn \(drawn.count)"
+            if !drawn.isEmpty, drawn.first != leg.path.first { state += " start moved" }
+            if !drawn.isEmpty, drawn.last != leg.path.last { state += " end moved" }
+            return "\(ends) day \(leg.day + 1) \(leg.path.count) points\(leg.isEstimated ? " estimate" : "") \(state)"
+        }.joined(separator: "; ")
+        return "routes: day \(trip.activeDay.map { String($0 + 1) } ?? "all") clusters [\(held)] legs [\(legs)]"
+    }
+}
+
 extension MapController {
     /// Where the coordinates of the places that cluster lie on the map now, by family: the box round them, in the view's points.
     func traceBoxes() -> String {
