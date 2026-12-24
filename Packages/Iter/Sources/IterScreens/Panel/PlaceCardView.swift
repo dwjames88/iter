@@ -33,15 +33,39 @@ public struct PlaceCardView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsWhy = false
     @State private var width: CGFloat = 0
+    /// A stop's road section (2a) and, on a lodging, its Stay (2b): made once from the stop's ids, over the window's cost model. nil from Find or Home, and with no costs store.
+    @State private var road: StopRoadModel?
+    @State private var stay: StayModel?
+    @FocusState private var priceHereFocused: Bool
+    @FocusState private var stayTotalFocused: Bool
 
     public init(models: PanelModels, detent: PanelDetent = .large, stop: PlaceCardStop? = nil) {
         self.models = models
         self.detent = detent
         self.stop = stop
+        if let stop {
+            let made = Self.makeRoadModels(models: models, trip: stop.trip, stop: stop.stop)
+            _road = State(initialValue: made.road)
+            _stay = State(initialValue: Self.isLodging(models: models, stop: stop) ? made.stay : nil)
+        }
+    }
+
+    /// Whether the card's stop is a lodging, which adds Stay after This stop (DESIGN 2.4).
+    static func isLodging(models: PanelModels, stop: PlaceCardStop) -> Bool {
+        models.buildModel(for: stop.trip).stops.first { $0.id == stop.stop }?.kind == .lodging
     }
 
     /// The stop's road section and Stay models, made from the card's stop ids over the window's cost model; nil for a stop that is not in the trip, and with no cost model.
-    static func makeRoadModels(models: PanelModels, trip: UUID, stop: UUID) -> (road: StopRoadModel?, stay: StayModel?) { (nil, nil) }
+    static func makeRoadModels(models: PanelModels, trip: UUID, stop: UUID) -> (road: StopRoadModel?, stay: StayModel?) {
+        guard let store = models.container.costsStore, let costs = models.costsModel(for: trip) else { return (nil, nil) }
+        return (models.container.makeStopRoadModel(tripID: trip, stopID: stop, store: store, costs: costs, undoManager: models.undoManager),
+                models.container.makeStayModel(tripID: trip, stopID: stop, store: store, costs: costs, undoManager: models.undoManager))
+    }
+
+    /// What the card does when Summary's Add Price on an unpriced stay asks (`navigator.addStayPrice`): this stop's Stay Total takes focus.
+    static func answerStayPriceRequest(for stop: UUID?, navigator: AppNavigator, focus: () -> Void) {
+        if let stop, navigator.stayPriceStop == stop { focus() }
+    }
 
     private var find: FindModel { models.find }
     private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
@@ -52,9 +76,16 @@ public struct PlaceCardView: View {
             Group {
                 if detent == .small { smallLine(card, conditions) } else { full(card, conditions) }
             }
-            .onAppear { conditions.beginViewing(); models.follow(conditions) }
+            .id(stop?.stop)
+            .onAppear {
+                conditions.beginViewing(); models.follow(conditions)
+                if let stop { models.showsCosts(for: stop.trip) }
+            }
             .onChange(of: find.cardScore?.day) { models.follow(conditions) }
-            .onDisappear { conditions.endViewing() }
+            .onDisappear {
+                conditions.endViewing()
+                if let stop { models.hidesCosts(for: stop.trip) }
+            }
         } else {
             ContentUnavailableView(String(localized: "No place selected", locale: locale), systemImage: "mappin.slash")
         }
@@ -79,11 +110,34 @@ public struct PlaceCardView: View {
     // MARK: Full
 
     private func full(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
+        ScrollViewReader { proxy in
+            fullContent(card, conditions)
+                .onChange(of: models.navigator.stayPriceRequest) {
+                    Self.answerStayPriceRequest(for: stop?.stop, navigator: models.navigator) {
+                        withAnimation { proxy.scrollTo("card.stay", anchor: .top) }
+                        stayTotalFocused = true
+                    }
+                }
+        }
+    }
+
+    private func fullContent(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PanelMetrics.margin) {
                 PanelStateNotes(models: models, showsSample: false)
                 header(card, conditions)
-                actions(card)
+                actions(card).iterProbe("card.actions")
+                // 2a, This stop, and on a lodging 2b, Stay: after the actions (DESIGN 2.4). Nothing here with no costs store or from Find.
+                if let stop, let road {
+                    IterUI.ModuleCard(title: CostsWords.thisStop) {
+                        ThisStopRoadSection(model: road, onChooseVehicle: { models.navigator.openVehicleChooser(trip: stop.trip) }, priceFocus: $priceHereFocused)
+                    }
+                    .iterProbe("card.thisStop")
+                    if let stay {
+                        // More from Apple Maps is a row of the module drawn only for a stay that has a map item; none has before phase 3.
+                        StayModule(model: stay, onMoreFromAppleMaps: {}, totalFocus: $stayTotalFocused).id("card.stay").iterProbe("card.stay")
+                    }
+                }
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
                 WeekModule(conditions: conditions, isNarrow: isNarrow)
