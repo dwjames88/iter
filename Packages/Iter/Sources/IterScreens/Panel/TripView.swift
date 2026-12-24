@@ -19,6 +19,7 @@ public struct TripView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
+    @Environment(\.panelOffersStartTrip) private var offersStartTripHere
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var openLeave: String?
     @FocusState private var priceFocused: Bool
@@ -86,7 +87,8 @@ public struct TripView: View {
             } description: {
                 Text("Add a saved place, or search and choose Add to Trip.")
             } actions: {
-                Button("Add Stop") {}.buttonStyle(PanelCapsuleStyle())
+                // The empty trip's one way forward: search, then choose Add to Trip on the place's card.
+                Button("Add Stop") { models.navigator.beginSearch() }.buttonStyle(PanelCapsuleStyle())
             }
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
@@ -193,8 +195,11 @@ public struct TripView: View {
     }
 
     @ViewBuilder private func nameLineButton(_ h: BuildHeader) -> some View {
-        if Self.showsStartTrip(firstDay: h.startDay, today: today) { startTrip(h) } else if actions != nil { tripSettingsButton }
+        if offersStartTrip(h) { startTrip(h) } else if actions != nil { tripSettingsButton }
     }
+
+    /// Start Trip is offered when the first day is today or tomorrow (DESIGN 2.5) and this surface starts Go from a trip.
+    private func offersStartTrip(_ h: BuildHeader) -> Bool { offersStartTripHere && Self.showsStartTrip(firstDay: h.startDay, today: today) }
 
     /// Trip Settings: a capsule with `slider.horizontal.3` and the words, never the symbol alone (DESIGN 2.5 Header). The house capsule (the control fill, 44 pt on iOS).
     private var tripSettingsButton: some View {
@@ -208,7 +213,7 @@ public struct TripView: View {
 
     /// The readiness line's row: while Start Trip shows beside the name, Trip Settings leads this row as a labelled button (DESIGN 2.5 Header).
     @ViewBuilder private func readinessRow(_ h: BuildHeader) -> some View {
-        if Self.showsStartTrip(firstDay: h.startDay, today: today), actions != nil {
+        if offersStartTrip(h), actions != nil {
             if stacksTheHeader {
                 // From accessibility1 the button takes most of the width: the line goes under it, whole, instead of down a column of its own.
                 VStack(alignment: .leading, spacing: 8) {
@@ -302,11 +307,16 @@ public struct TripView: View {
 
     /// Start Trip: when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
-        if Self.showsStartTrip(firstDay: h.startDay, today: today) {
-            Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
+        if offersStartTrip(h) {
+            Button { Self.startTrip(models: models) } label: { Text("Start Trip").font(IterFont.headline) }
+                .buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
                 .iterProbe("header.startTrip")
         }
     }
+
+    /// What Start Trip does: Go becomes the root and the sheet drops to the tray (`AppNavigator.startGo`). That entry takes no trip: Go starts the trip it
+    /// finds on its own, not necessarily the one this header belongs to (not proven here).
+    static func startTrip(models: PanelModels) { models.navigator.startGo() }
 
     /// Whether the header offers Start Trip: the trip's first day is today or tomorrow, on every platform (R11-12).
     static func showsStartTrip(firstDay: LocalDay, today: LocalDay) -> Bool {
