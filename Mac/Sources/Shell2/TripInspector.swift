@@ -19,7 +19,13 @@ struct TripInspector: View {
 
     var body: some View {
         PanelRoot(models: shell.models, level: shell.navigator.split.inspector.last ?? .trip(tripID), showsSearchRow: false, showsBars: true, closesTrip: true)
+            // The trip is content, not navigation: it sits on the window's own opaque background and its boxes are opaque standard fills, so
+            // nothing in it takes its colour from the map running behind the inspector (Apple: glass is for controls and navigation, content takes
+            // standard materials). The text keeps the system's label colours. The toolbar, the sidebar and the map's controls stay the system's glass.
             .environment(\.isOnGlass, true)
+            .environment(\.usesOpaqueSystemFills, true)
+            .environment(\.panelOffersStartTrip, false)
+            .background(IterColor.windowGround, ignoresSafeAreaEdges: .all)
             .focusSection()
     }
 }

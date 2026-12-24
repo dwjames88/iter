@@ -91,13 +91,14 @@ struct ModuleBackground: View {
     var corner: CGFloat
 
     @Environment(\.isOnGlass) private var isOnGlass
+    @Environment(\.usesOpaqueSystemFills) private var opaque
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.self) private var env
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            if isOnGlass && !reduceTransparency { shape.fill(.fill.tertiary) } else { shape.fill(IterTone.module) }
+            if opaque { shape.fill(Color.opaqueBox) } else if isOnGlass && !reduceTransparency { shape.fill(.fill.tertiary) } else { shape.fill(IterTone.module) }
             if env.iterContrast == .increased { shape.strokeBorder(IterTone.separator, lineWidth: IterStroke.hairline) }
         }
     }
