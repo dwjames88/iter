@@ -29,7 +29,8 @@ struct V6ExportGateTests {
     static let appFolders = ["Mac/Sources", "iOS/Sources"]
 
     /// Every call that makes a complete file, by what it calls: a library file, the two files Send to iPhone writes, and the library
-    /// file's one public builder.
+    /// file's one public builder, and the Montana sample (CostsSettingsSample), which builds one in memory over an in-memory container and
+    /// imports it; it never encodes or writes it. A caller that encodes or writes one does not belong on this list.
     static let completeFileMakers: [String: [String: Int]] = [
         "exportLibrary(": [
             "Mac/Sources/Shell/ShellCommands.swift": 1,
@@ -40,7 +41,10 @@ struct V6ExportGateTests {
         ],
         "SendFile.trip(": ["Mac/Sources/Shell/SendToIPhone.swift": 1],
         "SendFile.library(": ["Mac/Sources/Shell/SendToIPhone.swift": 1],
-        "ITERFileV2.library(": ["Packages/Iter/Sources/IterStore/Repositories/LibraryStore+Documents.swift": 1],
+        "ITERFileV2.library(": [
+            "Packages/Iter/Sources/IterScreens/Costs/CostsSettingsSample.swift": 1,
+            "Packages/Iter/Sources/IterStore/Repositories/LibraryStore+Documents.swift": 1,
+        ],
     ]
 
     /// Every call of the three functions that make a trip file whose form is the literal `.complete`.
