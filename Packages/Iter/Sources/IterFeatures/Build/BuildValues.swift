@@ -784,7 +784,8 @@ public struct BuildMapLeg: Equatable, Sendable, Identifiable {
     /// The day of the stop it arrives at.
     public var day: Int
     public var path: [Coordinate]
-    /// A straight line, drawn dashed.
+    /// True when the segment is drawn straight and dashed, whether or not its time is routed: an estimate, or a drive whose router gave
+    /// no road (fewer than three points). Not the drive's own flag (`Leg.isEstimate`), which captions and costs read.
     public var isEstimate: Bool
     public var id: UUID { toStopID }
 

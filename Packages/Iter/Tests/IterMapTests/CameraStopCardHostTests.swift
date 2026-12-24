@@ -55,22 +55,4 @@ import AppKit
         let room = h.room.insetBy(dx: -0.75, dy: -0.75), pictures = h.pictures(h.isStop)
         #expect(!pictures.isNull && room.contains(pictures), "the trip's pictures \(pictures) are inside the room \(h.room)")
     }
-
-    /// Why a fit followed at once by a centre never reaches the fit's zoom (the Mac, an unshown window; Reduce Motion off): MapKit's second
-    /// animated change of the camera takes the first one's place. Printed, and asserted only where the animation runs at all.
-    @Test func diagnoseAnAnimatedFitFollowedByACentre() {
-        for (name, thenCentre) in [("the fit alone", false), ("the fit, then a centre on stop 3", true)] {
-            let h = Host(size: base.phone, insets: largeInsets(), systemSafeArea: CameraFramingHostTests.phoneSafeArea)
-            defer { h.close() }
-            PlatformAccessibility.reduceMotionOverride = false
-            let trip = base.appTrip()
-            let points = trip.stops.map(\.coordinate)
-            let region = MapKitBridge.region(GeoRegion.enclosing(points, padding: 0.3, minimumDelta: 0.1)!)
-            let map = h.controller.mapView
-            map.setRegion(region, animated: true)
-            if thenCentre { map.setCenter(MapKitBridge.coordinate(stop3(trip).coordinate), animated: true) }
-            h.spin(3)
-            print("camera-stop: animated, \(name): the map spans \(Int(spanKm(h))) km across (trip \(Int(tripExtentKm(trip))) km)")
-        }
-    }
 }

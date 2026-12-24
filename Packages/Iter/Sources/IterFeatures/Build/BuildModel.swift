@@ -539,7 +539,9 @@ public final class BuildModel {
                     path = PathSimplifier.simplify(leg.path.isEmpty ? [leg.from, leg.to] : leg.path, tolerance: PathSimplifier.routeTolerance)
                     simplified[entry.id] = (leg, path)
                 }
-                legs.append(BuildMapLeg(toStopID: entry.id, day: group.index, path: path, isEstimate: leg.isEstimate))
+                // Drawn dashed when the leg is an estimate, or when it has no road in it (a router that gave only its two ends): a straight
+                // segment is never drawn as a route (DESIGN 3.4, acceptance 3.8 item 6). Captions and costs keep reading `leg.isEstimate`.
+                legs.append(BuildMapLeg(toStopID: entry.id, day: group.index, path: path, isEstimate: leg.isEstimate || leg.path.count < 3))
             }
         }
         for id in simplified.keys where !live.contains(id) { simplified[id] = nil }
