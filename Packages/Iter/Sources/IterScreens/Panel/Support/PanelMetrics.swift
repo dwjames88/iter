@@ -33,6 +33,10 @@ extension PanelPresentation {
 
 public extension EnvironmentValues {
     @Entry var panelPresentation: PanelPresentation = .platform
+
+    /// Whether the trip's header offers Start Trip. The phone and the iPad do (it opens Go); the Mac's inspector does not yet, because nothing on the Mac
+    /// starts Go from the trip: no control that does nothing is drawn (the owner decides whether the Mac has Start Trip).
+    @Entry var panelOffersStartTrip: Bool = true
 }
 
 /// The panel's own numbers (DESIGN 2): margins 16 on the iPhone and iPad, 12 on the Mac.

@@ -18,9 +18,10 @@ private func contrast(_ a: String, _ b: String) -> Double {
 @Suite("Increase Contrast tokens")
 struct HighContrastTests {
     private static let pairs: [(base: String, hc: String)] = [
-        ("accent/primary", "accent/primaryHC"), ("accent/text", "accent/textHC"), ("accent/emphasis", "accent/emphasisHC"),
+        // The main colour (accent/*, route/active) is the system blue: it is an alias of the system colour, which darkens itself under Increase
+        // Contrast, so it carries no pair of ours (AccentIsSystemBlueTests pins it and the *HC reference values the map reads).
         ("text/secondary", "text/secondaryHC"), ("status/warning", "status/warningHC"), ("status/danger", "status/dangerHC"),
-        ("route/active", "route/activeHC"), ("map/moon", "map/moonHC"), ("map/pinInactive", "map/pinInactiveHC"),
+        ("map/moon", "map/moonHC"), ("map/pinInactive", "map/pinInactiveHC"),
     ]
 
     @Test func everyBaseTokenCarriesItsHighContrastPair() {
@@ -42,9 +43,9 @@ struct HighContrastTests {
     }
 
     @Test func specValues() {
-        for (name, light, dark) in [("accent/primaryHC", "#A82E08", "#FFA883"), ("accent/textHC", "#A82E08", "#FFA883"), ("text/secondaryHC", "#4A3B33", "#D9C9BD"),
-                                    ("status/warningHC", "#5B2A94", "#DDBFFF"), ("status/dangerHC", "#7F0B46", "#FFA3C8"), ("accent/emphasisHC", "#8A2607", "#FFA883"),
-                                    ("route/activeHC", "#A82E08", "#FFA883"), ("map/moonHC", "#3B4763", "#E3E9F7"), ("map/pinInactiveHC", "#5E4E45", "#B9A99E"),
+        for (name, light, dark) in [("text/secondaryHC", "#4A3B33", "#D9C9BD"),
+                                    ("status/warningHC", "#5B2A94", "#DDBFFF"), ("status/dangerHC", "#7F0B46", "#FFA3C8"),
+                                    ("map/moonHC", "#3B4763", "#E3E9F7"), ("map/pinInactiveHC", "#5E4E45", "#B9A99E"),
                                     ("map/casing", "#FFFFFF", "#150C0A"), ("map/plate", "#FFFDF9", "#1F1512"), ("light/rampText/onBright", "#000000", "#000000")] {
             let t = TokenValues.color(name)
             #expect(t.light == light && t.dark == dark, "\(name)")
@@ -55,18 +56,12 @@ struct HighContrastTests {
     @Test func contrastNumbersOfSection5_5() {
         func t(_ n: String, _ dark: Bool) -> String { dark ? TokenValues.color(n).dark : TokenValues.color(n).light }
         func near(_ a: Double, _ b: Double, _ what: String) { #expect(abs(a - b) < 0.02, "\(what): \(a) vs \(b)") }
-        near(contrast(t("accent/primaryHC", false), t("background/window", false)), 6.52, "accent/primaryHC on paper, light")
-        near(contrast("#FFFFFF", t("accent/primaryHC", false)), 6.86, "white on accent/primaryHC")
-        near(contrast(t("accent/primaryHC", true), t("background/window", true)), 10.27, "accent/primaryHC on paper, dark")
         near(contrast(t("text/secondaryHC", false), t("background/window", false)), 10.15, "text/secondaryHC, light")
         near(contrast(t("text/secondaryHC", true), t("background/window", true)), 11.98, "text/secondaryHC, dark")
-        near(contrast("#FFFFFF", t("accent/emphasisHC", false)), 8.89, "white on accent/emphasisHC")
         near(contrast(t("status/warningHC", false), t("background/window", false)), 9.05, "warningHC light")
         near(contrast(t("status/dangerHC", false), t("background/window", false)), 9.78, "dangerHC light")
         near(contrast(t("status/warningHC", true), t("background/window", true)), 11.91, "warningHC dark")
         near(contrast(t("status/dangerHC", true), t("background/window", true)), 10.40, "dangerHC dark")
-        near(contrast(t("route/activeHC", false), t("map/casing", false)), 6.86, "route/activeHC on casing, light")
-        near(contrast(t("route/activeHC", true), t("map/casing", true)), 10.27, "route/activeHC on casing, dark")
         near(contrast(t("map/moonHC", false), t("map/casing", false)), 9.26, "moonHC on casing, light")
         near(contrast(t("map/moonHC", true), t("map/casing", true)), 15.86, "moonHC on casing, dark")
         near(contrast("#FFFFFF", t("map/pinInactiveHC", false)), 7.92, "white on pinInactiveHC")
