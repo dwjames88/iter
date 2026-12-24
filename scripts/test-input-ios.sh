@@ -127,6 +127,7 @@ if [ -d "$DIR/result.xcresult" ]; then
 fi
 if [ "$MODE" = perf ]; then
   echo "== performance"
-  python3 "$TOOLS/summarize_perf.py" "$DIR/perf" 2>&1
+  python3 "$TOOLS/summarize_perf.py" "$DIR/perf" 2>&1 | sed '/^Main-thread stalls over the threshold/,$d'
+  python3 "$TOOLS/analyze_stalls.py" "$DIR/perf" 2>&1
 fi
 input_verdict "$LOG" "$RC"

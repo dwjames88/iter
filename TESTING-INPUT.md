@@ -48,6 +48,17 @@ and a log of its steps, as XCTest attachments; the script exports them from the 
 Flow 3's last step fails on candidate-4 (`80ad3af3`) because Remove does nothing (`PlaceCardView.swift`: `ActionTile("Remove", ...)` has no action). That failure is
 the rig seeing what is dead.
 
+### What the first runs found (24 Dec 2026, candidate-4 `80ad3af3`, iOS 27.2 simulator)
+
+* **The sample's search answers only the sample's own words.** With the map in Montana "Whitefish" and a bare "viewpoints" both find "No Results" (in the Moab world too);
+  "viewpoints near Canyonlands", the sample's own recent search, finds 2 Places. The flows type that.
+* **The simulator device is an "iPhone Duo"** (466 x 678 pt, 1398 x 2034 px): the iOS 27.2 runtime on this Mac supports no other device type. A phone-shaped screen exists only on iOS 26.5.
+* **Tapping a day cell and then dragging the sheet to full height sent the app to the background every time** (the app's log: "Deactivation reason added: SystemAnimation", its scene
+  snapshotted and backgrounded; the screen recording shows the wallpaper and then black; the process stays alive; XCUITest then times out trying to "Open" it). The same drag without the
+  cell tap does not. Cause not established (app or device); the flows avoid it, so `testFlow3r` taps no day cell. `InputFlowsiOS.ensureForeground` records and recovers when it happens.
+* **The trip page's back button has no label** (accessibility identifier `BackButton` only): VoiceOver cannot name it.
+* **Remove on a stop's card does nothing** (`testFlow3r_RemoveFromTrip` fails: the strip still says 2 stops, the card is unchanged).
+
 ### Performance
 
 `perf` runs the flow N times (default 5), each from a freshly launched app, with `Tests/Input/Probe/InputProbe.c` injected into the app under test only
