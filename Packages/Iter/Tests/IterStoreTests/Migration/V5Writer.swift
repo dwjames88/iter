@@ -6,8 +6,10 @@ import IterModel
 /// Writes values as a V5 build stored them: the frozen V5 classes in a plain container, no migration plan. A `Trip`'s and a
 /// `Stop`'s `costs` are not written: V5 has no such columns.
 enum V5Writer {
+    /// Returns the container, so that a caller can keep its connection open while it copies the store's files (`V5toV6Tests.writeV5Copy`).
+    @discardableResult
     static func write(trips: [Trip], places: [Place] = [], folders: [Folder] = [], to url: URL,
-                      extra: (ModelContext) -> Void = { _ in }) throws {
+                      extra: (ModelContext) -> Void = { _ in }) throws -> ModelContainer {
         let schema = Schema(versionedSchema: IterSchemaV5.self)
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
         let context = ModelContext(container)
@@ -96,5 +98,6 @@ enum V5Writer {
         }
         extra(context)
         try context.save()
+        return container
     }
 }

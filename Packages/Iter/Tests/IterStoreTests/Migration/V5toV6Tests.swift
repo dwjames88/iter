@@ -69,9 +69,31 @@ import IterModel
 
     func writeV5Store() throws -> URL {
         let dir = try TestSupport.makeTempDirectory("iter-v5")
-        try V5Writer.write(trips: [Self.canyon, Self.dayTrip], places: [Self.arch], folders: [Self.tripFolder, Self.placeFolder],
-                           to: dir.appending(path: "Iter.store"), extra: Self.writeOtherRecords)
+        try Self.writeV5Copy(trips: [Self.canyon, Self.dayTrip], places: [Self.arch], folders: [Self.tripFolder, Self.placeFolder],
+                             to: dir, extra: Self.writeOtherRecords)
         return dir
+    }
+
+    /// Writes the V5 store with the frozen V5 classes in a folder of its own, then copies the store's files into `dir`, the folder the tests
+    /// hash and open. These tests need a V5 store with frames in its WAL, as an app that was killed leaves it, and nothing but the opener may
+    /// touch the copy. So the writer's container is held open across the copy (a close checkpoints the WAL and empties it, and when that
+    /// close came was up to Core Data: three of these tests failed three runs in five), and its late close lands on the scratch original,
+    /// which is removed afterwards. The `#require` pins the claim: a copy with an empty `-wal` fails loudly instead of weakening the tests.
+    static func writeV5Copy(trips: [Trip], places: [Place] = [], folders: [Folder] = [], to dir: URL, named name: String = "Iter.store",
+                            extra: (ModelContext) -> Void = { _ in }) throws {
+        let writerDir = try TestSupport.makeTempDirectory("iter-v5-writer")
+        defer { try? FileManager.default.removeItem(at: writerDir) }
+        let writer = try V5Writer.write(trips: trips, places: places, folders: folders, to: writerDir.appending(path: name), extra: extra)
+        try withExtendedLifetime(writer) {
+            for suffix in ["", "-wal", "-shm"] {
+                let source = writerDir.appending(path: name + suffix)
+                if FileManager.default.fileExists(atPath: source.path) {
+                    try FileManager.default.copyItem(at: source, to: dir.appending(path: name + suffix))
+                }
+            }
+        }
+        let walBytes = (try? dir.appending(path: name + "-wal").resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        try #require(walBytes > 0, "the copied V5 store's -wal is empty, so these tests would no longer prove the opener leaves a WAL untouched")
     }
 
     func byID<T: Identifiable>(_ values: [T]) -> [T] where T.ID == UUID { values.sorted { $0.id.uuidString < $1.id.uuidString } }
@@ -205,7 +227,7 @@ import IterModel
         let dir = try TestSupport.makeTempDirectory("iter-v5-manifest")
         defer { try? FileManager.default.removeItem(at: dir) }
         let activeName = "Iter-recovered-2026-12-01-101500.store"
-        try V5Writer.write(trips: [Self.dayTrip], to: dir.appending(path: activeName))
+        try Self.writeV5Copy(trips: [Self.dayTrip], to: dir, named: activeName)
         let backups = dir.appending(path: "Backups", directoryHint: .isDirectory)
         let manifest = RecoveryManifest(activeFileName: activeName, originalFileName: "Iter.store",
                                         backupFolder: backups.appending(path: "pre-v5-2026-12-01-101500").path,
