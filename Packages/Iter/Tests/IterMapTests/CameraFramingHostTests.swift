@@ -35,7 +35,9 @@ import AppKit
         #endif
 
         /// `systemSafeArea` is the phone's own (the status bar and the home indicator), which a test window does not have.
-        init(size: CGSize, insets: MapInsets, systemSafeArea: MapEdgeInsets = .zero) {
+        /// `declaresInsets` false leaves the session without its insets, as an app's is until its shell has measured the surfaces over the
+        /// map: the map has a size and a camera, and no command can run yet.
+        init(size: CGSize, insets: MapInsets, systemSafeArea: MapEdgeInsets = .zero, declaresInsets: Bool = true) {
             self.size = size
             PlatformAccessibility.reduceMotionOverride = true
             controller = MapController(session: session, showsUserLocation: false)
@@ -55,7 +57,7 @@ import AppKit
             controller.mapView.frame = CGRect(origin: .zero, size: size)
             #endif
             session.framingSettleInterval = .zero
-            setInsets(insets)
+            if declaresInsets { setInsets(insets) }
             controller.sizeChanged()
             spin(0.2)
         }

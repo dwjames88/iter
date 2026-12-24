@@ -144,6 +144,10 @@ extension MapSession {
 
     /// Rules 3, 4 and 5: bring the pin and its name inside the framing area, with the room to spare.
     func reveal(_ coordinate: Coordinate, reason: CameraReason, mayZoomIn: Bool) {
+        // A framing that shows the pin is held, or issued and not yet run: it reveals the pin, and a zoom or a centre worked out on the
+        // camera the map has not yet left would replace it or follow it (R10-6, as in rule 5). A stop chosen in the turn its trip opens (a
+        // launch with the stop's card open) is the case: the trip's fit holds the stop.
+        if framingIsComing(showing: coordinate) { return }
         guard let projection else {
             if reason == .rowChosen { issue(reason, .setCenter(coordinate)) }
             return
