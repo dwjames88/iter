@@ -46,9 +46,9 @@ private final class RoadRouting: RoutingProvider, @unchecked Sendable {
         #expect(await trip.load(model))
         let legs = model.mapContent.legs
         #expect(legs.count == 5)
-        #expect(legs.allSatisfy(\.isEstimate), "a straight segment is the estimated form, drawn dashed")
+        #expect(legs.allSatisfy { $0.isEstimate }, "a straight segment is the estimated form, drawn dashed")
         let layer = try #require(ModelLayers.trip(of: model))
-        #expect(layer.legs.allSatisfy(\.isEstimated))
+        #expect(layer.legs.allSatisfy { $0.isEstimated })
         // What the drive says does not change: the times are routed, so no row, header, day pane or caption calls them an estimate.
         #expect(model.header?.drivingIncludesEstimate == false)
         #expect(model.driveRows.allSatisfy { !$0.isEstimate })
@@ -64,7 +64,7 @@ private final class RoadRouting: RoutingProvider, @unchecked Sendable {
         model.open()
         model.refreshIfChanged()
         let legs = model.mapContent.legs
-        #expect(legs.count == 5 && legs.allSatisfy(\.isEstimate))
+        #expect(legs.count == 5 && legs.allSatisfy { $0.isEstimate })
         #expect(model.header?.drivingIncludesEstimate == true)
         held.release()
     }
