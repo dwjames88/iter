@@ -68,4 +68,26 @@ private final class RoadRouting: RoutingProvider, @unchecked Sendable {
         #expect(model.header?.drivingIncludesEstimate == true)
         held.release()
     }
+
+    /// A leg names the two stops it joins (the start place for the first), so the map matches its ends to stops exactly and not by the nearest
+    /// stop within 300 m of a road's end: a road's own first point can be farther than that from the stop it leaves (24 December, the owner's
+    /// Montana picture, where the Logan Pass drive was matched to no stop).
+    @Test func aLegNamesTheStopsItJoins() async throws {
+        let trip = try MontanaTrip()
+        let model = trip.model()
+        #expect(await trip.load(model))
+        let layer = try #require(ModelLayers.trip(of: model))
+        let start = try #require(layer.stops.first { $0.role == .start })
+        let stops = layer.stops.filter { $0.role != .start }.sorted { $0.number < $1.number }
+        #expect(layer.legs.count == 5)
+        #expect(layer.legs.first?.fromStopID == start.stopID, "the first drive leaves from the start place")
+        for leg in layer.legs {
+            let ends = try #require(layer.endStops(of: leg))
+            #expect(ends.from.stopID == leg.fromStopID && ends.to.stopID == leg.toStopID)
+        }
+        // The fixture's drives, in order: start to the first stop, and each stop to the next that is not skipped.
+        let order = [start] + stops
+        #expect(layer.legs.map(\.toStopID).compactMap { $0 }.count == 5)
+        #expect(Set(layer.legs.compactMap(\.fromStopID)).isSubset(of: Set(order.map(\.stopID))))
+    }
 }
