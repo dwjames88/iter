@@ -49,8 +49,8 @@ public struct FactPairs: View {
     /// at least.
     public var onTap: ((Fact.ID) -> Void)?
     /// The pairs are drawn inside a Button's label (Summary's day card). There a `Grid` kept the height of a row's first lines when a value then wrapped (a time
-    /// over its zone) and the next row's labels ran into the second line (measured: the Day pane in Summary's card). Say so, and the rows are stacks of equal
-    /// columns, each as tall as its tallest cell at the width its column is given. Anywhere else the pairs are the `Grid` they always were.
+    /// over its zone) and the next row's labels ran into the second line (measured: the Day pane in Summary's card). Say so, and the grid is asked for its height at
+    /// the width it is given (`fixedSize` on the vertical axis), which keeps the row gap. Anywhere else the pairs are the `Grid` they always were.
     public var inAButton: Bool
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -169,7 +169,7 @@ public struct FactPairs: View {
     }
 
     @ViewBuilder private var grid: some View {
-        if inAButton { rowsOfCells } else { classicGrid }
+        if inAButton { classicGrid.fixedSize(horizontal: false, vertical: true) } else { classicGrid }
     }
 
     private var classicGrid: some View {
@@ -180,18 +180,6 @@ public struct FactPairs: View {
                     ForEach(row) { cell($0) }
                     // A short last row keeps its columns the width of the others.
                     ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
-                }
-            }
-        }
-    }
-
-    private var rowsOfCells: some View {
-        let n = max(columns ?? facts.count, 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(row) { cell($0) }
-                    ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
             }
         }

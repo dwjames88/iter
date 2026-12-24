@@ -37,6 +37,7 @@ struct FactPairsRowGapTests {
     }
 
     /// Summary's day card: the same pairs as a Button's label, which says so (`inAButton`). The rows keep their gap and their columns, and the pairs read the same.
+    /// (With the `Grid` left to measure itself inside the Button this is red: the second row starts under the first row's first line.)
     @Test func insideAButtonTheRowsKeepTheGapToo() async throws {
         func card(_ zone: String) -> some View {
             Button {} label: {

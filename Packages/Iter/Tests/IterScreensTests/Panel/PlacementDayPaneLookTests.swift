@@ -49,15 +49,15 @@ import IterUI
                 let below = ["Stops", "Fuel", "Lodging", "Day total"].compactMap { probe.frame("pair.\($0).label")?.minX }
                 #expect(columns.count == 4 && below.count == 4 && zip(columns, below).allSatisfy { abs($0 - $1) < 0.5 }, "\(form) at \(width) pt: the two rows' columns do not line up: \(columns) over \(below)")
                 let height: CGFloat = 260
-                let image = try await Snapshot.image(drawn.frame(width: CGFloat(width), height: height, alignment: .topLeading), appearance: .light, size: CGSize(width: CGFloat(width), height: height))
+                let image = try await Snapshot.image(drawn.frame(width: CGFloat(width)).fixedSize(horizontal: false, vertical: true).frame(width: CGFloat(width), height: height, alignment: .topLeading), appearance: .light, size: CGSize(width: CGFloat(width), height: height))
                 try Snapshot.write(image, to: folder.appending(path: "daypane-zone-\(form)-\(width)\(Snapshot.suffix).png"))
             }
         }
         #expect(!wrapped.isEmpty, "no width wrapped the zone under a time: the pictures show nothing of it")
     }
 
-    /// At the phone's largest text before the pairs stack (xxxLarge), Summary's card draws its rows by hand and the trip screen's pane is a `Grid`: in neither is a
-    /// label cut ("Day to…"), and both are drawn at 375 and 402 pt for looking at (build/tc8/daypane-zone-<form>-<width>-xxxlarge).
+    /// At the phone's largest text before the pairs stack (xxxLarge): in neither form is a label cut ("Day to…"), and both are drawn at 375 and 402 pt for looking at
+    /// (build/tc8/daypane-zone-<form>-<width>-xxxlarge), where a word broken inside ("8:47 P" over "M MST") would show.
     @Test func atXXXLargeNoLabelIsCutInEitherForm() async throws {
         var repo = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { repo = repo.deletingLastPathComponent() }
@@ -73,7 +73,7 @@ import IterUI
                 }
                 let height: CGFloat = 400
                 let drawn = try await pane(opens: opens).environment(\.locale, us).padding(.horizontal, 16).dynamicTypeSize(.xxxLarge)
-                let image = try await Snapshot.image(drawn.frame(width: CGFloat(width), height: height, alignment: .topLeading), appearance: .light, size: CGSize(width: CGFloat(width), height: height))
+                let image = try await Snapshot.image(drawn.frame(width: CGFloat(width)).fixedSize(horizontal: false, vertical: true).frame(width: CGFloat(width), height: height, alignment: .topLeading), appearance: .light, size: CGSize(width: CGFloat(width), height: height))
                 try Snapshot.write(image, to: folder.appending(path: "daypane-zone-\(form)-\(width)-xxxlarge\(Snapshot.suffix).png"))
             }
         }
