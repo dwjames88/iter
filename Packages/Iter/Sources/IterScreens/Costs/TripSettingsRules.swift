@@ -61,11 +61,29 @@ extension TripSettingsPage {
 
     // MARK: Rules
 
-    /// Cancel never commits what is being typed; it closes an untouched draft and asks "Discard Changes?" when the draft was changed or a
-    /// figure is typed (2.8, R12-6).
-    static func cancelAsks(hasChanges: Bool, typing: Bool) -> Bool { hasChanges || typing }
+    /// Cancel never commits what is being typed. On the iPhone it closes an untouched draft and asks "Discard Changes?" when the draft was
+    /// changed or a figure is typed (2.8, R12-6). On the Mac it never asks: a sheet's Cancel closes and discards, and Esc is Cancel (the
+    /// confirmation, with a field holding the cursor and the system's dismiss action silent, was the trap: see `TripSettingsForm`).
+    static func cancelAsks(hasChanges: Bool, typing: Bool) -> Bool {
+        #if os(macOS)
+        false
+        #else
+        hasChanges || typing
+        #endif
+    }
 
-    /// What Done does, decided in its own action.
+    /// The sheet holds against a swipe or a click outside while the draft has changes or a figure is typed: the iPhone only. On the Mac that
+    /// hold also held the Esc key, which must be Cancel.
+    static func holdsAgainstDismissal(hasChanges: Bool, typing: Bool) -> Bool {
+        #if os(macOS)
+        false
+        #else
+        hasChanges || typing
+        #endif
+    }
+
+    /// What Done found as it committed the typed figures. The page closes whichever it is (a refused figure is not kept; the trip keeps the one it
+    /// had), so this is for the tests and for any caller that wants the sentence.
     enum DoneStep: Equatable {
         /// Every figure being typed was taken: write the draft and close.
         case write
@@ -101,6 +119,13 @@ extension TripSettingsPage {
             if leftCustom { return .heldOnCustom }
         }
         return customAsked && model.values.basis != .custom ? .heldOnCustom : .write
+    }
+
+    /// Done, whole: the typed figures are committed (each the model refuses is not kept), then the draft is written. It never holds; the page
+    /// closes the sheet after it.
+    @MainActor static func finishDone(typed: [Field: String], customAsked: Bool, model: TripSettingsModel) {
+        _ = done(typed: typed, customAsked: customAsked, model: model)
+        model.done()
     }
 
     /// The Custom field shows only while Custom is chosen or being chosen (frames 16 and 17, as Summary); a commit from it while it is not

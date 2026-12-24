@@ -30,6 +30,10 @@ struct InlineValueField: View {
     /// The text being typed, mirrored to the caller: set on each keystroke, nil again on a commit, on Esc and on a new value from outside,
     /// so a button that leaves (Trip Settings' Done) can commit it itself in its own action. nil: not mirrored.
     var typed: Binding<String?>?
+    /// Esc puts the old text back and keeps focus (the Costs bar's field, which has no Cancel above it). A field in a sheet passes false: Esc is
+    /// never the field's, so it reaches the sheet's Cancel, with focus in the field or not (found by real input: a field that took every Esc left
+    /// the sheet no way out by key).
+    var escapeReverts = true
 
     @State private var draft = Draft()
     @State private var selection: TextSelection?
@@ -45,7 +49,7 @@ struct InlineValueField: View {
 
     init(_ value: PriceFieldValue, onCommit: @escaping (String) -> Void, onUseAverages: (() -> Void)? = nil, errorMessage: String? = nil,
          onUseSuggestion: (() -> Void)? = nil, focus: FocusState<Bool>.Binding? = nil, guidance: String? = nil,
-         typed: Binding<String?>? = nil) {
+         typed: Binding<String?>? = nil, escapeReverts: Bool = true) {
         self.value = value
         self.onCommit = onCommit
         self.onUseAverages = onUseAverages
@@ -54,6 +58,7 @@ struct InlineValueField: View {
         self.focus = focus
         self.guidance = guidance
         self.typed = typed
+        self.escapeReverts = escapeReverts
     }
 
     /// What an entry would replace ("Replaces the regional average on 4 legs", `PriceFieldValue.focusCaption`), under the field while it has
@@ -84,7 +89,21 @@ struct InlineValueField: View {
 
         /// Esc, and a value from outside: what was typed is dropped.
         mutating func cancel() { typed = nil }
+
+        /// What the text field reports: nothing is typed while it reads what is shown. A field that is only focused (a Mac sheet gives its
+        /// first field the cursor as it opens) reports its own text back, which is not a keystroke: kept as typed it made an untouched
+        /// sheet read as "typing", so Cancel asked and the swipe was held.
+        mutating func set(_ text: String, shown: String) { typed = text == shown ? nil : text }
     }
+
+    /// What Esc does in the field: revert what is typed (the Costs bar's field), or nothing, so the key goes up to the sheet's Cancel.
+    enum EscapeAction: Equatable { case revert, passUp }
+    static func escape(typed: Bool, reverts: Bool) -> EscapeAction { reverts && typed ? .revert : .passUp }
+
+    /// What Return does on the Mac, where it is the sheet's Done: commit what is typed and leave the field (the key is the field's), or,
+    /// with nothing typed, pass up so the sheet's default button takes it ("Return is Done when a text field is not mid-edit").
+    enum ReturnAction: Equatable { case commit, passUp }
+    static func `return`(typed: Bool) -> ReturnAction { typed ? .commit : .passUp }
 
     /// Eight characters, to measure and never to draw: the longest entry the field accepts, "$20.000" (DESIGN 4.6) is seven, and the text
     /// field insets its text a little on each side, so one more keeps the first character in view.
@@ -136,8 +155,13 @@ struct InlineValueField: View {
 
     private var entry: some View {
         HStack(spacing: IterSpace.sm) {
+            #if os(macOS)
+            // The label of a Mac row is the row's own: the system's regular weight, as every other row of the sheet and the bar's Summary.
+            Text(value.label).font(IterFont.body).foregroundStyle(IterText.primary).accessibilityHidden(true).iterProbe("field.label")
+            #else
             Text(value.label).font(IterFont.subheadline.weight(.semibold)).foregroundStyle(IterText.primary).accessibilityHidden(true)
                 .iterProbe("field.label")
+            #endif
             box
             Text(value.unit).font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
         }
@@ -173,6 +197,26 @@ struct InlineValueField: View {
     /// on the box (a flexible frame takes less than it holds when its row is narrow) keeps it from shrinking: the label and the unit wrap
     /// instead. A tap on the box's padding focuses the field through the fill under it; the field itself, over the fill, gets its own clicks
     /// (the caret, a drag, a double click).
+    #if os(macOS)
+    /// On the Mac the system's own field: its bezel, its text inset and its focus ring (nothing of ours is drawn around it). Only its width is
+    /// ours: the widest of what it can hold, measured and never drawn, so it grows with the text size and never clips.
+    private var box: some View {
+        ZStack(alignment: .leading) {
+            Text(verbatim: Self.widest)
+            Text(value.prompt)
+            Text(draft.text(shown: shown) + "0")
+        }
+        .fixedSize()
+        .hidden()
+        .accessibilityHidden(true)
+        .padding(.horizontal, IterSpace.sm)
+        .frame(minHeight: IterSize.hitTargetPlatform)
+        .overlay(alignment: .leading) { field }
+        .font(IterFont.body.monospacedDigit())
+        .fixedSize(horizontal: true, vertical: false)
+        .iterProbe("field.box")
+    }
+    #else
     private var box: some View {
         let shape = RoundedRectangle(cornerRadius: IterRadius.control, style: .continuous)
         return ZStack(alignment: .leading) {
@@ -197,6 +241,7 @@ struct InlineValueField: View {
         .environment(\.iterShowsFocusRing, isFocused || showsFocusRing)
         .iterProbe("field.box")
     }
+    #endif
 
     /// The edge, as every box of the cost screens draws it (`CostsKit.edge`): the warning colour when the entry was refused, else the
     /// control's edge, a hairline that keeps the field a field on paper and on a module; under Increase Contrast `text/secondary`'s. The
@@ -209,19 +254,41 @@ struct InlineValueField: View {
 
     @ViewBuilder private var field: some View {
         if rendersAsText {
-            // Snapshot renders draw a field as plain text (the harness flag), so the pixels do not depend on a text engine's timing.
+            // Snapshot renders draw a field as plain text (the harness flag), so the pixels do not depend on a text engine's timing. On the
+            // Mac the live field is the system's bordered one, which an offscreen render cannot draw, so the render stands a plain bezel
+            // behind the text: what a render shows of this field is a drawing of it, never the field (a real window is the proof).
             Text(draft.text(shown: shown).isEmpty ? value.prompt : draft.text(shown: shown))
                 .foregroundStyle(draft.text(shown: shown).isEmpty ? IterText.secondary : IterText.primary)
                 .lineLimit(1)
+                #if os(macOS)
+                .padding(.horizontal, IterSpace.xs)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: IterRadius.control, style: .continuous).fill(IterTone.module)
+                    .overlay(RoundedRectangle(cornerRadius: IterRadius.control, style: .continuous).strokeBorder(CostsKit.controlEdge, lineWidth: IterStroke.hairline)))
+                #endif
         } else {
-            TextField(value.label, text: Binding(get: { draft.text(shown: shown) }, set: { draft.typed = $0 }), selection: $selection,
+            TextField(value.label, text: Binding(get: { draft.text(shown: shown) }, set: { draft.set($0, shown: shown) }), selection: $selection,
                       prompt: Text(value.prompt))
+                .labelsHidden()   // the label is the row's, outside the box: a grouped Form would draw it a second time inside the field
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                .focused(focusBinding)
+                .onKeyPress(.return) {
+                    // Mid-edit, Return takes the text and leaves the field; with nothing typed it is the sheet's Done.
+                    guard Self.return(typed: draft.typed != nil) == .commit else { return .ignored }
+                    focusBinding.wrappedValue = false
+                    return .handled
+                }
+                #else
                 .textFieldStyle(.plain)
                 .focused(focusBinding)
                 .focusEffectDisabled()
                 .onSubmit { focusBinding.wrappedValue = false }
+                #endif
                 .onKeyPress(.escape) {
-                    // Esc puts the old text back and changes nothing else: focus stays, so Esc can never be what commits.
+                    // In the bar Esc puts the old text back and changes nothing else (focus stays, so Esc is never what commits). In a sheet it is
+                    // not the field's: it is the sheet's Cancel.
+                    guard Self.escape(typed: draft.typed != nil, reverts: escapeReverts) == .revert else { return .ignored }
                     draft.cancel()
                     selection = TextSelection(range: shown.startIndex..<shown.endIndex)
                     return .handled
