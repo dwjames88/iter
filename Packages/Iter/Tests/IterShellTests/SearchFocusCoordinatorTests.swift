@@ -197,6 +197,30 @@ import Testing
         #expect(rig.coordinator.isEditing)
     }
 
+    @Test func aFirstClickInTheFieldIsTheUsersOwnEvenWhenItWasNotInUseBefore() async throws {
+        let rig = Rig()   // neutral: the field is not in use
+        #expect(!rig.coordinator.isEditing)
+        rig.coordinator.mouseDown(atWindowPoint: rig.centre(of: rig.field))
+        #expect(rig.coordinator.userFocusedSearch, "the click that starts the editing is flagged, so coming back to the window never takes the focus away")
+        rig.window.makeFirstResponder(rig.field)   // what AppKit does with the click
+        rig.coordinator.mouseUp()
+        rig.coordinator.windowBecameKey()
+        await rig.turns()
+        #expect(rig.coordinator.isEditing)
+    }
+
+    @Test func onlyTheFirstTimeTheWindowBecomesKeyIsLaunch() async throws {
+        let rig = Rig()
+        rig.window.makeFirstResponder(rig.field)
+        rig.coordinator.windowBecameKey()
+        await rig.turns()
+        #expect(!rig.coordinator.isEditing, "the first time: launch's default focus is taken back")
+        rig.window.makeFirstResponder(rig.field)   // the keyboard (Tab) puts it back in the field later
+        rig.coordinator.windowBecameKey()
+        await rig.turns()
+        #expect(rig.coordinator.isEditing, "a later return to the window leaves the field as it is")
+    }
+
     @Test func endingEditingWhenNothingIsBeingEditedIsHarmless() throws {
         let rig = Rig()
         rig.window.makeFirstResponder(rig.price)

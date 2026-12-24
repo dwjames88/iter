@@ -101,17 +101,18 @@ public final class SearchFocusCoordinator {
         }
         monitors = [down, up, keys].compactMap { $0 }
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.settleLaunch() }
+            MainActor.assumeIsolated { self?.windowBecameKey() }
         })
         settleLaunch()
     }
 
     /// A click at `point` (window coordinates). Outside the field, editing ends once the click is over.
     func mouseDown(atWindowPoint point: NSPoint) {
-        guard isEditing, let field = searchField else { return }
+        guard let field = searchField else { return }
         // Inside the field by geometry, not by hit-testing: the clear button and the field editor are inside its frame, and a hit test answers with whatever internal view
-        // the system built there.
+        // the system built there. A click in the field is the user's own focus, whether or not the field was in use before it.
         if field.convert(field.bounds, to: nil).contains(point) { userFocusedSearch = true; return }
+        guard isEditing else { return }
         endsAfterClick = true
     }
 
@@ -133,6 +134,16 @@ public final class SearchFocusCoordinator {
             actions.endSearch()
         }
         return true
+    }
+
+    private var keySettleDone = false
+
+    /// The window became key. Only the first time is launch: SwiftUI assigns its default focus then. Later ones (he came back to the app, with the field in use by Tab or the
+    /// keyboard) are not the coordinator's.
+    func windowBecameKey() {
+        guard !keySettleDone else { return }
+        keySettleDone = true
+        settleLaunch()
     }
 
     /// At launch AppKit or SwiftUI may hand the field focus (the first key view, a default focus); nobody asked for it. Taken back unless the user
