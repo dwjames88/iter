@@ -10,7 +10,7 @@ import IterSourcesLive
 /// - Seconds and metres stay the fixture's, so every figure of the sample is the one SAMPLE-DATA section 6 gives; only the path comes from
 ///   the live provider.
 /// - The path is returned to the caller and goes no further than the drive fetcher's cache, in memory. This type keeps nothing (two
-///   `let`s), writes nothing and logs nothing.
+///   `let`s) and writes nothing; its one log line per drive (`iter-sample-roads:`) is a point count or the reason no road came, never a coordinate.
 /// - The live provider is asked with no departure time: geometry does not depend on it, and the show's clock is months from the real one.
 /// - Only the fixture's five drives ask the live provider. Every other pair is the sample's own straight-line estimate, dashed on the map.
 /// - No switch, no network, a failure, or an answer with no road geometry (two points or fewer): the fixture's own answer, whose path is
@@ -49,15 +49,27 @@ public struct SampleRoadGeometry: RoutingProvider {
             // No departure: the road does not depend on it, and a show runs on the sample's clock, months from the real one, which MapKit
             // refuses to price (the first run on the simulator drew no road). The answer keeps the caller's departure (the fixture's).
             let road = try await roads.route(from: from, to: to, departing: nil)
-            guard road.path.count > 2 else { return answer }
+            guard road.path.count > 2 else {
+                Self.say("the live provider gave no road (\(road.path.count) points): the fixture's straight segment stays")
+                return answer
+            }
             var routed = answer
             routed.path = road.path
+            Self.say("a road of \(road.path.count) points for a fixture drive")
             return routed
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            Self.say("no road for a fixture drive (\(type(of: error)): \(error)): the fixture's straight segment stays")
             return answer
         }
+    }
+
+    /// One line a show can read in its log: a count or the reason a road did not come, never a coordinate (the road itself is Apple Maps data
+    /// and goes nowhere but the drive fetcher's memory).
+    private static func say(_ line: String) {
+        print("iter-sample-roads: \(line)")
+        fflush(stdout)
     }
 
     public func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {
