@@ -41,7 +41,20 @@ public struct SampleRoadGeometry: RoutingProvider {
     }
 
     public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
-        try await base.route(from: from, to: to, departing: departing)
+        let answer = try await base.route(from: from, to: to, departing: departing)
+        // Only a fixture drive (the sample's one routed answer) asks for roads; every other pair is an estimate and stays one.
+        guard !answer.isEstimate else { return answer }
+        do {
+            let road = try await roads.route(from: from, to: to, departing: departing)
+            guard road.path.count > 2 else { return answer }
+            var routed = answer
+            routed.path = road.path
+            return routed
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return answer
+        }
     }
 
     public func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {

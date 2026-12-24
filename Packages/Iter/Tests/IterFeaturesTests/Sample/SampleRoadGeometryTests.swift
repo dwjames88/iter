@@ -104,6 +104,11 @@ private final class StubRoads: RoutingProvider, @unchecked Sendable {
         #expect(!SampleRoadGeometry.isRequested(in: ProcessInfo.processInfo.arguments))
     }
 
+    @MainActor @Test func aSampleContainerWithoutTheSwitchIsGivenThePlainSampleRouter() throws {
+        let container = try AppContainer.sample(options: LaunchOptions(arguments: ["Iter", "-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES"]))
+        #expect(container.routing is SampleRouting, "the services a sample container is made with ask the live provider nothing")
+    }
+
     @Test func theSwitchIsReadLikeALaunchFlag() {
         let name = SampleRoadGeometry.switchName
         #expect(name == "-IterSampleRoads")
