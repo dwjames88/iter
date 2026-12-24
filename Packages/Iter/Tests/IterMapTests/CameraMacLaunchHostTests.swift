@@ -59,7 +59,7 @@ import Testing
 
     @Test func theSameLaunchAtTheLargerWindowIsFramedToo() {
         let size = CGSize(width: 1440, height: 900)
-        let h = Host(size: size, insets: base.macInsets(inspector: size.width - 296 - 64 - 200), systemSafeArea: .zero)
+        let h = Host(size: size, insets: base.macInsets(inspector: 720), systemSafeArea: .zero)   // the inspector's first width, as the trace has it: a room of 280 here
         defer { h.close() }
         let trip = base.appTrip()
         h.session.layers.trip = trip
