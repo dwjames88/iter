@@ -149,7 +149,10 @@ public struct PanelTripMenuItems: View {
     public init(onTripSettings: (() -> Void)? = nil) { self.onTripSettings = onTripSettings }
 
     /// What every caller of the menu passes as `onTripSettings` (PanelRoot's bar, the iPhone page's and the iPad inspector's toolbars): the navigator's `openTripSettings` for the open trip, or nil where there is no trip or no costs store. The one place that decides.
-    @MainActor public static func opener(models: PanelModels, trip: UUID?) -> (() -> Void)? { nil }
+    @MainActor public static func opener(models: PanelModels, trip: UUID?) -> (() -> Void)? {
+        guard let trip, models.navigator.hasCostsStore else { return nil }
+        return { models.navigator.openTripSettings(trip: trip) }
+    }
 
     /// The items the menu draws, in order; the test reads the same list.
     static func items(hasTripSettings: Bool, locale: Locale) -> [Item] {
