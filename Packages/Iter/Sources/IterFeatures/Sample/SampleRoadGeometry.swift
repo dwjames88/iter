@@ -44,6 +44,7 @@ public struct SampleRoadGeometry: RoutingProvider {
 
     public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
         let answer = try await base.route(from: from, to: to, departing: departing)
+        Self.say("a drive was asked for: \(answer.isEstimate ? "an estimate, not a fixture drive" : "a fixture drive")")
         // Only a fixture drive (the sample's one routed answer) asks for roads; every other pair is an estimate and stays one.
         guard !answer.isEstimate else { return answer }
         do {
