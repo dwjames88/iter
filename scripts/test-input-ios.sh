@@ -11,7 +11,12 @@
 #                                                   injected into the app under test: console file, first-frame lines, main-thread stalls.
 #   scripts/test-input-ios.sh --verdict LOG         judges an xcodebuild test log: prints the verdict line, exits 0 only on PASS.
 # Env: ITER_IOS_UDID (default: the "Iter Rebuild" device on iOS 27.2, as scripts/test-ios.sh picks it; iOS 27.0 is refused), ITER_JOBS (default 2),
-# ITER_INPUT_DERIVED (derived data; must lie inside this repository's build/), ITER_INPUT_TIMEOUT (seconds for the test run, default 900).
+# ITER_INPUT_DERIVED (derived data; must lie inside this repository's build/), ITER_INPUT_TIMEOUT (seconds for the test run, default 900),
+# ITER_INPUT_CONFIG (Debug, the default, or Release: a Release build is made with ITER_RIG_FLAGS=ITER_RIG, as scripts/render.sh does, so the rig's
+# launch switches and its first-frame line are compiled in; use a derived-data folder of its own, e.g. build/DerivedData-input-ios-release),
+# ITER_INPUT_RECORD=1 (a screen recording of the whole test run, screen.mov, by `simctl io recordVideo`, stopped by its own pid; the iOS 27.2 device has two
+# displays and needs ITER_INPUT_RECORD_DISPLAY=1, the one XCUIScreen shows),
+# ITER_INPUT_SYSLOG=1 (a second unified-log stream, systemlog.txt: SpringBoard and backboardd lines about gestures, lock, notifications and Home).
 # EXIT STATUS: 0 only on a PASS read from the log: the run's own summary line "Executed N tests, with 0 failures" with N above zero, no
 # "** TEST FAILED **", and the xcodebuild status 0. The last line is the script's verdict, "test-input-ios: PASS, N tests" or "test-input-ios: FAIL, <why>".
 # Never launches the real Mac app, never touches ~/Library/Application Support/Iter, never opens Simulator.app, never kills by name (it stops
@@ -27,6 +32,8 @@ case "$DERIVED" in "$ROOT"/build/?*) ;; *) echo "ITER_INPUT_DERIVED must lie ins
 OUTROOT="$ROOT/build/input/ios"
 PROBE="$ROOT/build/input/probe/libIterInputProbe.dylib"
 SCHEME="Iter iOS Input"
+CONFIG="${ITER_INPUT_CONFIG:-Debug}"; case "$CONFIG" in Debug|Release) ;; *) echo "ITER_INPUT_CONFIG must be Debug or Release (got: $CONFIG)" >&2; exit 2 ;; esac
+CONFIG_ARGS=(-configuration "$CONFIG"); [ "$CONFIG" = Release ] && CONFIG_ARGS+=(ITER_RIG_FLAGS=ITER_RIG)
 BUNDLE_ID="com.dwjames.iter.ios"
 TOOLS="$ROOT/Tests/Input/Tools"
 
@@ -77,9 +84,9 @@ if [ "$MODE" = build ]; then
   command -v xcodegen >/dev/null || { echo "test-input-ios: FAIL, XcodeGen is needed (brew install xcodegen)"; exit 1; }
   echo "== xcodegen"
   xcodegen generate --quiet || { echo "test-input-ios: FAIL, xcodegen failed"; exit 1; }
-  echo "== xcodebuild build-for-testing ($SCHEME, $UDID) at $(date -u +%H:%M:%SZ)"
-  BLOG="$ROOT/build/input/build-ios.log"; mkdir -p "$ROOT/build/input"
-  xcodebuild build-for-testing -project Iter.xcodeproj -scheme "$SCHEME" -destination "$DEST" -derivedDataPath "$DERIVED" -jobs "$JOBS" > "$BLOG" 2>&1
+  echo "== xcodebuild build-for-testing ($SCHEME, $CONFIG, $UDID) at $(date -u +%H:%M:%SZ)"
+  BLOG="$ROOT/build/input/build-ios-$CONFIG.log"; mkdir -p "$ROOT/build/input"
+  xcodebuild build-for-testing -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" -jobs "$JOBS" > "$BLOG" 2>&1
   rc=$?
   grep -aE "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$BLOG" | sort -u | head -30
   echo "build ended $(date -u +%H:%M:%SZ), xcodebuild status $rc, log $BLOG"
@@ -108,13 +115,29 @@ if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID"; xcrun simctl bootst
 # The app's unified log for the run (its own pid is recorded; it is stopped by that pid only).
 xcrun simctl spawn "$UDID" log stream --predicate 'process == "Iter"' --level debug --style compact > "$DIR/applog.txt" 2>&1 &
 LOGPID=$!
+SYSPID=""; RECPID=""
+if [ "${ITER_INPUT_SYSLOG:-0}" = 1 ]; then
+  xcrun simctl spawn "$UDID" log stream --level debug --style compact --predicate '(process == "SpringBoard" OR process == "backboardd") AND (eventMessage CONTAINS[c] "gesture" OR eventMessage CONTAINS[c] "notification center" OR eventMessage CONTAINS[c] "coversheet" OR eventMessage CONTAINS[c] "lock screen" OR eventMessage CONTAINS[c] "lockscreen" OR eventMessage CONTAINS[c] "home" OR eventMessage CONTAINS[c] "edge" OR eventMessage CONTAINS[c] "backlight" OR eventMessage CONTAINS[c] "idle")' > "$DIR/systemlog.txt" 2>&1 &
+  SYSPID=$!
+fi
+if [ "${ITER_INPUT_RECORD:-0}" = 1 ]; then
+  xcrun simctl io "$UDID" recordVideo ${ITER_INPUT_RECORD_DISPLAY:+--display=$ITER_INPUT_RECORD_DISPLAY} --codec h264 --force "$DIR/screen.mov" > "$DIR/record.txt" 2>&1 &
+  RECPID=$!
+  echo "recording started: pid $RECPID at $(python3 -c 'import time; print("%.3f" % time.time())') (epoch seconds)"
+fi
 echo "== xcodebuild test-without-building ($MODE, $UDID) at $(date -u +%H:%M:%SZ); log $LOG"
-timeout "${ITER_INPUT_TIMEOUT:-900}" xcodebuild test-without-building -project Iter.xcodeproj -scheme "$SCHEME" -destination "$DEST" -derivedDataPath "$DERIVED" \
+timeout "${ITER_INPUT_TIMEOUT:-900}" xcodebuild test-without-building -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" \
   -resultBundlePath "$DIR/result.xcresult" "${ONLY[@]}" > "$LOG" 2>&1
 RC=$?
 echo "test run ended $(date -u +%H:%M:%SZ), xcodebuild status $RC"
 if ps -o command= -p "$LOGPID" 2>/dev/null | grep -q "log stream"; then kill "$LOGPID" 2>/dev/null; fi
 wait "$LOGPID" 2>/dev/null
+if [ -n "$SYSPID" ]; then if ps -o command= -p "$SYSPID" 2>/dev/null | grep -q "log stream"; then kill "$SYSPID" 2>/dev/null; fi; wait "$SYSPID" 2>/dev/null; fi
+if [ -n "$RECPID" ]; then   # SIGINT finalises the movie file; only the pid started above, and only while it is still that command
+  if ps -o command= -p "$RECPID" 2>/dev/null | grep -q "recordVideo"; then kill -INT "$RECPID" 2>/dev/null; fi
+  wait "$RECPID" 2>/dev/null
+  ls -l "$DIR/screen.mov" 2>/dev/null
+fi
 if ps -axo command= | grep -q "^/Applications/Simulator.app/"; then echo "NOTE: Simulator.app is running (not started by this script)"; fi
 
 echo "== results"

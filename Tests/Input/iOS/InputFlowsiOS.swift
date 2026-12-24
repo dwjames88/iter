@@ -84,10 +84,10 @@ final class InputFlowsiOS: XCTestCase {
         return nil
     }
 
-    /// The simulator device sometimes sends the app to the background about 40 seconds into a flow (the app's log: "Deactivation reason added:
-    /// SystemAnimation", its scene backgrounded and snapshotted, the screen recording shows the wallpaper and then black: the device locked or went Home;
-    /// no crash, the same process stays alive). XCUITest then tries to "Open" the app and times out. So before an interaction that comes late in a flow,
-    /// if the app is not in the foreground: say so, wake the device (Home), swipe up on a lock screen, and activate the app again.
+    /// If the app is not in the foreground, says so, wakes the device (Home), swipes up on a lock screen and activates the app again. This was written for a
+    /// backgrounding that is now explained and cured in the rig (`dragSheetFull`: a drag from the full-height sheet's grabber, 16 pt from the top edge of the
+    /// iPhone Duo, is a pull-down from the screen's top edge and the system answers it with the Cover Sheet; TESTING-INPUT.md, "The drag that opened the Cover
+    /// Sheet"); it stays as a guard, because a system alert or a Lock Screen would show the same way.
     private func ensureForeground(_ why: String) {
         guard app.state != .runningForeground else { return }
         ev.shot("not-foreground-before-\(why)")
@@ -95,11 +95,15 @@ final class InputFlowsiOS: XCTestCase {
         ev.shot("after-recovery-before-\(why)")
     }
 
-    /// Drags the sheet up by its grabber, as a person would, to full height.
+    /// Drags the sheet up by its grabber, as a person would, to full height. A sheet that is already at full height is left alone: on the iPhone Duo its grabber is
+    /// 16 pt below the top edge, and this drag (to 4% of the height, 27 pt) from there is a short pull DOWN from the top edge, which SpringBoard takes for its Cover
+    /// Sheet (Notification Center): the app is deactivated and the Lock Screen's wallpaper shows (`InputSheetDragiOS`, TESTING-INPUT.md). A day cell's tap makes
+    /// XCUITest scroll the half-height sheet's content to reach the cell, and that scroll takes the sheet to full height: so the drag after a day tap must not run.
     private func dragSheetFull() {
         ensureForeground("the sheet drag")
         let grabber = app.buttons["Sheet Grabber"]
         guard grabber.waitForExistence(timeout: 10) else { ev.note("no Sheet Grabber to drag"); return }
+        if (grabber.value as? String) == "Expanded" { ev.note("the sheet is already at full height: no drag"); return }
         let from = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04))
         from.press(forDuration: 0.1, thenDragTo: to)
@@ -268,10 +272,9 @@ final class InputFlowsiOS: XCTestCase {
     /// Opens `stop`'s card from the trip's timeline of `day`, presses Remove and says whether the day's stop count fell from `before` by one.
     private func removeThroughCard(stop: String, day: Int, before: Int) {
         ensureForeground("opening Day \(day)")
-        // Tap the day's cell only when that day is not already the selected one. Found by the runs: tapping a day cell and THEN dragging the sheet to full
-        // height sent the app to the background every time (app log: "Deactivation reason added: SystemAnimation", the recording shows the wallpaper and
-        // then black, XCUITest cannot "Open" the app again); the same drag without the cell tap did not (flow 1).
-        if let cell = dayCell(day) { if !cell.isSelected { cell.tap() } else { ev.note("Day \(day) is already selected: no tap on its cell") } } else { XCTFail("no Day \(day) cell") }
+        // The day's cell is tapped as a person would tap it. (This step used to skip the tap and the next drag sent the app Home; both were the rig's own
+        // doing: `dragSheetFull` now leaves a full-height sheet alone, which is where the tap's scroll has put it.)
+        if let cell = dayCell(day) { cell.tap() } else { XCTFail("no Day \(day) cell") }
         dragSheetFull()
         let row = stopRow(stop)
         scrollSheet(until: row)
@@ -291,8 +294,7 @@ final class InputFlowsiOS: XCTestCase {
         XCTAssertEqual(after, before - 1, "Remove took \(stop) out of Day \(day): the strip must say \(before - 1) stops (it says \(after.map(String.init) ?? "?"); Remove does nothing)")
     }
 
-    /// Flow 3, first half: the card's Add to Trip puts the place into Day 2 (the strip counts it and the timeline shows it). Kept under about 40 seconds
-    /// because the simulator device sends the app to the background at about that point of some flows (`ensureForeground`); Remove is `testFlow3r`.
+    /// Flow 3, first half: the card's Add to Trip puts the place into Day 2 (the strip counts it and the timeline shows it). Remove is `testFlow3r`.
     func testFlow3_AddToTrip() throws {
         continueAfterFailure = true
         try start("flow3", .montana)
