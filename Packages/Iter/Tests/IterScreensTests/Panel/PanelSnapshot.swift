@@ -36,9 +36,14 @@ enum PanelSnapshot {
         return FileManager.default.temporaryDirectory
     }
 
-    /// The trip inspector's page as its host draws it.
+    /// The trip inspector's page as its host draws it. On the Mac that is `PanelRoot.macInspector`, the one place the host (`TripInspector`) and the references both read; the iPad's
+    /// inspector is not the Mac's and keeps the plain sidebar root.
     static func inspectorRoot(_ f: PanelFixture, models: PanelModels? = nil) -> some View {
+        #if os(macOS)
+        PanelRoot.macInspector(models: models ?? f.models, level: f.navigator.top ?? .home)
+        #else
         PanelRoot(models: models ?? f.models, presentation: .sidebar, showsBars: true, closesTrip: true)
+        #endif
     }
 
     static var folder: URL { repoRoot.appendingPathComponent("Design/snapshots/redesign/screens", isDirectory: true) }
