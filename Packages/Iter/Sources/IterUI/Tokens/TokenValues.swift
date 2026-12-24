@@ -187,7 +187,7 @@ public enum TokenValues {
     public static let typography: [TypographyToken] = [
         TypographyToken("chip/compact/score", .subheadline, .bold, .standard, monoDigits: true, "Compact chip score: subheadline bold (15 iOS, 11 Mac)."),
         TypographyToken("chip/compact/symbol", .footnote, .semibold, .standard, monoDigits: false, mac: .init(.callout, .semibold), "Compact chip window symbol: 13 iOS, 12 Mac."),
-        TypographyToken("chip/regular/time", .caption2, .semibold, .standard, monoDigits: true, mac: .init(.subheadline, .semibold), "Regular chip time, and its symbol: caption2 semibold (11 iOS), subheadline semibold on the Mac (11)."),
+        TypographyToken("chip/regular/time", .caption2, .semibold, .standard, monoDigits: true, mac: .init(.caption, .semibold), "Regular chip time, and its symbol: caption2 semibold (11 iOS), caption on the Mac (10)."),
         TypographyToken("chip/regular/score", .title3, .bold, .standard, monoDigits: true, "Regular chip score: title3 bold (20 iOS, 15 Mac)."),
         TypographyToken("chip/large/time", .footnote, .semibold, .standard, monoDigits: true, mac: .init(.subheadline, .semibold), "Large chip time, and its symbol: footnote semibold (13 iOS), 11 on the Mac (subheadline)."),
         TypographyToken("chip/large/score", .largeTitle, .bold, .standard, monoDigits: true, "Large chip score: largeTitle bold (34 iOS, 26 Mac)."),

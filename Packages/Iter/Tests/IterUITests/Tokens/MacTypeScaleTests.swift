@@ -35,6 +35,9 @@ struct MacTypeScaleTests {
         for token in TokenValues.typography {
             let pts = token.macStyle.macPoints
             if token.name == "type/footnote" { #expect(pts == 10, "the footnote is 10 on the Mac"); continue }
+            // The regular chip's time stays 10 on the Mac: a chip is sized to DESIGN 4.1's figures, and 11 pt widens the 12-hour chip 6 pt past its spec width
+            // (ScoreChipTests.widthsAreTheSpecFiguresPlusTheThirdDigit). The one string under 11 in content; DESIGN 4.1's widths are the row to amend first.
+            if token.name == "chip/regular/time" { #expect(pts == 10); continue }
             #expect(pts >= 11, "\(token.name) is \(pts) pt on the Mac")
         }
     }
