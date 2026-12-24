@@ -36,6 +36,33 @@ struct FactPairsRowGapTests {
         #expect(wrapped > 0, "no width of 250, 300, 375 or 402 pt wrapped the zone: the test measured nothing")
     }
 
+    /// Summary's day card: the same pairs as a Button's label, which says so (`inAButton`). The rows keep their gap and their columns, and the pairs read the same.
+    @Test func insideAButtonTheRowsKeepTheGapToo() async throws {
+        func card(_ zone: String) -> some View {
+            Button {} label: {
+                FactPairs([.init("Leave", "8:47 PM" + zone), .init("Arrive", "8:54 PM" + zone), .init("Driving", "7 min"), .init("Distance", "5.1 mi"),
+                           .init("Stops", "2"), .init("Fuel", "–"), .init("Lodging", "–"), .init("Day total", "–")], columns: 4, inAButton: true)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+        }
+        var wrapped = 0
+        for width in [CGFloat(250), 300, 375, 402] {
+            let one = try await Measure.frames(card(""), width: width)
+            let two = try await Measure.frames(card(" MST"), width: width)
+            let value = two.rect("pair.Leave.value")
+            guard value.height > one.rect("pair.Leave.value").height * 1.4 else { continue }
+            wrapped += 1
+            let gapBelow = two.rect("pair.Stops.label").minY - value.maxY
+            #expect(gapBelow >= Self.rowGap - 0.5, "\(width) pt: in a button the second row starts \(gapBelow) pt under the first row's two-line value (the kit's gap is \(Self.rowGap))")
+            // The columns are the same in both rows: a cell of the second row starts where the first row's cell of its column does.
+            #expect(abs(two.rect("pair.Stops.label").minX - two.rect("pair.Leave.label").minX) < 0.5 && abs(two.rect("pair.Fuel.label").minX - two.rect("pair.Arrive.label").minX) < 0.5
+                    && abs(two.rect("pair.Lodging.label").minX - two.rect("pair.Driving.label").minX) < 0.5 && abs(two.rect("pair.Day total.label").minX - two.rect("pair.Distance.label").minX) < 0.5,
+                    "\(width) pt: the second row's columns do not line up with the first row's")
+        }
+        #expect(wrapped > 0, "no width of 250 to 402 pt wrapped the zone: the test measured nothing")
+    }
+
     @Test func withNoSecondLineTheGapIsWhatItWas() async throws {
         let p = try await Measure.frames(pane("8:47 PM", "8:54 PM"), width: 402)
         let firstRowBottom = p.rect("pair.Leave.label").minY + (p.rect("pair.Leave.value").maxY - p.rect("pair.Leave.label").minY)

@@ -91,7 +91,7 @@ struct DayPane: View {
                     Text(route).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            FactPairs(pane.facts, columns: 4)
+            FactPairs(pane.facts, columns: 4, inAButton: opens)
             if let gasLine = pane.gasLine { GasPriceLine(gasLine) }
             if !pane.flags.isEmpty {
                 VStack(alignment: .leading, spacing: IterSpace.xs) {

@@ -48,6 +48,10 @@ public struct FactPairs: View {
     /// A pair was tapped; the fact's `id`. With one, each pair that `isTappable` is a plain button over its whole readout, and 44 [28] high
     /// at least.
     public var onTap: ((Fact.ID) -> Void)?
+    /// The pairs are drawn inside a Button's label (Summary's day card). There a `Grid` kept the height of a row's first lines when a value then wrapped (a time
+    /// over its zone) and the next row's labels ran into the second line (measured: the Day pane in Summary's card). Say so, and the rows are stacks of equal
+    /// columns, each as tall as its tallest cell at the width its column is given. Anywhere else the pairs are the `Grid` they always were.
+    public var inAButton: Bool
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -63,12 +67,13 @@ public struct FactPairs: View {
     @State private var available: CGFloat = 0
 
     public init(_ facts: [Fact], columns: Int? = nil, valueStyle: AnyShapeStyle = AnyShapeStyle(IterText.primary),
-                onCaption: ((Fact.ID) -> Void)? = nil, onTap: ((Fact.ID) -> Void)? = nil) {
+                onCaption: ((Fact.ID) -> Void)? = nil, onTap: ((Fact.ID) -> Void)? = nil, inAButton: Bool = false) {
         self.facts = facts
         self.columns = columns
         self.valueStyle = valueStyle
         self.onCaption = onCaption
         self.onTap = onTap
+        self.inAButton = inAButton
     }
 
     private var minHeight: CGFloat {
@@ -163,15 +168,29 @@ public struct FactPairs: View {
         return stride(from: 0, to: facts.count, by: n).map { Array(facts[$0..<min($0 + n, facts.count)]) }
     }
 
-    private var grid: some View {
+    @ViewBuilder private var grid: some View {
+        if inAButton { rowsOfCells } else { classicGrid }
+    }
+
+    private var classicGrid: some View {
         let n = max(columns ?? facts.count, 1)
-        // Rows of equal columns, 8 pt apart each way. Each row is as tall as its tallest cell *at the width the column is given*: a `Grid` measured its rows
-        // before a value wrapped (a time over its zone), so the next row's labels ran into the second line.
+        return Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    ForEach(row) { cell($0) }
+                    // A short last row keeps its columns the width of the others.
+                    ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                }
+            }
+        }
+    }
+
+    private var rowsOfCells: some View {
+        let n = max(columns ?? facts.count, 1)
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(row) { cell($0) }
-                    // A short last row keeps its columns the width of the others.
                     ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
             }
