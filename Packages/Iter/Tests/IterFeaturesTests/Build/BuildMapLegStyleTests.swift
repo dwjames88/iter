@@ -25,10 +25,6 @@ private final class RoadRouting: RoutingProvider, @unchecked Sendable {
     func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA { try await base.eta(from: from, to: to, departing: departing) }
 }
 
-private extension BuildModel {
-    var dayHeaders: [BuildDayHeader] { rows.compactMap { if case .dayHeader(let d) = $0.kind { d } else { nil } } }
-}
-
 @MainActor
 @Suite("The map's leg style follows the road geometry") struct BuildMapLegStyleTests {
     @Test func aDriveAnsweredWithItsRoadIsDrawnAlongTheRoadAndSolid() async throws {
@@ -56,7 +52,7 @@ private extension BuildModel {
         // What the drive says does not change: the times are routed, so no row, header, day pane or caption calls them an estimate.
         #expect(model.header?.drivingIncludesEstimate == false)
         #expect(model.driveRows.allSatisfy { !$0.isEstimate })
-        #expect(model.dayHeaders.count == 2 && model.dayHeaders.allSatisfy { !$0.hasEstimatedDrive })
+        #expect(model.dayHeaders().count == 2 && model.dayHeaders().allSatisfy { !$0.hasEstimatedDrive })
     }
 
     @Test func aDriveNotAnsweredYetIsTheDashedEstimateAndItsCaptionsSayEstimate() async throws {
