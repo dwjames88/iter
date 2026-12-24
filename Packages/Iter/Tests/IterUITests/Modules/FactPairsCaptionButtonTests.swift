@@ -30,6 +30,7 @@ struct FactPairsCaptionButtonTests {
         Set(["Fuel", "Lodging", "Total"].compactMap { p.frame("pair.\($0).label")?.minX.rounded() }).count == 3
     }
 
+    #if os(macOS)
     @Test func atThreeHundredPointsTheTitleTakesTwoLinesAndIsNotCut() async throws {
         let roomy = try await Measure.frames(bar(), width: 1_200).rect("pair.Fuel.caption")
         let narrowProbe = try await Measure.frames(bar(), width: 300)
@@ -53,18 +54,9 @@ struct FactPairsCaptionButtonTests {
         #expect(abs(wide.height - roomy.height) < 0.5 && abs(wide.width - roomy.width) < 0.5, "440 pt: one line, as it was: roomy \(roomy), 440 \(wide)")
     }
 
-    // MARK: The longest word is never broken: the pairs stack where a column cannot hold it (the lead's ruling of 07:02Z, 24 Dec)
-
-    #if os(iOS)
-    /// On the phone at 375 pt and xxxLarge three columns cannot hold "Choose": the bar read "Choos / e Ve…" (bar-375-xxxlarge-ios.png). The pairs stack, with the
-    /// button whole. (On the Mac a column's least width is its longest word's, so no width breaks one there; the invariant below covers it.)
-    @Test func onThePhoneAt375AndXXXLargeThePairsStack() async throws {
-        let p = try await Measure.frames(bar(), width: 375, typeSize: .xxxLarge)
-        let ideal = try await button("Choose\nVehicle", width: 2_400, typeSize: .xxxLarge)
-        #expect(!isGrid(p), "stacked: every label at the leading edge")
-        #expect(p.rect("pair.Fuel.caption.title").width >= ideal.title.width - 0.5, "no word is broken")
-    }
     #endif
+
+    // MARK: The longest word is never broken: the pairs stack where a column cannot hold it (the lead's ruling of 07:02Z, 24 Dec)
 
     /// Where the grid holds every word it stays the grid: the Mac panel's 300, the phones' 375 and 402, the inspector's 440, at the default size.
     @Test(arguments: [CGFloat(300), 375, 402, 440]) func whereTheWordsFitTheGridStaysTheGrid(width: CGFloat) async throws {

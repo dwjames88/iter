@@ -53,8 +53,12 @@ import IterUI
         let folder = repo.appending(path: "build/tc8", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Snapshot.write(image, to: folder.appending(path: "bar-375-xxxlarge\(Snapshot.suffix).png"))
+        // The lead's ruling of 07:02Z, 24 Dec: the Choose Vehicle title holds its words whole, so where the grid cannot hold them the pairs stack. (The report above is
+        // kept as the failure's message.)
         let report: String = lines.joined(separator: " | ")
-        withKnownIssue("a measurement, reported") { Issue.record("MEASURE iPhone 375 pt, xxxLarge, no vehicle: \(report)") }
+        let title = try #require(narrow.frame("pair.Fuel.caption.title"), "\(narrow.frames.keys.sorted())")
+        let whole = try #require(ideal.frame("pair.Fuel.caption.title"))
+        #expect(title.width >= whole.width - 0.5, "a word is broken at 375 pt and xxxLarge: the title is \(title.width) wide, its whole words need \(whole.width): \(report)")
         #expect(!lines.isEmpty, "the bar reported its parts")
     }
 }
