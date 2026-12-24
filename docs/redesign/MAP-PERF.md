@@ -1115,6 +1115,128 @@ Whole bundles on a8e295e7 (`rebuild` is still db3c3a5f, so nothing to merge):
   own part 1 test, to look at in part 2 if it comes again (the wait is a count of turns, and the machine's turns were slow).
 - IterFeaturesTests, 08:12Z, `green2-features.log`: **"Test run with 1192 tests in 117 suites passed after 29.531 seconds with 3 known issues"** (db3c3a5f's 1187 in 116, plus the 5).
 
+## Fix: drives along their roads, the Mac stop card at 1280 by 820, a whole IterMapTests run (24 December, `fix-map-route` from candidate-4 `fea0bb26`)
+
+### Item 1: "the map shows straight lines instead of the route"
+
+**a. What draws a drive's line.** `RouteOverlayProvider.overlaySpecs` (`IterMap/Overlays/RouteOverlayProvider.swift:48-72`) draws one polyline per `LegValue` from its `path`,
+dashed `[4, 3]` when `leg.isEstimated` (:26, :56). `ModelLayers.trip(of:)` (`IterFeatures/Map/MapLayers+Models.swift:106-109`) takes both from `BuildModel.mapContent`
+(`BuildModel.swift:525-546`: `PathSimplifier.simplify(leg.path, 25 m)`, `isEstimate`), which reads the scheduler's `Leg` (`Scheduler.swift:103, 173`: the fetcher's leg, else
+`Leg.estimate`), which `DriveFetcher.leg(for:)` builds from the routing provider's `Route` (`DriveFetcher.swift:99`: `Leg(... path: route.path)`).
+
+**b. The sample router.** `SampleRouting.route` answers the Montana fixture's five drives from `MontanaSample.fixtureLegs` (`MontanaSample.swift:32-34`): the fixture's seconds and
+metres, `isEstimate: false` (routed), and `path: [from, to]`, two points. Every other pair is `Leg.estimate` (`Driving.swift:24-27`: path `[a, b]`, `isEstimate: true`).
+So the show's five drives were routed in every figure and had no road: the map drew each as a solid straight segment, which is what a route looks like.
+
+**c. The live provider.** `MapKitDirections.runRoute` (`IterSourcesLive/Apple/MapKitDirections.swift:83-84`) returns `route.polyline`; `MapKitDirectionsMapping.route`
+(`MapKitDirectionsMapping.swift:9-13`) thins it to at most 400 points and puts it in `Route.path`; the fetcher's cache keeps it in memory (`DriveFetcher.swift:99`); `PlannedLegs`
+is not `Codable` (`PlannedLegStore.swift`) and `removeSavedLegs` sweeps old `.legs` files at every live launch (`AppContainer+Live.swift:151-160`). So the real app draws:
+(i) when a trip opens, before any answer: `Leg.estimate`, a dashed straight segment; (ii) after the answers: the road, solid, from the 400 points thinned to the 25 m
+tolerance; (iii) after a relaunch: (i) again until the fetcher answers (nothing is on disk). Measured with the real provider, headless, in a throwaway probe (not committed;
+`build/camera4/LiveRoadsProbe.swift.txt`, `live-probe.log`): `MapKitDirections` answered the fixture's five drives with 400 points each; through the Build model they reach the map
+layer as **302, 303, 201, 172 and 114 points, `isEstimated` false**, and the header and drive rows still say "not an estimate".
+**Caveat of a December show:** Apple routes today's road, not June's: drive 1 came back 406 km, 59,090 s and drive 2 221 km (the fixture says 282 km and 94 km), because the
+Going-to-the-Sun Road is closed now. The road drawn is Apple's; every figure on screen stays the fixture's.
+
+**d. DESIGN.** Overlay table, line 857: "Route, active day: one `MKPolyline` per leg from the stored road path"; line 859: "Route, estimated: straight segment, the same widths,
+dashed 4 3"; acceptance 6, line 960: "The route for a leg with a stored road path follows the road; only 'Estimated' legs are straight and dashed"; line 578: "No road route:
+... the map leg is dashed"; line 581: sample data, "drive rows say Estimated"; line 594: the Montana sample's legs are routed, not estimated (no caption).
+
+**Verdict: both, but not in the way "both" suggests.** The show's sample router has no road geometry and drew its routed drives as solid straight lines; the real app's live provider
+carries the road and draws it once the answers arrive (proved with the real provider through the Build model to the map layer, and in the iPhone app with the switch, below),
+and until then, and after a relaunch, draws the dashed estimate, which is the design.
+
+**The fix (red first).** (1) `BuildModel.swift:544`: the map's flag is `leg.isEstimate || leg.path.count < 3`, so a straight segment is never drawn as a route (it is the dashed
+form); `BuildMapLeg.isEstimate` is documented as "drawn straight and dashed, whether or not its time is routed" (`BuildValues.swift`); captions, rows, the Costs bar and the Total
+read `Leg.isEstimate` as before (`BuildMapLegStyleTests` pins `header.drivingIncludesEstimate == false`, no estimated drive row, no estimated day header for Montana while the five map
+legs are dashed). (2) `SampleRoadGeometry` (`IterFeatures/Sample/SampleRoadGeometry.swift`, one line at `SampleServices.swift:24`): with `-IterSampleRoads YES` (read from the process
+arguments) the Montana fixture's five drives take their path, and only their path, from `MapKitDirections`; the seconds and metres stay the fixture's; no switch, a failure, no network
+or a road of two points leaves the fixture's answer (dashed by 1); other pairs stay the sample's estimate; nothing is stored (a struct of two `let`s), and its log is one line per drive
+with a point count or the reason, never a coordinate. The live provider is asked with **no departure**: the first run on the simulator drew no road because the Build model asks with
+the show's clock (a June day, months from the real one) and MapKit refuses it (`theLiveProviderIsAskedWithNoDepartureWhateverTheShowsClockSays`, red first). The default sample
+router asks the live provider nothing (`withoutTheSwitchTheSampleRouterAsksTheLiveProviderNothing`, `aSampleContainerWithoutTheSwitchIsGivenThePlainSampleRouter`); no test or reference passes the switch.
+
+| Test | On the base (`build/logs/red2.log`, `sample-red.log`) | After |
+|---|---|---|
+| `BuildMapLegStyleTests.aRoutedDriveWithOnlyItsTwoEndsIsTheDashedStraightFormWhateverItsTimeSays` | 2 issues (the five map legs solid) | passes |
+| `BuildMapLegStyleTests` the other two (a drive with its road is solid and keeps its points; an unanswered drive is dashed and captioned estimate) | pass | pass (they pin what must not change) |
+| `SampleRoadGeometryTests.withTheSwitchTheFixturesFiveDrivesTakeOnlyTheirPathFromTheLiveProvider` | 6 issues | passes |
+| `...aFailureOrAnAnswerWithNoRoadLeavesTheFixturesOwnAnswer` | 1 issue | passes |
+| `...theLiveProviderIsAskedWithNoDepartureWhateverTheShowsClockSays` | 2 issues | passes |
+
+**Pictures (iPhone 17 Pro, iOS 26.5, `build/camera4/`, evidence only, not committed; the sheet at medium, Montana Loop, Sunday).** `fix6-iphone-trip-day2-estimates.png` (no switch): the day's one
+drive is a dashed straight segment between the two capsules, the estimated form of line 859. `fix6-iphone-trip-day2-roads.png` (`-IterSampleRoads YES`): the same drive is a solid red line
+that follows Apple's road, a straight run and then a winding stretch into the "3-5" cluster, with Saturday's legs drawn dim behind it (the log: `a road of 400 points` ten times: five drives
+asked twice, typical and traffic). At `-IterSheetDetent small` the Build model made no drive request at all (no router call in the log, the picture is the estimate form): found, not
+investigated, see "Found outside my files".
+
+### Item 2: IterMapTests whole red on the candidate
+
+`CameraResizeHostTests.aResizeIsNotTheUsersMove...` failed whole (twice on the candidate, once on my own head at 07:51Z) and passed alone. The host fixture runs the camera unanimated
+through one process-wide switch (`PlatformAccessibility.reduceMotionOverride`), set by every `Host.init` and cleared by every `Host.close`. My part 1 resize tests are `async` and
+suspend while their host is open; suites run side by side, so another test's host closed in the gap cleared the switch under them, the rest of the test ran with the system's
+Reduce Motion (off here) and the fit was animated and measured on its way: "281 pt to spare, the next bucket would have fit", the pictures at the old zoom, centred in the new room.
+(My hand-in A diagnostic also set the switch to false for 3 s of run loop; it printed and asserted nothing and is removed.) Cure: `MotionClaims` (`CameraFramingHostTests.swift`) counts
+claims, the hosts and the tests that pin without one, and clears the switch when the last goes; a host closes once. `HostMotionPinTests` (4): red on the old set-and-clear (3 issues in 3
+tests, `red2.log`), green after. Whole runs on the final code head: **IterMapTests 250 tests in 31 suites passed, twice** (`build/logs/final5-map1.log`, `final5-map2.log`).
+
+### Item 3: the lodge's card at the medium detent (`7-camera-proof-medium.png`)
+
+Intended, not a defect. Measured from the picture's pixels: the pins and their labels span x 71.7 to 279.0 pt (middle 175.3) and y 195.0 to 282.3 pt (middle 238.7); the sheet's top
+is at about 416 pt. The framing area at that detent is x 16 to 330 (the 72 pt control column and a 16 pt margin on the right) and y 75 to about 400 (the status bar and 16 pt above the
+sheet): middle (173, 237.5). The trip is centred in that area to 2.3 pt across and 1.2 pt down, and its width (207 of a room 234) is why the zoom stops there. The middle of the strip of
+map the sheet leaves (402 by 416) is (201, 208), so the trip looks left and low in it by the control column and the status bar; it is not in its upper-left third, and Calgary is in
+the top of the strip because that is what lies north of a trip framed this tight. Lines: `MapSession.framingInsets` / `framingArea` (`MapSession.swift:190-199`), the solver's
+"middle of the pictures at the middle of the framing area" (`MapController+Camera.swift` `fitTarget`), the phone's insets (`PhoneShell2.swift:80-100`, DESIGN 3.6 and 3.7).
+
+### Item 4: the Mac's stop card at 1280 by 820 showed all of North America
+
+**Reproduced red** on a copy of the candidate's render build, with the camera trace (`build/camera4/red-04-stop-card-1280x820.log`): at launch the first pass of the window has the
+inspector 720 wide (`size (1280, 820) free (t 48 l 296 b 16 r 784)`), so the framing area is 200 across and the first fit's room is 120 (`room (336, 88, 120 x 676)`), narrower than the trip's
+three pictures (122.8). No zoom fits it; `fitTarget` fell back to the coarsest zoom it tried (`80 buckets from -61, scale 2.9e-11`), the map settled on the world, and the session took that
+settle for the fit's own (`hasSettledSinceReady`), so when the inspector took its real width (`framing (t 68 l 296 b 16 r 504)`) the selected stop was only panned (`run #4 panelChanged
+setCenter`, rule 5), twice, and the trip was never framed. At 1440 the same first pass leaves a room of 280, which the trip fits: harmless. This is also REVIEW-5 R5-M1.
+**Fix, two causes.** (1) `fitTarget` returns nil when no zoom fits the room (`MapController+Camera.swift:271-275`, a trace line says so): the camera stays. (2) `MapSession` keeps
+`lastSettledSerial` (`MapSession.swift:90, 155`) and a fit is on its way until the map has settled on its serial (`framingIsComing`, :223); a layout or resize settle with no serial no
+longer ends it, so the area change re-applies the fit (`reframe`) even with a stop selected. After a fit has settled on its serial, rule 5 is as before (a pan, never a refit).
+DESIGN has no row for a fit nothing can solve; this follows 3.6's "held while the framing area is too small" and is flagged for a ruling.
+**Red:** `CameraMacLaunchHostTests` 9 issues in 3 tests (the camera moved 6,679 to 8,029 km; after the inspector settled the map spanned 13,430 km for a 272 km trip, last command a
+rule 5 pan), `MapSessionOnItsWayTests` 4 issues (`build/logs/red3.log`). **Green:** the camera does not move (6,679 to 6,679 km), then spans 624 km for the 272 km trip with the last command
+`tripOpened`.
+**The real app, three launches in a row at 1280 by 820, headless (the screen was locked: no picture)** (`build/camera4/trace-stopcard-take1..3.log`): each prints `fit not solvable: no zoom
+of 80 buckets from -61 holds 16 points in the room (336, 88, 120 x 676)`, then `fit 3 items, 2 buckets from -54, scale 7.63e-05, room (336, 108, 400 x 656) pictures (336, 375.3, 400 x
+121.4)`, and settles on `centre 47.98,-113.92 span 9.04 x 9.84` with serial 3 (the red run: `centre 19.12,-95.08 span 80.0 x 66.9`).
+**The pin at the sidebar's edge in `02-trip-day2` and `03-trip-day1`:** the Mac's framing area leaves out the sidebar, the inspector and the toolbar: the trace's insets are
+`t 68 l 296 b 16 r 504` at 1280 (toolbar 52 + 16, sidebar 280 + 16, inspector 440 + 48 control column + 16; `MapInsetsPolicy.mac`, `MapInsetsPolicy.swift:56-`), and a fit's room is that area
+less 40, so the leftmost picture's ink starts at x 336, 56 pt from the sidebar's edge (280), and the rightmost ends at 736, 104 pt short of the inspector's (840). What is cut off in those
+pictures is Apple's own place label ("Spokane", "...nnewick") under the stop's capsule and under the sidebar's glass, not a pin of ours. No change.
+
+### Proof, on the final code head `2e2db16c` (package, Mac, `-j 2`; logs `build/logs/final5-*.log`)
+
+| Run | Summary line |
+|---|---|
+| sample suites | `Test run with 22 tests in 3 suites passed` |
+| IterMapTests, twice | `Test run with 250 tests in 31 suites passed after 80.395 seconds`, `... after 79.764 seconds` |
+| IterFeaturesTests | `Test run with 1351 tests in 133 suites passed after 28.985 seconds with 3 known issues` (the candidate's 1337 in 130, plus 14 in 3 suites) |
+| IterShellTests | `Test run with 60 tests in 11 suites passed` |
+
+Existing tests changed: `MapSessionFramingTests.framed()` now delivers the fit's settle with its serial, as `MapController` does (a fit not settled on its serial is on its way); without it
+`aSelectedPinIsRevealedByAPanAndNeverRefitted` read the fit as still coming. `CameraStopCardHostTests` lost its switch-flipping diagnostic (2 tests became 1). No pinned number changed.
+
+### Not proven
+
+- **Mac pictures.** The Mac's screen was locked all afternoon (`CGSSessionScreenIsLocked`), so no Mac picture of the stop card (three retakes) or of the roads was taken; the three headless
+  launches above show the numbers, not the picture. The same headless run with the switch showed `a road of 400 points` ten times in the render copy's log.
+- **The live container drawing roads after its answers.** Proved: the real provider through the Build model to the map layer (probe), and the real provider through the sample container in
+  the iPhone app to the map. Not proved: a live container (`LiveServices`, a real store) on a simulator or a Mac; it differs only in the router it is given.
+- iOS 27.2, hosted suites and the shell hosted tests were not run on this head (the lead's order); no reference image changed.
+
+### Found outside my files
+
+At `-IterSheetDetent small` with `-IterPanel trip` the iPhone app does not ask for the trip's drives (no router call in the log; the map keeps the dashed estimates), while at medium it
+asks ten times. The Build model's fetcher only wants drives while the model `isOpen` (`BuildModel.swift` near :392); something opens it only when the trip's panel is laid out. Not
+investigated; for the owner of `PanelModels`/the trip view.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
