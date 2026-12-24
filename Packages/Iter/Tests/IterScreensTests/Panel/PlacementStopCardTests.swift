@@ -114,4 +114,19 @@ import IterUI
         let gone = PlaceCardView.makeRoadModels(models: m.models, trip: m.id, stop: UUID())
         #expect(gone.road == nil && gone.stay == nil, "a stop that is not in the trip has no models")
     }
+
+    // The trip's page closes its build model as it leaves the screen under a pushed level; the card's road section reads the trip's drives (the three distances), so the
+    // card keeps the model open while it is the pushed level (as Summary does, `keepBuildOpenForSummary`).
+    @Test func aStopCardPushedOverTheTripKeepsTheTripsDrivesOpen() async throws {
+        let m = try await TimelineLive.montanaSeeded(day: 1)
+        let libby = try stop("Libby", in: m.build)
+        let at = PlaceCardStop(trip: m.id, stop: libby.id)
+        m.build.close()
+        #expect(!m.build.isOpen)
+        PlaceCardView.keepBuildOpen(models: m.models, stop: at)
+        #expect(!m.build.isOpen, "a card that is not the pushed level opens nothing")
+        m.models.navigator.showStop(trip: m.id, stop: libby.id)
+        PlaceCardView.keepBuildOpen(models: m.models, stop: at)
+        #expect(m.build.isOpen, "the pushed card keeps the trip's drives open")
+    }
 }

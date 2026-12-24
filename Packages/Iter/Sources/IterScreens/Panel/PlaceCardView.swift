@@ -67,6 +67,10 @@ public struct PlaceCardView: View {
         if let stop, navigator.stayPriceStop == stop { focus() }
     }
 
+    /// The road section's three distances read the trip's drives, which an open build model fetches; the trip's page closes it as it leaves the screen under a pushed
+    /// level, so while the card is the pushed level it keeps the model open (as Summary does).
+    static func keepBuildOpen(models: PanelModels, stop: PlaceCardStop) {}
+
     private var find: FindModel { models.find }
     private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
 
