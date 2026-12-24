@@ -36,6 +36,11 @@ enum PanelSnapshot {
         return FileManager.default.temporaryDirectory
     }
 
+    /// The trip inspector's page as its host draws it.
+    static func inspectorRoot(_ f: PanelFixture, models: PanelModels? = nil) -> some View {
+        PanelRoot(models: models ?? f.models, presentation: .sidebar, showsBars: true, closesTrip: true)
+    }
+
     static var folder: URL { repoRoot.appendingPathComponent("Design/snapshots/redesign/screens", isDirectory: true) }
     static var isRecording: Bool { ProcessInfo.processInfo.environment["ITER_SNAPSHOT_RECORD"] == "1" }
 

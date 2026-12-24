@@ -257,7 +257,7 @@ import IterModel
         }
         // The inspector's trip page is the root of its stack: Close where a pushed level has Back (R10-3); the other widths are the phone's
         // pushed trip and the old 300 pt column, with Back.
-        try await PanelSnapshot.assertMatches(root(f, .sidebar, closesTrip: true), name: "k5-trip-inspector-\(Int(PanelSize.inspector))",
+        try await PanelSnapshot.assertMatches(PanelSnapshot.inspectorRoot(f), name: "k5-trip-inspector-\(Int(PanelSize.inspector))",
                                               size: CGSize(width: PanelSize.inspector, height: 1400), variants: [.light, .clock24])
         #if os(iOS)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-402", size: CGSize(width: 402, height: 3400), variants: [.ax3])
@@ -271,7 +271,7 @@ import IterModel
         let f = try PanelFixture()
         #expect(await f.settleTrip())
         f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
-        try await PanelSnapshot.assertMatches(root(f, .sidebar, closesTrip: true), name: "k5-trip-inspector-close-\(Int(PanelSize.inspector))",
+        try await PanelSnapshot.assertMatches(PanelSnapshot.inspectorRoot(f), name: "k5-trip-inspector-close-\(Int(PanelSize.inspector))",
                                               size: CGSize(width: PanelSize.inspector, height: 143), variants: [.light])
     }
 
