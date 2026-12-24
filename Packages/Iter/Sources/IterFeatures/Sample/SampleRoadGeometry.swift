@@ -11,6 +11,7 @@ import IterSourcesLive
 ///   the live provider.
 /// - The path is returned to the caller and goes no further than the drive fetcher's cache, in memory. This type keeps nothing (two
 ///   `let`s), writes nothing and logs nothing.
+/// - The live provider is asked with no departure time: geometry does not depend on it, and the show's clock is months from the real one.
 /// - Only the fixture's five drives ask the live provider. Every other pair is the sample's own straight-line estimate, dashed on the map.
 /// - No switch, no network, a failure, or an answer with no road geometry (two points or fewer): the fixture's own answer, whose path is
 ///   the straight segment between its ends, which the map draws dashed (`BuildMapLeg.isEstimate`: a segment with fewer than three points).
@@ -45,7 +46,9 @@ public struct SampleRoadGeometry: RoutingProvider {
         // Only a fixture drive (the sample's one routed answer) asks for roads; every other pair is an estimate and stays one.
         guard !answer.isEstimate else { return answer }
         do {
-            let road = try await roads.route(from: from, to: to, departing: departing)
+            // No departure: the road does not depend on it, and a show runs on the sample's clock, months from the real one, which MapKit
+            // refuses to price (the first run on the simulator drew no road). The answer keeps the caller's departure (the fixture's).
+            let road = try await roads.route(from: from, to: to, departing: nil)
             guard road.path.count > 2 else { return answer }
             var routed = answer
             routed.path = road.path
