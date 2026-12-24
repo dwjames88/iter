@@ -273,8 +273,8 @@ public struct TripView: View {
                 ForEach(0..<4, id: \.self) { _ in
                     ZStack(alignment: .leading) {
                         ForEach(facts) { fact in
-                            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).fixedSize()
-                            Text(fact.label).font(IterFont.caption).fixedSize()
+                            Text(fact.value).font(IterFont.value.monospacedDigit()).fixedSize()
+                            Text(fact.label).font(IterFont.label).fixedSize()
                         }
                     }
                 }
