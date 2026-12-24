@@ -43,8 +43,8 @@ struct PanelPage: View {
     @ViewBuilder private var trailing: some View {
         if isCard {
             PageBarItems.share
-        } else if case .trip = route {
-            PageBarItems.trip
+        } else if case .trip(let id) = route {
+            PageBarItems.trip(models: models, trip: id)
         }
     }
 }
@@ -55,8 +55,8 @@ enum PageBarItems {
     @ViewBuilder static var share: some View { Button("Share", systemImage: "square.and.arrow.up") {} }
 
     /// A trip's Share and More, the menu being the Panel's.
-    @ViewBuilder static var trip: some View {
+    @ViewBuilder static func trip(models: PanelModels, trip: UUID) -> some View {
         share
-        Menu { PanelTripMenuItems() } label: { Label("More", systemImage: "ellipsis") }
+        Menu { PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: trip)) } label: { Label("More", systemImage: "ellipsis") }
     }
 }

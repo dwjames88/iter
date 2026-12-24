@@ -112,7 +112,7 @@ struct PadShell2: View {
                         // The trip is the inspector's root page: no stack to go back in, so Close stands where a pushed level has Back.
                         ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { navigator.closeTrip() } }
                         ToolbarItemGroup(placement: .topBarTrailing) {
-                            PageBarItems.trip
+                            PageBarItems.trip(models: shell.models, trip: id)
                             Button("Hide Trip Inspector", systemImage: "sidebar.trailing") { inspectorShows.wrappedValue = false }
                         }
                     }
