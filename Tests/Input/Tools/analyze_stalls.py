@@ -2,7 +2,7 @@
 """analyze_stalls.py PERFDIR : reads stalls-run*.txt (the probe's main-thread stall log) and prints, per run, the stalls over the threshold (length and when, ms
 after the probe loaded: the app's launch), a table of what the main thread was doing in them (by the first frame in the app's own image, else by the system library
 on top), and the app's own frames that were on top of a stall of 250 ms or more, demangled. A stall caused by the UI test itself shows XCTest or AX frames."""
-import collections, glob, os, re, subprocess, sys
+import os, collections, glob, os, re, subprocess, sys
 
 d = sys.argv[1]
 THRESH = 250
@@ -52,7 +52,7 @@ for f in sorted(glob.glob(os.path.join(d, "stalls-run*.txt"))):
 dm = demangle(allsyms)
 
 cats = collections.Counter(); catms = collections.Counter(); own = collections.Counter(); ownms = collections.Counter()
-print(f"Main-thread stalls: the main queue answered a ping more than {THRESH} ms late (probe in the app under test; Debug build on the iOS 27.2 simulator on this Mac)")
+print(f"Main-thread stalls: the main queue answered a ping more than {THRESH} ms late (probe in the app under test; {os.environ.get('ITER_INPUT_CONFIG', 'Debug')} build on the simulator on this Mac)")
 print(f"{'run':16s}{'stalls':>7s}{'>=1s':>6s}{'longest ms':>12s}{'total ms':>10s}   stalls after the first 10 s of the launch")
 for name, stalls in runs.items():
     late = [s for s in stalls if s["start"] > 10000]

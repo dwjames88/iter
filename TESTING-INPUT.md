@@ -53,11 +53,56 @@ the rig seeing what is dead.
 * **The sample's search answers only the sample's own words.** With the map in Montana "Whitefish" and a bare "viewpoints" both find "No Results" (in the Moab world too);
   "viewpoints near Canyonlands", the sample's own recent search, finds 2 Places. The flows type that.
 * **The simulator device is an "iPhone Duo"** (466 x 678 pt, 1398 x 2034 px): the iOS 27.2 runtime on this Mac supports no other device type. A phone-shaped screen exists only on iOS 26.5.
-* **Tapping a day cell and then dragging the sheet to full height sent the app to the background every time** (the app's log: "Deactivation reason added: SystemAnimation", its scene
-  snapshotted and backgrounded; the screen recording shows the wallpaper and then black; the process stays alive; XCUITest then times out trying to "Open" it). The same drag without the
-  cell tap does not. Cause not established (app or device); the flows avoid it, so `testFlow3r` taps no day cell. `InputFlowsiOS.ensureForeground` records and recovers when it happens.
+* **A drag of the sheet's grabber sent the app "Home" in the first runs: the rig's own gesture, explained and cured below** ("The drag that opened the Cover Sheet").
 * **The trip page's back button has no label** (accessibility identifier `BackButton` only): VoiceOver cannot name it.
 * **Remove on a stop's card does nothing** (`testFlow3r_RemoveFromTrip` fails: the strip still says 2 stops, the card is unchanged).
+
+### The drag that opened the Cover Sheet (24 Dec 2026; `Tests/Input/iOS/InputSheetDragiOS.swift`)
+
+**What it was.** Five of the first holds ended with the app "sent to the background" about a second after a drag of the sheet (the app's log: `Deactivation reason added:
+5 SystemAnimation`, then `1 NotificationCenter`, then `11 Suspension`; the recording shows the Lock Screen's wallpaper, then black; the process stays alive; XCUITest then
+times out trying to open the app). It is not a crash, not the Home gesture and not the bottom edge. It is **SpringBoard's Cover Sheet pull** (Notification Center / Lock
+Screen) answering a drag that starts 16 pt below the screen's top edge.
+
+**Why that drag happened.** The flows' `dragSheetFull` drags from the middle of the sheet's grabber to 4% of the screen's height (27 pt on the 678 pt iPhone Duo). From the
+half-height sheet the grabber is at y=288, so that is a long drag UP. But a tap on a day cell makes XCUITest "Scroll element to visible" first: at the half-height detent the
+day strip lies below the screen's bottom edge (the "Sun 13" cell at y=713 on a 678 pt screen), and a scroll of a half-height system sheet's content takes the sheet to full
+height ("Expanded": the grabber moves to y=4..28, centre y=16, the sheet's top edge to y=8; the Duo has no top safe-area inset). Then the same drag starts at y=16 and ends at
+y=27: an 11 pt pull DOWN, entirely inside the top-edge zone. The system log of that second (`SpringBoard`, `systemlog.txt`):
+
+    SBGrabberTongue gestureRecognizerShouldBegin: <SBCoverSheetPresentationGestureRecognizer> (CoverSheetGrabberTongue-edgePullGestureRecognizer-1)
+    [CoverSheet] Present gesture: Began   position: 27.000000 velocity: 79.689055
+
+The app does nothing in that second but receive the touches and then `applicationWillResignActive` (its log, `Tests/Input/Tools/lifecycle_events.py`).
+Tapping a day cell by itself changes no detent (`testE8`: the cell tapped by its own coordinate with the strip already on screen: "Expanded" before and after; on the iPhone-shaped
+26.5 device, where the strip is on screen at half height, the tap leaves the sheet at "Half screen"). The app sets a detent when a trip opens (`AppNavigator.showTrip`,
+`AppNavigator.swift:203`: medium) and nowhere on a day's selection.
+
+| Experiment (`InputSheetDragiOS`) | iPhone Duo, iOS 27.2 (466 x 678 pt) | iPhone 17 Pro, iOS 26.5 (402 x 874 pt) |
+|---|---|---|
+| geometry, half-height sheet | grabber centre y=288, sheet top y=280 | grabber centre y=422, sheet top y=415 |
+| geometry, full height | grabber centre **y=16**, sheet top y=8 | grabber centre **y=69** (status bar and island above it; "Map Modes" at y=70) |
+| geometry, lowest detent (`testE9`) | grabber centre y=588, **89 pt above the bottom edge** | y=787, **86 pt above the bottom edge** |
+| day strip at half height | below the screen's bottom edge (the "Sun 13" cell at y=713), so a tap scrolls the sheet to full height | on screen: a tap leaves the sheet at half height |
+| E2 trip open at half height, the flows' drag UP (288 to 27) | stayed | (the setup drags of every 26.5 run: stayed) |
+| E1 day tap, then the flows' drag | **left the app** (2 runs, one with a recording) | stayed (the drag is from y=422 up) |
+| E3 full-height sheet, no trip, no tap, the flows' drag (16 to 27; 69 to 34) | **left the app** | stayed |
+| E4 the same drag slowly (0.5 s press, slow velocity, 0.5 s hold) | stayed | not run |
+| E7 the grabber pulled down 390 pt (what a person does to collapse the sheet) | stayed; the sheet went to half height | not meaningful (the sheet was at half height) |
+| E6 body drag down (no effect), then the 16-to-27 drag | the app was deactivated for 0.7 s and came back | not run |
+| E8 a day cell tapped by its own coordinate, strip on screen | detent unchanged ("Expanded") | detent unchanged ("Expanded") |
+
+So: the quick 11 pt flick from the full-height grabber opens the Cover Sheet on the Duo; a long pull or a slow one does not; on the iPhone-shaped device the full-height grabber is
+69 pt down and the same code path cannot reach the top edge. **The cure is in the rig**: `dragSheetFull` reads the grabber's value and does nothing when it says "Expanded", and the
+flows tap the day cell again (`testFlow3r` now taps Day 1's cell and passes through to its real failure, Remove). Nothing in the app was changed.
+
+**Not shown by this:** what the owner saw. On a phone-shaped screen the full-height grabber is not in the top zone, so this gesture does not explain a crash to the Home Screen
+there; no app-caused deactivation appears in any of the 26 runs kept before the Release one (`lifecycle_events.py` on each `applog.txt`: the only non-launch deactivations are the eight
+Cover Sheet runs, five of them in the flow runs and three in these experiments, one 0.7 s blip, and the harness's own Home press between two experiments).
+
+Run one experiment: `ITER_INPUT_RECORD=1 ITER_INPUT_RECORD_DISPLAY=1 ITER_INPUT_SYSLOG=1 scripts/test-input-ios.sh test InputSheetDragiOS/testE3_FullHeightThenDrag` (the Duo has
+two displays; `RECORD_DISPLAY=1` is the one XCUITest shows). One experiment per `xcodebuild` and a freshly booted device between them: after a Cover Sheet the next launch cannot
+get through.
 
 ### Performance
 
@@ -69,6 +114,30 @@ file, and a watchdog thread asks the main queue for an answer every 25 ms; when 
 
 **It is a simulator on a Mac, not a phone.** Every time includes XCUITest's own cost (an accessibility snapshot before and after each step). A stall whose stack is
 XCTest or AX frames is the test's, not the app's.
+
+#### Debug against Release, same head, same device (24 Dec 2026, iPhone Duo on iOS 27.2, each five runs in an exclusive hold)
+
+The Release build is `ITER_INPUT_CONFIG=Release ITER_INPUT_DERIVED=build/DerivedData-input-ios-release scripts/test-input-ios.sh build` (about 250 s cold): `xcodebuild -configuration
+Release ITER_RIG_FLAGS=ITER_RIG` (what `scripts/render.sh` does for the Mac render copy), so the rig's launch switches, the Montana seeding and the first-frame line are compiled in;
+the product is `-O -whole-module-optimization`, one 45 MB `Iter` binary and no `Iter.debug.dylib`. The probe loads in Release (10 of 10 launches). No change to the project files was needed.
+
+| (ms; run 1 / median of five) | Debug, 21:10Z | Release, 23:50Z |
+|---|---|---|
+| first frame, Montana launch (the app's own line, from process start) | 21591 / 6147 | 7259 / 4743 |
+| first frame, Canyon launch | 8191 / 6112 | 5233 / 5033 |
+| Home row present (test clock, from the launch call) | 26832 / 8375 | 11106 / 6962 |
+| tap the trip, Day 1's title present | 13611 / 3036 | 3870 / 2882 |
+| main-thread stalls over 250 ms per launch, Montana (runs 1 to 5) | 7 4 5 5 5 | 6 3 3 4 4 |
+| longest stall per launch, Montana | 9408 3272 2884 2161 2241 | 2819 2082 1852 1840 1870 |
+| stalls that began after the first frame, Montana | 2 1 2 2 2 | 3 1 1 1 1 |
+
+(`python3 -I Tests/Input/Tools/compare_perf.py LABEL DIR LABEL DIR` prints the whole table, with the Canyon launch and the other steps.) A Release build takes about 1.4 s (23%) off the median
+first frame and removes the first launch's 9.4 s stall; it does not remove the launch's blocks: in every Release launch the main thread is blocked for about 1.9 s at 0.8 s (its first sample: dyld loading a bundle for
+`-[UIApplication _accessibilityBundlePrincipalClass]`, present because the run is a UI test; the next: the Swift runtime's protocol-conformance and generic-metadata scans; how the
+1.9 s splits between the two was not measured), for 1.1 to 1.4 s at about 3.0 s (the same place and
+length as Debug's `MKMapView.init(frame:)`, `MapController.swift:142`; its app frames are not resolved in Release, see below) and for 0.4 to 0.5 s at about 7 s (SwiftUI building the
+first Day view). Release app frames show as `?` in the probe's stacks (the app's local symbols are not in the binary's symbol table), so "the app's own code" is not attributed in
+Release; the probe would need to log the image's load address and the script to run `atos` with the dSYM.
 
 ## Mac: the Accessibility route (`scripts/test-input-mac.sh`)
 
@@ -91,6 +160,6 @@ summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibili
 
 ## Files
 
-`Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests), `Tests/Input/Probe/InputProbe.c`,
-`Tests/Input/Tools/` (exporter, summariser), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-mac.sh`. The two project files
+`Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments), `Tests/Input/Probe/InputProbe.c`,
+`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-mac.sh`. The two project files
 (`project-ios.yml`: target `IterInputTestsiOS`, scheme "Iter iOS Input") are changed separately.
