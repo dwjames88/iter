@@ -199,8 +199,9 @@ public struct FactPairs: View {
         fact.spoken ?? [fact.label, fact.value, lineCaption(fact)].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private func captionLine(_ text: String) -> some View {
+    private func captionLine(_ text: String, for factID: Fact.ID) -> some View {
         Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
+            .iterProbe("pair.\(factID).captionLine")
     }
 
     private func captionButton(_ fact: Fact, _ title: String) -> some View {
@@ -234,7 +235,7 @@ public struct FactPairs: View {
             Text(fact.label).font(IterFont.label).foregroundStyle(IterText.secondary).lineLimit(1).iterProbe("pair.\(fact.id).label")
             Text(fact.value).font(IterFont.value.monospacedDigit()).foregroundStyle(valueStyle)
                 .fixedSize(horizontal: false, vertical: true).iterProbe("pair.\(fact.id).value")
-            if let caption = lineCaption(fact) { captionLine(caption) }
+            if let caption = lineCaption(fact) { captionLine(caption, for: fact.id) }
         }
         .frame(maxWidth: .infinity, minHeight: cellHeight(fact), alignment: .topLeading)
     }
@@ -279,7 +280,7 @@ public struct FactPairs: View {
                     VStack(alignment: .trailing, spacing: 0) {
                         element(fact, VStack(alignment: .trailing, spacing: 0) {
                             line(fact)
-                            if let caption = lineCaption(fact) { captionLine(caption).multilineTextAlignment(.trailing) }
+                            if let caption = lineCaption(fact) { captionLine(caption, for: fact.id).multilineTextAlignment(.trailing) }
                         })
                         if isButton(fact), let title = fact.caption { captionButton(fact, title) }
                     }
