@@ -231,8 +231,8 @@ public struct FactPairs: View {
     /// always been. The probes report where the label and the value sit, so a test can compare a tappable pair with a plain neighbour.
     private func lines(_ fact: Fact) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary).lineLimit(1).iterProbe("pair.\(fact.id).label")
-            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
+            Text(fact.label).font(IterFont.label).foregroundStyle(IterText.secondary).lineLimit(1).iterProbe("pair.\(fact.id).label")
+            Text(fact.value).font(IterFont.value.monospacedDigit()).foregroundStyle(valueStyle)
                 .fixedSize(horizontal: false, vertical: true).iterProbe("pair.\(fact.id).value")
             if let caption = lineCaption(fact) { captionLine(caption) }
         }
@@ -290,9 +290,9 @@ public struct FactPairs: View {
 
     private func line(_ fact: Fact) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(fact.label).font(IterFont.caption).foregroundStyle(IterText.secondary)
+            Text(fact.label).font(IterFont.label).foregroundStyle(IterText.secondary)
             Spacer(minLength: 8)
-            Text(fact.value).font(IterFont.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(valueStyle)
+            Text(fact.value).font(IterFont.value.monospacedDigit()).foregroundStyle(valueStyle)
                 .multilineTextAlignment(.trailing)
         }
     }
