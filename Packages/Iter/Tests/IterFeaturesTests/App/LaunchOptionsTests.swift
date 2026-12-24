@@ -23,13 +23,14 @@ import IterGoActivity
         #expect(parse("-IterShell").shell == .old)
     }
 
-    @Test func thePanelSwitchTakesTheSixStates() {
-        for (text, state) in [("home", PanelState.home), ("suggest", .suggest), ("results", .results), ("place", .place), ("trip", .trip), ("go", .go)] {
+    @Test func thePanelSwitchTakesTheNineStates() {
+        for (text, state) in [("home", PanelState.home), ("suggest", .suggest), ("results", .results), ("place", .place), ("trip", .trip), ("go", .go),
+                              ("garage", .garage), ("vehicle", .vehicle), ("summary", .summary)] {
             #expect(parse("-IterPanel", text).panel == state)
         }
         #expect(parse("-IterPanel", "Trip").panel == .trip)
         #expect(parse("-IterPanel", "suggestions").panel == nil)
-        #expect(PanelState.allCases.count == 6)
+        #expect(PanelState.allCases.count == 9, "the six panel states and the three road-trip levels (garage, vehicle, summary)")
     }
 
     @Test func theSheetDetentTakesNewNamesAndTheRigsOldOnes() {

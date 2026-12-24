@@ -31,8 +31,13 @@ public final class PanelModels {
     /// undone in the window that made it, never in the key window), so a window gives it here when it has one (`Shell2.adoptUndoManager`) and the
     /// models already made take it at once.
     @ObservationIgnored public weak var undoManager: UndoManager? {
-        didSet { for model in costs.values { model.undoManager = undoManager } }
+        didSet {
+            for model in costs.values { model.undoManager = undoManager }
+            garage?.undoManager = undoManager
+        }
     }
+    /// The window's Garage model, made once over the container's one store with the window's undo manager. nil without a store.
+    @ObservationIgnored var garage: GarageModel?
 
     @ObservationIgnored var builds: [UUID: BuildModel] = [:]
     /// The trip's cost model, one per open trip in this window, over the container's one store. Dropped when the trip closes.
@@ -56,6 +61,7 @@ public final class PanelModels {
         self.deviceZone = deviceZone
         self.goSnapshot = goSnapshot ?? Self.sampleGo(container.options)
         navigator.tripDidClose = { [weak self] id in self?.tripClosed(id) }
+        navigator.hasCostsStore = container.costsStore != nil
     }
 
     /// The container's clock.
@@ -129,12 +135,64 @@ public final class PanelModels {
         }
     }
 
+    // MARK: The Garage and the vehicle pages
+
+    /// Whether the trip's vehicle chooser pushes the Garage's pages on its own stack (`TripVehicleChooser`: the phone's sheet stack, the iPad's inspector).
+    /// The Mac's inspector is not a stack (`TripInspector`: a stack there took the window down on macOS 27.3), so there Add and Edit are the vehicle sheet.
+    @ObservationIgnored public var pushesGaragePages: Bool = {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }()
+
+    /// The window's Garage model (the chooser's rows, the Garage level's list), one per window, over the container's one store. nil with no store.
+    public func garageModel() -> GarageModel? {
+        if let garage { return garage }
+        garage = container.makeGarageModel(store: container.costsStore, undoManager: undoManager)
+        return garage
+    }
+
+    /// The EPA picker's model for Add Vehicle, one per push, with the window's undo manager. nil with no store.
+    public func makeVehiclePicker() -> VehiclePickerModel? { container.makeVehiclePickerModel(store: container.costsStore, undoManager: undoManager) }
+
+    /// The form's model for the Garage vehicle `id`, one per push. nil with no store or when the vehicle is gone.
+    public func makeVehicleForm(_ id: UUID) -> VehicleFormModel? { container.makeVehicleFormModel(store: container.costsStore, editing: id, undoManager: undoManager) }
+
+    // MARK: Summary's moves
+
+    /// A Day pane on Summary was tapped: that day is the trip's selected day and Summary pops back to the trip.
+    public func selectSummaryDay(trip: UUID, day: Int) {
+        buildModel(for: trip).selectDay(day)
+        navigator.back(from: .tripSummary(trip))
+    }
+
+    /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's). nil for every other level.
+    public func levelTitle(for route: PanelRoute) -> String? {
+        switch route {
+        case .tripSummary: CostsWords.summary
+        case .tripVehicle: CostsWords.vehicleRow
+        case .garage: CostsWords.Garage.title
+        default: nil
+        }
+    }
+
+    /// Summary's Day panes and totals read the trip's drives, which only an open build model fetches, and the trip's own page closes the model as it leaves the
+    /// screen (it does when Summary is pushed over it, before or after Summary appears). While Summary is a level on the trip's stack the model is kept open: the
+    /// level calls this when it appears and whenever the model closes.
+    public func keepBuildOpenForSummary(trip: UUID) {
+        guard navigator.path.contains(.tripSummary(trip)) else { return }
+        buildModel(for: trip).open()
+    }
+
     /// The trip left the path: its cost model closes and is let go, which detaches it from the build model (that holds it weakly). Opening the
     /// trip again makes a new one.
     func tripClosed(_ id: UUID) {
         costsScreens[id] = nil
         attached[id] = nil
         costs.removeValue(forKey: id)?.close()
+        builds[id]?.close()   // Summary may have been the only screen that kept it open
     }
 
     /// The day a trip opens on: the day that contains now while the trip is under way; otherwise the first day whose last window has not

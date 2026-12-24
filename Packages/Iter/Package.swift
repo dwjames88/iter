@@ -106,7 +106,7 @@ let package = Package(
         .testTarget(name: "IterUITests", dependencies: ["IterUI"], swiftSettings: strict),
         .testTarget(name: "IterFeaturesTests", dependencies: ["IterFeatures"], swiftSettings: strict),
         .testTarget(name: "IterMapTests", dependencies: ["IterMap", "IterFeatures", "IterUI", "IterModel"], swiftSettings: strict),
-        .testTarget(name: "IterShellTests", dependencies: ["IterShell", "IterFeatures", "IterScreens", "IterModel"], swiftSettings: strict),
+        .testTarget(name: "IterShellTests", dependencies: ["IterShell", "IterFeatures", "IterScreens", "IterModel", "IterCosts"], swiftSettings: strict),
         .testTarget(name: "IterScreensTests", dependencies: ["IterScreens", "IterFeatures", "IterGo", "IterGoActivity", "IterModel", "IterUI"], swiftSettings: strict),
 
         // Vehicles and the EPA fuel-economy lookup (Garage/), and fuel, lodging and trip cost arithmetic in display units (Costs/), ported
