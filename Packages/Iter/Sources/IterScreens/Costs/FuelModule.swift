@@ -79,10 +79,15 @@ struct FuelModule: View {
     }
 
     /// Price here (2.4, 7.1): the field labelled with the grade, its caption, Clear once a price is typed; a refused entry's sentence under
-    /// it while the value on show is the one it was refused against.
+    /// it while the value on show is the one it was refused against. The module's "Price here" heading is drawn over a row labelled with
+    /// something else (the grade); with no vehicle the row's own label is "Price here", so the words are drawn once, as the stop's road
+    /// section draws them (R19-5).
     private func priceHere(_ field: PriceFieldValue, commit: @escaping (String) -> PriceEntryResult) -> some View {
         VStack(alignment: .leading, spacing: IterSpace.sm) {
-            Text(CostsWords.priceHere).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary).accessibilityAddTraits(.isHeader)
+            if field.label != CostsWords.priceHere {
+                Text(CostsWords.priceHere).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary).accessibilityAddTraits(.isHeader)
+                    .iterProbe("go.fuel.priceHereHeader")
+            }
             HStack(alignment: .top, spacing: IterSpace.sm) {
                 InlineValueField(field, onCommit: { refusal = FieldRefusal(commit($0), for: field) },
                                  errorMessage: FieldRefusal.message(refusal, showingWith: field), focus: priceFocus)

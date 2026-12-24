@@ -54,10 +54,16 @@ private struct SlottedLine<Icon: View, Words: View>: View {
 
 // MARK: - 3. Next light
 
-/// Module 3's reading of the light at a place at `now`, worked out once (DESIGN 2.4): the window it is about (the headline's, else the first
-/// not yet over, else the day's first), its span and detail, whether it is on, the countdown and the words over it, the day line, the score
-/// or the reason there is none, when the light ends, the terrain line, the light bar and the foot. Module 3 draws it and so does Light here
-/// (R11-7): one derivation, so the two never disagree.
+/// Module 3's reading of the light at a place at `now`, worked out once (DESIGN 2.4): the window it is about, its span and detail, whether it
+/// is on, the countdown and the words over it, the day line, the score or the reason there is none, when the light ends, the terrain line,
+/// the light bar and the foot. Module 3 draws it and so does Light here (R11-7): one derivation, so the two never disagree.
+///
+/// **The window** is today's choice (the headline's, else the first not yet over, else the day's first) while that has not ended. Never a
+/// window that is over, counted to or named as coming: with nothing chosen on today, a choice that has ended gives way to the week's next
+/// window (`WeekCell.isNext`, the one Find's card follows), counted to from now, on its own day, with its own score or none; a window the
+/// user or the host's follow chose (`selectedWindow`) is kept, and once over reads as past ("Sunrise 1 h 4 min ago", `TimeText.countdown`).
+/// When the module is about the next window, its detail is another day's and not reachable: no "golden until" line, no terrain line and no
+/// Why link.
 struct NextLightValues: Equatable {
     /// The window and what the module says of it.
     struct Window: Equatable {
@@ -88,6 +94,15 @@ struct NextLightValues: Equatable {
         var line: String { [text, word].compactMap { $0 }.joined(separator: " · ") }
     }
 
+    /// What the score line, the chip and the foot need of a score, whoever's it is: the headline's, or the next window's own.
+    struct Shown: Equatable {
+        var value: Int
+        var band: LightBand
+        var confidence: Confidence
+        var isProvisional: Bool
+        var isStale: Bool
+    }
+
     /// The foot's one line: "Stale, as of 6:29 AM", the quick foot, or the forecast's source line.
     enum Foot: Equatable {
         case stale(asOf: String)
@@ -105,7 +120,15 @@ struct NextLightValues: Equatable {
     /// "This day has passed": module 3's words for a day that is over, which Light here draws too.
     var pastDayTitle: String
     var window: Window?
+    /// The score of the window module 3 is about, as the score line and the chip draw it: the headline's, or (module 3 about the next
+    /// window) that window's own; nil when it has none.
+    var shown: Shown?
+    /// The score line's words.
     var score: Score?
+    /// True while the answer for the window's score has not come (its day is not held yet): the score slot says nothing, and never "No forecast".
+    var scoreIsWaiting = false
+    /// The score "Why" explains: the headline's, only while the window is the one the headline names.
+    var whyScore: Int?
     /// Why there is no score, when the data layer gave reasons.
     var reasons: String?
     var lightEnds: String?
@@ -116,9 +139,16 @@ struct NextLightValues: Equatable {
 
     @MainActor init(conditions: ConditionsModel, now: Date, locale: Locale, isNarrow: Bool, isSample: Bool) {
         let zone = conditions.place.timeZone, today = LocalDay(now, in: zone), headline = conditions.headline
-        let kind = headline?.kind ?? conditions.timeline.windows.first(where: { $0.span.end > now })?.kind ?? conditions.timeline.windows.first?.kind
-        let span = kind.flatMap { k in conditions.timeline.windows.first { $0.kind == k }?.span }
-        let detail = conditions.window(kind)
+        let windows = conditions.timeline.windows
+        // Today's choice, as it has always been made: the headline's window, else the first not yet over, else the day's first.
+        let kind = headline?.kind ?? windows.first(where: { $0.span.end > now })?.kind ?? windows.first?.kind
+        let span = kind.flatMap { k in windows.first { $0.kind == k }?.span }
+        // A window the user chose, or the host's follow did (the model cannot tell them apart), is never replaced. With nothing chosen on
+        // today, a choice that is over gives way to the week's next window, the cell Find's card follows (`WeekCell.isNext`).
+        let isChosen = conditions.selectedWindow != nil
+        let isAbout = !isChosen && conditions.selectedDay == today && (span.map { $0.end <= now } ?? false)
+        let next = isAbout ? conditions.week.flatMap(\.cells).first(where: { $0.isNext }) : nil
+        let detail = isAbout ? nil : conditions.window(kind)
         self.now = now
         self.zone = zone
         self.today = today
@@ -128,33 +158,40 @@ struct NextLightValues: Equatable {
         isPastDay = if case .pastDay = conditions.status { true } else { false }
         pastDayTitle = String(localized: "This day has passed", locale: locale)
 
-        if let kind, let span {
-            let inProgress = span.start <= now && now < span.end
-            let seconds = (inProgress ? span.end : span.start).timeIntervalSince(now)
-            let name = LightText.name(kind)
-            let overline = inProgress ? String(localized: "\(name) ends in", locale: locale, comment: "Next light: the window is on now")
-                                      : String(localized: "\(name) in", locale: locale, comment: "Next light: counting to the window's start")
-            let day = conditions.selectedDay, isNight = kind == .night
-            let dayLine = TimeText.dayAndDate(day, today: today, isNight: isNight, locale: locale)
-            window = Window(kind: kind, span: span, inProgress: inProgress, day: day, isNight: isNight, overline: overline, dayLine: dayLine,
-                            countdown: TimeText.countdownNumber(seconds, locale: locale), start: TimeText.time(span.start, in: zone, locale: locale),
-                            bar: PanelMapping.lightBarDay(conditions.timeline, zone: zone), barNow: day == today ? now : nil,
-                            labels: isNarrow ? .sunOnly(sunrise: conditions.timeline.sunrise, sunset: conditions.timeline.sunset) : .sun(sunrise: conditions.timeline.sunrise, sunset: conditions.timeline.sunset),
-                            summary: Self.lightSummary(kind, span, conditions: conditions, zone: zone, locale: locale))
+        if isAbout {
+            window = next.flatMap { cell in
+                cell.span.map { Self.makeWindow(cell.kind, $0, day: cell.day, timeline: conditions.timeline(for: cell.day), today: today, now: now,
+                                               zone: zone, locale: locale, isNarrow: isNarrow, isChosen: false) }
+            }
+        } else if let kind, let span {
+            window = Self.makeWindow(kind, span, day: conditions.selectedDay, timeline: conditions.timeline, today: today, now: now, zone: zone,
+                                     locale: locale, isNarrow: isNarrow, isChosen: isChosen)
         } else {
             window = nil
         }
 
-        if let headline {
-            let isQuick = headline.isProvisional
-            let level = isQuick ? ConfidenceLevel.none : PanelMapping.level(headline.confidence), band = PanelMapping.band(headline.band)
-            let score = band.map { NumberText.scoreWithBand(headline.value, band: $0, locale: locale) } ?? NumberText.score(headline.value, locale: locale)
+        // The score is the window's own: the headline's while the window is the headline's, the next window's cell's when module 3 is about it.
+        let shown: Shown? = if isAbout {
+            next.flatMap { (cell: WeekCell) -> Shown? in
+                guard let value = cell.score, let band = cell.band, let confidence = cell.confidence else { return nil }
+                return Shown(value: value, band: band, confidence: confidence, isProvisional: cell.isProvisional, isStale: cell.isStale)
+            }
+        } else {
+            headline.map { Shown(value: $0.value, band: $0.band, confidence: $0.confidence, isProvisional: $0.isProvisional, isStale: $0.isStale) }
+        }
+        self.shown = shown
+        scoreIsWaiting = next.map { $0.load == .loading } ?? false
+        whyScore = isAbout ? nil : headline?.value
+        if let shown {
+            let isQuick = shown.isProvisional
+            let level = isQuick ? ConfidenceLevel.none : PanelMapping.level(shown.confidence), band = PanelMapping.band(shown.band)
+            let score = band.map { NumberText.scoreWithBand(shown.value, band: $0, locale: locale) } ?? NumberText.score(shown.value, locale: locale)
             let word = isQuick ? StatusWord.quickForecast.text(locale: locale) : level.map { String(localized: "\($0.name(locale: locale)) confidence", locale: locale) }
             self.score = Score(text: score, word: word, level: level, band: band)
         } else {
             score = nil
         }
-        if case .unavailable(let reasons) = conditions.status, !reasons.isEmpty {
+        if !isAbout, case .unavailable(let reasons) = conditions.status, !reasons.isEmpty {
             self.reasons = reasons.map(ConditionsText.phrase).joined(separator: "; ")
         } else {
             reasons = nil
@@ -164,22 +201,46 @@ struct NextLightValues: Equatable {
 
         let forecast = conditions.freshness(for: .forecast)
         self.forecast = forecast
-        if let headline, headline.isStale {
+        if let shown, shown.isStale {
             foot = .stale(asOf: TimeText.time(conditions.generatedAt ?? now, in: zone, locale: locale))
-        } else if headline?.isProvisional == true, let fact = forecast {
+        } else if shown?.isProvisional == true, let fact = forecast {
             foot = .quick(PlaceText.quickFoot(sourceName: fact.sourceName, isSample: isSample, locale: locale))
         } else {
             foot = .source
         }
     }
 
+    /// The window `kind` at `span` on `day`, worked out at `now`: ahead ("Sunrise in 13 h 04 min"), on ("Sunrise ends in 18 min"), or, when
+    /// the user chose it and it is over, past: the window's name alone and how long ago it began, in the kit's own past form ("Sunrise
+    /// 1 h 5 min ago", DESIGN 1238). The day's bar and sun labels are `timeline`'s, with the now tick only on today's.
+    @MainActor private static func makeWindow(_ kind: LightWindowKind, _ span: TimeSpan, day: LocalDay, timeline: LightTimeline, today: LocalDay,
+                                              now: Date, zone: TimeZone, locale: Locale, isNarrow: Bool, isChosen: Bool) -> Window {
+        let inProgress = span.start <= now && now < span.end
+        let name = LightText.name(kind), isNight = kind == .night
+        let overline: String, countdown: String
+        if isChosen && span.end <= now {
+            overline = name
+            countdown = TimeText.countdown(-max(60, now.timeIntervalSince(span.start)), locale: locale)
+        } else {
+            overline = inProgress ? String(localized: "\(name) ends in", locale: locale, comment: "Next light: the window is on now")
+                                  : String(localized: "\(name) in", locale: locale, comment: "Next light: counting to the window's start")
+            countdown = TimeText.countdownNumber((inProgress ? span.end : span.start).timeIntervalSince(now), locale: locale)
+        }
+        return Window(kind: kind, span: span, inProgress: inProgress, day: day, isNight: isNight, overline: overline,
+                      dayLine: TimeText.dayAndDate(day, today: today, isNight: isNight, locale: locale), countdown: countdown,
+                      start: TimeText.time(span.start, in: zone, locale: locale), bar: PanelMapping.lightBarDay(timeline, zone: zone),
+                      barNow: day == today ? now : nil,
+                      labels: isNarrow ? .sunOnly(sunrise: timeline.sunrise, sunset: timeline.sunset) : .sun(sunrise: timeline.sunrise, sunset: timeline.sunset),
+                      summary: lightSummary(kind, span, day: day, timeline: timeline, zone: zone, locale: locale))
+    }
+
     /// "Light on Tuesday, December 8. Sunrise 7:24 AM, golden hour from 7:24 AM until 8:05 AM. Sunset 4:58 PM."
-    @MainActor private static func lightSummary(_ kind: LightWindowKind, _ span: TimeSpan, conditions: ConditionsModel, zone: TimeZone, locale: Locale) -> String {
-        let day = TimeText.longDay(conditions.selectedDay, locale: locale)
+    private static func lightSummary(_ kind: LightWindowKind, _ span: TimeSpan, day: LocalDay, timeline: LightTimeline, zone: TimeZone, locale: Locale) -> String {
+        let day = TimeText.longDay(day, locale: locale)
         var parts = [String(localized: "Light on \(day).", locale: locale)]
-        if let rise = conditions.timeline.sunrise { parts.append(String(localized: "Sunrise \(TimeText.time(rise, in: zone, locale: locale)).", locale: locale)) }
+        if let rise = timeline.sunrise { parts.append(String(localized: "Sunrise \(TimeText.time(rise, in: zone, locale: locale)).", locale: locale)) }
         parts.append(String(localized: "\(LightText.name(kind)) from \(TimeText.time(span.start, in: zone, locale: locale)) until \(TimeText.time(span.end, in: zone, locale: locale)).", locale: locale))
-        if let set = conditions.timeline.sunset { parts.append(String(localized: "Sunset \(TimeText.time(set, in: zone, locale: locale)).", locale: locale)) }
+        if let set = timeline.sunset { parts.append(String(localized: "Sunset \(TimeText.time(set, in: zone, locale: locale)).", locale: locale)) }
         return parts.joined(separator: " ")
     }
 }
@@ -235,7 +296,7 @@ struct NextLightModule: View {
     /// The foot and, trailing, the link to Why. The foot is one line, whatever the state. Where the source line and the link do not share a row, the
     /// link has the row under it; the source line, the longer of the two feet, decides that in both states, so nothing moves when the full forecast lands.
     var footRow: some View {
-        let light = self.light, why = light.headline.map { whyButton($0.value) }
+        let light = self.light, why = light.whyScore.map(whyButton)
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { sourceFoot(light).hidden(); foot(light) }; Spacer(minLength: 8); why }
             VStack(alignment: .leading, spacing: 4) { foot(light); HStack { Spacer(minLength: 0); why } }
@@ -264,7 +325,7 @@ struct NextLightModule: View {
                 VStack(alignment: .leading, spacing: 2) { confidence(score); lightEnds(light) }
             }
             .font(IterFont.footnote)
-        } else if !light.isLoading {
+        } else if !light.isLoading && !light.scoreIsWaiting {
             StatusLabel(.noForecast, locale: locale)
             if let reasons = light.reasons {
                 Text(reasons).font(IterFont.footnote).foregroundStyle(IterText.secondary)

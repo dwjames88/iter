@@ -11,6 +11,10 @@ struct TripSettingsPage: View {
     var onOpenStartPlaces: () -> Void
     var onOpenDayStarts: () -> Void
     var onOpenVehicles: () -> Void
+    /// The Fuel range check's "Needs the vehicle's tank size" row: pushes that vehicle's form. nil: the row only says so.
+    var onEditVehicle: ((UUID) -> Void)?
+    /// The Route section (R12-1): only where the host's routing uses its two switches.
+    var showsRoute: Bool
     /// "Drive into a new area" is drawn: stored but not placed until the scheduler acts on it (2.13), so hidden by default.
     var showsDriveIntoNewArea: Bool
     /// A figure is typed and not yet committed: the form holds the swipe while it is.
@@ -29,13 +33,16 @@ struct TripSettingsPage: View {
     /// `onOpenStartPlaces`, `onOpenDayStarts`, `onOpenVehicles`: the three drill-in rows, which push their level on the sheet's stack.
     /// `refused` is for previews and references: the sentences the model gave for entries it refused.
     init(model: TripSettingsModel, onOpenStartPlaces: @escaping () -> Void = {}, onOpenDayStarts: @escaping () -> Void = {},
-         onOpenVehicles: @escaping () -> Void = {}, showsDriveIntoNewArea: Bool = false, typing: Binding<Bool> = .constant(false),
+         onOpenVehicles: @escaping () -> Void = {}, onEditVehicle: ((UUID) -> Void)? = nil, showsRoute: Bool = false,
+         showsDriveIntoNewArea: Bool = false, typing: Binding<Bool> = .constant(false),
          refused: Refusals = Refusals()) {
         self.model = model
         self.showsDriveIntoNewArea = showsDriveIntoNewArea
         self.onOpenStartPlaces = onOpenStartPlaces
         self.onOpenDayStarts = onOpenDayStarts
         self.onOpenVehicles = onOpenVehicles
+        self.onEditVehicle = onEditVehicle
+        self.showsRoute = showsRoute
         _typing = typing
         _refused = State(initialValue: refused)
     }
@@ -76,7 +83,10 @@ struct TripSettingsPage: View {
     @ViewBuilder private func section(_ section: SettingsSection, _ v: TripSettingsValues) -> some View {
         switch section {
         case .trip: tripSection(v)
-        case .eachDay: eachDaySection(v)
+        case .eachDay:
+            eachDaySection(v)
+            // Route sits under Each day (2.13), and only where the host's routing uses its two switches (R12-1).
+            if showsRoute { routeSection(v) }
         case .vehicle: vehicleSection(v)
         case .lodging:
             Section(CostsWords.lodging) { field(v.nightlyBudget, .budget) }
@@ -165,6 +175,7 @@ struct TripSettingsPage: View {
                     Text(note).font(IterFont.footnote).foregroundStyle(IterText.secondary).iterProbe("settings.phevNote")
                 }
             }
+            if let range = v.fuelRange { fuelRangeRows(range) }
             if let grade = v.fuelGrade {
                 if v.fuelGrades.count > 1 {
                     ChoiceRow(title: CostsWords.fuelGrade) {

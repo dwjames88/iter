@@ -24,7 +24,10 @@ public struct TripSettingsForm: View {
     let useCurrentLocation: (@MainActor () async -> UUID?)?
     let searchStartPlace: (@MainActor () async -> UUID?)?
     let showsDriveIntoNewArea: Bool
+    let showsRoute: Bool
     @State private var path = NavigationPath()
+    /// How deep the stack was when a Garage page was pushed: its close comes back there (the chooser, or the page for the range row's).
+    @State private var returnDepth = 0
     /// The open vehicle form came from Add Vehicle: the vehicle it saves is chosen for the trip.
     @State private var adding = false
     /// A figure is typed and not yet committed: a swipe would drop it, so the swipe is held as for a changed draft.
@@ -37,15 +40,19 @@ public struct TripSettingsForm: View {
     ///   he cancelled or no fix came. Each row shows only when its closure is given.
     /// - `showsDriveIntoNewArea`: the "Drive into a new area" row. DESIGN 2.13: stored but not placed until the scheduler acts on it, so
     ///   false until then; hidden, nothing is drawn or written for it.
+    /// - `showsRoute`: Avoid tolls and Avoid highways (R12-1), only once the host's routing uses them; a switch that changes nothing is not
+    ///   shown.
     public init(model: TripSettingsModel, makePicker: (@MainActor () -> VehiclePickerModel?)? = nil,
                 makeForm: (@MainActor (UUID) -> VehicleFormModel?)? = nil, useCurrentLocation: (@MainActor () async -> UUID?)? = nil, searchStartPlace: (@MainActor () async -> UUID?)? = nil,
-                showsDriveIntoNewArea: Bool = false) {
+                showsDriveIntoNewArea: Bool = false,
+                showsRoute: Bool = false) {
         self.model = model
         self.showsDriveIntoNewArea = showsDriveIntoNewArea
         self.makePicker = makePicker
         self.makeForm = makeForm
         self.useCurrentLocation = useCurrentLocation
         self.searchStartPlace = searchStartPlace
+        self.showsRoute = showsRoute
     }
 
     /// The house's Mac sheet height, as Edit Location's (`PlaceEditorForm`); the form scrolls inside it.
@@ -56,7 +63,8 @@ public struct TripSettingsForm: View {
             withVehicleRoutes(TripSettingsPage(model: model, onOpenStartPlaces: { path.append(TripSettingsLevel.startPlaces) },
                                                onOpenDayStarts: { path.append(TripSettingsLevel.dayStarts) },
                                                onOpenVehicles: { path.append(TripSettingsLevel.vehicles) },
-                                               showsDriveIntoNewArea: showsDriveIntoNewArea, typing: $typing))
+                                               onEditVehicle: makePicker != nil && makeForm != nil ? { open(.edit($0)) } : nil,
+                                               showsRoute: showsRoute, showsDriveIntoNewArea: showsDriveIntoNewArea, typing: $typing))
                 .navigationDestination(for: TripSettingsLevel.self) { level in
                     let offersForms = makePicker != nil && makeForm != nil
                     TripSettingsLevelPage(level: level, model: model, useCurrentLocation: useCurrentLocation, searchStartPlace: searchStartPlace,
@@ -83,12 +91,13 @@ public struct TripSettingsForm: View {
 
     private func open(_ route: VehicleRoute) {
         adding = route == .add
+        returnDepth = path.count
         path.append(route)
     }
 
-    /// After Add, Save, Cancel or Delete Vehicle: back to the chooser, with a vehicle just added chosen for the draft.
+    /// After Add, Save, Cancel or Delete Vehicle: back to the page that pushed it, with a vehicle just added chosen for the draft.
     private func closed(_ saved: UUID?) {
-        if path.count > 1 { path.removeLast(path.count - 1) }
+        path.removeLast(Self.pops(pathCount: path.count, returnDepth: returnDepth))
         if let chosen = VehicleChooser.vehicleToChoose(adding: adding, saved: saved) { model.setVehicle(chosen) }
         adding = false
     }

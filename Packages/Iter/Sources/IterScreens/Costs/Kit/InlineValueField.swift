@@ -137,6 +137,7 @@ struct InlineValueField: View {
     private var entry: some View {
         HStack(spacing: IterSpace.sm) {
             Text(value.label).font(IterFont.subheadline.weight(.semibold)).foregroundStyle(IterText.primary).accessibilityHidden(true)
+                .iterProbe("field.label")
             box
             Text(value.unit).font(IterFont.subheadline).foregroundStyle(IterText.secondary).accessibilityHidden(true)
         }

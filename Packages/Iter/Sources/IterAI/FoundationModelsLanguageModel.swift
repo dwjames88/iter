@@ -34,7 +34,7 @@ public struct FoundationModelsLanguageModel: LanguageModeling {
         let json: Data
         do {
             let schema = try FoundationModelsSchema.generationSchema(for: Output.aiSchema)
-            let session = LanguageModelSession(instructions: prompt.instructions)
+            let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: prompt.instructions)
             let response = try await session.respond(to: prompt.prompt, schema: schema, options: Self.generationOptions(options))
             json = Data(response.content.jsonString.utf8)
         } catch {
@@ -51,7 +51,7 @@ public struct FoundationModelsLanguageModel: LanguageModeling {
         #if canImport(FoundationModels)
         if Task.isCancelled { throw AIError.cancelled }
         do {
-            let session = LanguageModelSession(instructions: prompt.instructions)
+            let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: prompt.instructions)
             let response = try await session.respond(to: prompt.prompt, options: Self.generationOptions(options))
             return response.content
         } catch {

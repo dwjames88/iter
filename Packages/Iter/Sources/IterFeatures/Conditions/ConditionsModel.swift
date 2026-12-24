@@ -90,6 +90,13 @@ public final class ConditionsModel {
         return rows.filter { $0.time.addingTimeInterval(3600) > instant }
     }
 
+    /// The light timeline of `day` at the place: the selected day's is `timeline`; another day's is read from what the feed holds (its
+    /// report fills the clouds and the windows' scores) and is the sun's astronomy alone when the feed holds nothing for it. A read: it asks
+    /// for nothing and changes nothing of the model.
+    public func timeline(for day: LocalDay) -> LightTimeline {
+        ConditionsDerivation.timeline(report: feed.state(for: place.id, day: day).report, place: place, day: day, ephemeris: ephemeris)
+    }
+
     // MARK: Around the place
 
     public internal(set) var observation: StationObservation?

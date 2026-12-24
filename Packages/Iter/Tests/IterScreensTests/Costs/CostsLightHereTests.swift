@@ -48,10 +48,11 @@ enum LightHereConditions {
         return model
     }
 
-    /// Every state at the clock that shows it: before the window, inside it (`inside`, from `insideSunrise()`), after it, and the rest
-    /// at 6:00 AM. The guards on the shared derivation run over all of them.
+    /// Every state at the clock that shows it: before the window, inside it (`inside`, from `insideSunrise()`), and the rest at 6:00 AM. The
+    /// guards on the shared derivation run over all of them. Not here: `.after`, the evening after the day's light, where module 3 no longer
+    /// reads the window that is over but the week's next (its own tests are in `CostsLightHereNextWindowTests`).
     static func everyState(inside: Date) -> [(Case, Date)] {
-        [(.ahead, morning), (.inWindow, inside), (.after, evening), (.noForecast, morning), (.loading, morning), (.stale, morning),
+        [(.ahead, morning), (.inWindow, inside), (.noForecast, morning), (.loading, morning), (.stale, morning),
          (.quick, morning), (.offline, morning), (.pastDay, morning)]
     }
 
@@ -122,11 +123,13 @@ extension CostsViewTests {
         #expect(window.countdown == TimeText.countdownNumber(window.span.end.timeIntervalSince(now), locale: english))
     }
 
-    /// After the good light the module still names a window (never a blank that reads as "no good light"), and the chip with it. Breaks
-    /// if Light here goes empty where module 3 does not.
+    /// After the good light the module still names a window (never a blank that reads as "no good light"), and the chip with it: the
+    /// week's next one, tomorrow's sunrise, 10 h 26 min from 9 PM. Breaks if Light here goes empty where module 3 does not, or names the
+    /// window that is over.
     @Test func lightHereAfterTheLightStillNamesAWindow() async throws {
         let light = await LightHereConditions.light(.after, at: LightHereConditions.evening)
-        #expect(light.window != nil && !light.isPastDay)
+        let window = try #require(light.window)
+        #expect(!light.isPastDay && window.span.start > LightHereConditions.evening && window.dayLine == "tomorrow, Tue, Oct 13")
         #expect(LightHereView(light, place: "Mesa Arch", form: .compact).chip != nil)
     }
 
