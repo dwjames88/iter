@@ -105,7 +105,7 @@ public enum ModelLayers {
         }
         let legs = map.legs.map {
             LegValue(id: $0.toStopID.uuidString, day: $0.day, path: $0.path, isEstimated: $0.isEstimate,
-                     durationText: durations[$0.toStopID] ?? "")
+                     durationText: durations[$0.toStopID] ?? "", fromStopID: $0.fromStopID, toStopID: $0.toStopID)
         }
         return TripLayer(tripID: build.tripID, activeDay: build.selectedDay, stops: stops, legs: legs)
     }

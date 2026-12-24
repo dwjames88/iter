@@ -52,8 +52,11 @@ final class ClusterEngine {
     private var always: [AnnotationSpec] = []
     /// Where each of `always` is in `places`, so a label the level moved can be found.
     private var alwaysIndex: [Int: Int] = [:]
-    private var hasStops = false
-    private var clusterer = PinClusterer(items: [], footprints: [:])
+    private(set) var hasStops = false
+    private(set) var clusterer = PinClusterer(items: [], footprints: [:])
+    private(set) var sizeFactor = 1.0
+    /// The stops under a cluster's picture, by level (`refined`).
+    private var underByLevel: [PinClusterer.LevelKey: [UUID: StopCluster]] = [:]
     private var generation = 0
     private var levels: [PinClusterer.LevelKey: PinClusterer.Level] = [:]
     private var pending: Set<PinClusterer.LevelKey> = []
@@ -111,12 +114,14 @@ final class ClusterEngine {
             }
         }
         statistics.places = specs.count
+        self.sizeFactor = sizeFactor
         let next = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles, labels: labels,
                                 singles: ClusterFootprints.singles(factor: sizeFactor))
         guard next != clusterer else { return }
         clusterer = next
         generation += 1
         levels = [:]
+        underByLevel = [:]
         pending = []
         wanted = nil
         inner = nil
@@ -176,7 +181,7 @@ final class ClusterEngine {
             if levels[next] == nil { request(next) }
         }
 
-        stopClusters = stopClusters(of: level)
+        stopClusters = underByLevel[level.key] ?? [:]
         var out = always
         out.reserveCapacity(always.count + chosen.count)
         for label in level.labels {
@@ -229,19 +234,6 @@ final class ClusterEngine {
         return out
     }
 
-    private func stopClusters(of level: PinClusterer.Level) -> [UUID: StopCluster] {
-        guard hasStops else { return [:] }
-        var found: [UUID: StopCluster] = [:]
-        for group in level.groups where group.count > 1 && (group.family == "stop" || group.family == "stop-dim") {
-            let seed = places[group.seed]
-            let cluster = StopCluster(id: "cluster:\(seed.id)", coordinate: seed.coordinate)
-            for member in group.members {
-                if let id = UUID(uuidString: String(places[member].id.dropFirst("stop:".count))) { found[id] = cluster }
-            }
-        }
-        return found
-    }
-
     /// A cluster as a spec: drawn where its first (highest-ranked) member is, with the count and the best score, and the ids of
     /// its members for a tap. Its id is its first member's, so a cluster that only gains or loses members is updated in place.
     func clusterSpec(_ group: PinClusterer.Group) -> AnnotationSpec {
@@ -272,14 +264,13 @@ final class ClusterEngine {
 
     private func computeOnMain(_ key: PinClusterer.LevelKey) -> PinClusterer.Level {
         let started = CACurrentMediaTime()
-        let level = MapSignposts.measure("map.cluster.level") { clusterer.level(bucket: key.bucket, turned: key.turned) }
+        let raw = MapSignposts.measure("map.cluster.level") { clusterer.level(bucket: key.bucket, turned: key.turned) }
         let ms = (CACurrentMediaTime() - started) * 1000
         statistics.levelsComputed += 1
         statistics.levelsComputedOnMain += 1
         statistics.lastLevelMilliseconds = ms
         statistics.longestMainLevelMilliseconds = max(statistics.longestMainLevelMilliseconds, ms)
-        store(level)
-        return level
+        return store(raw)
     }
 
     /// Works a level out off the main thread, to be there when the camera crosses into its bucket. It is kept only if the places
@@ -309,11 +300,18 @@ final class ClusterEngine {
     }
 
     /// Keeps the levels near the camera's, in the camera's mode; a zoom far away, or a turn, works them out again.
-    private func store(_ level: PinClusterer.Level) {
+    @discardableResult
+    private func store(_ raw: PinClusterer.Level) -> PinClusterer.Level {
+        let (level, under) = refined(raw)
         levels[level.key] = level
+        underByLevel[level.key] = under
         if levels.count > 9, let wanted {
-            for key in levels.keys where key.turned != wanted.turned || abs(key.bucket - wanted.bucket) > 4 { levels[key] = nil }
+            for key in levels.keys where key.turned != wanted.turned || abs(key.bucket - wanted.bucket) > 4 {
+                levels[key] = nil
+                underByLevel[key] = nil
+            }
         }
+        return level
     }
 }
 

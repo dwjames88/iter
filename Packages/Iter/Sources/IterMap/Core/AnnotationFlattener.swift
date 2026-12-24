@@ -41,8 +41,16 @@ struct AnnotationFlattener {
         let tripIsOpen = trip != nil
         let light = layers.lightDirection != nil
 
+        // The place the selected day leaves from (the lodge, on the day after it) is drawn as that day's: the day starts there and its first
+        // drive is a line on the map, which must not start at nothing (DESIGN 3.3 point 7, as ruled 24 Dec: P2).
+        var departures: Set<UUID> = []
+        if let trip, let day = trip.activeDay {
+            for leg in trip.legs where leg.day == day {
+                if let from = trip.endStops(of: leg)?.from, from.day != day { departures.insert(from.stopID) }
+            }
+        }
         for stop in trip?.stops ?? [] {
-            let otherDay = trip?.activeDay.map { $0 != stop.day } ?? false
+            let otherDay = trip?.activeDay.map { $0 != stop.day && !departures.contains(stop.stopID) } ?? false
             let selected = isSelected(stop)
             out.append(AnnotationSpec(
                 id: "stop:\(stop.stopID.uuidString)", coordinate: stop.coordinate,
