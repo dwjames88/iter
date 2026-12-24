@@ -95,19 +95,20 @@ enum TripAIVoiceFixture {
 
     /// Sunday's costs as the model shows them, the figures Siri reads: the Distance pair's words, the driving sum, the Fuel pair (Day 2's
     /// three legs, 8.4 gallons, $26.02). Built with `DayCostValues`' init as tc3e leaves it (`CostsDisplayValues.swift:159-161`).
-    static func sundayCosts(noPlaceToStay: Bool = false, drivesEstimated: Bool = false, fuel: CostPairValue? = nil) -> DayCostValues {
+    static func sundayCosts(noPlaceToStay: Bool = false, drivesEstimated: Bool = false, fuel: CostPairValue? = nil,
+                            fuelRange: [DayPaneFlag] = []) -> DayCostValues {
         let fuel = fuel ?? pair("Fuel", "$26.02", caption: "8.4 gal", spoken: "Fuel, 26 dollars 2 cents, 8.4 gallons")
         return DayCostValues(dayIndex: 1, distance: "267.8 mi", distanceSpoken: "267.8 miles", fuel: fuel, lodging: dash("Lodging"),
                              dayTotal: pair("Day total", "$26.02", spoken: "Day total, 26 dollars 2 cents"), gasLine: nil,
                              noPlaceToStay: noPlaceToStay, drivesEstimated: drivesEstimated, drivingMinutes: 303, driving: "5 h 3 min",
-                             drivingSpoken: "5 hours 3 minutes")
+                             drivingSpoken: "5 hours 3 minutes", fuelRangeFlags: fuelRange)
     }
 
     static func sundayFacts(_ montana: MontanaCosts, scheduleFlags: [DayPaneFlag] = [], costs: DayCostValues = sundayCosts(),
-                            fuelRange: [DayPaneFlag] = []) -> DayDriveFacts {
+                            unit: DistanceUnit = .miles) -> DayDriveFacts {
         var schedule = montana.schedule[1]
         schedule.flags = scheduleFlags
-        return DayDriveFacts(day: .tomorrow, schedule: schedule, costs: costs, fuelRange: fuelRange)
+        return DayDriveFacts(day: .tomorrow, schedule: schedule, costs: costs, unit: unit)
     }
 
     static let lodgeStay = TonightFacts.Stay(name: "Lodge at Whitefish Lake", nights: 1, totalCents: 18_900)
@@ -123,9 +124,19 @@ enum TripAIVoiceFixture {
     static let montanaTotals = TripTotalsFacts(trip: montanaTrip, nights: 1, distance: wholeTrip, drivingMinutes: 617, drivesEstimated: false,
                                                money: montanaBar)
 
-    static let addWhitefish = AddStopFacts(placeName: "Whitefish", dayIndex: 1, date: day(6, 13), after: "Libby", before: "Sandpoint",
-                                           detour: .estimated(minutes: 14), dwellMinutes: 0, newEnd: nil, oldEnd: nil, flagsBefore: [],
-                                           flagsAfter: [])
+    /// The find-stops core's spoken confirmation for the Montana add between Libby and Sandpoint, routed: the core's own expectation,
+    /// `InsertionTests.routedFiguresAreExactWordForWord` (`AlongWords.confirmationLinesSpoken`, nothing in its notes).
+    static let routedLines = ["9 minutes more, 4.4 miles more", "Sunday ends 54 minutes later",
+                              "Sunday's driving: 5 hours 12 minutes, was 5 hours 3 minutes"]
+    /// An estimated add the core words with its notes (`confirmationNotesSpoken`): "Drives estimated" first, "On the way" for a detour of 0.
+    static let estimatedLines = ["Sunday ends about 15 minutes later", "Saturday's driving: about 1 hour 18 minutes, was about 2 hours 1 minute",
+                                 "Sunday's driving: about 43 minutes, was 0 minutes"]
+    static let estimatedNotes = ["Drives estimated", "On the way"]
+    /// A stop the add makes unreachable leads the core's lines (`confirmationLinesSpoken`, AlongWords' own example).
+    static let doesNotFitLines = ["East Glacier: does not fit, about 23 minutes short", "about 9 minutes more", "Sunday ends about 52 minutes later"]
+
+    static let addWhitefish = AddStopFacts(placeName: "Whitefish", dayIndex: 1, after: "Libby", before: "Sandpoint",
+                                           effectLines: routedLines, effectRemarks: [])
 
     static let gasAt3199 = GasPriceFacts(tripName: "Montana Loop", milli: 3199, oldFuelCents: 4864, newFuelCents: 5023)
 }

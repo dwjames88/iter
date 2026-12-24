@@ -29,7 +29,14 @@ public enum VoiceResolver {
         if let pick = runningPick(trips, running) { return .trip(pick) }
         if let dated = dated(trips, on: today.adding(days: day.offset)) { return dated }
         if day.offset > 0 {
-            if let dated = dated(trips, on: today) { return dated }
+            // The asked day is in none of the trips, so no question about which trip is asked (D1 of REVIEW-11: "Which trip?" would be
+            // followed by "no day tomorrow" whichever he chose). Today's trip, when one is plain, answers that its days end; several with
+            // none pinned are said as they are; else your next trip.
+            switch dated(trips, on: today) {
+            case .trip(let pick)?: return .trip(pick)
+            case .ask?: return .none(.noTripHoldsDay(day))
+            default: break
+            }
             if let next = upcoming(trips, today: today).first { return .trip(TripPick(trip: next, basis: .next)) }
         }
         return .none(empty(trips, today: today))
@@ -91,30 +98,12 @@ public enum VoiceResolver {
     public static func place(_ candidates: [AddStopCandidate]) -> PlaceResolution {
         var seen = Set<String>()
         let unique = candidates.filter { seen.insert($0.id).inserted }
-        let ordered = unique.sorted { ($0.detour.minutes, $0.name, $0.id) < ($1.detour.minutes, $1.name, $1.id) }
+        let ordered = unique.sorted { ($0.detourMinutes, $0.name, $0.id) < ($1.detourMinutes, $1.name, $1.id) }
         switch ordered.count {
         case 0: return .none
         case 1: return .one(ordered[0])
         default: return .ask(Array(ordered.prefix(maxChoices)))
         }
-    }
-
-    // MARK: What an addition raises
-
-    /// The flags an addition would raise on its day (section 5: "any flag raised"), in DESIGN 2.5's order. A kind the day did not have
-    /// is raised; so is each further flag of a kind it had, as a second range warning (2.5: two range warnings are two lines), taken as
-    /// those not on the day before (REVIEW-TC10A N7). "Drives estimated" is a note, not a warning, and is never raised.
-    public static func raised(before: [DayPaneFlag], after: [DayPaneFlag]) -> [DayPaneFlag] {
-        let warnings = after.filter { $0.role != .note }
-        var raised: [DayPaneFlag] = []
-        for rank in Set(warnings.map(\.rank)).sorted() {
-            let had = before.filter { $0.rank == rank }, has = warnings.filter { $0.rank == rank }
-            let extra = has.count - had.count
-            guard extra > 0 else { continue }
-            let fresh = has.filter { !had.contains($0) }
-            raised += fresh.count >= extra ? Array(fresh.prefix(extra)) : Array(has.suffix(extra))
-        }
-        return DayPaneFlag.ordered(raised)
     }
 
     // MARK: Orders

@@ -32,7 +32,7 @@ import IterStore
 
     /// Row 2: the Day pane's own values for the day.
     func dayFacts(_ model: TripCostsModel, _ schedule: DayScheduleFacts, _ day: RelativeDay) -> DayDriveFacts {
-        DayDriveFacts(day: day, schedule: schedule, costs: model.days[schedule.dayIndex], fuelRange: [])
+        DayDriveFacts(day: day, schedule: schedule, costs: model.days[schedule.dayIndex], unit: model.unit)
     }
 
     /// Row 4: the Costs bar's own Fuel, Lodging and Total pairs, never the core's raw totals (REVIEW-TC10A B1).
@@ -119,6 +119,53 @@ import IterStore
         #expect(VoiceText.gasPriceConfirmation(evFacts) == "Montana Loop's vehicle is electric; there is no gas price to set.")
     }
 
+    /// A1 (REVIEW-11): a day's range warnings are the Day pane's own. Montana with the Camry's tank, the check on at 15% (a range of about
+    /// 429 mi) and Libby, its Fuel stop, skipped: day 2 runs 501.2 mi with no stop. The warning Siri says is the one in the pane's flags for
+    /// the same model (`DayPaneFlag.forDay` with `costs.fuelRangeFlags`, as `CostsFormat.dayPane` calls it), never a list passed beside it.
+    @Test func theDaysRangeWarningIsThePanesOwn() async throws {
+        var seed = montana.seed
+        seed.vehicles[0].vehicle.tankGallons = 15.8
+        seed.trips[montana.trip.id] = TripCostFields(fuelReservePercent: 15)
+        seed.stops[montana.stopIDs[2]]?.isSkipped = true
+        let model = makeModel(seed)
+        #expect(await costsEventually { model.days.count == 2 && !model.days[1].fuelRangeFlags.isEmpty })
+        let costs = model.days[1], schedule = montana.schedule[1]
+        let facts = DayDriveFacts(day: .tomorrow, schedule: schedule, costs: costs, unit: model.unit)
+        let pane = DayPaneFlag.forDay(schedule, costs, fuelRange: costs.fuelRangeFlags)
+        let warning = DayPaneFlag.noFuelStop(.measured(tenths: 5012), range: 429, unit: .miles, refill: .fuel)
+        #expect(pane.contains(warning), "the pane's flags: \(pane)")
+        #expect(facts.flags == pane)
+        #expect(model.days[0].fuelRangeFlags.isEmpty, "day 1 has none")
+        let said = F.plain(VoiceText.dayDrive(facts, context: F.context(F.saturday1300)))
+        #expect(said.contains("No fuel stop for 501.2 miles, range about 429 miles."), "\(said)")
+        #expect(said == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                + "arrive Spokane about 12:18 PM Pacific Time. No fuel stop for 501.2 miles, range about 429 miles. "
+                + "Fuel, 26 dollars 2 cents, 8.4 gallons.", "\(said)")
+    }
+
+    /// F (REVIEW-11): an empty spoken price never clears the price he stored. The Your price field of the screen clears on an emptied text
+    /// (`yourPriceEdit`, unchanged); the voice's own entry, `spokenYourPriceEdit`, reads an empty or blank reading as no price read: no fields to
+    /// write, no price, and the answer asks again ("What price per gallon?"). A spoken price goes through as the screen's would.
+    @Test func anEmptySpokenPriceNeverClearsHisStoredPrice() throws {
+        var seed = montana.seed
+        var fields = seed.trips[montana.trip.id] ?? .empty
+        fields.gasPrice = TypedPrice(milli: 3199, setAt: montana.typedAt, grade: nil)
+        seed.trips[montana.trip.id] = fields
+        let model = makeModel(seed)
+        let screen = model.yourPriceEdit("")
+        #expect(screen.fields != nil && screen.fields?.gasPrice == nil, "the screen's emptied field clears the price: built, unchanged")
+        for text in ["", "   ", "\n", " \t "] {
+            let voice = model.spokenYourPriceEdit(text)
+            #expect(voice.fields == nil && voice.milli == nil && voice.result == .saved, "\(text.debugDescription)")
+            let facts = GasPriceFacts(tripName: "Montana Loop", milli: voice.milli, oldFuelCents: 4864, newFuelCents: nil, result: voice.result)
+            #expect(!facts.asksToConfirm && VoiceText.gasPriceConfirmation(facts) == VoiceText.whatPricePerGallon)
+        }
+        let said = model.spokenYourPriceEdit("3.199")
+        #expect(said.milli == 3199 && said.fields?.gasPrice?.milli == 3199 && said.result == .saved)
+        let refused = model.spokenYourPriceEdit("21")
+        #expect(refused.fields == nil && refused.milli == nil && refused.result != .saved)
+    }
+
     // MARK: Rows 2, 3 and 4 on each sample
 
     /// Montana with its Camry: the day and the trip as the Day pane and the Costs bar show them.
@@ -126,7 +173,7 @@ import IterStore
         let model = makeModel()
         #expect(await costsEventually { model.inputs?.summary.totals.fuelCents == 4864 })
         #expect(F.plain(VoiceText.dayDrive(dayFacts(model, montana.schedule[1], .tomorrow), context: F.context(F.saturday1300)))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Fuel, 26 dollars 2 cents, 8.4 gallons.")
         #expect(VoiceText.tripSummary(try totalsFacts(model, montana.basis), context: F.context(F.saturday0730))
                 == "Montana Loop, June 12 to 13: 2 days, 1 night, 501.2 miles, 10 hours 17 minutes of driving. Fuel, 48 dollars 64 cents, "
@@ -140,7 +187,7 @@ import IterStore
         let model = makeModel(seed)
         #expect(await costsEventually { model.bar?.lodging.value == "$189.00" })
         #expect(F.plain(VoiceText.dayDrive(dayFacts(model, montana.schedule[1], .tomorrow), context: F.context(F.saturday1300)))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time.")
         let remaining = RemainingDrive(from: "Logan Pass", minutes: try #require(montana.driving.perLeg[1]),
                                        distance: model.inputs.flatMap { VoiceDistance($0.summary.legs[1]) }, isEstimate: false)
@@ -173,7 +220,7 @@ import IterStore
                 == "Montana Loop, June 12 to 13: 2 days, 1 night, 806.6 kilometers, 10 hours 17 minutes of driving. Fuel, 48 dollars 64 cents, "
                 + "15.7 gallons. Lodging, 189 dollars, 1 night. Total, 237 dollars 64 cents.")
         #expect(F.plain(VoiceText.dayDrive(dayFacts(model, montana.schedule[1], .tomorrow), context: F.context(F.saturday1300, unit: .kilometers)))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 431.0 kilometers, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 431.0 kilometers, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Fuel, 26 dollars 2 cents, 8.4 gallons.")
         let remaining = RemainingDrive(from: "Logan Pass", minutes: try #require(montana.driving.perLeg[1]),
                                        distance: VoiceDistance(inputs.summary.legs[1]), isEstimate: false)
@@ -359,8 +406,8 @@ import IterStore
         let nextMove = NextMoveFacts(tripName: montana.trip.name, from: "Logan Pass", to: lodgeName,
                                      leave: VoiceTime(F.leaveLogan, zone: F.mountain), leaveWord: .by, driveMinutes: 89, distance: F.toLodge,
                                      arrive: VoiceTime(F.arriveLodge, zone: F.mountain, isAbout: true), isEstimate: false)
-        let addStop = AddStopFacts(placeName: "Whitefish", dayIndex: 0, date: F.day(6, 12), after: "Logan Pass", before: lodgeName,
-                                   detour: .estimated(minutes: 14), dwellMinutes: 0, newEnd: nil, oldEnd: nil, flagsBefore: [], flagsAfter: [])
+        let addStop = AddStopFacts(placeName: "Whitefish", dayIndex: 0, after: "Logan Pass", before: lodgeName,
+                                   effectLines: ["about 14 minutes more"], effectRemarks: ["Drives estimated"])
         let atOne = F.context(F.saturday1300)
         let spoken = [VoiceText.tonight(tonight, context: atOne),
                       VoiceText.tripSummary(try totalsFacts(model, montana.basis), context: atOne),

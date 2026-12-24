@@ -98,6 +98,8 @@ public enum VoiceEmpty: Hashable, Sendable {
     case noneComing
     /// None is under way today; this one is next.
     case notUnderWay(next: TripSummaryFacts)
+    /// Several trips are under way today with none pinned, and none of them holds the asked day (D1): nothing to ask, so it is said.
+    case noTripHoldsDay(RelativeDay)
 }
 
 /// What a request that needs a trip resolves to. Ambiguity is never guessed: several that fit equally give `ask`, with the candidates in
@@ -189,11 +191,12 @@ public struct NextMoveFacts: Hashable, Sendable {
     public var to: String
     public var leave: VoiceTime?
     public var leaveWord: LeaveWord
-    /// The leg's shown minutes and distance (the drive row's figures). The distance is not spoken for an estimate (DESIGN 6.1).
+    /// The leg's shown minutes and distance (the drive row's figures), said plain whether the drive is estimated or not; an estimate adds the
+    /// screen's own word, "The drive is estimated." (rule 4). A distance of zero or less is not spoken.
     public var driveMinutes: Int?
     public var distance: VoiceDistance?
     public var arrive: VoiceTime?
-    /// A straight-line or offline estimate (R11-9): "about", no distance, and "The drive is estimated."
+    /// A straight-line or offline estimate (R11-9): its figures stay plain and the answer adds "The drive is estimated."
     public var isEstimate: Bool
     /// Go says he is driving to `to` now: there is nothing to leave.
     public var onTheRoad: Bool
@@ -214,24 +217,28 @@ public struct NextMoveFacts: Hashable, Sendable {
 }
 
 /// Row 2, a day's drive: the day as its Day pane has it. `schedule` is the foundation's `DayScheduleFacts` (`DayScheduleFacts.make`,
-/// seam-dayfacts), `costs` the cost model's `DayCostValues` for the same day (`TripCostsModel.days[d]`), `fuelRange` the day's range
-/// warnings (`[]` until TC4r gives them), as the pane passes them to `DayPaneFlag.forDay`. Every figure said is one the pane shows: the
-/// driving sum, the distance (`costs.distanceSpoken`) and the Fuel pair (`costs.fuel`, left out where it shows "–").
+/// seam-dayfacts), `costs` the cost model's `DayCostValues` for the same day (`TripCostsModel.days[d]`), and `unit` the distance unit that
+/// model works in (`TripCostsModel.unit`), the one `costs.distanceSpoken` is written in; the answer says that Distance only in the
+/// request's unit (`VoiceContext.unit`, the one unit every answer reads). Every figure said is one the pane shows, read where the pane
+/// reads it: the Driving (`costs.drivingSpoken`), the Distance (`costs.distanceSpoken`), the Stops pair, the Fuel pair (`costs.fuel`,
+/// left out where it shows "–") and the day's flags, the fuel range warnings among them (`costs.fuelRangeFlags`, as `CostsFormat.dayPane`
+/// passes them to `DayPaneFlag.forDay`).
 public struct DayDriveFacts: Hashable, Sendable {
     public var day: RelativeDay
     public var schedule: DayScheduleFacts
     public var costs: DayCostValues
-    public var fuelRange: [DayPaneFlag]
+    public var unit: DistanceUnit
 
-    public init(day: RelativeDay, schedule: DayScheduleFacts, costs: DayCostValues, fuelRange: [DayPaneFlag]) {
+    public init(day: RelativeDay, schedule: DayScheduleFacts, costs: DayCostValues, unit: DistanceUnit) {
         self.day = day
         self.schedule = schedule
         self.costs = costs
-        self.fuelRange = fuelRange
+        self.unit = unit
     }
 
-    /// Every flag of the day, through the Day pane's one call (seam-flags): its order and its one Drives estimated note.
-    public var flags: [DayPaneFlag] { DayPaneFlag.forDay(schedule, costs, fuelRange: fuelRange) }
+    /// Every flag of the day, through the Day pane's one call (seam-flags): its order, its one Drives estimated note and the range
+    /// warnings of `costs.fuelRangeFlags`.
+    public var flags: [DayPaneFlag] { DayPaneFlag.forDay(schedule, costs, fuelRange: costs.fuelRangeFlags) }
 }
 
 /// A drive still to make, summed from the legs as shown (3.3 row 3). nil once he is there: a drive of 0 minutes is not said.
@@ -319,21 +326,6 @@ public struct TripTotalsFacts: Hashable, Sendable {
     }
 }
 
-/// What adding a place costs in driving (W6, W7): "On the way", never "0 min"; an estimate has no distance.
-public enum VoiceDetour: Hashable, Sendable {
-    case onTheWay
-    case estimated(minutes: Int)
-    case routed(minutes: Int, distance: VoiceDistance)
-
-    /// The minutes it adds; 0 on the way. The order of "least detour".
-    public var minutes: Int {
-        switch self {
-        case .onTheWay: 0
-        case .estimated(let minutes), .routed(let minutes, _): max(0, minutes)
-        }
-    }
-}
-
 /// One place Siri found for "Add a stop" (WP7's corridor for a kind, MapKit near the route for a name, or his saved places). Transient:
 /// a found place's name and locality are Apple's and live only for this request (DESIGN 1.7; W3, W11).
 public struct AddStopCandidate: Hashable, Sendable, Identifiable {
@@ -343,14 +335,20 @@ public struct AddStopCandidate: Hashable, Sendable, Identifiable {
     public var locality: String?
     /// The day whose route it lies along.
     public var dayIndex: Int
-    public var detour: VoiceDetour
+    /// The minutes the place adds, the order of "least detour" (the core's `Detour.minutes`; 0 on the way).
+    public var detourMinutes: Int
+    /// The find-stops core's spoken figure line for the place's detour, handed in spoken (`AlongWords.figureLineSpoken(detour, unit:)`:
+    /// "9 minutes more, 3.9 miles more", "about 7 minutes more", "On the way"); empty when none is handed over. Never composed here, so no
+    /// distance of a difference is ever turned into words by this core (REVIEW-11 A2).
+    public var figureLine: String
 
-    public init(id: String, name: String, locality: String?, dayIndex: Int, detour: VoiceDetour) {
+    public init(id: String, name: String, locality: String?, dayIndex: Int, detourMinutes: Int, figureLine: String) {
         self.id = id
         self.name = name
         self.locality = locality
         self.dayIndex = dayIndex
-        self.detour = detour
+        self.detourMinutes = max(0, detourMinutes)
+        self.figureLine = figureLine
     }
 }
 
@@ -362,42 +360,29 @@ public enum PlaceResolution: Hashable, Sendable {
     case ask([AddStopCandidate])
 }
 
-/// Row 5's confirmation, before anything is written (section 5: every suggestion shows its cost first).
+/// Row 5's confirmation, before anything is written (section 5: every suggestion shows its cost first). What Siri says of the effect is the
+/// find-stops core's own spoken words and nothing of this core's (REVIEW-11 A3, rule 2): `effectLines` is
+/// `AlongWords.confirmationLinesSpoken(effect, dayName:, unit:)` and `effectRemarks` is `AlongWords.confirmationNotesSpoken(effect,
+/// dayName:)` of the add's `InsertionEffect`, for the request's unit, handed in already spoken and said verbatim in the core's order. The
+/// lines begin with the detour's figure line and the notes end with the not-a-refill sentence (`CostsText.notARefill`), so neither is
+/// carried or said again here. IterFeatures cannot import IterTripAI, so the caller (TC10b) hands the two lists over; it never composes them.
+/// (The names avoid "confirmation" and "notes", the words of the private stay fields, which `TripAIVoiceGuardTests` looks for in every field name.)
 public struct AddStopFacts: Hashable, Sendable {
     public var placeName: String
     public var dayIndex: Int
-    /// The day's date, against which a time on another date is named.
-    public var date: LocalDay
     /// The stops it goes between; nil at the day's start or end.
     public var after: String?
     public var before: String?
-    public var detour: VoiceDetour
-    /// The role's dwell (`StopRole.defaultDwellMinutes`), 0 for none.
-    public var dwellMinutes: Int
-    public var newEnd: VoiceTime?
-    public var oldEnd: VoiceTime?
-    /// The day's flags without and with the stop; the new ones are spoken (`VoiceResolver.raised`).
-    public var flagsBefore: [DayPaneFlag]
-    public var flagsAfter: [DayPaneFlag]
-    /// The line said when the stop's role does not refill this trip's vehicle: TC10b fills it with `CostsText.notARefill` (IterCosts, the
-    /// sentence's one home, shown and spoken alike) exactly when the find-stops effect reports `InsertionEffect.isRefillMismatch` (tc9a;
-    /// DESIGN 2.4), else nil. Its words and its rule are not this core's; this one only says it.
-    public var notARefillLine: String?
+    public var effectLines: [String]
+    public var effectRemarks: [String]
 
-    public init(placeName: String, dayIndex: Int, date: LocalDay, after: String?, before: String?, detour: VoiceDetour, dwellMinutes: Int,
-                newEnd: VoiceTime?, oldEnd: VoiceTime?, flagsBefore: [DayPaneFlag], flagsAfter: [DayPaneFlag], notARefillLine: String? = nil) {
+    public init(placeName: String, dayIndex: Int, after: String?, before: String?, effectLines: [String], effectRemarks: [String]) {
         self.placeName = placeName
         self.dayIndex = dayIndex
-        self.date = date
         self.after = after
         self.before = before
-        self.detour = detour
-        self.dwellMinutes = dwellMinutes
-        self.newEnd = newEnd
-        self.oldEnd = oldEnd
-        self.flagsBefore = flagsBefore
-        self.flagsAfter = flagsAfter
-        self.notARefillLine = notARefillLine
+        self.effectLines = effectLines
+        self.effectRemarks = effectRemarks
     }
 }
 
@@ -507,5 +492,21 @@ public struct StaySnippetFacts: Hashable, Sendable {
     public init(_ spoken: TonightFacts, details: UnlockedStayDetails?, deviceUnlocked: Bool?) {
         self.spoken = spoken
         self.details = deviceUnlocked == true ? details : nil
+    }
+}
+
+extension TripCostsModel {
+    /// The price edit a spoken price goes through (F of REVIEW-11). The Your price field of the screen clears the stored price when its
+    /// text is emptied (`yourPriceEdit`, built and unchanged); a voice that heard nothing must not. An empty or blank reading is no price
+    /// read and none refused: no fields to write and no price, so the answer asks again (`VoiceText.whatPricePerGallon`). Any other text
+    /// is `yourPriceEdit`'s own reading.
+    func spokenYourPriceEdit(_ text: String) -> (result: PriceEntryResult, fields: TripCostFields?, energy: EnergyUnit, milli: Int?) {
+        var edit = yourPriceEdit(text)
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            edit.result = .saved
+            edit.fields = nil
+            edit.milli = nil
+        }
+        return edit
     }
 }

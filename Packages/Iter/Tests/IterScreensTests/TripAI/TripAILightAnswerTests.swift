@@ -61,7 +61,7 @@ private let english = Locale(identifier: "en_US")
         let fact = try #require(light.forecast)
         let line = PlaceText.sourceLine(fact, now: light.now, zone: light.zone, locale: english)
         let shown = DataText.sourceAge(of: LightAnswer.ageInstant(fact), now: light.now, in: light.zone, locale: english)
-        #expect(fact.isStale || line.hasSuffix(shown), "\(line)")
+        #expect(!fact.isStale && line.hasSuffix(shown), "\(line)")
     }
 
     /// The day word is the card's, per window kind (REVIEW-TC10A S2): with the window's `day` and `isNight` as the derivation sets them,
@@ -72,7 +72,7 @@ private let english = Locale(identifier: "en_US")
     func theDayWordIsTheCardsDayWord(kind: LightWindowKind) async throws {
         let light = await fixture(.ahead).light, ctx = context(light.now)
         var window = try #require(light.window)
-        for offset in [0, 1, 3] {
+        for offset in [-3, -1, 0, 1, 2, 3, 7] {
             window.kind = kind
             window.day = light.today.adding(days: offset)
             window.isNight = kind == .night   // as `NextLightValues.init` sets it, beside the day line it makes
@@ -85,12 +85,14 @@ private let english = Locale(identifier: "en_US")
             let card = plainText(TimeText.dayAndDate(window.day, today: light.today, isNight: window.isNight, locale: english))
             let said: String
             switch offset {
+            case -1: said = "yesterday"
             case 0: said = kind == .night ? "tonight" : "today"
             case 1: said = "tomorrow"
             default: said = "on " + VoiceText.longDay(window.day, ctx)
             }
-            #expect(sentence.contains(" is \(said) from "), "\(kind) +\(offset): \(sentence)")
-            if offset < 2 {
+            let verb = window.span.end <= light.now ? "was" : "is"
+            #expect(sentence.contains(" \(verb) \(said) from "), "\(kind) \(offset): \(sentence)")
+            if (-1...1).contains(offset) {
                 #expect(card.hasPrefix(said + ","), "the card's word: \(card)")
             } else {
                 #expect(said.dropFirst(3).hasPrefix(card.prefix(3)), "the card's day: \(card)")
@@ -182,19 +184,31 @@ private let english = Locale(identifier: "en_US")
 
     /// Offline: module 3 has no look of its own for it (its foot is the source line with its age), so the answer is the window's sentence
     /// and that foot. Breaks if offline drops the window or the foot.
-    @Test func offline() async {
+    @Test func offline() async throws {
         let (light, sentence) = await fixture(.offline)
-        #expect(light.window != nil && sentence.hasPrefix("Here, ") && sentence.contains(" from "), "\(sentence)")
-        let foot = LightAnswer.footPart(light, context: context(light.now))
-        #expect(foot.map { sentence.hasSuffix(plainText($0) + ".") } ?? true, "\(sentence)")
+        #expect(sentence == "Here, sunrise is today from 7:25 AM until 8:01 AM, in 1 hour 26 minutes. Score 53, Fair, high confidence. "
+                + "From NOAA HRRR and GFS, just now.", "\(sentence)")
+        // The foot is the card's own source line, "NOAA HRRR and GFS · run 5:00 AM · just now", its name and its age.
+        let fact = try #require(light.forecast)
+        let parts = plainText(PlaceText.sourceLine(fact, now: light.now, zone: light.zone, locale: english)).components(separatedBy: " · ")
+        let name = try #require(parts.first), age = try #require(parts.last)
+        #expect(parts.count == 3 && sentence.hasSuffix("From \(name), \(age)."), "the card's line: \(parts)")
     }
 
-    /// No window at all (`window` nil: the day's light timeline holds none, and module 3's card is empty): one plain sentence. Breaks if
-    /// the answer is empty or invents times.
-    @Test func noWindowAtAll() async {
-        var light = await fixture(.ahead).light
-        light.window = nil
-        #expect(LightAnswer.sentence(light, place: nil, context: context(light.now)) == "Here, there is no sunrise or sunset light today.")
+    /// No window at all, built as it really happens: a place far north at 9 PM in October with nothing chosen, where the day's last window
+    /// is over and the week holds no next one. Module 3's card draws nothing there (`NextLightModule.body` draws a window or nothing), so
+    /// the answer makes no claim about the sun or about a day ("today" is not said), only that there is no window to tell of. Breaks if
+    /// the answer says the sun is out for the day, names a window that is over, or is empty.
+    @Test func noWindowAtAll() throws {
+        var polar = ConditionsFixtures.place
+        polar.coordinate = Coordinate(latitude: 85, longitude: -110)
+        let clock = MovingClock(NextWindowConditions.at(21)), model = NextWindowConditions.model(clock: clock, tomorrow: .held, place: polar)
+        #expect(model.selectedWindow == nil && model.week.flatMap(\.cells).first { $0.isNext } == nil, "nothing chosen and no next window in the week")
+        let light = NextWindowConditions.light(model, at: clock.now)
+        #expect(light.window == nil && !light.isLoading && !light.isPastDay, "the card has nothing to draw")
+        let sentence = LightAnswer.sentence(light, place: nil, context: context(clock.now))
+        #expect(sentence == "Here, there is no light window to tell of.", "\(sentence)")
+        #expect(!sentence.contains("today") && !sentence.contains("sunrise"))
     }
 
     /// Still loading: nothing but that, as the card's placeholders show nothing. Breaks if a figure or "No forecast" is said while loading.
@@ -216,9 +230,11 @@ private let english = Locale(identifier: "en_US")
         let conditions = await LightHereConditions.model(.stale), now = LightHereConditions.morning
         let pacific = context(now, zone: TimeZone(identifier: "America/Los_Angeles")!)
         let sentence = plainText(LightAnswer.sentence(conditions: conditions, place: nil, context: pacific))
-        #expect(sentence.contains(". Stale, as of ") || sentence.contains(", stale, as of "), "\(sentence)")
-        let asOf = sentence.components(separatedBy: "as of ").last ?? ""
-        #expect(asOf.contains("Mountain Time") && !sentence.contains("MDT"), "\(sentence)")
+        // The fixture's forecast is stale and its headline is not, so the foot is the source line's stale form (the card's "NOAA HRRR and GFS · Stale,
+        // as of 6:00 AM"): the one form, whole, with the zone named once.
+        #expect(sentence == "Here, sunrise is today from 7:25 AM until 8:01 AM Mountain Time, in 1 hour 26 minutes. Score 53, Fair, high confidence. "
+                + "From NOAA HRRR and GFS, stale, as of 6:00 AM Mountain Time.", "\(sentence)")
+        #expect(!sentence.contains("MDT"))
     }
 
     /// A stale score says its foot as the card words it: the foot is "Stale, as of <time>", the time said as Siri says every time, from the
@@ -367,6 +383,73 @@ private let english = Locale(identifier: "en_US")
             let number = Int(shown.prefix { $0.isNumber }) ?? -1
             let minutes = shown.hasSuffix(" min ago") ? number : shown.hasSuffix(" h ago") ? number * 60 : -1
             #expect(minutes >= 0 && age(at) == "\(CostsWords.spokenDuration(minutes: minutes)) ago", "\(seconds): \(shown)")
+        }
+    }
+
+    // MARK: Copies of the card's figures, cross-checked against the card (REVIEW-11 C3)
+
+    /// The countdown's minutes are the card's: the card's own text for a countdown (`TimeText.countdownNumber`, "13 h 04 min") is read
+    /// back to minutes and said by the cost core's spoken duration; under a minute the card says "now" and the answer has no countdown.
+    /// Breaks if a rounding or a bound of the answer's copy moves from the card's.
+    @Test func theCountdownMinutesAreTheCardsMinutes() {
+        let inputs: [Double] = [59, 60, 89, 90, 7_194, 7_200, 19_829, 47_069, 47_070, 172_740]
+        for seconds in inputs {
+            let card = plainText(TimeText.countdownNumber(seconds, locale: english))
+            if card == "now" {
+                #expect(LightAnswer.countdown(seconds) == nil, "the card says now at \(seconds) s")
+                continue
+            }
+            let parts = card.split(separator: " ").map(String.init)
+            var minutes = 0
+            for (index, part) in parts.enumerated() where index % 2 == 0 {
+                guard let number = Int(part), index + 1 < parts.count else { continue }
+                minutes += number * (parts[index + 1] == "h" ? 60 : 1)
+            }
+            #expect(LightAnswer.countdown(seconds) == CostsWords.spokenDuration(minutes: minutes), "\(seconds) s: the card reads \(card)")
+        }
+    }
+
+    /// The source line's age counts from the instant the answer uses, for every fact the fixtures hold, an observation's included: the
+    /// card's own line ends with the age of `ageInstant` (or, stale, with its "Stale, as of" time), whichever basis the fact has. The
+    /// facts include a forecast basis, an observation basis and a stale fact, so none passes by not being there.
+    @Test func theFootsAgeInstantIsTheCardsForEveryFact() async {
+        var bases = Set<String>(), stale = 0, checked = 0
+        for state in [LightHereConditions.Case.ahead, .stale] {
+            let conditions = await LightHereConditions.model(state), now = LightHereConditions.morning
+            for fact in conditions.freshness {
+                let line = plainText(PlaceText.sourceLine(fact, now: now, zone: ConditionsFixtures.zone, locale: english))
+                let at = LightAnswer.ageInstant(fact)
+                let expected = fact.isStale
+                    ? DataText.staleText(asOf: at, now: now, in: ConditionsFixtures.zone, locale: english)
+                    : DataText.sourceAge(of: at, now: now, in: ConditionsFixtures.zone, locale: english)
+                #expect(line.hasSuffix(plainText(expected)), "\(fact.subject): \(line)")
+                bases.insert("\(fact.ageBasis)")
+                stale += fact.isStale ? 1 : 0
+                checked += 1
+            }
+        }
+        #expect(checked >= 3 && bases.count >= 2 && stale >= 1, "\(checked) facts, bases \(bases), \(stale) stale")
+    }
+
+    /// A stale time names its day as the card does: "Stale, as of 8:24 AM yesterday" (the card's own day word), the time as the card shows
+    /// it; a day further back is said in full where the card draws its abbreviated date. Four inputs against `DataText.staleText`.
+    @Test func aStaleTimeNamesItsDayAsTheCardDoes() async throws {
+        let conditions = await LightHereConditions.model(.stale), now = LightHereConditions.morning, ctx = context(now)
+        var light = LightAnswer.values(conditions: conditions, context: ctx, isSample: false)
+        light.foot = .stale(asOf: "")
+        let zone = ConditionsFixtures.zone
+        let cases: [(Double, String)] = [(3_600, ""), (77_760, " yesterday"), (129_600, "DATE"), (259_200, "DATE")]
+        for (back, word) in cases {
+            let at = now.addingTimeInterval(-back)
+            let card = plainText(DataText.staleText(asOf: at, now: now, in: zone, locale: english))
+            let siri = plainText(LightAnswer.stale(since: at, light, ctx))
+            if word == "DATE" {
+                let day = LocalDay(at, in: zone)
+                #expect(siri.hasSuffix(VoiceText.longDay(day, ctx)) && siri.hasPrefix("Stale, as of "), "\(siri) against the card's \(card)")
+                #expect(card.hasSuffix(plainText(TimeText.dayWord(day, today: light.today, locale: english))), "the card: \(card)")
+            } else {
+                #expect(siri == card && siri.hasSuffix(word), "\(siri) against the card's \(card)")
+            }
         }
     }
 

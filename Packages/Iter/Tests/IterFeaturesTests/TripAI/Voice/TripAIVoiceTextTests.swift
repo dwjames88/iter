@@ -57,18 +57,86 @@ import IterModel
 
     @Test func tomorrowsDrive() {
         #expect(F.plain(VoiceText.dayDrive(F.sundayFacts(montana), context: atOne))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Fuel, 26 dollars 2 cents, 8.4 gallons.")
+    }
+
+    /// C1 and C2 (REVIEW-11): a day's Driving, Distance and Stops are the Day pane's own pairs as VoiceOver reads them. The Driving is the
+    /// model's `DayCostValues.drivingSpoken` and the Distance its `distanceSpoken`, so a day with no driving says "0 minutes" and "0.0 miles"
+    /// as the pane does (no "no driving" and no omitted Distance of this file's own), and the Stops pair keeps its "1 skipped".
+    /// The Montana sample's Sunday has one skipped stop, so its pane reads "Stops, 3, 1 skipped" and so does Siri; every Sunday answer below says it.
+    @Test func aDaysDrivingDistanceAndStopsArePanesOwn() {
+        var costs = F.sundayCosts()
+        costs.drivingMinutes = 0
+        costs.drivingSpoken = CostsWords.spokenDuration(minutes: 0)
+        costs.distance = "0.0 mi"
+        costs.distanceSpoken = CostsWords.spokenDistance(tenths: 0, unit: .miles)
+        let head = "Tomorrow, Sunday, June 13: \(CostsWords.spokenDuration(minutes: 0)) of driving, "
+            + "\(CostsWords.spokenDistance(tenths: 0, unit: .miles)), 3 stops, 1 skipped."
+        #expect(VoiceText.dayDrive(F.sundayFacts(montana, costs: costs), context: atOne).hasPrefix(head))
+        // A figure the pane shows as "–" (no caption) is left out, as the money pairs are.
+        costs.drivingMinutes = nil
+        costs.drivingSpoken = CostsWords.spokenDuration(minutes: nil)
+        costs.distance = CostsText.unknown
+        #expect(VoiceText.dayDrive(F.sundayFacts(montana, costs: costs), context: atOne).hasPrefix("Tomorrow, Sunday, June 13: 3 stops, 1 skipped."))
+        // The Stops pair with what it skipped: "4 stops, 1 skipped"; none shown and two skipped: "0 stops, 2 skipped".
+        var schedule = montana.schedule[1]
+        for (stops, skipped, said) in [(4, 1, "4 stops, 1 skipped"), (0, 2, "0 stops, 2 skipped"), (1, 0, "1 stop"), (3, 0, "3 stops")] {
+            schedule.stops = stops
+            schedule.skipped = skipped
+            let facts = DayDriveFacts(day: .tomorrow, schedule: schedule, costs: F.sundayCosts(), unit: .miles)
+            #expect(VoiceText.dayDrive(facts, context: atOne).contains(", \(said)."), "\(said)")
+            #expect(VoiceText.stops(stops, skipped: skipped) == said)
+        }
+    }
+
+    /// F (REVIEW-11): `dayDrive` says the Day's Distance in the unit the cost model wrote it in (`DayDriveFacts.unit`), and only when that is
+    /// the request's unit (`VoiceContext.unit`), the one every other answer reads: a Distance in the other unit is left out, never
+    /// said as the wrong one.
+    @Test func theDaysDistanceIsSaidOnlyInTheRequestsUnit() {
+        let miles = F.sundayFacts(montana), km = F.sundayFacts(montana, unit: .kilometers)
+        #expect(VoiceText.dayDrive(miles, context: atOne).contains("267.8 miles"))
+        #expect(!VoiceText.dayDrive(km, context: atOne).contains("267.8") && !VoiceText.dayDrive(km, context: atOne).contains("miles"))
+        #expect(VoiceText.dayDrive(km, context: atOne).hasPrefix("Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 3 stops, 1 skipped."))
+        let inKm = F.context(F.saturday1300, unit: .kilometers)
+        #expect(!VoiceText.dayDrive(miles, context: inKm).contains("267.8") && !VoiceText.dayDrive(miles, context: inKm).contains("kilometers"))
+    }
+
+    /// A2 (REVIEW-11): a distance of zero or less is never spoken, as the find-stops core's own line leaves it out
+    /// (`AlongWords.figureLineSpoken`): -8 tenths would read "-0.8 miles" and 0 "0.0 miles". The answers leave the figure out and say the rest.
+    @Test(arguments: [-8, 0]) func aDistanceOfZeroOrLessIsNeverSpoken(_ tenths: Int) {
+        let none = VoiceDistance(tenthsOfMiles: tenths, tenthsOfKilometers: tenths == 0 ? 0 : -13)
+        for context in [atOne, F.context(F.saturday1300, unit: .kilometers)] {
+            var move = F.nextMoveAtOne()
+            move.distance = none
+            var without = move
+            without.distance = nil
+            #expect(VoiceText.nextMove(move, context: context) == VoiceText.nextMove(without, context: context))
+            var tonight = F.tonightAtOne
+            tonight.remaining?.distance = none
+            var tonightWithout = tonight
+            tonightWithout.remaining?.distance = nil
+            #expect(VoiceText.tonight(tonight, context: context) == VoiceText.tonight(tonightWithout, context: context))
+            var totals = F.montanaTotals
+            totals.distance = none
+            var totalsWithout = totals
+            totalsWithout.distance = nil
+            #expect(VoiceText.tripSummary(totals, context: context) == VoiceText.tripSummary(totalsWithout, context: context))
+            for sentence in [VoiceText.nextMove(move, context: context), VoiceText.tonight(tonight, context: context),
+                             VoiceText.tripSummary(totals, context: context)] {
+                #expect(!sentence.contains("-") && !sentence.contains("\u{2212}") && !sentence.contains("0.0"), "\(sentence)")
+            }
+        }
     }
 
     /// Flags in DESIGN 2.5's order however they arrive (the Day pane's one call, `DayPaneFlag.forDay`, with a range warning among them),
     /// the Driving and Distance pairs plain as the pane shows them (its note says the drives are estimated), no Fuel for a dash.
     @Test func tomorrowsDriveEstimatedWithItsFlags() {
         let facts = F.sundayFacts(montana, scheduleFlags: [.arrivesAfterLatest(LocalTime(hour: 22, minute: 0)), .overDrivingLimit(minutes: 480)],
-                                  costs: F.sundayCosts(noPlaceToStay: true, drivesEstimated: true, fuel: F.dash("Fuel")),
-                                  fuelRange: [.noFuelStop(.measured(tenths: 3124), range: 290, unit: .miles, refill: .fuel)])
+                                  costs: F.sundayCosts(noPlaceToStay: true, drivesEstimated: true, fuel: F.dash("Fuel"),
+                                                       fuelRange: [.noFuelStop(.measured(tenths: 3124), range: 290, unit: .miles, refill: .fuel)]))
         #expect(F.plain(VoiceText.dayDrive(facts, context: atOne))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Over 8 hours of driving. No fuel stop for 312.4 miles, range about 290 miles. "
                 + "Arrives after 10:00 PM. No place to stay. Drives estimated.")
     }
@@ -77,18 +145,16 @@ import IterModel
     /// `DayPaneFlag.spoken` (seam-flags 06:56Z, `.fuelRangeNotChecked`), and no "Drives estimated". A day whose own drives are estimated
     /// keeps the one note it had, "Drives estimated, fuel range not checked" (`forDay` folds the two).
     @Test func aMeasuredDayInAnUncheckedStretchSaysAnEarlierDriveIsEstimated() {
-        let facts = F.sundayFacts(montana, fuelRange: [.fuelRangeNotChecked])
+        let facts = F.sundayFacts(montana, costs: F.sundayCosts(fuelRange: [.fuelRangeNotChecked]))
         #expect(F.plain(VoiceText.dayDrive(facts, context: atOne))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Fuel range not checked, an earlier drive is estimated. "
                 + "Fuel, 26 dollars 2 cents, 8.4 gallons.")
         #expect(VoiceText.flagSpoken(.fuelRangeNotChecked, on: F.day(6, 13), atOne) == "Fuel range not checked, an earlier drive is estimated")
-        let estimatedDay = F.sundayFacts(montana, costs: F.sundayCosts(drivesEstimated: true), fuelRange: [.fuelRangeNotChecked])
+        let estimatedDay = F.sundayFacts(montana, costs: F.sundayCosts(drivesEstimated: true, fuelRange: [.fuelRangeNotChecked]))
         #expect(F.plain(VoiceText.dayDrive(estimatedDay, context: atOne))
-                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM, "
+                == "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops, 1 skipped. Leave Lodge at Whitefish Lake at 8:00 AM, "
                 + "arrive Spokane about 12:18 PM Pacific Time. Drives estimated, fuel range not checked. Fuel, 26 dollars 2 cents, 8.4 gallons.")
-        // A note is never "raised" by an addition (it is not a warning).
-        #expect(VoiceResolver.raised(before: [], after: [.fuelRangeNotChecked]).isEmpty)
     }
 
     @Test func noRestNamesItsTwoTimesAndAnotherDatesWeekday() {
@@ -211,72 +277,74 @@ import IterModel
                 == "Leave Logan Pass by 1:45 PM for Lodge at Whitefish Lake: 1 hour 29 minutes, 94.0 kilometers, arrive about 3:14 PM.")
         #expect(VoiceText.tonight(F.tonightAtOne, context: km)
                 == "Tonight: Lodge at Whitefish Lake. 1 night, 189 dollars. It is 94.0 kilometers from Logan Pass, 1 hour 29 minutes of driving.")
-        var addStop = F.addWhitefish
-        addStop.detour = .routed(minutes: 14, distance: VoiceDistance(tenthsOfMiles: 62, tenthsOfKilometers: 100))
-        #expect(VoiceText.addStopConfirmation(addStop, context: km)
-                == "Add Whitefish to Day 2, between Libby and Sandpoint? 14 minutes and 10.0 kilometers more driving.")
+        // The add's confirmation carries the find-stops core's lines, in the unit the caller gave the core: nothing here converts a distance.
+        let core = AddStopFacts(placeName: "Whitefish", dayIndex: 1, after: "Libby", before: "Sandpoint",
+                                effectLines: ["14 minutes more, 10.0 kilometers more"], effectRemarks: [])
+        #expect(VoiceText.addStopConfirmation(core, context: km)
+                == "Add Whitefish to Day 2, between Libby and Sandpoint? 14 minutes more, 10.0 kilometers more.")
         #expect(VoiceText.flagSpoken(.noFuelStop(.measured(tenths: 5029), range: 467, unit: .kilometers, refill: .fuel), on: F.day(6, 13), km)
                 == "No fuel stop for 502.9 kilometers, range about 467 kilometers")
     }
 
     // MARK: Row 5, a stop
 
-    @Test func addStopAsTheBriefWordsIt() {
+    /// A3 (REVIEW-11): the confirmation is the question and then the find-stops core's own spoken lines, verbatim and in the core's order
+    /// (`AlongWords.confirmationLinesSpoken`, then `confirmationNotesSpoken`); nothing is reworded or dropped, and only the full stop that
+    /// closes each line is added (`VoiceText.sentences`).
+    @Test func addStopSaysTheCoresLinesVerbatimAndInOrder() {
         #expect(VoiceText.addStopConfirmation(F.addWhitefish, context: atOne)
-                == "Add Whitefish to Day 2, between Libby and Sandpoint? About 14 minutes more driving.")
-    }
-
-    /// Section 5: the cost before the add, the detour, the dwell, the day's new end and each flag it raises.
-    @Test func addStopWithItsWholeCost() {
-        var facts = F.addWhitefish
-        facts.detour = .routed(minutes: 14, distance: VoiceDistance(tenthsOfMiles: 62, tenthsOfKilometers: 100))
-        facts.dwellMinutes = 45
-        facts.newEnd = VoiceTime(F.arriveSpokane.addingTimeInterval(59 * 60), zone: F.pacific, isAbout: true)
-        facts.oldEnd = VoiceTime(F.arriveSpokane, zone: F.pacific, isAbout: true)
-        facts.flagsAfter = [.overDrivingLimit(minutes: 300)]
-        #expect(F.plain(VoiceText.addStopConfirmation(facts, context: atOne))
-                == "Add Whitefish to Day 2, between Libby and Sandpoint? 14 minutes and 6.2 miles more driving, plus 45 minutes there. "
-                + "Day 2 then ends about 1:17 PM Pacific Time instead of 12:18 PM. New warning: Over 5 hours of driving.")
-        facts.flagsAfter = [.overDrivingLimit(minutes: 300), .doesNotFit]
-        #expect(VoiceText.addStopConfirmation(facts, context: atOne).hasSuffix("New warnings: Does not fit; Over 5 hours of driving."))
-    }
-
-    /// S4: a stop whose role does not refill this trip's vehicle says so, in the find-stops core's own spoken line, exactly when that
-    /// core's effect reports it (passed in; this core neither words nor decides it).
-    @Test func aStopThatDoesNotRefillSaysSo() {
-        var facts = F.addWhitefish
-        facts.placeName = "Libby Charging Station"
-        facts.notARefillLine = "Does not count as a refill for this trip's vehicle"
+                == "Add Whitefish to Day 2, between Libby and Sandpoint? 9 minutes more, 4.4 miles more. Sunday ends 54 minutes later. "
+                + "Sunday's driving: 5 hours 12 minutes, was 5 hours 3 minutes.")
+        // A stop the add makes unreachable leads, then the figures; "Drives estimated" leads the notes, "On the way" follows it.
+        let facts = AddStopFacts(placeName: "Libby", dayIndex: 1, after: "Lodge", before: nil, effectLines: F.doesNotFitLines,
+                                 effectRemarks: F.estimatedNotes)
         #expect(VoiceText.addStopConfirmation(facts, context: atOne)
-                == "Add Libby Charging Station to Day 2, between Libby and Sandpoint? About 14 minutes more driving. "
-                + "Does not count as a refill for this trip's vehicle.")
-        facts.notARefillLine = nil
-        #expect(!VoiceText.addStopConfirmation(facts, context: atOne).contains("refill"))
+                == "Add Libby to Day 2, after Lodge? East Glacier: does not fit, about 23 minutes short. about 9 minutes more. "
+                + "Sunday ends about 52 minutes later. Drives estimated. On the way.")
+        // Each line, in order, whatever the lists hold.
+        let lines = ["first line", "second line", "third line"], notes = ["a note", "another note"]
+        let said = VoiceText.addStopConfirmation(AddStopFacts(placeName: "X", dayIndex: 0, after: nil, before: nil, effectLines: lines,
+                                                              effectRemarks: notes), context: atOne)
+        #expect(said == "Add X to Day 1? first line. second line. third line. a note. another note.")
     }
 
-    /// "On the way", never "0 minutes"; first and last in the day; an end that does not move.
-    @Test func addStopOnTheWay() {
-        var first = F.addWhitefish
-        first.after = nil
-        first.before = "Libby"
-        first.detour = .onTheWay
-        first.dwellMinutes = 15
-        #expect(VoiceText.addStopConfirmation(first, context: atOne) == "Add Whitefish to Day 2, before Libby? On the way, plus 15 minutes there.")
-        var last = F.addWhitefish
-        last.after = "Spokane"
-        last.before = nil
-        last.detour = .estimated(minutes: 0)
-        last.newEnd = VoiceTime(F.arriveSpokane, zone: F.pacific, isAbout: true)
-        last.oldEnd = last.newEnd
-        #expect(F.plain(VoiceText.addStopConfirmation(last, context: atOne))
-                == "Add Whitefish to Day 2, after Spokane? On the way. Day 2 still ends about 12:18 PM Pacific Time.")
+    /// Nothing handed over, nothing said: an empty list adds no sentence (the places a stop goes between are the question's).
+    @Test func anEmptyListAddsNoSentence() {
+        func said(after: String?, before: String?) -> String {
+            VoiceText.addStopConfirmation(AddStopFacts(placeName: "Whitefish", dayIndex: 1, after: after, before: before, effectLines: [],
+                                                       effectRemarks: []), context: atOne)
+        }
+        #expect(said(after: "Libby", before: "Sandpoint") == "Add Whitefish to Day 2, between Libby and Sandpoint?")
+        #expect(said(after: nil, before: "Libby") == "Add Whitefish to Day 2, before Libby?")
+        #expect(said(after: "Spokane", before: nil) == "Add Whitefish to Day 2, after Spokane?")
+        #expect(said(after: nil, before: nil) == "Add Whitefish to Day 2?")
+    }
+
+    /// S4 and rule 5: the not-a-refill sentence is the cost core's own (`CostsText.notARefill`), carried by the core's notes, and said once
+    /// in the whole answer, never again by this file. Pinned by reference to the cost core, not by a copy of its words.
+    @Test func theNotARefillSentenceIsSaidExactlyOnce() {
+        let facts = AddStopFacts(placeName: "Libby Charging Station", dayIndex: 1, after: "Libby", before: "Sandpoint",
+                                 effectLines: F.routedLines, effectRemarks: [CostsText.notARefill])
+        let said = VoiceText.addStopConfirmation(facts, context: atOne)
+        #expect(said.ranges(of: CostsText.notARefill).count == 1, "\(said)")
+        #expect(said.hasSuffix("\(CostsText.notARefill)."), "\(said)")
+        #expect(said.ranges(of: "9 minutes more, 4.4 miles more").count == 1, "the detour is said once too: \(said)")
+        // Without the note the sentence is not there.
+        let plain = VoiceText.addStopConfirmation(F.addWhitefish, context: atOne)
+        #expect(!plain.contains("refill"), "\(plain)")
     }
 
     @Test func theFollowUpLists() {
-        let town = AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1, detour: .estimated(minutes: 14))
-        #expect(VoiceText.placeChoice(town) == VoiceChoice(title: "Whitefish", subtitle: "Montana, on Day 2's route"))
+        let town = AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1, detourMinutes: 14,
+                                    figureLine: "about 14 minutes more")
+        #expect(VoiceText.placeChoice(town) == VoiceChoice(title: "Whitefish", subtitle: "Montana, on Day 2's route, about 14 minutes more"))
         var bare = town
         bare.locality = nil
+        #expect(VoiceText.placeChoice(bare).subtitle == "on Day 2's route, about 14 minutes more")
+        // The figure line is the core's, handed in spoken: on the way, or an exact routed detour, and none at all when none is handed over.
+        bare.figureLine = "On the way"
+        #expect(VoiceText.placeChoice(bare).subtitle == "on Day 2's route, On the way")
+        bare.figureLine = ""
         #expect(VoiceText.placeChoice(bare).subtitle == "on Day 2's route")
         #expect(VoiceText.which("Whitefish") == "Which Whitefish?")
         #expect(VoiceText.tripChoice(F.montanaTrip, context: F.context(F.juneFirstNoon)) == VoiceChoice(title: "Montana Loop", subtitle: "June 12 to 13"))

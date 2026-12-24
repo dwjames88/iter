@@ -31,9 +31,12 @@ public enum VoiceText {
         VoiceChoice(title: trip.name, subtitle: dateRange(trip.startDay, trip.endDay, context: context))
     }
 
-    /// A place in a "Which Whitefish?" list (3.3 row 5): "Whitefish", "Montana, on Day 2's route".
+    /// A place in a "Which Whitefish?" list (3.3 row 5): "Whitefish", "Montana, on Day 2's route, about 14 minutes more". The detour is the
+    /// find-stops core's own spoken figure line, handed in (`AddStopCandidate.figureLine`), and left out when none is.
     public static func placeChoice(_ place: AddStopCandidate) -> VoiceChoice {
-        VoiceChoice(title: place.name, subtitle: [place.locality, "on \(dayName(place.dayIndex))'s route"].compactMap { $0 }.joined(separator: ", "))
+        let route = "on \(dayName(place.dayIndex))'s route"
+        return VoiceChoice(title: place.name, subtitle: [place.locality, route, place.figureLine.isEmpty ? nil : place.figureLine]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 
     // MARK: When nothing answers
@@ -45,6 +48,7 @@ public enum VoiceText {
         case .noTrips: "You have no trips in Iter."
         case .noneComing: "No trip is under way, and none is coming up."
         case .notUnderWay(let next): "No trip is under way. Your next trip, \(next.name), starts \(longDay(next.startDay, context))."
+        case .noTripHoldsDay(let day): "None of your trips under way has a day \(dayWord(day))."
         }
     }
 
@@ -104,21 +108,23 @@ public enum VoiceText {
             "Next is \(facts.to)"
         }
         let duration = facts.driveMinutes.map { CostsWords.spokenDuration(minutes: $0) }
-        let distance = facts.distance.map { spoken($0, context) }
+        let distance = facts.distance.flatMap { spoken($0, context) }
         let figures = ([duration, distance, arrive] as [String?]).compactMap { $0 }
         return sentences([figures.isEmpty ? head : "\(head): \(figures.joined(separator: ", "))", estimated])
     }
 
     /// Row 2: "Tomorrow, Sunday, June 13: 5 hours 3 minutes of driving, 267.8 miles, 3 stops. Leave Lodge at Whitefish Lake at 8:00 AM,
     /// arrive Spokane about 12:18 PM Pacific Time. Fuel, 26 dollars 2 cents, 8.4 gallons." The day's flags follow the route, in DESIGN
-    /// 2.5's order, one sentence each; with drives estimated, "Drives estimated." in its place among them and no qualifier on a figure. Every
-    /// figure is the Day pane's own: the distance its Distance pair's words (shown, so said, estimated or not), the Fuel its Fuel pair's.
+    /// 2.5's order, one sentence each, the range warnings among them; with drives estimated, "Drives estimated." in its place among them and
+    /// no qualifier on a figure. Every figure is the Day pane's own pair as the pane reads it, not worked here (REVIEW-11 C1, C2): the
+    /// Driving (`DayCostValues.drivingSpoken`, "0 minutes" for a day with none), the Distance (`distanceSpoken`, only in the request's unit),
+    /// the Stops pair with its "1 skipped" and the Fuel pair. A pair the pane shows as "–" is left out.
     public static func dayDrive(_ facts: DayDriveFacts, context: VoiceContext) -> String {
-        // The Driving and Distance pairs as the pane shows them, plain; an estimate is said by the pane's own note among the flags.
-        let day = facts.schedule, minutes = facts.costs.drivingMinutes
-        // The pane shows the day's Distance whether its drives are estimated or not, so it is said as shown; a day with no driving has none.
-        let distance = minutes == 0 || facts.costs.distance == CostsText.unknown ? nil : facts.costs.distanceSpoken
-        let figures = ([minutes.map { driving($0) }, distance, stops(day.stops)] as [String?]).compactMap { $0 }
+        let day = facts.schedule, costs = facts.costs
+        let driving = costs.drivingMinutes == nil ? nil : "\(costs.drivingSpoken) of driving"
+        // The model writes its Distance in its own unit; another unit than the request's is never said as if it were the request's.
+        let distance = costs.distance == CostsText.unknown || facts.unit != context.unit ? nil : costs.distanceSpoken
+        let figures = ([driving, distance, stops(day.stops, skipped: day.skipped)] as [String?]).compactMap { $0 }
         let leave = day.routeFrom.flatMap { from in
             day.leave.map { "Leave \(from) at \(clock($0, zone: day.leaveZone ?? context.zone, on: day.date, context))" }
         }
@@ -149,8 +155,8 @@ public enum VoiceText {
             let remaining = facts.remaining.flatMap { drive -> String? in
                 guard drive.minutes > 0 else { return nil }
                 let from = "from \(placeName(drive.from))", minutes = CostsText.drivingTotalSpoken(minutes: drive.minutes)
-                guard let distance = drive.distance else { return "It is \(minutes) \(from)" }
-                return "It is \(spoken(distance, context)) \(from), \(minutes) of driving"
+                guard let distance = drive.distance.flatMap({ spoken($0, context) }) else { return "It is \(minutes) \(from)" }
+                return "It is \(distance) \(from), \(minutes) of driving"
             }
             let estimated = facts.remaining.map { $0.isEstimate && $0.minutes > 0 } == true ? "The drive is estimated" : nil
             return sentences(["Tonight: \(stay.name)", "\(CostsText.nights(stay.nights)), \(price)", remaining, estimated])
@@ -167,7 +173,7 @@ public enum VoiceText {
         let trip = facts.trip, estimated = facts.drivesEstimated
         // The header shows the trip's distance whether its drives are estimated or not, so it is said as shown (B1 of REVIEW-TC10A, its
         // second look): the estimate is carried by the note alone, as the header's readiness line carries it (DESIGN 2.5 header).
-        let distance = facts.distance.map { spoken($0, context) }
+        let distance = facts.distance.flatMap { spoken($0, context) }
         let figures = ([days(trip.dayCount), CostsText.nights(facts.nights), distance, facts.drivingMinutes.map { driving($0) }]
                        as [String?]).compactMap { $0 }
         return sentences(["\(trip.name), \(dateRange(trip.startDay, trip.endDay, context: context)): \(figures.joined(separator: ", "))",
@@ -175,9 +181,11 @@ public enum VoiceText {
                          + facts.money.map(shown))
     }
 
-    /// Row 5's confirmation, before anything is written (section 5): "Add Whitefish to Day 2, between Libby and Sandpoint? About 14
-    /// minutes more driving, plus 45 minutes there. Day 2 then ends about 1:17 PM Pacific Time instead of 12:18 PM. New warning: Over 8
-    /// hours of driving." Each part after the question is said only when known; on the way it is "On the way", never "0 minutes".
+    /// Row 5's confirmation, before anything is written (section 5): the question, then the find-stops core's own spoken lines, verbatim and
+    /// in the core's order (REVIEW-11 A3, rule 2): "Add Whitefish to Day 2, between Libby and Sandpoint? 9 minutes more, 4.4 miles more.
+    /// Sunday ends 54 minutes later. Sunday's driving: 5 hours 12 minutes, was 5 hours 3 minutes." The effect is worded by the core and by
+    /// nothing here: a stop that no longer fits, the detour (the first line), a moved start or end, each day's driving, "Drives estimated"
+    /// first among the notes and the not-a-refill sentence last (`AddStopFacts`). An empty list adds no sentence.
     public static func addStopConfirmation(_ facts: AddStopFacts, context: VoiceContext) -> String {
         let day = dayName(facts.dayIndex)
         let position = switch (facts.after, facts.before) {
@@ -186,23 +194,7 @@ public enum VoiceText {
         case let (after?, nil): ", after \(after)"
         case (nil, nil): ""
         }
-        let driving = switch facts.detour {
-        case _ where facts.detour.minutes == 0: "On the way"
-        case .onTheWay: "On the way"
-        case .estimated(let minutes): "About \(CostsWords.spokenDuration(minutes: minutes)) more driving"
-        case .routed(let minutes, let distance):
-            "\(CostsWords.spokenDuration(minutes: minutes)) and \(spoken(distance, context)) more driving"
-        }
-        let there = facts.dwellMinutes > 0 ? ", plus \(CostsWords.spokenDuration(minutes: facts.dwellMinutes)) there" : ""
-        let end = facts.newEnd.map { new -> String in
-            guard let old = facts.oldEnd else { return "\(day) then ends \(time(new, on: facts.date, context: context))" }
-            if old.instant == new.instant { return "\(day) still ends \(time(new, on: facts.date, context: context))" }
-            let was = clock(old.instant, zone: old.zone, on: facts.date, context, namesZone: old.zone != new.zone)
-            return "\(day) then ends \(time(new, on: facts.date, context: context)) instead of \(was)"
-        }
-        let raised = VoiceResolver.raised(before: facts.flagsBefore, after: facts.flagsAfter).map { flagSpoken($0, on: facts.date, context) }
-        let warning = raised.isEmpty ? nil : "\(raised.count == 1 ? "New warning" : "New warnings"): \(raised.joined(separator: "; "))"
-        return sentences(["Add \(facts.placeName) to \(day)\(position)?", driving + there, facts.notARefillLine, end, warning])
+        return sentences((["Add \(facts.placeName) to \(day)\(position)?"] + facts.effectLines + facts.effectRemarks) as [String?])
     }
 
     /// Row 6's answer to his price, before anything is written. Both figures: "Set Montana Loop's gas price to 3 dollars 19.9 cents per
@@ -375,9 +367,12 @@ public enum VoiceText {
         pair.value == CostsText.unknown && (pair.caption == nil || pair.captionIsAction) ? nil : pair.spoken
     }
 
-    /// A distance in the request's unit: the one place a `VoiceDistance` becomes words.
-    private static func spoken(_ distance: VoiceDistance, _ context: VoiceContext) -> String {
-        CostsWords.spokenDistance(tenths: distance.tenths(in: context.unit), unit: context.unit)
+    /// A distance in the request's unit: the one place a `VoiceDistance` becomes words. A figure of zero or less is never spoken (nil), as the
+    /// find-stops core's own line leaves it out (`AlongWords.figureLineSpoken`): a minus sign is never said, and no "0.0 miles" stands for
+    /// "no distance" (REVIEW-11 A2).
+    private static func spoken(_ distance: VoiceDistance, _ context: VoiceContext) -> String? {
+        let tenths = distance.tenths(in: context.unit)
+        return tenths > 0 ? CostsWords.spokenDistance(tenths: tenths, unit: context.unit) : nil
     }
 
     private static func trimmed(_ name: String?) -> String? {
@@ -388,8 +383,10 @@ public enum VoiceText {
         minutes == 0 ? "no driving" : "\(CostsText.drivingTotalSpoken(minutes: minutes)) of driving"
     }
 
-    private static func stops(_ count: Int) -> String {
-        count == 0 ? "no stops" : "\(count) \(count == 1 ? "stop" : "stops")"
+    /// The day's Stops pair as the pane reads it, "Stops, 3, 1 skipped", in a sentence: "3 stops, 1 skipped"; "1 stop"; "0 stops, 2 skipped". The
+    /// count is the pane's own Stops value and the caption its own (`CostsFormat.dayPane`; cross-checked by `TripAIVoiceCrossChecks`).
+    public static func stops(_ count: Int, skipped: Int) -> String {
+        "\(count) \(count == 1 ? "stop" : "stops")" + (skipped > 0 ? ", \(skipped) skipped" : "")
     }
 
     private static func days(_ count: Int) -> String { "\(count) \(count == 1 ? "day" : "days")" }

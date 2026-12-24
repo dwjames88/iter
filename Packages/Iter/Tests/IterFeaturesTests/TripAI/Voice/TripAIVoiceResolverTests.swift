@@ -191,37 +191,97 @@ import IterPlan
 
     /// Three places answer to "Whitefish": a list, least detour first; never a guess.
     @Test func threeWhitefishGiveAList() {
-        let town = AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1, detour: .estimated(minutes: 14))
-        let lake = AddStopCandidate(id: "b", name: "Whitefish Lake", locality: "Montana", dayIndex: 0, detour: .onTheWay)
-        let bay = AddStopCandidate(id: "c", name: "Whitefish Bay", locality: "Wisconsin", dayIndex: 1, detour: .routed(minutes: 900, distance: VoiceDistance(tenthsOfMiles: 9_000, tenthsOfKilometers: 14_484)))
+        let town = AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1, detourMinutes: 14, figureLine: "about 14 minutes more")
+        let lake = AddStopCandidate(id: "b", name: "Whitefish Lake", locality: "Montana", dayIndex: 0, detourMinutes: 0, figureLine: "On the way")
+        let bay = AddStopCandidate(id: "c", name: "Whitefish Bay", locality: "Wisconsin", dayIndex: 1, detourMinutes: 900,
+                                   figureLine: "15 hours more, 900.0 miles more")
         #expect(VoiceResolver.place([town, bay, lake]) == .ask([lake, town, bay]))
         #expect(VoiceResolver.place([town]) == .one(town))
         #expect(VoiceResolver.place([]) == .none)
     }
 
     @Test func sevenPlacesAreCutToFiveAndOnePlaceFoundTwiceIsOne() {
-        let places = (1...7).map { AddStopCandidate(id: "p\($0)", name: "Stop \(8 - $0)", locality: nil, dayIndex: 0, detour: .estimated(minutes: 10)) }
+        let places = (1...7).map { AddStopCandidate(id: "p\($0)", name: "Stop \(8 - $0)", locality: nil, dayIndex: 0, detourMinutes: 10, figureLine: "about 10 minutes more") }
         #expect(VoiceResolver.place(places) == .ask(Array(places.reversed().prefix(5))))
         #expect(VoiceResolver.place([places[0], places[0]]) == .one(places[0]))
     }
 
-    // MARK: What an addition raises
+    // MARK: D1, a day no trip holds
 
-    @Test func onlyNewKindsAreRaisedInDesignOrder() {
-        let before: [DayPaneFlag] = [.overDrivingLimit(minutes: 480)]
-        let after: [DayPaneFlag] = [.arrivesAfterLatest(LocalTime(hour: 22, minute: 0)), .overDrivingLimit(minutes: 480), .drivesEstimated(fuelRangeNotChecked: true),
-                                    .doesNotFit]
-        #expect(VoiceResolver.raised(before: before, after: after) == [.doesNotFit, .arrivesAfterLatest(LocalTime(hour: 22, minute: 0))])
-        #expect(VoiceResolver.raised(before: after, after: after).isEmpty)
+    /// REVIEW-11 D1: several trips are under way today, none pinned, and none holds the asked day: nothing is asked ("Which trip?" would
+    /// be followed by "no day tomorrow" whichever he chose); the answer says so. A trip that does hold the asked day is still asked about
+    /// when several do; a pin still settles today's.
+    @Test func noTripHoldsTheAskedDayIsSaidNotAskedAbout() {
+        let alpha = F.trip(2, "Alpha", F.day(6, 10), days: 3), bravo = F.trip(3, "Bravo", F.day(6, 12), days: 1)   // both end Saturday
+        #expect(VoiceResolver.tripForDay([alpha, bravo], running: nil, today: F.day(6, 12), day: .tomorrow) == .none(.noTripHoldsDay(.tomorrow)))
+        #expect(VoiceResolver.tripForDay([alpha, bravo], running: nil, today: F.day(6, 12), day: .dayAfter) == .none(.noTripHoldsDay(.dayAfter)))
+        #expect(VoiceText.empty(.noTripHoldsDay(.tomorrow), context: F.context(F.saturday0730)) == "None of your trips under way has a day tomorrow.")
+        // A pin settles it as before (its sentence is the trip's "no day tomorrow"); today's question is the trips' own list.
+        let pinned = TripSummaryFacts(id: alpha.id, name: alpha.name, startDay: alpha.startDay, dayCount: 3, isPinned: true)
+        #expect(VoiceResolver.tripForDay([pinned, bravo], running: nil, today: F.day(6, 12), day: .tomorrow) == .trip(TripPick(trip: pinned, basis: .dated)))
+        #expect(VoiceResolver.tripForDay([alpha, bravo], running: nil, today: F.day(6, 12), day: .today) == .ask([alpha, bravo]))
+        // Two trips that BOTH hold the asked day are asked about, and a trip that holds it alone is the answer.
+        let long = F.trip(4, "Charlie", F.day(6, 12), days: 4), longer = F.trip(5, "Delta", F.day(6, 11), days: 5)
+        #expect(VoiceResolver.tripForDay([alpha, long, longer], running: nil, today: F.day(6, 12), day: .tomorrow) == .ask([longer, long]))
+        #expect(VoiceResolver.tripForDay([alpha, long], running: nil, today: F.day(6, 12), day: .dayAfter) == .trip(TripPick(trip: long, basis: .dated)))
     }
 
-    /// A second range warning on a day that had one is raised: two range warnings are two lines (DESIGN 2.5; REVIEW-TC10A N7).
-    @Test func aSecondRangeWarningIsRaised() {
-        let first = DayPaneFlag.noFuelStop(.measured(tenths: 3124), range: 290, unit: .miles, refill: .fuel)
-        let second = DayPaneFlag.noFuelStop(.measured(tenths: 2961), range: 290, unit: .miles, refill: .fuel)
-        #expect(VoiceResolver.raised(before: [first], after: [first, second]) == [second])
-        #expect(VoiceResolver.raised(before: [first], after: [first]).isEmpty)
-        // A changed figure with no new line raises nothing; a new line whose twin moved is still one warning.
-        #expect(VoiceResolver.raised(before: [first], after: [second]).isEmpty)
+    // MARK: D2, a trip in another zone than the device
+
+    /// REVIEW-11 D2, DESIGN 3.3 kept ("today" is the device's day): a device in New York at 1:00 AM Sunday is where a trip in Pacific time
+    /// has 10:00 PM Saturday. The next stop is read against the device's Sunday, so Sunday's first stop is next and the stop still ahead
+    /// tonight on the trip's own clock (11:30 PM Mountain) is passed over. Pinned, not changed.
+    @Test func aDeviceInAnotherZoneReadsItsOwnToday() {
+        let newYork = TimeZone(identifier: "America/New_York")!
+        let now = Date(timeIntervalSince1970: F.sundayMidnight.advanced(by: -3_600))   // Sat 11:00 PM Mountain, 10:00 PM Pacific, 1:00 AM New York
+        let today = F.context(now.timeIntervalSince1970, zone: newYork).today
+        #expect(today == F.day(6, 13))
+        let place = Place(name: "Logan Pass", coordinate: Coordinate(latitude: 48.69627, longitude: -113.71811), timeZoneIdentifier: "America/Denver",
+                          category: .landscape, origin: .user)
+        let tonight = Stop(id: F.id(21), place: place, dayIndex: 0, session: .goldenMorning, kind: .waypoint)
+        let sunday = Stop(id: F.id(22), place: place, dayIndex: 1, session: .goldenMorning, kind: .waypoint)
+        let trip = Trip(name: "Montana Loop", startDay: F.day(6, 12), dayCount: 2, stops: [tonight, sunday])
+        func timing(_ stop: Stop, at: Date) -> StopSchedule {
+            StopSchedule(stopID: stop.id, window: nil, setUpBy: nil, arriveBy: at, leaveBy: nil, legFromPrevious: nil, walkInKnown: false, issues: [])
+        }
+        let schedule = TripSchedule(stops: [timing(tonight, at: now.addingTimeInterval(1_800)), timing(sunday, at: Date(timeIntervalSince1970: F.sundayMidnight.advanced(by: 32_400)))])
+        #expect(VoiceResolver.nextStop(runningNext: nil, schedule: schedule, trip: trip, today: today, now: now) == .stop(sunday.id))
+        // On the trip's own day (the device in Mountain time), the stop ahead tonight is next.
+        let own = F.context(now.timeIntervalSince1970).today
+        #expect(own == F.day(6, 12))
+        #expect(VoiceResolver.nextStop(runningNext: nil, schedule: schedule, trip: trip, today: own, now: now) == .stop(tonight.id))
+        // The sentence the sample gives from that device: Sunday morning's drive, not tonight's.
+        let libby = NextMoveFacts(tripName: "Montana Loop", from: "Lodge at Whitefish Lake", to: "Libby", leave: VoiceTime(F.leaveLodge, zone: F.mountain),
+                                  leaveWord: .at, driveMinutes: 97, distance: F.toLibby, arrive: VoiceTime(F.arriveLibby, zone: F.mountain, isAbout: true),
+                                  isEstimate: false)
+        #expect(F.plain(VoiceText.nextMove(libby, context: F.context(now.timeIntervalSince1970, zone: newYork)))
+                == "Leave Lodge at Whitefish Lake at 8:00 AM Mountain Time for Libby: 1 hour 37 minutes, 89.6 miles, arrive about 9:37 AM Mountain Time.")
     }
 }
+
+/// C4 (REVIEW-11): the resolver's trip order is the library's, read from the library model itself.
+@MainActor
+@Suite struct TripAIVoiceTripOrderTests {
+    typealias F = TripAIVoiceFixture
+
+    /// `VoiceResolver.upcoming` and `past` against `LibraryModel.trips` (upcoming by start, name and id, then past, newest first), for a
+    /// library of upcoming, running, ended and same-day trips, on the library's own clock and zone.
+    @Test func theResolversOrderIsTheLibrarys() throws {
+        let f = try LibraryFixture()
+        let denver = TimeZone(identifier: "America/Denver")!
+        let today = LocalDay(AppContainer.testNow, in: denver)
+        _ = f.model.createTrip(name: "Old", startDay: today.adding(days: -40), dayCount: 2)
+        _ = f.model.createTrip(name: "Older", startDay: today.adding(days: -90), dayCount: 1)
+        _ = f.model.createTrip(name: "Running", startDay: today.adding(days: -1), dayCount: 4)
+        _ = f.model.createTrip(name: "Soon", startDay: today.adding(days: 3), dayCount: 2)
+        _ = f.model.createTrip(name: "Alpha", startDay: today.adding(days: 3), dayCount: 5)
+        _ = f.model.createTrip(name: "Later", startDay: today.adding(days: 30), dayCount: 2)
+        _ = f.model.createTrip(name: "Ended yesterday", startDay: today.adding(days: -3), dayCount: 3)
+        let facts = f.model.trips.map(TripSummaryFacts.init)
+        #expect(facts.count >= 7)
+        let ours = VoiceResolver.upcoming(facts, today: today) + VoiceResolver.past(facts, today: today)
+        #expect(ours.map(\.id) == f.model.trips.map(\.id), "\(ours.map(\.name)) against \(f.model.trips.map(\.name))")
+        #expect(VoiceResolver.upcoming(facts, today: today).first?.id == f.model.nextTrip?.id)
+    }
+}
+

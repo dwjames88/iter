@@ -32,8 +32,9 @@ public enum LightAnswer {
         let lead = sentenceCase(VoiceText.atPlace(place), context)
         if light.isPastDay { return VoiceText.sentences(["\(lead), \(lowerFirst(light.pastDayTitle, context))"]) }
         if light.isLoading { return VoiceText.sentences(["\(lead), the light forecast is still loading"]) }
-        // No window: the day's light timeline holds none (module 3's card is empty), so there is no sunrise or sunset light to tell of.
-        guard let window = light.window else { return VoiceText.sentences(["\(lead), there is no sunrise or sunset light today"]) }
+        // No window: module 3's card draws nothing here (the day's light timeline holds none, or the week's next window is not known),
+        // so no claim is made about the sun or about a day, only that there is no window to tell of.
+        guard let window = light.window else { return VoiceText.sentences(["\(lead), there is no light window to tell of"]) }
         return VoiceText.sentences([windowPart(window, light, lead: lead, context: context), scorePart(light, context: context),
                                     footPart(light, context: context, staleSince: staleSince)])
     }
@@ -125,9 +126,15 @@ public enum LightAnswer {
         return TimeText.dayWord(window.day, today: today, isNight: window.isNight, locale: context.locale)
     }
 
-    /// "Stale, as of 6:29 AM": the card's words (`StatusWord.stale`) around the time as Siri says it, with its weekday when it is not today.
+    /// "Stale, as of 6:29 AM": the card's words (`StatusWord.stale`) around the time as Siri says it, and the day as the card says it
+    /// (`DataText.staleText`, "Stale, as of 6:29 AM yesterday") when the day is not today: the card's own day word for yesterday and
+    /// tomorrow, a date said in full for any day further off (where the card draws it abbreviated).
     static func stale(since instant: Date, _ light: NextLightValues, _ context: VoiceContext) -> String {
-        plain(StatusWord.stale(asOf: VoiceText.clock(instant, zone: light.zone, on: light.today, context)).text(locale: context.locale))
+        let day = LocalDay(instant, in: light.zone), offset = light.today.days(until: day)
+        let time = VoiceText.clock(instant, zone: light.zone, on: day, context)
+        let word = offset == 0 ? nil
+            : (-1...1).contains(offset) ? TimeText.dayWord(day, today: light.today, locale: context.locale) : VoiceText.longDay(day, context)
+        return plain(StatusWord.stale(asOf: [time, word].compactMap { $0 }.joined(separator: " ")).text(locale: context.locale))
     }
 
     /// "At Mesa Arch", "Here": the voice core's `atPlace`, opening a sentence.

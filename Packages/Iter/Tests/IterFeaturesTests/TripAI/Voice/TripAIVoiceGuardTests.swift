@@ -32,7 +32,7 @@ import IterModel
             VoiceContext.self, TripSummaryFacts.self, RelativeDay.self, TripPick.self, TripPick.Basis.self, VoiceEmpty.self,
             TripResolution.self, DayResolution.self, NextStopResolution.self, NightResolution.self, VoiceTime.self, NextMoveFacts.self,
             NextMoveFacts.LeaveWord.self, DayDriveFacts.self, RemainingDrive.self, TonightFacts.self, TonightFacts.Stay.self,
-            TonightFacts.Night.self, TripTotalsFacts.self, VoiceDetour.self, AddStopCandidate.self, PlaceResolution.self, AddStopFacts.self,
+            TonightFacts.Night.self, TripTotalsFacts.self, AddStopCandidate.self, PlaceResolution.self, AddStopFacts.self,
             GasPriceFacts.self, VoiceOpenRequest.self, VoiceChoice.self, VoiceShortcut.self, VoiceShortcut.Intent.self,
             UnlockedStayDetails.self, StaySnippetFacts.self, VoiceDistance.self,
         ]
@@ -56,12 +56,38 @@ import IterModel
         }
     }
 
+    /// The same by TYPE (REVIEW-11 F): no stored property of a spoken facts type, at any depth, is a URL, a private stay field's value or
+    /// the stay's stored fields, whatever it is called ("bookingURL", "reference", "code"). Read from the type of each child, an optional's too.
+    @Test func noSpokenFactsTypeHoldsAUrlOrAPrivateStayFieldWhateverItsName() {
+        for value in Self.spokenValues {
+            for held in Self.heldTypes(of: value) {
+                #expect(!Self.privateTypeNames.contains { held.contains($0) }, "\(type(of: value)) holds a \(held)")
+            }
+        }
+        // The guard sees what it is for: a URL, an optional URL, a private field case, the unlocked details, a stay's stored fields.
+        struct Leaky { var reference: URL?; var code: PrivateStayField? }
+        #expect(Self.heldTypes(of: Leaky(reference: nil, code: nil)).contains { held in Self.privateTypeNames.contains { held.contains($0) } })
+        #expect(Self.heldTypes(of: Leaky(reference: nil, code: nil)).count == 2)
+        for held in [String(describing: URL.self), String(describing: UnlockedStayDetails.self), String(describing: StopCostFields.self)] {
+            #expect(Self.privateTypeNames.contains { held.contains($0) }, "\(held)")
+        }
+    }
+
+    static let privateTypeNames = ["URL", "PrivateStayField", "UnlockedStayDetails", "StopCostFields"]
+
+    /// The type of every stored property of `value`, nested values of ours included, as written ("Optional<URL>", "String").
+    static func heldTypes(of value: Any, depth: Int = 0) -> [String] {
+        guard depth < 8, !(value is Date || value is TimeZone || value is Locale || value is UUID || value is DayPaneFlag) else { return [] }
+        return Mirror(reflecting: value).children.flatMap { child in
+            [String(describing: type(of: child.value))] + heldTypes(of: child.value, depth: depth + 1)
+        }
+    }
+
     /// A filled value of every type a spoken function or a follow-up list is built from (N22: the candidates and trips of a list too).
     static var spokenValues: [Any] {
         [F.nextMoveAtOne(), F.sundayFacts(CostsPreviewData.montana()), F.tonightAtOne, F.montanaTotals, F.addWhitefish, F.gasAt3199,
          TonightFacts.Stay(name: "Lodge at Whitefish Lake", nights: 1, totalCents: 18_900), F.montanaTrip,
-         AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1,
-                          detour: .routed(minutes: 14, distance: VoiceDistance(tenthsOfMiles: 62, tenthsOfKilometers: 100))),
+         AddStopCandidate(id: "a", name: "Whitefish", locality: "Montana", dayIndex: 1, detourMinutes: 14, figureLine: "14 minutes more, 6.2 miles more"),
          VoiceChoice(title: "Montana Loop", subtitle: "June 12 to 13")]
     }
 
