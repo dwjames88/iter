@@ -20,6 +20,7 @@ struct MainWindow2: View {
     /// This window's undo manager, which the library registers its edits on while this is the key window (section 8, Edit).
     @Environment(\.undoManager) private var undoManager
     @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.openSettings) private var openSettings
 
     struct MapSpace: Equatable {
         var size = CGSize.zero
@@ -43,6 +44,14 @@ struct MainWindow2: View {
             detail(shell, docked: docked, inspectorOpen: inspectorOpen)
         }
         .shell2Sheets(shell)
+        // What opens the Garage on the Mac is the Settings window's Garage tab (REVIEW-12 finding 9): the navigator asks, this window opens it.
+        .onChange(of: shell.navigator.settingsGarageRequest, initial: true) { _, request in
+            guard request > 0 else { return }
+            app.settingsTab.tab = .garage
+            app.openSettingsWindow { openSettings() }
+        }
+        .shell2SearchFocus(shell)   // the sidebar field gives its focus up (Escape, a click outside, a result chosen) and does not hold it at launch
+        .focusedSceneValue(\.shell2, shell)   // Edit ▸ Search and Trip ▸ Trip Settings… act on this window
         .frame(minWidth: Window2Layout.minSize.width, minHeight: Window2Layout.minSize.height)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .environment(\.locale, app.container.options.clockLocale)
@@ -82,7 +91,7 @@ struct MainWindow2: View {
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
         .onChange(of: mapInsets(card: card), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
-        .navigationTitle(name ?? "Find")
+        .navigationTitle(Shell2WindowTitle.text(tripName: name, locale: app.container.options.clockLocale))
         .toolbar { toolbar(shell, subject: name ?? shell.models.find.card?.name, inTrip: trip != nil, inspectorOpen: inspectorOpen) }
         .inspector(isPresented: Binding(get: { inspectorOpen }, set: { shell.navigator.inspectorHidden = !$0 })) {
             if let trip {
