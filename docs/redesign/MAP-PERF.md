@@ -1060,9 +1060,10 @@ shows the map at continental scale. Evidence opened: `Iter-wt-f1/build/j2/trip-s
   shows the Canadian arctic coast, the same view. **No framing ran, or its zoom was lost.** The trip pictures (`key-trip-montana-light.png`, `trip-day2.png`)
   show a regional map and are right.
 - **The Montana trip picture is not a defect, and its trip is not "tiny".** The sheet in it, and in every picture above, is at the **large** detent (its top edge is
-  62 pt from the top of a 874 pt screen); `-IterPanel trip` opens at medium, so the rig passed a large detent. At large the framing area is "the last medium one"
+  at 72 pt of the 874 pt screen, measured from the pixels of all three pictures: the first row from which the sheet is solid; a medium sheet's is near 437);
+  `-IterPanel trip` opens at medium, so the rig passed a large detent. At large the framing area is "the last medium one"
   (`PhoneShell2.swift` `SheetResting.insets`: `currentTop: mediumTop ?? screenHeight / 2`, DESIGN 3.7), that is y 75 to 421 on the phone (measured: framing area
-  (16, 75, 314 x 346)), and the sheet covers it. The strip above a large sheet (y 0 to 62) lies **wholly above the framing area**, so it shows the map north of the
+  (16, 75, 314 x 346)), and the sheet covers it. The strip above a large sheet (y 0 to 72) lies **wholly above the framing area**, so it shows the map north of the
   framed content at every large-sheet picture: Calgary above Montana is where a regional fit leaves it (about 1.6 km a point there, the trip 430 km across). No
   trip is ever visible in such a strip. That is the design, not a bug; whether it is what the owner wants to see is a question for the lead.
 
@@ -1086,7 +1087,33 @@ shows the map at continental scale. Evidence opened: `Iter-wt-f1/build/j2/trip-s
      map 2,600 km across (over `farSpanMeters`, 200 km) and replaces the fit with `CameraFit(pictures: [stop], minimumSpanMeters: 20_000)`. Measured: the map ends **34 km
      across around the third stop, for a trip 272 km across**, with `last: rowChosen` and one command run (the trip's fit never ran).
 - **The fix is in the session (my files):** `reveal` returns without a command when a fit that holds the pin is held or on its way (`framingIsComing`), as rule 5 does.
-  The fit shows the pin; the selection is drawn selected either way.
+  The fit shows the pin; the selection is drawn selected either way. `framingIsComing(showing:)` lost its `private` so that `reveal` (the extension in
+  `MapSession+Camera.swift`) can call it.
+
+### Hand-in A: red and green (package only; simulator, hosted and shots not run, the lead's order)
+
+Tests: `MapSessionStopCardTests` (5, in `Tests/IterFeaturesTests/Map/`) and `CameraStopCardHostTests` (2, in `Tests/IterMapTests/`; one assertion, one printed
+diagnostic of an animated fit followed by a centre, which on the Mac in an unshown window reaches the fit's zoom in both cases: 224 km across, so MapKit's
+replacement of an animated camera change by the next one is **not shown** here and rests on the simulator shot). `CameraFramingHostTests.Host` gained
+`declaresInsets` (default true, no behaviour change) for a map that has no insets yet.
+
+| | db3c3a5f + the new tests (`build/logs/red1.log`) | with the fix (a8e295e7) |
+|---|---|---|
+| host: a stop chosen in the turn its trip opened, sheet large, phone map | spans **34 km** across for a trip 272 km across, last command `rowChosen`, 1 command run | spans **343 km** (the trip's fit), last `tripOpened`, 1 command run (`green1-new.log`) |
+| session, map ready, camera not yet moved | the command is `rowChosen`, released `[rowChosen]` (the trip's fit is gone) | `tripOpened` fit, released `[tripOpened]` |
+| session, map not ready | released `[tripOpened, rowChosen]` (a fit then a centre), the newest is the centre; after an area change the command is `panelChanged setCenter(45.9, -96.1)`, a pan worked out on the default camera | released `[tripOpened]`; an area change applies the fit again |
+| the three guards (a row first and the trip after; a row chosen after the fit settled is still panned to; a pin the held fit does not hold keeps its own reveal) | pass | pass |
+
+Red: 5 issues in the 2 session tests that fail, 1 in the host test (`red1.log`: "Test run with 5 tests in 1 suite failed ... with 5 issues", "Test run with 2 tests in 1 suite failed ... with 1 issue").
+Green, 07:51Z (`green1-new.log`): "Test run with 2 tests in 1 suite passed", "Test run with 5 tests in 1 suite passed".
+
+Whole bundles on a8e295e7 (`rebuild` is still db3c3a5f, so nothing to merge):
+- IterMapTests, 07:55Z, `green2-map.log`: **"Test run with 244 tests in 29 suites passed after 79.559 seconds"** (242 + 2). A first whole run at 07:50Z (head 194e881c + the fix uncommitted, load
+  15 / 35 / 25 at its start) had **one issue**: `CameraFramingHostTests.swift:174`, `aResizeIsNotTheUsersMoveAndTheTripIsFramedAgainInTheNewSize`, case "Mac, wider": after the
+  resize the framing had been applied again (`commands 1 -> 2`) but the pictures were 400 x 454 in a room of 720 x 736 (slack 320 x 281, the next bucket would have fit).
+  That test (part 1) has no selection (`_selection: nil`), so `reveal` is not on its path; the second whole run, quieter, passed it. Not chased: a load flake of my
+  own part 1 test, to look at in part 2 if it comes again (the wait is a count of turns, and the machine's turns were slow).
+- IterFeaturesTests, 08:12Z, `green2-features.log`: **"Test run with 1192 tests in 117 suites passed after 29.531 seconds with 3 known issues"** (db3c3a5f's 1187 in 116, plus the 5).
 
 ## Not verified: needs a logged-in Mac
 
