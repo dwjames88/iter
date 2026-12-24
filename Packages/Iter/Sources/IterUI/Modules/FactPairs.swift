@@ -99,12 +99,22 @@ public struct FactPairs: View {
     /// The pairs are a grid of columns; from `accessibility1`, and wherever a column cannot hold an action caption's longest word (measured: the grid where it
     /// fits, the stacked rows where it does not), they are rows, the label leading and the value trailing.
     public var body: some View {
+        // Pairs with no action caption are drawn exactly as they always were; only a bar whose caption is a button (the Costs bar's Choose Vehicle) is measured.
+        if facts.contains(where: isButton) { measured } else { plain }
+    }
+
+    private var plain: some View {
+        Group {
+            if typeSize >= .accessibility1 { stacked } else { grid }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var measured: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The width the pairs are given, whichever form is drawn: a line 0 high that takes what it is offered, so the decision below never reads the form it chose.
-            if facts.contains(where: isButton) {
-                Color.clear.frame(height: 0).frame(maxWidth: .infinity)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
-            }
+            Color.clear.frame(height: 0).frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
             Group {
                 if typeSize >= .accessibility1 || columnsCannotHoldAWord { stacked } else { grid }
             }
