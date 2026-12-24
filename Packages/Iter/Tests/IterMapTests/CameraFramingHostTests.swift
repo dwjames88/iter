@@ -12,10 +12,20 @@ import UIKit
 import AppKit
 #endif
 
-/// The unanimated camera the host tests run in: `PlatformAccessibility.reduceMotionOverride`, a process-wide switch.
+/// The unanimated camera the host tests run in: `PlatformAccessibility.reduceMotionOverride`, a process-wide switch. Every host and every
+/// test that wants it claims it, and it is cleared when the last claim goes: a test that suspends while its host is open (the resize tests
+/// `await`) shares the process with other suites' hosts, which are made and closed in the gaps, and a switch cleared by the first of them to
+/// close left the rest of the test animated (the candidate's whole-bundle failures, `HostMotionPinTests`).
 @MainActor enum MotionPin {
-    static func hold() { PlatformAccessibility.reduceMotionOverride = true }
-    static func release() { PlatformAccessibility.reduceMotionOverride = nil }
+    private static var claims = 0
+    static func hold() {
+        claims += 1
+        PlatformAccessibility.reduceMotionOverride = true
+    }
+    static func release() {
+        claims = max(0, claims - 1)
+        if claims == 0 { PlatformAccessibility.reduceMotionOverride = nil }
+    }
 }
 
 /// The camera on a real `MKMapView` in a window (never shown): where a fit lands, and what moves the camera afterwards.
@@ -45,7 +55,7 @@ import AppKit
         /// map: the map has a size and a camera, and no command can run yet.
         init(size: CGSize, insets: MapInsets, systemSafeArea: MapEdgeInsets = .zero, declaresInsets: Bool = true) {
             self.size = size
-            PlatformAccessibility.reduceMotionOverride = true
+            MotionPin.hold()
             controller = MapController(session: session, showsUserLocation: false)
             for e in IterMapStandard.extensions() { controller.install(e) }
             #if canImport(UIKit)
@@ -68,9 +78,13 @@ import AppKit
             spin(0.2)
         }
 
+        private var isClosed = false
+
         func close() {
+            guard !isClosed else { return }
+            isClosed = true
             controller.tearDown()
-            PlatformAccessibility.reduceMotionOverride = nil
+            MotionPin.release()
         }
 
         func spin(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
@@ -545,8 +559,8 @@ import AppKit
     // MARK: F6
 
     @Test func aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt() {
-        PlatformAccessibility.reduceMotionOverride = true
-        defer { PlatformAccessibility.reduceMotionOverride = nil }
+        MotionPin.hold()
+        defer { MotionPin.release() }
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
         defer { c.tearDown() }
@@ -564,8 +578,8 @@ import AppKit
     }
 
     @Test func aSecondCommandSentMeanwhileReplacesTheFirstAndRunsOnce() {
-        PlatformAccessibility.reduceMotionOverride = true
-        defer { PlatformAccessibility.reduceMotionOverride = nil }
+        MotionPin.hold()
+        defer { MotionPin.release() }
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
         defer { c.tearDown() }
