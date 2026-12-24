@@ -57,10 +57,14 @@ public struct TripSettingsForm: View {
         self.showsRoute = showsRoute
     }
 
-    /// The Mac sheet's height, fixed: the form scrolls inside it. A sheet that sets a minimum and no maximum takes the height of whatever it
-    /// is shown over, and in a window shorter than that it rides up and clips above the window's edge. 560 fits the smallest window the app
-    /// allows (761 by 600) with room above and below.
-    static let macHeight: CGFloat = 560
+    /// The Mac sheet's room for the form, a range and not one height. The sheet is this frame plus the system's own bottom bar for Cancel and Done
+    /// (65 pt, measured), so `macHeight` 495 is a 560-tall sheet. A range lets the system shrink it to the window it is over (the window's height
+    /// less 40 pt, so 560 in the smallest window, 761 by 600) and the form scrolls inside. Neither a fixed height (a 625-tall sheet that overhung
+    /// the smallest window by 25 pt and cut Cancel and Done off) nor a minimum alone (the sheet took the whole height of whatever it was over, 728 pt
+    /// in the default window, and no less than 585) fits; `CostsTripSettingsTrapTests` pins the numbers and `tcsm/measure.py` measures the sheet
+    /// against its window in a real one.
+    static let macMinHeight: CGFloat = 360
+    static let macHeight: CGFloat = 495
 
     public var body: some View {
         NavigationStack(path: $path) {
@@ -79,7 +83,8 @@ public struct TripSettingsForm: View {
         }
         .interactiveDismissDisabled(TripSettingsPage.holdsAgainstDismissal(hasChanges: model.hasChanges, typing: typing))
         #if os(macOS)
-        .frame(width: IterSize.listMax, height: Self.macHeight)
+        .frame(width: IterSize.listMax)
+        .frame(minHeight: Self.macMinHeight, maxHeight: Self.macHeight)
         #endif
         .tint(nil)
     }
