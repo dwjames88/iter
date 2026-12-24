@@ -18,14 +18,19 @@ private final class StubRoads: RoutingProvider, @unchecked Sendable {
     let descriptor = SampleRouting().descriptor
     private let lock = NSLock()
     private var asked: [Coordinate] = []
+    private var departures: [Date?] = []
     var failure: (any Error)?
     var points = 40
+    /// MapKit refuses a departure it cannot price (a date months away from the real clock); a show runs on the sample's clock.
+    var rejectsADeparture = false
 
     var callCount: Int { lock.withLock { asked.count } }
+    var departingAsked: [Date?] { lock.withLock { departures } }
 
     func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
-        lock.withLock { asked.append(from) }
+        lock.withLock { asked.append(from); departures.append(departing) }
         if let failure { throw failure }
+        if rejectsADeparture, departing != nil { throw SourceError.http(status: 400, excerpt: "no directions for that departure") }
         return Route(path: Self.bentRoad(from: from, to: to, points: points), seconds: 1, meters: 2, departing: departing,
                      isTrafficAware: true, isEstimate: false)
     }
@@ -61,6 +66,20 @@ private final class StubRoads: RoutingProvider, @unchecked Sendable {
             #expect(!route.isEstimate)
         }
         #expect(roads.callCount == 5)
+    }
+
+    /// The show runs on the sample's clock (`-IterNow`, a June day), which the real clock is months away from, and the Build model asks for a drive
+    /// with its departure time. MapKit would refuse that; the first run of the switch on the simulator drew no road for it. Geometry does not
+    /// depend on the departure, so the live provider is asked with none, and the answer keeps the departure the caller asked with.
+    @Test func theLiveProviderIsAskedWithNoDepartureWhateverTheShowsClockSays() async throws {
+        let roads = StubRoads()
+        roads.rejectsADeparture = true
+        let june = Date(timeIntervalSince1970: 1_812_807_000)
+        let drive = Self.fixtureDrives[0]
+        let route = try await SampleRoadGeometry(roads: roads).route(from: drive.from, to: drive.to, departing: june)
+        #expect(route.path == StubRoads.bentRoad(from: drive.from, to: drive.to, points: 40), "the road came back although the caller's departure is one MapKit would refuse")
+        #expect(route.departing == june && route.meters == MontanaSample.fixtureLegs[0].meters)
+        #expect(roads.departingAsked == [nil], "asked once, with no departure: \(roads.departingAsked)")
     }
 
     @Test func anyOtherPairIsTheSampleEstimateAndTheLiveProviderIsNotAsked() async throws {
