@@ -46,8 +46,8 @@ public struct GasLineValue: Hashable, Sendable {
 
 /// An InlineValueField's content (DESIGN 4.6): Your price, Price here, the electricity price.
 public struct PriceFieldValue: Hashable, Sendable {
-    /// "Your price"; for a Fuel stop's Price here, the grade, "Regular" (`CostsText.gradeName`): DESIGN's "Regular, per gallon" is this
-    /// label with `unit` after the field.
+    /// "Your price"; for a Fuel stop's Price here, the grade, "Regular" (`CostsText.gradeName`), or "Price here" on a trip with no
+    /// vehicle yet: DESIGN's "Regular, per gallon" is this label with `unit` after the field.
     public var label: String
     /// "$3.098"; nil when nothing is typed.
     public var text: String?
@@ -66,9 +66,12 @@ public struct PriceFieldValue: Hashable, Sendable {
     /// 9.8 cents per gallon" or, empty, "none entered, per gallon"; the system adds "text field".
     public var spokenLabel: String
     public var spokenValue: String
+    /// Shown under the field while it has focus, before he types: what a price typed here would change, "Replaces the regional average
+    /// on 4 legs" (`CostsWords.replacesRegionalAverage`). nil for every other field, and when no leg is on an average.
+    public var focusCaption: String?
 
     public init(label: String, text: String?, prompt: String, unit: String, caption: String?, showsUseAverages: Bool, suggestion: String?,
-                gradeNote: String?, spokenLabel: String, spokenValue: String) {
+                gradeNote: String?, spokenLabel: String, spokenValue: String, focusCaption: String? = nil) {
         self.label = label
         self.text = text
         self.prompt = prompt
@@ -79,6 +82,7 @@ public struct PriceFieldValue: Hashable, Sendable {
         self.gradeNote = gradeNote
         self.spokenLabel = spokenLabel
         self.spokenValue = spokenValue
+        self.focusCaption = focusCaption
     }
 }
 
@@ -87,6 +91,12 @@ public enum PriceEntryResult: Hashable, Sendable {
     case saved
     /// Nothing was written; the field shows this under it ("Enter a price from $0.500 to $20.000") and keeps the old value.
     case invalid(String)
+
+    /// The refusal the field shows under it; nil when saved. The one reading of a result every price, figure and money field shares.
+    public var message: String? {
+        if case .invalid(let message) = self { return message }
+        return nil
+    }
 }
 
 /// The Costs bar (DESIGN 2.5): three pairs, the Gas price line and Your price. The trip has none when it has no stops. With no vehicle,
@@ -97,9 +107,11 @@ public struct CostsBarValues: Hashable, Sendable {
     public var total: CostPairValue
     /// nil with no vehicle, for an electric vehicle, and when no leg has a source to name.
     public var gasLine: GasLineValue?
-    public var yourPrice: PriceFieldValue
+    /// nil with no vehicle: the bar shows Choose Vehicle and no price field (DESIGN 2.5, frame 10). Summary and Trip Settings still take
+    /// a price then.
+    public var yourPrice: PriceFieldValue?
 
-    public init(fuel: CostPairValue, lodging: CostPairValue, total: CostPairValue, gasLine: GasLineValue?, yourPrice: PriceFieldValue) {
+    public init(fuel: CostPairValue, lodging: CostPairValue, total: CostPairValue, gasLine: GasLineValue?, yourPrice: PriceFieldValue?) {
         self.fuel = fuel
         self.lodging = lodging
         self.total = total
@@ -124,6 +136,8 @@ public struct DayCostValues: Hashable, Sendable, Identifiable {
     public var dayIndex: Int
     /// "267.8 mi".
     public var distance: String
+    /// The Distance pair's value as VoiceOver reads it: "267.8 miles", "431.0 kilometers" (`CostsWords.spokenDistance`).
+    public var distanceSpoken: String
     public var fuel: CostPairValue
     public var lodging: CostPairValue
     public var dayTotal: CostPairValue
@@ -133,15 +147,21 @@ public struct DayCostValues: Hashable, Sendable, Identifiable {
     public var noPlaceToStay: Bool
     /// The "Drives estimated" line under the flags.
     public var drivesEstimated: Bool
-    /// The Driving pair's minutes, formatted by the view; nil while a drive is loading ("–").
+    /// The Driving pair's minutes; nil while a drive is loading ("–"). Show `driving`, not these minutes formatted by the view.
     public var drivingMinutes: Int?
+    /// The Driving pair's value, a sum of driving time: "5 h 14 min", "52 h 10 min", never days (`CostsText.drivingTotal`, R13-1); "–".
+    public var driving: String
+    /// "5 hours 14 minutes"; "no data" for "–".
+    public var drivingSpoken: String
 
     public var id: Int { dayIndex }
 
-    public init(dayIndex: Int, distance: String, fuel: CostPairValue, lodging: CostPairValue, dayTotal: CostPairValue, gasLine: GasLineValue?,
-                noPlaceToStay: Bool, drivesEstimated: Bool, drivingMinutes: Int?) {
+    public init(dayIndex: Int, distance: String, distanceSpoken: String, fuel: CostPairValue, lodging: CostPairValue, dayTotal: CostPairValue,
+                gasLine: GasLineValue?, noPlaceToStay: Bool, drivesEstimated: Bool, drivingMinutes: Int?, driving: String,
+                drivingSpoken: String) {
         self.dayIndex = dayIndex
         self.distance = distance
+        self.distanceSpoken = distanceSpoken
         self.fuel = fuel
         self.lodging = lodging
         self.dayTotal = dayTotal
@@ -149,6 +169,8 @@ public struct DayCostValues: Hashable, Sendable, Identifiable {
         self.noPlaceToStay = noPlaceToStay
         self.drivesEstimated = drivesEstimated
         self.drivingMinutes = drivingMinutes
+        self.driving = driving
+        self.drivingSpoken = drivingSpoken
     }
 }
 
@@ -158,18 +180,24 @@ public struct DriveFuelValue: Hashable, Sendable, Identifiable {
     public var toStopID: UUID
     /// "5.5 gal · $17.04 at $3.098", or "5.5 gal · no price"; nil with no vehicle or while the drive loads.
     public var fuelLine: String?
-    /// "Libby, entered Jun 11", only when the sources differ inside the row's day.
+    /// "Libby, entered Jun 11", only when the sources differ inside the row's day, and "Finding the regional price…" while the leg's
+    /// average is found: the source on one line, and the sentence VoiceOver reads.
     public var sourceLine: String?
+    /// The same source in its two lines, for a column narrower than `sourceLine` (DESIGN 4.4: "wrapped after its comma"): ["Libby,",
+    /// "entered Jun 11"], ["Moab, Utah,", "entered Jun 11"]; one line while it is found; [] with no source line. Stack them; never split
+    /// `sourceLine` (`CostsText.sourceParts`).
+    public var sourceLines: [String]
     public var showsAddPrice: Bool
     /// The row's spoken fuel part (`CostsWords.driveFuelSpoken`); nil when the row has no fuel line.
     public var spoken: String?
 
     public var id: UUID { toStopID }
 
-    public init(toStopID: UUID, fuelLine: String?, sourceLine: String?, showsAddPrice: Bool, spoken: String?) {
+    public init(toStopID: UUID, fuelLine: String?, sourceLine: String?, sourceLines: [String], showsAddPrice: Bool, spoken: String?) {
         self.toStopID = toStopID
         self.fuelLine = fuelLine
         self.sourceLine = sourceLine
+        self.sourceLines = sourceLines
         self.showsAddPrice = showsAddPrice
         self.spoken = spoken
     }
@@ -184,6 +212,9 @@ public struct EconomyOption: Hashable, Sendable, Identifiable {
     public var isSelected: Bool
 
     public var id: FuelBasis { basis }
+
+    /// The segment's title, the choice with its figure: "Combined 32", "Highway 39", "Custom" (DESIGN 2.12, 2.13).
+    public var segmentTitle: String { [title, value].compactMap { $0 }.joined(separator: " ") }
 
     public init(basis: FuelBasis, title: String, value: String?, isSelected: Bool) {
         self.basis = basis
@@ -227,19 +258,25 @@ public struct SourceRowValue: Hashable, Sendable {
     /// "week of Jun 7 · legs 1–5".
     public var detail: String
     public var gradeNote: String?
+    /// The row read whole, in words: "EIA Rocky Mountain average, week of Jun 7, 3 dollars 9.8 cents per gallon, legs 1 to 5".
+    public var spoken: String
 
-    public init(title: String, detail: String, gradeNote: String?) {
+    public init(title: String, detail: String, gradeNote: String?, spoken: String) {
         self.title = title
         self.detail = detail
         self.gradeNote = gradeNote
+        self.spoken = spoken
     }
 }
 
 /// A totals row of a StatTable (DESIGN 4.6): Summary's Days totals, or By Leg's.
 public struct StatRowValue: Hashable, Sendable {
     public var distance: String
-    /// Driving (Days) or Drive (By Leg) in minutes, formatted by the view; nil: "–".
+    /// Driving (Days) or Drive (By Leg) in minutes; nil: "–". Show `driving`.
     public var drivingMinutes: Int?
+    /// The totals row's Driving or Drive cell, a sum of driving time: "10 h 17 min", "52 h 10 min", never days (`CostsText.drivingTotal`,
+    /// R13-1); "–". `spoken` says it in words.
+    public var driving: String
     public var fuel: String
     /// By Leg's gallons ("15.7 gal"); nil for the Days row.
     public var fuelCaption: String?
@@ -247,17 +284,21 @@ public struct StatRowValue: Hashable, Sendable {
     public var lodging: String?
     /// nil where the table has no Total column (By Leg).
     public var total: String?
+    /// Under the Days table's Total with no vehicle chosen, "lodging only", as the Costs bar's Total; nil otherwise, and on By Leg.
+    public var totalCaption: String?
     /// The row read whole (`CostsWords.rowSpoken` with header `CostsWords.total`).
     public var spoken: String
 
-    public init(distance: String, drivingMinutes: Int?, fuel: String, fuelCaption: String?, lodging: String?, total: String?,
-                spoken: String) {
+    public init(distance: String, drivingMinutes: Int?, driving: String, fuel: String, fuelCaption: String?, lodging: String?, total: String?,
+                totalCaption: String?, spoken: String) {
         self.distance = distance
         self.drivingMinutes = drivingMinutes
+        self.driving = driving
         self.fuel = fuel
         self.fuelCaption = fuelCaption
         self.lodging = lodging
         self.total = total
+        self.totalCaption = totalCaption
         self.spoken = spoken
     }
 }
@@ -292,18 +333,27 @@ public struct LodgingRowValue: Hashable, Sendable, Identifiable {
     public var stopID: UUID
     /// "Lodge at Whitefish Lake · 1 night · $189.00", or "… · 1 night · no price".
     public var title: String
+    /// The same row in two columns (DESIGN frame 17): the stay's text, "Lodge at Whitefish Lake · 1 night", and its amount, "$189.00",
+    /// which sits in the right-hand column over the Lodging total; "–" for an unpriced stay (`spoken` says "no price").
+    public var line: String
+    public var amount: String
     /// "2 of 3 nights in this trip", in secondary text.
     public var note: String?
     /// The stay has no price: an Add Price button, as an unpriced leg has.
     public var showsAddPrice: Bool
+    /// The row read whole, in words: "Lodge at Whitefish Lake, 2 nights, 378 dollars, 2 of 3 nights in this trip"; "…, 1 night, no price".
+    public var spoken: String
 
     public var id: UUID { stopID }
 
-    public init(stopID: UUID, title: String, note: String?, showsAddPrice: Bool) {
+    public init(stopID: UUID, title: String, line: String, amount: String, note: String?, showsAddPrice: Bool, spoken: String) {
         self.stopID = stopID
         self.title = title
+        self.line = line
+        self.amount = amount
         self.note = note
         self.showsAddPrice = showsAddPrice
+        self.spoken = spoken
     }
 }
 
@@ -311,10 +361,20 @@ public struct LodgingRowValue: Hashable, Sendable, Identifiable {
 public struct SummaryCostValues: Hashable, Sendable {
     /// "2023 Toyota Camry LE/SE · 32 mpg combined", "… · 27.5 mpg custom"; "Choose Vehicle" with no vehicle. The row pushes the Garage.
     public var vehicleRow: String
+    /// The same row as two lines, the name over the economy and its basis (DESIGN frame 16, R12-9), so a narrow row never wraps inside
+    /// either: ["2023 Toyota Camry LE/SE", "32 mpg combined"], ["Test EV", "25.0 kWh/100 mi"], ["…", "Custom"] before a figure. [] with
+    /// no vehicle: the Choose Vehicle form has no row lines.
+    public var vehicleRowLines: [String]
+    /// The row in words, units spelled (DESIGN 9): "2023 Toyota Camry LE/SE, 32 miles per gallon combined", "Test EV, 25.0 kilowatt hours
+    /// per 100 miles"; "Choose Vehicle" with no vehicle, the button's own words.
+    public var vehicleRowSpoken: String
     public var showsChooseVehicle: Bool
+    /// `EconomyOption.options`, as Trip Settings'; [] hides the row (an electric vehicle, or none).
     public var economy: [EconomyOption]
-    /// The Custom field's text, 1.0 to 200.0.
-    public var customText: String?
+    /// The Custom field beside the choices (`PriceFieldValue.customEconomy`, as Trip Settings'): "27.5" "mpg", nil text before a figure.
+    /// nil when there are no choices (`economy` is [], an electric vehicle or none): a field that cannot be drawn is not handed over
+    /// to the view.
+    public var customEconomy: PriceFieldValue?
     /// "Costed on gas only." for a plug-in hybrid.
     public var phevNote: String?
     public var yourPrice: PriceFieldValue
@@ -328,16 +388,21 @@ public struct SummaryCostValues: Hashable, Sendable {
     public var lodging: [LodgingRowValue]
     /// Equal to the Costs bar's Lodging.
     public var lodgingTotal: String
+    /// The Lodging total read whole: "Total, 189 dollars"; "Total, no data" for a dash.
+    public var lodgingTotalSpoken: String
     /// The formula, the EIA credit, the EPA credit, each its own line.
     public var foot: [String]
 
-    public init(vehicleRow: String, showsChooseVehicle: Bool, economy: [EconomyOption], customText: String?, phevNote: String?,
+    public init(vehicleRow: String, vehicleRowLines: [String], vehicleRowSpoken: String, showsChooseVehicle: Bool, economy: [EconomyOption], customEconomy: PriceFieldValue?, phevNote: String?,
                 yourPrice: PriceFieldValue, sources: [SourceRowValue], regionalOff: String?, days: [DayCostValues], totals: StatRowValue,
-                legs: [LegRowValue], legTotals: StatRowValue, lodging: [LodgingRowValue], lodgingTotal: String, foot: [String]) {
+                legs: [LegRowValue], legTotals: StatRowValue, lodging: [LodgingRowValue], lodgingTotal: String,
+                lodgingTotalSpoken: String, foot: [String]) {
         self.vehicleRow = vehicleRow
+        self.vehicleRowLines = vehicleRowLines
+        self.vehicleRowSpoken = vehicleRowSpoken
         self.showsChooseVehicle = showsChooseVehicle
         self.economy = economy
-        self.customText = customText
+        self.customEconomy = customEconomy
         self.phevNote = phevNote
         self.yourPrice = yourPrice
         self.sources = sources
@@ -348,6 +413,7 @@ public struct SummaryCostValues: Hashable, Sendable {
         self.legTotals = legTotals
         self.lodging = lodging
         self.lodgingTotal = lodgingTotal
+        self.lodgingTotalSpoken = lodgingTotalSpoken
         self.foot = foot
     }
 }
@@ -402,16 +468,20 @@ public struct TonightValue: Hashable, Sendable {
     /// "Lodge at Whitefish Lake · WF-2231 · $189.00", "… · WF-2231 · 3 nights · $567.00" (DESIGN 7.1); nil with no stay.
     public var booking: String?
     public var noPlaceToStay: Bool
-    /// The plan's arrival there, which G supplies; the view formats it in `arrivalZone`.
+    /// The plan's arrival there, which Go supplies; the view formats it in `arrivalZone`.
     public var arrival: Date?
     public var arrivalZone: TimeZone?
+    /// The arrival is a forward-timed estimate (a flexible stop's, 2.5 "Arrive about", D3; `DayScheduleFacts.arriveIsAbout`): the view
+    /// shows and says it as "about 5:19 PM" (`CostsWords.aboutTime`).
+    public var arrivalIsAbout: Bool
 
-    public init(title: String, booking: String?, noPlaceToStay: Bool, arrival: Date?, arrivalZone: TimeZone?) {
+    public init(title: String, booking: String?, noPlaceToStay: Bool, arrival: Date?, arrivalZone: TimeZone?, arrivalIsAbout: Bool) {
         self.title = title
         self.booking = booking
         self.noPlaceToStay = noPlaceToStay
         self.arrival = arrival
         self.arrivalZone = arrivalZone
+        self.arrivalIsAbout = arrivalIsAbout
     }
 }
 
@@ -421,16 +491,25 @@ public struct FuelModuleValue: Hashable, Sendable {
     public var title: String
     /// "1.8 gal · $5.58 at $3.098"; nil with no vehicle.
     public var line: String?
-    /// "EIA Rocky Mountain average, week of Jun 7".
+    /// "EIA Rocky Mountain average, week of Jun 7": the source on one line, and the sentence VoiceOver reads.
     public var source: String?
+    /// The same in its two lines, for a narrow tray (`CostsText.sourceParts`, as `DriveFuelValue.sourceLines`); [] with no source.
+    public var sourceLines: [String]
+    /// The module read whole, the drive row's own sentence then the source (a gas price is spoken one way, and a view never
+    /// reads the drawn line aloud): "Fuel 1.8 gallons, 5 dollars 58 cents, at 3 dollars 9.8 cents per gallon, EIA Rocky Mountain average,
+    /// week of Jun 7"; "Fuel, no data, …" while the drive loads; nil with no vehicle (Choose Vehicle says itself).
+    public var spoken: String?
     /// At a Fuel stop: its Price here field.
     public var priceHere: PriceFieldValue?
     public var showsChooseVehicle: Bool
 
-    public init(title: String, line: String?, source: String?, priceHere: PriceFieldValue?, showsChooseVehicle: Bool) {
+    public init(title: String, line: String?, source: String?, sourceLines: [String], spoken: String?, priceHere: PriceFieldValue?,
+                showsChooseVehicle: Bool) {
         self.title = title
         self.line = line
         self.source = source
+        self.sourceLines = sourceLines
+        self.spoken = spoken
         self.priceHere = priceHere
         self.showsChooseVehicle = showsChooseVehicle
     }
@@ -444,10 +523,10 @@ public struct StopRoadValues: Hashable, Sendable {
     public var isSkipped: Bool
     /// "105.3 mi from Libby · 194.9 mi today · 428.3 mi from Great Falls".
     public var threeDistances: String?
-    /// A Fuel stop's field, only when the trip has a vehicle that takes fuel; nil for every other role (never at a Charge stop), with
-    /// no vehicle, and with an electric one.
+    /// A Fuel stop's field, on a trip that is not electric (with no vehicle yet too, labelled "Price here" with no grade); nil for every
+    /// other role (never at a Charge stop) and with an electric vehicle.
     public var priceHere: PriceFieldValue?
-    /// A Fuel or Charge stop with no vehicle: Choose Vehicle where the field would be, as the Costs bar does.
+    /// A Fuel or Charge stop with no vehicle: Choose Vehicle, as the Costs bar does (at a Fuel stop, beside Price here).
     public var showsChooseVehicle: Bool
     /// "Does not count as a refill for this trip's vehicle": a Fuel stop on an electric trip, or a Charge stop on a trip whose vehicle
     /// takes fuel (`RefillKind.of`); nil otherwise, and with no vehicle. The text is read as it is shown.
@@ -486,7 +565,7 @@ public struct StayValues: Hashable, Sendable {
     public var budgetWarning: String?
     /// The stay has a Place ID: More from Apple Maps shows.
     public var hasMapItem: Bool
-    /// Remove Booking would remove something (nights other than one, a total, the confirmation, the link or the notes).
+    /// Remove Booking would remove something (a total, the confirmation, the link or the notes; the nights are not the booking).
     public var hasBooking: Bool
 
     public init(nights: Int, datesLine: String, inTripNote: String?, total: PriceFieldValue, confirmation: String,

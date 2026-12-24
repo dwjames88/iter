@@ -12,8 +12,8 @@ import IterModel
 /// inspector and the floating card. Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
 /// A glass sheet and a map do not draw offscreen: the canvas holds the panel's content, the way the shell's surface would carry it.
 @MainActor @Suite(.serialized) struct PanelReferenceTests {
-    private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation, showsBars: Bool = true) -> some View {
-        PanelRoot(models: f.models, presentation: presentation, showsBars: showsBars)
+    private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation, showsBars: Bool = true, closesTrip: Bool = false) -> some View {
+        PanelRoot(models: f.models, presentation: presentation, showsBars: showsBars, closesTrip: closesTrip)
     }
 
     /// A card as its shell shows it: the Mac's docked card draws the Panel's own bar (Back and Share, no Close); the phone's shell draws the system's.
@@ -38,11 +38,17 @@ import IterModel
                                                       variants: variants(detent, wide: width == PanelSize.widths[0] && detent != .small))
             }
         }
-        #if os(iOS)
+    }
+
+    #if os(iOS)
+    /// Home at accessibility type size 3 (iPhone only): the Trips header's capsule has a row of its own, the title and "See All" one line each.
+    @Test func k1HomeAccessibility3() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
         f.navigator.apply(.home, detent: .large)
         try await PanelSnapshot.assertMatches(root(f), name: "k1-home-402-large", size: CGSize(width: 402, height: 1900), variants: [.ax3])
-        #endif
     }
+    #endif
 
     @Test func k1HomeEmptyLibrary() async throws {
         let f = try PanelFixture(empty: true)
@@ -53,17 +59,19 @@ import IterModel
     /// Scores really loading: the score source never answers, so every chip shows its window and "–" with the pulse, and holds its size.
     @Test func k1HomeScoresLoading() async throws {
         let f = try PanelFixture(scoresNeverAnswer: true)
-        f.navigator.apply(.home, detent: .medium)
+        f.navigator.apply(.home, detent: .large)
         f.models.library.setVisiblePlaces(Set(f.models.library.homePlaces.map(\.id)))
-        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-loading", size: size(.medium, PanelSize.widths[0]))
+        // Drawn tall enough to reach Saved Places (the trip comes first now, and Trips fills the medium detent): the chips are what it is for.
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-loading", size: size(.large, PanelSize.widths[0]))
     }
 
     @Test func k1HomeOffline() async throws {
         let f = try PanelFixture()
         #expect(await f.settleHome())
         f.models.isOffline = true
-        f.navigator.apply(.home, detent: .medium)
-        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-offline", size: size(.medium, PanelSize.widths[0]))
+        f.navigator.apply(.home, detent: .large)
+        // Tall enough to reach Saved Places: the last values the chips keep while offline are what it is for.
+        try await PanelSnapshot.assertMatches(root(f), name: "k1-home-offline", size: size(.large, PanelSize.widths[0]))
     }
 
     // MARK: K2 Suggestions (wireframe 04)
@@ -247,11 +255,23 @@ import IterModel
             try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-\(Int(width))", size: CGSize(width: width, height: 1500),
                                                   variants: width == PanelSize.widths[0] ? [.light, .dark, .clock24] : [.light])
         }
-        try await PanelSnapshot.assertMatches(root(f, .sidebar), name: "k5-trip-inspector-\(Int(PanelSize.inspector))", size: CGSize(width: PanelSize.inspector, height: 1400),
-                                              variants: [.light, .clock24])
+        // The inspector's trip page is the root of its stack: Close where a pushed level has Back (R10-3); the other widths are the phone's
+        // pushed trip and the old 300 pt column, with Back.
+        try await PanelSnapshot.assertMatches(root(f, .sidebar, closesTrip: true), name: "k5-trip-inspector-\(Int(PanelSize.inspector))",
+                                              size: CGSize(width: PanelSize.inspector, height: 1400), variants: [.light, .clock24])
         #if os(iOS)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-402", size: CGSize(width: 402, height: 3400), variants: [.ax3])
         #endif
+    }
+
+    /// What this reference is for: the inspector's trip page has Close, in Back's place, 44 pt on the phone-sized target and 28 on the Mac, and
+    /// no Share beside it (the window's toolbar has Share, frame 10), only More. The picture is the bar and the first of the page.
+    @Test func k5TripInspectorClose() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
+        try await PanelSnapshot.assertMatches(root(f, .sidebar, closesTrip: true), name: "k5-trip-inspector-close-\(Int(PanelSize.inspector))",
+                                              size: CGSize(width: PanelSize.inspector, height: 150), variants: [.light])
     }
 
     /// A trip as the shells open it, with nothing selecting a day for them (DESIGN 2.5): the model opens on day 1, so the strip marks Tue 8 and the
@@ -292,7 +312,7 @@ import IterModel
         f.selectThursday()
         let trip = try #require(f.canyonCountry?.id)
         let model = f.models.buildModel(for: trip)
-        let leave = try #require(TripTimeline.items(day: 2, rows: model.rows, locale: Locale(identifier: "en_US")).first { if case .leave(_, _, _, _, let a, _) = $0.kind { a != nil } else { false } })
+        let leave = try #require(TripTimeline.items(day: 2, rows: model.rows, locale: Locale(identifier: "en_US")).first { if case .leave(let l) = $0.kind { l.arithmetic != nil } else { false } })
         f.navigator.apply(.trip, detent: .large, tripID: trip)
         try await PanelSnapshot.assertMatches(TripView(models: f.models, tripID: trip, openLeave: leave.id).environment(\.panelPresentation, .sheet), name: "k5-trip-leave-open-402",
                                               size: CGSize(width: 402, height: 1500))

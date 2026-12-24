@@ -63,6 +63,8 @@ enum TimelineNode: Hashable {
     case plate(number: Int?, symbol: String?)
     /// A dashed ring with a plus: the Add Stop row's mark, the size of a drive's circle.
     case addStop
+    /// A hollow plate in `map/pinInactive` with no number: a skipped stop (R7-4).
+    case skipped
     /// Nothing: the spine runs through (a detail opened under a row).
     case none
 }
@@ -111,6 +113,13 @@ struct TimelineRowFrame<Content: View>: View {
     var minHeight: CGFloat
     /// The text style of the content's first line: its line height sets where the node and the time sit.
     var firstLine: TextStyleName = .subheadline
+    /// Above and below the content. A drive with lines under it takes none below its text, and the lines none above: they follow the text
+    /// directly, and their height is the lines' own (4.4: 16 [12] for each).
+    var topPadding: CGFloat = 4
+    var bottomPadding: CGFloat = 4
+    /// How a row reads to VoiceOver: one element (`.combine`), or the content's own elements kept (`.contain`), as for the lines under
+    /// a drive, where Add Price is a button of its own.
+    var children: AccessibilityChildBehavior = .combine
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -133,6 +142,7 @@ struct TimelineRowFrame<Content: View>: View {
         case .car: carSize
         case .plate: plateSize
         case .addStop: carSize
+        case .skipped: plateSize
         case .none: 0
         }
     }
@@ -159,13 +169,14 @@ struct TimelineRowFrame<Content: View>: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .iterProbe("content")
-            .padding(.vertical, 4)
+            .padding(.top, topPadding)
+            .padding(.bottom, bottomPadding)
         }
         .frame(minHeight: minHeight, alignment: .top)
         .background { Color.clear.iterProbe("row") }
         .background(alignment: .topLeading) { spineAndLane }
         // A row reads as one line: the time, then what happens at it.
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: children)
     }
 
     private func mid(_ height: CGFloat) -> CGFloat {
@@ -244,6 +255,11 @@ struct TimelineRowFrame<Content: View>: View {
                 .frame(width: plateSize, height: plateSize)
         case .none:
             EmptyView()
+        case .skipped:
+            // Hollow: the panel shows through the ring, and the dashed spine of the bridging leg stops at it.
+            Circle().fill(card)
+                .overlay(Circle().strokeBorder(IterColor.resolve("map/pinInactive", in: env), lineWidth: IterStroke.regular))
+                .frame(width: plateSize, height: plateSize)
         case .addStop:
             Circle().fill(card)
                 .overlay(Circle().strokeBorder(IterText.secondary, style: StrokeStyle(lineWidth: IterStroke.regular, dash: [3, 2])))

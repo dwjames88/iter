@@ -7,6 +7,7 @@ import IterConditions
 import IterDiscovery
 import IterAstro
 import IterAI
+import IterCosts
 
 extension AppContainer {
     /// The owner's real store for this platform (`StoreLocation.directStoreURL()` on the Mac).
@@ -54,21 +55,75 @@ extension AppContainer {
     public static func live(options: LaunchOptions, bundleID: String?, environment: [String: String],
                             realStoreURL: URL = AppContainer.defaultRealStoreURL, appVersion: String? = nil,
                             now: (@Sendable () -> Date)? = nil) throws -> AppContainer {
-        let now = now ?? launchClock(options)
-        let placement: StorePlacement
-        do {
-            placement = try StorePlacement.resolve(bundleID: bundleID, options: options, environment: environment, realStoreURL: realStoreURL)
-        } catch let refusal as StorePlacement.Refusal {
-            throw AppContainerError.storePlacementRefused(refusal)
-        }
-        let isRealProcess = StorePlacement.isRealProcess(bundleID: bundleID, environment: environment)
-        let isRealStore = isRealProcess && placement == .file(realStoreURL)
+        try composeLive(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL,
+                        appVersion: appVersion, now: now, preferences: nil, warmOutlines: warmStateOutlines)
+    }
 
-        let built = try StoreBuilder.build(placement: placement, isRealStore: isRealStore, bundleID: bundleID,
-                                           backupsDirectory: isRealStore ? defaultBackupsDirectory : nil, clock: now)
+    /// `live(...)` with the two things a test must be able to set: the preferences the container reads (nil: chosen by the rules
+    /// above, so a test can have a source switched off at launch without touching the standard defaults) and the read of the state
+    /// outlines that start schedules (the app's is `warmStateOutlines`).
+    static func composeLive(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
+                            appVersion: String?, now: (@Sendable () -> Date)?, preferences chosen: Preferences?,
+                            warmOutlines: @escaping @Sendable () throws -> Void) throws -> AppContainer {
+        let plan = try StorePlan(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL, now: now)
+        let built = try StoreBuilder.build(placement: plan.placement, isRealStore: plan.isRealStore, bundleID: bundleID,
+                                           backupsDirectory: plan.backupsDirectory, clock: plan.now)
+        return compose(plan: plan, built: built, options: options, appVersion: appVersion, preferences: chosen, warmOutlines: warmOutlines)
+    }
+
+    /// `live(...)` for the app's launch: the same container, but the store is opened OFF the main thread (the one-time sandbox
+    /// copy, the schema read, the backup, the open), so the caller's actor stays free while a big or an old library opens. Only the
+    /// disk half runs on the background thread; the `LibraryStore` and everything after it are made here, on the main actor.
+    /// Throws what `live` throws.
+    public static func openLive(options: LaunchOptions, bundleID: String?, environment: [String: String],
+                                realStoreURL: URL = AppContainer.defaultRealStoreURL, appVersion: String? = nil,
+                                now: (@Sendable () -> Date)? = nil) async throws -> AppContainer {
+        try await openComposed(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL,
+                               appVersion: appVersion, now: now, preferences: nil, containers: .live, warmOutlines: warmStateOutlines)
+    }
+
+    /// `openLive(...)` with what a test must be able to set: the factory the store opener builds containers with (a test holds or fails
+    /// it), the preferences, and the outline read.
+    static func openComposed(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
+                             appVersion: String?, now: (@Sendable () -> Date)?, preferences chosen: Preferences?,
+                             containers: StoreContainerFactory,
+                             warmOutlines: @escaping @Sendable () throws -> Void) async throws -> AppContainer {
+        let plan = try StorePlan(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL, now: now)
+        let opened = try await StoreBuilder.openOffMain(placement: plan.placement, isRealStore: plan.isRealStore, bundleID: bundleID,
+                                                        backupsDirectory: plan.backupsDirectory, containers: containers, clock: plan.now)
+        return compose(plan: plan, built: StoreBuilder.finish(opened, clock: plan.now), options: options, appVersion: appVersion,
+                       preferences: chosen, warmOutlines: warmOutlines)
+    }
+
+    /// Where the store goes and which clock the launch reads: decided before anything opens, the same for both entries.
+    @MainActor private struct StorePlan {
+        let placement: StorePlacement
+        let isRealProcess: Bool
+        let isRealStore: Bool
+        let now: @Sendable () -> Date
+        let backupsDirectory: URL?
+
+        init(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
+             now chosen: (@Sendable () -> Date)?) throws {
+            now = chosen ?? AppContainer.launchClock(options)
+            do {
+                placement = try StorePlacement.resolve(bundleID: bundleID, options: options, environment: environment, realStoreURL: realStoreURL)
+            } catch let refusal as StorePlacement.Refusal {
+                throw AppContainerError.storePlacementRefused(refusal)
+            }
+            isRealProcess = StorePlacement.isRealProcess(bundleID: bundleID, environment: environment)
+            isRealStore = isRealProcess && placement == .file(realStoreURL)
+            backupsDirectory = isRealStore ? AppContainer.defaultBackupsDirectory : nil
+        }
+    }
+
+    /// Everything after the store is open: keys, preferences, location, services, the container, the seed.
+    private static func compose(plan: StorePlan, built: StoreBuilder.Built, options: LaunchOptions, appVersion: String?,
+                                preferences chosen: Preferences?, warmOutlines: @escaping @Sendable () throws -> Void) -> AppContainer {
+        let now = plan.now, placement = plan.placement, isRealProcess = plan.isRealProcess, isRealStore = plan.isRealStore
         let keys = isRealProcess ? KeyVault.system() : KeyVault(keychain: InMemoryKeychain())
         if isRealProcess { keys.carryOverLegacyKeys() }   // once; later launches see the marker and do nothing
-        let preferences = isRealStore ? Preferences(defaults: .standard) : Preferences.ephemeral()
+        let preferences = chosen ?? (isRealStore ? Preferences(defaults: .standard) : Preferences.ephemeral())
 
         let location: any LocationProviding
         if let fixed = options.fixedLocation { location = FixedLocationProvider(fixed) }
@@ -87,8 +142,18 @@ extension AppContainer {
                                          persistent: isRealStore, storeDirectory: placement.directory)
             removeSavedLegs(in: services.conditionsService.packsDirectory)
         }
-        return assemble(options: options, dataMode: dataMode, now: now, built: built, services: services, location: location,
-                        keys: keys, preferences: preferences, seed: options.seedTrip && !isRealStore)
+        let container = assemble(options: options, dataMode: dataMode, now: now, built: built, services: services, location: location,
+                                 keys: keys, preferences: preferences, seed: options.seedTrip && !isRealStore)
+        // The state table is read here, once, off the main actor, for sample and live containers alike (about 20 ms the first time),
+        // so the first cost recompute does not parse it on the main actor. A table that cannot be read is not fatal: a leg then has
+        // no state and takes no regional price, and `TripCostsModel` logs it once (6.6).
+        Task.detached(priority: .utility) { _ = try? warmOutlines() }
+        return container
+    }
+
+    /// What a container's start schedules: the first read of the bundled state-outline table, which every later read reuses.
+    nonisolated static func warmStateOutlines() throws {
+        _ = try StateOutlines.stateCode(latitude: 0, longitude: 0)
     }
 
     /// Earlier builds kept each trip's drive legs in `<OfflinePacks>/<tripID>.legs`. They are Apple Maps results, which may not be
@@ -107,13 +172,15 @@ extension AppContainer {
                          services: AppServices, location: any LocationProviding, keys: KeyVault, preferences: Preferences,
                          seed: Bool) -> AppContainer {
         built.library.actionName = { StoreActionNames.english($0) }
+        // A sample container never fetches: it holds the sample's seeded week, whatever the composition left (X12, R9-4).
+        let regionalPrices = dataMode == .sample ? sampleRegionalPrices : services.regionalPrices
         let container = AppContainer(
             options: options, dataMode: dataMode, now: now, library: built.library, store: built.status,
             conditionsService: services.conditionsService, conditions: ConditionsStore(service: services.conditionsService),
             discovery: services.discoveryFactory(), placeSearch: services.placeSearch, geocoder: services.geocoder,
             routing: services.routing, streetLevel: services.streetLevel, magnetic: services.magnetic,
             gridReference: services.gridReference, location: location, keyVault: keys, preferences: preferences,
-            sources: services.sources)
+            sources: services.sources, regionalPrices: regionalPrices)
         // "Learn From My Library": the profile is summed from the library at search time (cheap), only when the toggle is on.
         let library = built.library
         container.discoveryFactory = { [preferences] in
@@ -132,6 +199,10 @@ extension AppContainer {
         }
         return container
     }
+
+    /// The sample's regional prices: EIA Rocky Mountain, regular, $3.098, the week of Mon, Jun 7, 2027, seeded and not a figure EIA
+    /// published (X12). Made once: building it works out the Montana trip.
+    private static let sampleRegionalPrices: RegionalPrices = .seeded([CostsPreviewData.montana().seededAverage])
 
     /// The clock of a launch: `-IterNow` when it is honoured, else the system clock.
     static func launchClock(_ options: LaunchOptions) -> @Sendable () -> Date {
@@ -204,8 +275,9 @@ enum LiveServices {
         var seen = Set<SourceID>()
         descriptors = (descriptors + SourceCatalogue.all.filter { !wired.contains($0.id) }).filter { seen.insert($0.id).inserted }
 
+        let settings = SourceSettings.current(preferences, keys: keys)
         let service = ConditionsService(ConditionsDependencies(
-            registry: SourceRegistry(sources: conditionSources, settings: .current(preferences, keys: keys)), cache: cache,
+            registry: SourceRegistry(sources: conditionSources, settings: settings), cache: cache,
             clock: SystemSourceClock(), ephemeris: Astronomy(),
             packDirectory: storeDirectory?.appending(path: "OfflinePacks", directoryHint: .isDirectory)))
 
@@ -215,7 +287,17 @@ enum LiveServices {
                 DiscoveryEngine(providers: discoveryProviders.filtered(.current(preferences, keys: keys)), model: LiveServices.languageModel())
             },
             placeSearch: placeSearch, geocoder: geocoder, routing: routing, streetLevel: lookAround, magnetic: magnetic,
-            gridReference: mgrs, sources: descriptors)
+            gridReference: mgrs, sources: descriptors,
+            regionalPrices: regionalPrices(settings: settings, http: http, cache: cache))
+    }
+
+    /// EIA's weekly averages for the cost models (DESIGN 6.6, R9-4): the provider on this container's `http` and `cache` while the source
+    /// is switched on, built once and asked only when a trip's costs need a region's figure; `.off` while it is switched off, and then
+    /// no provider exists. The switch is read here, so a change in Settings applies the next time Iter opens.
+    static func regionalPrices(settings: SourceSettings, http: any HTTPClient, cache: any BlobCaching) -> RegionalPrices {
+        let eia = SourceCatalogue.eiaRetailFuel
+        guard settings.isEnabled(eia), settings.keySatisfied(eia) else { return .off }
+        return .live(EIAFuelPriceProvider(http: http, cache: cache, descriptor: eia))
     }
 
     /// Apple Intelligence through the resilient wrapper; the engine falls back to Basic search when it is unavailable.

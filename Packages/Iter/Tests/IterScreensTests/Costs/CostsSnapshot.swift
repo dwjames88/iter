@@ -13,7 +13,7 @@ import Testing
 /// Built on the Panel's harness (`PanelVariant`, `Snapshot`, `PNG`, `ImageDiff`, and the repository root `PanelSnapshot` finds, which
 /// `ITER_PANEL_REPO` overrides); the folder, the names, the tolerance and the recording switch are ours, because `PanelSnapshot`'s are the screens'.
 ///
-/// One call draws one view at every width asked (A20 H12): the Mac inspector and, where wrapping shows, the two phone widths. The view is
+/// One call draws one view at every width asked: the Mac inspector and, where wrapping shows, the two phone widths. The view is
 /// staged as the panel holds it, in the panel's margin on the paper ground, so a piece is judged where it will stand.
 @MainActor
 enum CostsSnapshot {
@@ -22,8 +22,8 @@ enum CostsSnapshot {
 
     static var folder: URL { PanelSnapshot.repoRoot.appendingPathComponent("Design/snapshots/redesign/costs", isDirectory: true) }
 
-    /// What a reference is compared with: the house's 8 per channel and 0.01% of the pixels, where the house allows 0.5%. Measured
-    /// (`TC4A-NOTES.md`): one changed digit differs in about 150 pixels, 0.12% of a field's image, and a missing caption line in about 750,
+    /// What a reference is compared with: the house's 8 per channel and 0.01% of the pixels, where the house allows 0.5%. Measured:
+    /// one changed digit differs in about 150 pixels, 0.12% of a field's image, and a missing caption line in about 750,
     /// 0.1% of the pairs', so the house's 0.5% lets both through. Unmutated renders differ from their recordings in 0 pixels, so there is no
     /// noise to allow for; 0.01% is 12 pixels of the smallest image and 118 of the largest, which a changed digit still exceeds.
     static let tolerance = ImageDiff(channelThreshold: 8, maxFraction: 0.0001)
@@ -46,9 +46,11 @@ enum CostsSnapshot {
             .transformEnvironment(\.dynamicTypeSize) { if let size = variant.typeSize { $0 = size } }
     }
 
-    /// The view's own height at `width`, rounded up to the next 10, so nothing is cut and little is left empty.
+    /// The view's own height at `width`, rounded up to the next 10, so nothing is cut and little is left empty. Measured at its ideal height
+    /// (`fixedSize` vertically), so a level taller than the measuring window is measured whole and no line of it is dropped;
+    /// a view that fitted measures as before.
     private static func canvas(_ content: some View, width: CGFloat) async throws -> CGSize {
-        let height = try await PanelSnapshot.height(content, width: width)
+        let height = try await PanelSnapshot.height(content.fixedSize(horizontal: false, vertical: true), width: width)
         return CGSize(width: width, height: (height / 10).rounded(.up) * 10)
     }
 
@@ -101,15 +103,18 @@ enum CostsSnapshot {
     }
 
     /// The frames the view's parts report (`iterProbe`) when it is laid out exactly `width` wide, top-leading: what was built, measured.
-    /// The view is not staged: `width` is the width the view itself gets.
-    static func frames(_ view: some View, width: CGFloat, height: CGFloat = 1200) async throws -> LayoutProbe {
+    /// The view is not staged: `width` is the width the view itself gets. The caller's height wins: a `height` given is offered to the view
+    /// (a List or a Form fills it), and with none the view takes its natural height, in a canvas 1200 high.
+    static func frames(_ view: some View, width: CGFloat, height: CGFloat? = nil) async throws -> LayoutProbe {
         let probe = LayoutProbe()
+        let canvasHeight = height ?? 1200
         let root = view
+            .fixedSize(horizontal: false, vertical: height == nil)
             .frame(width: width, alignment: .topLeading)
             .coordinateSpace(name: LayoutProbe.space)
             .environment(\.iterProbe, probe)
-            .frame(width: width, height: height, alignment: .topLeading)
-        _ = try await Snapshot.image(root, appearance: .light, size: CGSize(width: width, height: height))
+            .frame(width: width, height: canvasHeight, alignment: .topLeading)
+        _ = try await Snapshot.image(root, appearance: .light, size: CGSize(width: width, height: canvasHeight))
         return probe
     }
 }

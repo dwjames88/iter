@@ -14,6 +14,8 @@ extension CostsWords {
     public static let startDateRow = "Start date"
     public static let daysRow = "Days"
     public static let startPlaceRow = "Start place"
+    /// VoiceOver's hint on the Start place row: what it opens, as the house says it ("Opens the vehicle").
+    public static let opensStartPlaces = "Opens the places to start from"
     public static let noStartPlace = "None: the first stop"
     /// The Start place chooser's two find rows, when the host supplies them (DESIGN 2.13, word for word); the ellipsis is one
     /// character.
@@ -30,6 +32,8 @@ extension CostsWords {
     public static let eachDaySection = "Each day"
     public static let dayStartRow = "Day start"
     public static let differentStartRow = "Different start on a day"
+    /// VoiceOver's hint on that row: what it opens.
+    public static let opensDayStarts = "Opens each day's start"
 
     /// That row's value, from the overridden days' indexes: "None", "Day 2", "Days 2 and 5", "3 days".
     public static func overridesSummary(dayIndexes: [Int]) -> String {
@@ -58,6 +62,8 @@ extension CostsWords {
 
     public static let vehicleSection = "Vehicle and fuel"
     public static let vehicleRow = "Vehicle"
+    /// VoiceOver's hint on the Vehicle row: what it opens.
+    public static let opensVehicles = "Opens the vehicles to choose from"
     public static let economyRow = "Economy"
     public static let regionalAveragesRow = "Regional averages"
 
@@ -81,17 +87,13 @@ extension CostsWords {
 
     // MARK: This stop (2.4, 2a)
 
-    /// The vehicle chooser's Edit button on a row (Trip Settings, Summary's Vehicle row, the Costs bar's Choose Vehicle), spoken: the word
-    /// Edit and the vehicle's name as the row shows it, "Edit 2023 Toyota Camry LE/SE". The house writes "Edit" in place; there is no
-    /// constant to share.
-    public static func editVehicle(named name: String) -> String { "Edit \(name)" }
-
     public static let thisStop = "This stop"
     public static let priceHere = "Price here"
     public static let clearPrice = "Clear"
     public static let kindRow = "Kind"
 
     public static let skipStop = "Skip Stop"
+    public static let unskipStop = "Unskip Stop"
     public static let changePriceHere = "Change Price Here"
 
     // MARK: Stay (2.4, 2b)

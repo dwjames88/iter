@@ -16,6 +16,14 @@ public final class Shell2 {
         applyLaunch(container.options)
     }
 
+    /// The window's undo manager, given to the library so that an edit made here registers on it (section 8, Edit: the library's undo manager
+    /// follows the key window; R14-3: an edit is undone in the window that made it). The store has one manager at a time, so a window calls
+    /// this when it appears, when its manager changes and when it becomes key. A nil never replaces a manager that is there.
+    public func adoptUndoManager(_ manager: UndoManager?) {
+        guard let manager, models.library.undoManager !== manager else { return }
+        models.library.undoManager = manager
+    }
+
     /// `-IterPanel`, `-IterSheetDetent` and `-IterFindQuery`: the panel's state at launch (a place card is the first saved place). Without
     /// `-IterPanel` it launches at Home, medium (1.2). The Mac has no detent, so it does not read `-IterSheetDetent`.
     private func applyLaunch(_ options: LaunchOptions) {
@@ -32,19 +40,26 @@ public final class Shell2 {
         #endif
         navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
                         tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
-                        placeID: library.homePlaces.first?.id)
+                        placeID: library.homePlaces.first?.id, sheet: options.sheet)
+        navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 
-    /// The open trip's model: the last trip on the panel's stack.
-    public var openTrip: BuildModel? {
-        for route in navigator.path.reversed() {
-            switch route {
-            case .trip(let id), .stop(let id, _): return models.buildModel(for: id)
-            default: continue
-            }
+    /// The screen `-IterPanel` asked for has what it draws, so a render or a smoke run can be taken: the results are in (or, with no query,
+    /// Results is its empty state, which is all it will ever draw), the card has its place, the trip its rows. Home and the tray are drawn
+    /// as soon as they exist.
+    public var isContentReady: Bool {
+        switch navigator.top {
+        // Ready is a finished search, or, with nothing searched for, the empty state (idle, no text). A failed or cancelled search is not
+        // ready: the smoke run and the render wait for the screen they were asked for, and fail when it does not come.
+        case .results?: models.find.phase == .finished || (models.find.phase == .idle && models.find.text.isEmpty)
+        case .place?: models.find.card != nil
+        case .trip?: openTrip?.rows.isEmpty == false
+        default: true
         }
-        return nil
     }
+
+    /// The open trip's model: the one trip on the panel's path (`PanelPathSplit.trip`), so the map, the title and the inspector agree.
+    public var openTrip: BuildModel? { navigator.split.trip.map { models.buildModel(for: $0) } }
 
     /// One part of the navigator's path (`PanelPathSplit`) as a binding for a stack: a push or a pop is written back into the whole path,
     /// and nothing is written when the part did not change.

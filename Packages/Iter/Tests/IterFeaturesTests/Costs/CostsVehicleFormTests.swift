@@ -39,6 +39,12 @@ import IterCosts
         VehicleFormModel(store: store, catalog: nil, locale: en, undoManager: undo)
     }
 
+    /// A gas vehicle added to the Garage as a step of its own, as another window would.
+    func add(_ name: String, _ combined: Double, to store: InMemoryCostsStore, makeDefault: Bool = false) {
+        let vehicle = Vehicle(name: name, kind: .gas, combinedMPG: combined)
+        act { store.saveVehicle(vehicle, makeDefault: makeDefault, actionName: CostsWords.addVehicle) }
+    }
+
     @Test func manualNameAndCombinedSaves() throws {
         let store = makeStore()
         let form = manual(store)
@@ -341,9 +347,7 @@ import IterCosts
         #expect(form.hasChanges, "the kind")
         form.kind = .gas
         form.isDefault = false
-        #expect(form.hasChanges, "the switch")
-        form.isDefault = true
-        #expect(!form.hasChanges)
+        #expect(form.isDefault && !form.hasChanges, "the first vehicle's switch is locked on: a write to it is no change")
         form.name = "Daily"
         act { _ = form.save() }
         #expect(!form.hasChanges, "after Save")
@@ -354,6 +358,10 @@ import IterCosts
         // An empty form: anything typed, or a kind and grade changed from Gas and Regular.
         let empty = manual(store)
         #expect(!empty.hasChanges)
+        empty.isDefault = true
+        #expect(empty.hasChanges, "the switch")
+        empty.isDefault = false
+        #expect(!empty.hasChanges, "switched back")
         empty.name = "V"
         #expect(empty.hasChanges)
         empty.name = ""
@@ -420,6 +428,170 @@ import IterCosts
         act { _ = form.save() }
         #expect(store.revision == revision + 1 && undo.undoActionName == "Edit Vehicle")
         #expect(store.vehicles.count == 1 && store.vehicles[0].vehicle.combinedMPG == 19)
+    }
+
+    /// A form opened on the Van, then another window renames it to Camper; A sets the tank and saves. Only what A changed is written,
+    /// onto the vehicle as it stands, so the rename stays.
+    @Test func aSaveWritesOnlyWhatItsFormChangedOntoTheVehicleAsItStands() throws {
+        let store = makeStore()
+        add("Van", 18, to: store)
+        let van = try #require(store.vehicles.first?.vehicle)
+        let a = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        let b = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        b.name = "Camper"
+        act { _ = b.save() }
+        a.tankGallons = "13.2"
+        act { _ = a.save() }
+        let saved = try #require(store.vehicles.first?.vehicle)
+        #expect(store.vehicles.count == 1 && saved.name == "Camper" && saved.tankGallons == 13.2 && saved.combinedMPG == 18)
+    }
+
+    /// A's form on the Camry, the default; another window makes the Van the default; A sets the tank and saves without touching the
+    /// switch. The default stays where the other window put it.
+    @Test func aSaveWritesTheDefaultOnlyIfHeSwitchedIt() {
+        let store = makeStore()
+        add("Camry", 32, to: store)
+        add("Van", 18, to: store)
+        let a = VehicleFormModel(store: store, catalog: nil, editing: store.vehicles[0].vehicle, locale: en, undoManager: undo)
+        #expect(a.isDefault && a.isDefaultLocked)
+        act { store.saveVehicle(store.vehicles[1].vehicle, makeDefault: true, actionName: CostsWords.setDefaultVehicle) }
+        a.tankGallons = "13.2"
+        act { _ = a.save() }
+        #expect(store.vehicles.map(\.isDefault) == [false, true] && store.vehicles[0].vehicle.tankGallons == 13.2)
+    }
+
+    /// The same field changed in two windows: the later Save wins.
+    @Test func aSaveWinsOnAFieldBothWindowsChanged() throws {
+        let store = makeStore()
+        add("Van", 18, to: store)
+        let van = try #require(store.vehicles.first?.vehicle)
+        let a = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        let b = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        b.name = "Camper"
+        act { _ = b.save() }
+        a.name = "Bus"
+        act { _ = a.save() }
+        #expect(store.vehicles.map(\.vehicle.name) == ["Bus"])
+    }
+
+    /// Another window makes the Van a Diesel; A's form, opened on it as Gas, picks Premium and saves. The Van stays a Diesel on Diesel,
+    /// and A's Save, which changes nothing that stands, writes nothing, yet reports success, so the form closes.
+    @Test func aGradeSavedOverAnotherWindowsKindIsKeptToTheKind() throws {
+        let store = makeStore()
+        add("Van", 18, to: store)
+        let van = try #require(store.vehicles.first?.vehicle)
+        let a = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        let b = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        b.kind = .diesel
+        act { _ = b.save() }
+        a.fuelGrade = .premium
+        let revision = store.revision
+        var closes = false
+        act { closes = a.save() }
+        let kept = try #require(store.vehicles.first?.vehicle)
+        #expect(kept.kind == .diesel && kept.fuelGrade == .diesel && store.revision == revision)
+        #expect(closes, "Save still reports success, so the form closes")
+    }
+
+    /// A Save with nothing changed writes nothing, even from a form opened before another window renamed the vehicle: no write, no
+    /// undo step, the revision as it was, and the rename stays.
+    @Test func aSaveWithNothingChangedWritesNothing() throws {
+        let store = makeStore(), windowA = UndoManager()
+        windowA.groupsByEvent = false
+        add("Van", 18, to: store)
+        var van = try #require(store.vehicles.first?.vehicle)
+        let a = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: windowA)
+        van.name = "Camper"
+        act { store.saveVehicle(van, makeDefault: false, actionName: CostsWords.editVehicle) }
+        let revision = store.revision
+        windowA.beginUndoGrouping()
+        #expect(a.save())
+        windowA.endUndoGrouping()
+        #expect(store.revision == revision && store.vehicles.first?.vehicle.name == "Camper")
+        #expect(windowA.undoActionName.isEmpty, "no undo step")
+    }
+
+    /// The switch is written only on Save: switched on and then left (Cancel), the Garage is as it was.
+    @Test func aSwitchFlippedThenCancelledChangesNothing() {
+        let store = makeStore()
+        add("Camry", 32, to: store)
+        add("Van", 18, to: store)
+        let revision = store.revision, garage = store.vehicles
+        let form = VehicleFormModel(store: store, catalog: nil, editing: garage[1].vehicle, locale: en, undoManager: undo)
+        form.isDefault = true
+        #expect(form.isDefault && form.hasChanges)
+        #expect(store.revision == revision && store.vehicles == garage)
+    }
+
+    /// Delete Vehicle is offered on a saved vehicle's form only, never in the Add form.
+    @Test func deleteIsOfferedOnlyOnASavedVehicle() {
+        let form = manual(makeStore())
+        form.name = "Van"
+        form.combined = "18"
+        #expect(!form.canDelete)
+        act { _ = form.save() }
+        #expect(form.canDelete)
+    }
+
+    /// Delete Vehicle is one undo step under that name; its Undo brings the vehicle back in its place, the default again.
+    @Test func deleteIsOneStepAndItsUndoBringsTheDefaultBack() {
+        let store = makeStore()
+        add("Camry", 32, to: store)
+        add("Van", 18, to: store)
+        let garage = store.vehicles
+        let form = VehicleFormModel(store: store, catalog: nil, editing: garage[0].vehicle, locale: en, undoManager: undo)
+        act { form.delete() }
+        #expect(store.vehicles.map(\.vehicle.name) == ["Van"] && store.vehicles[0].isDefault && undo.undoActionName == "Delete Vehicle")
+        undo.undo()
+        #expect(store.vehicles == garage, "back in its place, the default again")
+    }
+
+    /// The switch shows what the Garage gives until he switches it. A form on the Van: another window deletes the Camry, the default, so
+    /// the Van takes it; the switch shows on and locked, and cannot be turned off. An Add form opened on an empty Garage shows it on and
+    /// locked; once another window adds a vehicle it shows off and free, and Save writes it as it shows.
+    @Test func theSwitchFollowsTheGarageUntilHeSwitchesIt() {
+        let store = makeStore()
+        add("Camry", 32, to: store)
+        add("Van", 18, to: store)
+        let van = VehicleFormModel(store: store, catalog: nil, editing: store.vehicles[1].vehicle, locale: en, undoManager: undo)
+        #expect(!van.isDefault && !van.isDefaultLocked)
+        act { store.deleteVehicle(id: store.vehicles[0].vehicle.id, actionName: CostsWords.deleteVehicle) }
+        #expect(van.isDefault && van.isDefaultLocked && !van.hasChanges, "on and locked; a change in the Garage is not his")
+        van.isDefault = false
+        #expect(van.isDefault && !van.hasChanges, "the default's switch cannot be turned off, and the write is no change")
+
+        let empty = makeStore()
+        let first = manual(empty)
+        #expect(first.isDefault && first.isDefaultLocked)
+        add("Van", 18, to: empty)
+        #expect(!first.isDefault && !first.isDefaultLocked)
+        first.name = "Camry"
+        first.combined = "32"
+        act { _ = first.save() }
+        #expect(empty.vehicles.map(\.isDefault) == [true, false], "saved as it showed")
+    }
+
+    /// A's form on the Van, the default, with the tank typed; another window deletes the Van. A's form reads as adding it again, offers
+    /// no Delete, keeps what he typed, and writes nothing until he saves; its Save adds the Van back as one step named "Add Vehicle". The
+    /// other window's Undo of its delete then leaves one Van, not two, the default again.
+    @Test func aFormWhoseVehicleAnotherWindowDeletedAddsItBack() {
+        let store = makeStore(), windowB = UndoManager()
+        windowB.groupsByEvent = false
+        add("Camry", 32, to: store)
+        add("Van", 18, to: store, makeDefault: true)
+        let van = store.vehicles[1].vehicle
+        let a = VehicleFormModel(store: store, catalog: nil, editing: van, locale: en, undoManager: undo)
+        a.tankGallons = "13.2"
+        windowB.beginUndoGrouping()
+        store.deleteVehicle(id: van.id, actionName: CostsWords.deleteVehicle, undoManager: windowB)
+        windowB.endUndoGrouping()
+        #expect(!a.isEditing && a.title == "Vehicle" && a.confirmTitle == "Add" && !a.canDelete && a.tankGallons == "13.2")
+        #expect(store.vehicles.map(\.vehicle.name) == ["Camry"], "nothing is written until he saves")
+        act { _ = a.save() }
+        #expect(undo.undoActionName == "Add Vehicle" && store.vehicles.map(\.vehicle.name) == ["Camry", "Van"])
+        windowB.undo()
+        #expect(store.vehicles.map(\.vehicle.name) == ["Camry", "Van"], "one Van, not two")
+        #expect(store.vehicles.last?.isDefault == true && store.vehicles.last?.vehicle.tankGallons == 13.2, "the default again, as A saved it")
     }
 
     @Test func everyBundledVehicleFillsAFormItCanSaveUnchanged() async throws {

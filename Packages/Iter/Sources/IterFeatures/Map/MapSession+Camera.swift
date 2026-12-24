@@ -18,8 +18,11 @@ extension MapSession {
     /// Members closer than this at the closest zoom are listed instead (3.3 point 4).
     static let coincidentMeters = 30.0
 
-    /// Rule 1. The window's last camera if one is stored, else your location at a 60 km span, else the system default (no command).
+    /// Rule 1. The window's last camera if one is stored, else your location at a 60 km span, else the system default (no command). Once
+    /// per window: the first call decides, whatever it sent, so a map view that is made again (the iPad's size class changing) leaves the
+    /// camera where it is, and a location that arrives later does not move a map the user has been using.
     public func firstLaunch(storedRegion: GeoRegion?, userLocation: Coordinate?) {
+        guard claimFirstLaunch() else { return }
         if let storedRegion {
             issue(.firstLaunch, .setRegion(storedRegion))
         } else if let userLocation {
@@ -30,9 +33,17 @@ extension MapSession {
     /// Rule 2. Frame all results inside the framing area, always: what the user searched for is what they are shown, whether or not it
     /// happened to be on screen. The shells call this for every change of the results, which arrive one at a time, so the move is
     /// made once the results have held still for `framingSettleInterval`, one move for all of them (`askForResultsFraming`).
-    /// `coordinates` defaults to the results layer.
-    public func searchSubmitted(framing coordinates: [Coordinate]? = nil) {
-        askForResultsFraming(coordinates ?? layers.results.map(\.coordinate))
+    /// `search` is the search's identity (`FindModel.searchIdentity`) and is required: every query is a new one, whatever its results
+    /// contain, and the calls of one query (its results arriving, a late one, the same ones again) share it. The results are the results
+    /// layer's.
+    public func searchSubmitted(search: Int) {
+        askForResultsFraming(layers.results.map(\.coordinate), search: search)
+    }
+
+    /// The results layer holds results of `search` that are not to be framed (Go is running or has just ended, a trip opened in the same
+    /// change): data arriving never moves the map (3.6). The search is remembered, so when Go ends nothing frames it.
+    public func searchNoted(search: Int) {
+        noteResults(layers.results.map(\.coordinate), search: search)
     }
 
     /// Rule 6. Fit the whole trip once: every stop, its picture included, and every leg's path.

@@ -20,6 +20,7 @@ public enum IterColor {
     public static let onAccent = make("accent/onAccent")
     public static let selection = make("selection/fill")
     public static let focusRing = make("focus/ring")
+    public static let controlEdge = make("control/edge")
     // Journey
     public static let route = make("route/active")
     public static let routeInactive = make("route/inactive")

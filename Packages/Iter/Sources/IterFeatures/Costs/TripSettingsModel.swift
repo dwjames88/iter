@@ -7,7 +7,8 @@ import IterStore
 /// Trip Settings (DESIGN 2.13), the one place for a trip's settings: a draft copied from the library and the costs store when the sheet
 /// opens. Every change stays in the draft; `cancel()` drops it and `done()` writes it all at once, to both stores, as one undo step named
 /// "Trip Settings" (2.8: inside a modal sheet an edit takes effect on the confirming action, and Cancel changes nothing). Done writes only
-/// what he changed in this sheet, so a price typed or a rename made in another window while it was open stays.
+/// what he changed in this sheet, so a price typed or a rename made in another window while it was open stays, and the sheet shows it:
+/// every row he has not changed reads the trip as it is now.
 ///
 /// `values` is worked out when read, from the draft, the Garage and the trip's cost model, so a view that reads it follows all three.
 @MainActor @Observable
@@ -16,9 +17,19 @@ public final class TripSettingsModel {
     public static let drivingLimits: [DrivingLimit] = stride(from: 60, through: 960, by: 30).map { DrivingLimit.minutes($0) } + [.noLimit]
 
     public let tripID: UUID
-    private var draft: Draft
-    /// The draft as the sheet opened, which `done()` compares with to know what he changed here.
+    /// His changes: each field that differs from `opened` is one he made here.
+    private var edits: Draft
+    /// The trip as stored when he last changed something (or when the sheet opened), which `done()` compares with.
     @ObservationIgnored private var opened: Draft
+    /// The trip as Done would leave it: as stored now, with his changes laid on. Every row shows it and every setter edits it, so a
+    /// change of his is always made over what he sees.
+    private var draft: Draft {
+        get { laidOn(Self.saved(tripID, library, store)) }
+        set {
+            if let current = Self.saved(tripID, library, store)?.draft { opened = current }
+            edits = newValue
+        }
+    }
 
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let store: any CostsStoring
@@ -34,9 +45,9 @@ public final class TripSettingsModel {
     /// nil when the trip no longer exists.
     public init?(tripID: UUID, library: LibraryStore, store: any CostsStoring, costs: TripCostsModel, now: @escaping @Sendable () -> Date,
                  timeZone: TimeZone, locale: Locale, undoManager: UndoManager? = nil) {
-        guard let saved = Self.saved(tripID, library, store) else { return nil }
+        guard let saved = Self.saved(tripID, library, store)?.draft else { return nil }
         self.tripID = tripID
-        draft = saved
+        edits = saved
         opened = saved
         self.library = library
         self.store = store
@@ -52,16 +63,22 @@ public final class TripSettingsModel {
     public var values: TripSettingsValues {
         _ = library.revision
         _ = store.revision
-        let vehicle = self.vehicle, grades = fuelGrades, days = draft.fields.daySettings(dayCount: draft.dayCount)
+        // One look at the trip as stored builds every row, so the rows drawn together always agree, whatever another window writes.
+        let stored = Self.saved(tripID, library, store), draft = laidOn(stored)
+        let vehicle = store.costingVehicle(for: draft.fields), grades = fuelGrades(vehicle)
+        let isElectric = vehicle?.kind == .electric, days = draft.fields.daySettings(dayCount: draft.dayCount)
         let basis = draft.fields.fuelBasis ?? .combined
+        // The draft's legs as the cost model would price them: the regional rows and the last-used offer follow the
+        // draft's vehicle, grade and price before Done.
+        let draftPrices = costs.prices(with: draft.fields)
         return TripSettingsValues(
             name: draft.name,
-            canFinish: canFinish,
+            canFinish: Self.canFinish(draft.name),
             startDay: draft.startDay,
             dayCount: draft.dayCount,
-            stopsMovedWarning: stopsMovedWarning,
+            stopsMovedWarning: stopsMovedWarning(stored?.trip, dayCount: draft.dayCount),
             startPlaceText: draft.startPlaceID.flatMap { library.places.value(id: $0)?.name } ?? CostsWords.noStartPlace,
-            startPlaces: startPlaces,
+            startPlaces: startPlaces(stored?.trip, chosen: draft.startPlaceID),
             startPlaceID: draft.startPlaceID,
             folders: [TripSettingsValues.Folder(id: nil, name: CostsWords.noFolder)]
                 + library.folders.values(kind: .trips).map { TripSettingsValues.Folder(id: $0.id, name: $0.name) },
@@ -84,9 +101,9 @@ public final class TripSettingsModel {
             fuelGrades: grades,
             // An electric vehicle's kWh price is Your price. A plug-in hybrid is costed on gas: it has no Electricity price row while no
             // cost reads one, and its stored kWh price stays stored and unread.
-            yourPrice: isElectric ? electricityField : gasPriceField,
-            regionalRows: isElectric ? [] : regionalRows,
-            nightlyBudget: nightlyBudgetField,
+            yourPrice: isElectric ? electricityField(draft) : gasPriceField(draft, vehicle, draftPrices),
+            regionalRows: isElectric ? [] : regionalRows(draftPrices),
+            nightlyBudget: nightlyBudgetField(draft),
             unitsText: DistanceUnit(locale: locale) == .miles ? CostsWords.miles : CostsWords.kilometers,
             timeFormatText: Self.isTwelveHour(locale) ? CostsWords.twelveHour : CostsWords.twentyFourHour,
             timeZonesNote: CostsWords.timeZonesNote)
@@ -192,13 +209,13 @@ public final class TripSettingsModel {
     /// The trip's own grade, never the Garage's, and only one the row offers (`fuelGrades`). The vehicle's own grade is stored as
     /// nil, so the trip follows the vehicle again.
     public func setFuelGrade(_ grade: Vehicle.FuelGrade) {
-        guard let vehicle, fuelGrades.contains(grade) else { return }
+        guard let vehicle, fuelGrades(vehicle).contains(grade) else { return }
         draft.fields.fuelGrade = grade == garageGrade(vehicle.id) ? nil : grade
     }
 
     /// Your price. For gas, recorded with the grade the trip is costed at, $0.500 to $20.000 a gallon; for an electric vehicle, the trip's
     /// price per kWh, $0.010 to $2.000. A value outside keeps the old one (4.6). An emptied field clears the price, as Use
-    /// Averages does. The price the sheet opened with, typed again for the same grade, keeps its first date.
+    /// Averages does. The price the trip has now, typed again for the same grade, keeps its date, so nothing reads as changed.
     public func setYourPrice(_ text: String) -> PriceEntryResult {
         if isElectric { return setElectricityPrice(text) }
         guard !Self.isEmptied(text) else {
@@ -206,7 +223,7 @@ public final class TripSettingsModel {
             return .saved
         }
         return enter(text, .gallons) { milli in
-            let first = opened.fields.gasPrice.flatMap { $0.milli == milli && $0.grade == gasGrade ? $0 : nil }
+            let first = store.tripCosts(tripID).gasPrice.flatMap { $0.milli == milli && $0.grade == gasGrade ? $0 : nil }
             draft.fields.gasPrice = first ?? TypedPrice(milli: milli, setAt: now(), grade: gasGrade)
         }
     }
@@ -217,9 +234,12 @@ public final class TripSettingsModel {
     }
 
     /// The Your price field's suggestion ("Use $3.098 (last used)"): the price he typed last, a gallon's, or a kWh's for an electric vehicle.
+    /// Decided when tapped, on the trip as it is then, not on what was drawn: once the field offers no last price (another window has
+    /// typed one, or an average now prices the legs), the tap does nothing.
     public func useLastPrice() {
+        guard values.yourPrice.suggestion != nil else { return }
         if isElectric { return useLastElectricityPrice() }
-        guard let milli = store.lastPrices.gasMilli else { return }
+        guard let milli = store.lastPrices.milli(for: .gallons) else { return }
         draft.fields.gasPrice = TypedPrice(milli: milli, setAt: now(), grade: gasGrade)
     }
 
@@ -235,7 +255,7 @@ public final class TripSettingsModel {
 
     /// An electric vehicle's Your price suggestion, "Use $0.160 (last used)", through `useLastPrice`.
     private func useLastElectricityPrice() {
-        guard let milli = store.lastPrices.electricityMilli else { return }
+        guard let milli = store.lastPrices.milli(for: .kilowattHours) else { return }
         draft.fields.electricityPriceMilli = milli
     }
 
@@ -256,14 +276,14 @@ public final class TripSettingsModel {
 
     // MARK: Cancel and Done
 
-    /// The draft differs from the trip as the sheet opened (or as the last Done or Cancel left it): Cancel then asks before it drops
-    /// anything, and the sheet holds against a swipe.
-    public var hasChanges: Bool { draft != opened }
+    /// He changed something here since the sheet opened (or since the last Done or Cancel): Cancel then asks before it drops anything,
+    /// and the sheet holds against a swipe. A change made in another window is not his.
+    public var hasChanges: Bool { edits != opened }
 
     /// Drops every change: the draft is what is saved again.
     public func cancel() {
-        guard let saved = Self.saved(tripID, library, store) else { return }
-        draft = saved
+        guard let saved = Self.saved(tripID, library, store)?.draft else { return }
+        edits = saved
         opened = saved
     }
 
@@ -272,9 +292,10 @@ public final class TripSettingsModel {
     /// field over the trip as it now is, so a change made elsewhere while the sheet was open is kept. A typed price is also remembered as
     /// the next trip's suggestion, which is not an edit and not undone. Nothing happens while the name is empty, or once the trip is gone.
     public func done() {
-        guard canFinish, let record = library.trips.trip(id: tripID), let saved = Self.saved(tripID, library, store) else { return }
-        var edited = draft
-        edited.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.canFinish(draft.name), let record = library.trips.trip(id: tripID), let saved = Self.saved(tripID, library, store)?.draft
+        else { return }
+        var edited = edits
+        edited.name = edits.name.trimmingCharacters(in: .whitespacesAndNewlines)
         // A day this sheet removed takes its own start with it; one removed elsewhere is not this sheet's to tidy.
         if edited.dayCount != opened.dayCount {
             edited.fields.dayStartOverrides = edited.fields.dayStartOverrides.filter { $0.key < edited.dayCount }
@@ -285,22 +306,23 @@ public final class TripSettingsModel {
         if written.fields.dayStartOverrides != saved.fields.dayStartOverrides {
             written.fields.dayStartOverrides = written.fields.dayStartOverrides.filter { (0..<written.dayCount).contains($0.key) }
         }
+        // A folder or a start place deleted in another window while the sheet was open is not written: the trip keeps its own.
         let folder = written.folderID.flatMap { library.folders.folder(id: $0) }
         let refiles = written.folderID != saved.folderID && (written.folderID == nil || folder != nil)
+        let restarts = written.startPlaceID != saved.startPlaceID
+            && (written.startPlaceID == nil || written.startPlaceID.flatMap { library.places.value(id: $0) } != nil)
         if written.name != saved.name || written.startDay != saved.startDay || written.dayCount != saved.dayCount
-            || written.startPlaceID != saved.startPlaceID || refiles || written.fields != saved.fields {
-            costsUndoStep(on: undoManager) {
+            || restarts || refiles || written.fields != saved.fields {
+            costsUndoStep(on: undoManager, library: library, named: CostsWords.tripSettings) {
                 if written.name != saved.name { library.trips.rename(record, to: written.name) }
                 if written.startDay != saved.startDay || written.dayCount != saved.dayCount {
                     library.trips.setDates(record, startDay: written.startDay, dayCount: written.dayCount)
                 }
-                if written.startPlaceID != saved.startPlaceID { library.trips.setStartPlace(record, to: written.startPlaceID) }
+                if restarts { library.trips.setStartPlace(record, to: written.startPlaceID) }
                 if refiles { library.folders.moveTrips([record], to: folder, index: nil) }
                 if written.fields != saved.fields {
                     store.setTripCosts(written.fields, for: tripID, actionName: CostsWords.tripSettings, undoManager: undoManager)
                 }
-                // The library names each of its writes; the step is one, under the sheet's name.
-                undoManager?.setActionName(CostsWords.tripSettings)
             }
         }
         if let price = edited.fields.gasPrice, price != opened.fields.gasPrice { store.setLastPrice(milli: price.milli, for: .gallons) }
@@ -308,8 +330,8 @@ public final class TripSettingsModel {
             store.setLastPrice(milli: milli, for: .kilowattHours)
         }
         // The sheet now stands on the trip as written.
-        if let now = Self.saved(tripID, library, store) {
-            draft = now
+        if let now = Self.saved(tripID, library, store)?.draft {
+            edits = now
             opened = now
         }
         costs.refresh()
@@ -327,11 +349,18 @@ public final class TripSettingsModel {
         var fields: TripCostFields
     }
 
-    private static func saved(_ tripID: UUID, _ library: LibraryStore, _ store: any CostsStoring) -> Draft? {
+    /// The trip as stored now, in one look: the library's trip and its costs, as the draft holds them; nil once the trip is gone. The
+    /// sheet's rows are built from one such look each time they are drawn (`values`).
+    private static func saved(_ tripID: UUID, _ library: LibraryStore, _ store: any CostsStoring) -> (trip: Trip, draft: Draft)? {
         library.trips.value(id: tripID).map {
-            Draft(name: $0.name, startDay: $0.startDay, dayCount: $0.dayCount, startPlaceID: $0.startPlaceID, folderID: $0.folderID,
-                  fields: store.tripCosts(tripID))
+            ($0, Draft(name: $0.name, startDay: $0.startDay, dayCount: $0.dayCount, startPlaceID: $0.startPlaceID, folderID: $0.folderID,
+                       fields: store.tripCosts(tripID)))
         }
+    }
+
+    /// The trip as Done would leave it over `stored`: as stored, with his changes laid on; his own draft once the trip is gone.
+    private func laidOn(_ stored: (trip: Trip, draft: Draft)?) -> Draft {
+        stored.map { Self.merged(edits, opened: opened, over: $0.draft) } ?? edits
     }
 
     /// The trip as Done leaves it: each field he changed in this sheet (`edited` against `opened`), and every other field as it is now
@@ -363,6 +392,9 @@ public final class TripSettingsModel {
         take(\.fields.latestArrivalMinutes)
         take(\.fields.transferTimingDefault)
         take(\.fields.nightlyBudgetCents)
+        // A vehicle chosen here brings its own grade (2.13: changing the vehicle clears the trip's own grade), even over a grade another
+        // window set while the sheet was open.
+        if edited.fields.vehicleID != opened.fields.vehicleID { result.fields.fuelGrade = edited.fields.fuelGrade }
         // Custom is never written without a figure, even when this sheet chose Custom while another window cleared the figure: the
         // basis the emptied field's rule gives, Combined.
         if result.fields.fuelBasis == .custom, result.fields.customMPG == nil { result.fields.fuelBasis = nil }
@@ -370,16 +402,16 @@ public final class TripSettingsModel {
     }
 
     /// Done is enabled for a name of 1 to 120 characters, spaces aside (2.13).
-    private var canFinish: Bool {
-        (1...120).contains(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).count)
+    private static func canFinish(_ name: String) -> Bool {
+        (1...120).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).count)
     }
 
     /// The Start place row's choices (2.13): none, then the trip builder's candidates in its order (`BuildModel.startPlaceCandidates(trip:
     /// saved:)`), then the current start place when it is none of them (a place the host just made, from Current Location or
     /// Search…, which are the host's).
-    private var startPlaces: [TripSettingsValues.Folder] {
-        var places = BuildModel.startPlaceCandidates(trip: library.trips.value(id: tripID), saved: library.places.savedValues())
-        if let id = draft.startPlaceID, !places.contains(where: { $0.id == id }), let current = library.places.value(id: id) {
+    private func startPlaces(_ trip: Trip?, chosen: UUID?) -> [TripSettingsValues.Folder] {
+        var places = BuildModel.startPlaceCandidates(trip: trip, saved: library.places.savedValues())
+        if let id = chosen, !places.contains(where: { $0.id == id }), let current = library.places.value(id: id) {
             places.append(current)
         }
         return [TripSettingsValues.Folder(id: nil, name: CostsWords.noStartPlace)]
@@ -399,7 +431,9 @@ public final class TripSettingsModel {
     private var isElectric: Bool { vehicle?.kind == .electric }
 
     /// The grade a gas price typed now is recorded with; nil with no vehicle, and for an electric one, which has no gas price.
-    private var gasGrade: Vehicle.FuelGrade? { isElectric ? nil : vehicle?.fuelGrade }
+    private var gasGrade: Vehicle.FuelGrade? { Self.gasGrade(vehicle) }
+
+    private static func gasGrade(_ vehicle: Vehicle?) -> Vehicle.FuelGrade? { vehicle?.kind == .electric ? nil : vehicle?.fuelGrade }
 
     /// The grade the Garage gives a vehicle, which the costing copy replaces with the effective grade.
     private func garageGrade(_ vehicleID: UUID) -> Vehicle.FuelGrade? {
@@ -408,7 +442,7 @@ public final class TripSettingsModel {
 
     /// The grades the row offers, the vehicle kind's (`Vehicle.Kind.fuelGrades`) and the Garage's own grade for it when that kind's list
     /// lacks it, so the selection is always one of them; [] hides the row (an electric vehicle, or none).
-    private var fuelGrades: [Vehicle.FuelGrade] {
+    private func fuelGrades(_ vehicle: Vehicle?) -> [Vehicle.FuelGrade] {
         guard let vehicle, !vehicle.kind.fuelGrades.isEmpty else { return [] }
         let own = garageGrade(vehicle.id)
         return Vehicle.FuelGrade.allCases.filter { vehicle.kind.fuelGrades.contains($0) || $0 == own }
@@ -424,18 +458,18 @@ public final class TripSettingsModel {
         }
     }
 
-    /// Change Dates' rule: the stops past the new last day.
-    private var stopsMovedWarning: String? {
-        let moved = library.trips.value(id: tripID)?.stops.filter { $0.dayIndex >= draft.dayCount }.count ?? 0
-        return moved > 0 ? CostsWords.stopsMoved(moved, toDay: draft.dayCount) : nil
+    /// Change Dates' rule: the stored trip's stops past the new last day.
+    private func stopsMovedWarning(_ trip: Trip?, dayCount: Int) -> String? {
+        let moved = trip?.stops.filter { $0.dayIndex >= dayCount }.count ?? 0
+        return moved > 0 ? CostsWords.stopsMoved(moved, toDay: dayCount) : nil
     }
 
-    private var gasPriceField: PriceFieldValue {
+    private func gasPriceField(_ draft: Draft, _ vehicle: Vehicle?, _ draftPrices: [LegPrice]) -> PriceFieldValue {
         let typed = draft.fields.gasPrice
-        // "Offered when no average is available" (2.13): no leg of the trip is priced by a regional average.
-        let averaged = costs.prices.contains {
+        // "Offered when no average is available" (2.13): no leg of the draft is priced by a regional average, nor waiting for one.
+        let averaged = draftPrices.contains {
             if case .regional = $0.source { return true }
-            return false
+            return $0.source == .pending
         }
         let spoken = CostsWords.priceFieldSpoken(milli: typed?.milli, unit: .gallons)
         return PriceFieldValue(
@@ -445,10 +479,11 @@ public final class TripSettingsModel {
             unit: CostsText.perUnit(.gallons),
             caption: typed.map { CostsText.entered($0.setAt, now: now(), timeZone: timeZone, locale: locale) },
             showsUseAverages: typed != nil,
-            suggestion: typed == nil && !averaged ? CostsText.lastUsed(milli: store.lastPrices.gasMilli, locale: locale) : nil,
-            gradeNote: gradeNote(typed, gasGrade),
+            suggestion: typed == nil && !averaged ? CostsText.lastUsed(milli: store.lastPrices.milli(for: .gallons), locale: locale) : nil,
+            gradeNote: gradeNote(typed, Self.gasGrade(vehicle)),
             spokenLabel: spoken.label,
-            spokenValue: spoken.value)
+            spokenValue: spoken.value,
+            focusCaption: CostsWords.replacesRegionalAverage(draftPrices))
     }
 
     /// "Your $3.098 was for Regular": the draft's price was typed for another grade than the draft's, so the resolver will pass it over
@@ -460,7 +495,7 @@ public final class TripSettingsModel {
 
     /// The Nightly budget field (2.13): no unit beside it (the row says "Nightly"), and nothing typed with no budget. Spoken with the unit
     /// its own sentence uses: "200 dollars a night", empty "none entered, a night".
-    private var nightlyBudgetField: PriceFieldValue {
+    private func nightlyBudgetField(_ draft: Draft) -> PriceFieldValue {
         let cents = draft.fields.nightlyBudgetCents
         return PriceFieldValue(
             label: CostsWords.nightlyBudgetRow,
@@ -477,7 +512,7 @@ public final class TripSettingsModel {
 
     /// An electric vehicle's Your price, per kWh (2.13). No average exists for it, so its suggestion shows whenever it is empty; it
     /// records no date and no grade.
-    private var electricityField: PriceFieldValue {
+    private func electricityField(_ draft: Draft) -> PriceFieldValue {
         let milli = draft.fields.electricityPriceMilli
         let spoken = CostsWords.priceFieldSpoken(milli: milli, unit: .kilowattHours)
         return PriceFieldValue(
@@ -487,16 +522,20 @@ public final class TripSettingsModel {
             unit: CostsText.perUnit(.kilowattHours),
             caption: nil,
             showsUseAverages: false,
-            suggestion: milli == nil ? CostsText.lastUsed(milli: store.lastPrices.electricityMilli, locale: locale) : nil,
+            suggestion: milli == nil ? CostsText.lastUsed(milli: store.lastPrices.milli(for: .kilowattHours), locale: locale) : nil,
             gradeNote: nil,
             spokenLabel: spoken.label,
             spokenValue: spoken.value)
     }
 
-    /// Each EIA area and week in use, as the trip's cost model resolved them, or the off line (2.13).
-    private var regionalRows: [String] {
-        guard costs.summary?.regionalOff == nil else { return [CostsWords.regionalOffSettings] }
-        return FuelPriceResolver.groups(of: costs.prices).compactMap { group in
+    /// Each EIA area and week the draft's legs use, as the trip's cost model would resolve them, or the off line (2.13). While the
+    /// average is being found, the row says so in the Costs bar's words, "Finding the regional price…" (6.6), and names no week yet.
+    private func regionalRows(_ draftPrices: [LegPrice]) -> [String] {
+        guard !costs.regionalIsOff else { return [CostsWords.regionalOffSettings] }
+        if draftPrices.contains(where: { $0.source == .pending }) {
+            return CostsText.sourceParts(.pending, now: now(), timeZone: timeZone, locale: locale)
+        }
+        return FuelPriceResolver.groups(of: draftPrices).compactMap { group in
             guard case .regional = group.source else { return nil }
             return CostsText.sourceText(group.source, now: now(), timeZone: timeZone, locale: locale)
         }
@@ -511,14 +550,52 @@ public final class TripSettingsModel {
     }
 }
 
-/// One user action as one undo step on the window's manager, over the library's writes and the costs store's, which in a window go to the
-/// same manager: grouped here only when the manager does not group by event itself, as `LibraryModel` does. With no manager, the body
-/// runs and nothing is registered.
-@MainActor func costsUndoStep(on manager: UndoManager?, _ body: () -> Void) {
-    guard let manager, !manager.groupsByEvent else { return body() }
-    manager.beginUndoGrouping()
-    defer { manager.endUndoGrouping() }
+/// One user action as one undo step named `name` on the window's manager, over the library's writes and the costs store's. The library
+/// registers on its own `undoManager`, which may be another window's or none, so for the step it is given this manager and gets its own
+/// back after; a step that wrote to the library does the same again in each of its Undos and Redos (its edges), so the library puts its
+/// half back into this step, in this window, every time, and the step keeps its name. Grouped here only when the manager does not group
+/// by event itself, as `LibraryModel` does. With no manager, the body runs and nothing is registered, the library's writes included.
+@MainActor func costsUndoStep(on manager: UndoManager?, library: LibraryStore? = nil, named name: String? = nil, _ body: () -> Void) {
+    let held = library?.undoManager
+    library?.undoManager = manager
+    defer { library?.undoManager = held }
+    guard let manager else { return body() }
+    let groups = !manager.groupsByEvent
+    if groups { manager.beginUndoGrouping() }
+    defer { if groups { manager.endUndoGrouping() } }
+    let edge = CostsStepEdge(library: library)
+    if library != nil { costsStepEdge(name, edge, opens: false, on: manager) }
+    let revision = library?.revision
     body()
+    edge.wroteLibrary = library != nil && library?.revision != revision
+    if edge.wroteLibrary { costsStepEdge(name, edge, opens: true, on: manager) } else if let name { manager.setActionName(name) }
+}
+
+/// A step's two edges, shared by its Undo and every Redo after it.
+@MainActor private final class CostsStepEdge {
+    weak var library: LibraryStore?
+    weak var held: UndoManager?
+    var wroteLibrary = false
+    init(library: LibraryStore?) { self.library = library }
+}
+
+/// The first and last action of a step that wrote to the library. In its Undo or Redo, the edge that runs first (`opens`) gives the
+/// library the manager running it, so the library puts its half back into this step and not onto another window's; the edge that runs
+/// last gives the library its own manager back and names the step. Each registers itself again the other way round, because the next
+/// pass runs them in reverse. A step that wrote nothing to the library registers no live edge, so an Undo that changes nothing
+/// registers nothing. The handler holds the edge itself: an undo manager does not keep its target alive.
+@MainActor private func costsStepEdge(_ name: String?, _ edge: CostsStepEdge, opens: Bool, on manager: UndoManager) {
+    manager.registerUndo(withTarget: edge) { [weak manager] _ in
+        guard edge.wroteLibrary, let manager else { return }
+        if opens {
+            edge.held = edge.library?.undoManager
+            edge.library?.undoManager = manager
+        } else {
+            edge.library?.undoManager = edge.held
+        }
+        costsStepEdge(name, edge, opens: !opens, on: manager)
+    }
+    if let name { manager.setActionName(name) }
 }
 
 /// A host presents Trip Settings with `.sheet(item:)`: it makes the model when the sheet is asked for and holds it in `@State`, never in
@@ -527,7 +604,8 @@ extension TripSettingsModel: Identifiable {}
 
 extension AppContainer {
     /// Trip Settings over this container's library, made each time the sheet opens; nil when the trip is gone.
-    /// `undoManager`: the window's (`@Environment(\.undoManager)`), the one the library writes to in that window.
+    /// `undoManager`: the window's (`@Environment(\.undoManager)`). Done's one step goes on it, the library's writes included,
+    /// whichever manager the library holds.
     public func makeTripSettingsModel(tripID: UUID, store: any CostsStoring, costs: TripCostsModel,
                                       undoManager: UndoManager?) -> TripSettingsModel? {
         TripSettingsModel(tripID: tripID, library: library, store: store, costs: costs, now: now, timeZone: .autoupdatingCurrent,

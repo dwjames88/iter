@@ -29,6 +29,17 @@ final class WindowShell {
     var showsExporter = false
     var exportDocument: IterFileDocument?
     var exportName = "Iter Library"
+    /// The save panel open (or about to be) is the whole library's, not a trip's: it says what the file holds (R18-8). Set by `exportLibrary()`,
+    /// cleared by a trip's export and by the end of any export, so the line never rides on a trip's panel or on Import Trip….
+    var exportsLibrary = false
+    /// Send Library to iPhone… asks first (R18-8): the AirDrop picker is the system's and shows nothing of ours. The file is written only after "Send".
+    var showsSendLibraryConfirmation = false
+    /// Where a send file is written (a test passes a scratch folder; the app's is the temporary folder).
+    @ObservationIgnored var sendFileDirectory = FileManager.default.temporaryDirectory
+    /// The shares in flight: each removes its send folder when it ends, and is held here because the sharing service keeps its delegate weakly.
+    @ObservationIgnored var activeSends: [SendFileCleanup] = []
+    /// What offers a written send file to the world: nil is AirDrop; a test passes one that records the file and shows nothing.
+    @ObservationIgnored var offerSendFile: ((URL) -> Void)?
     /// One alert for every outcome ("Couldn't Import Trip", the import summary, ...).
     var notice: ShellNotice?
 
@@ -160,9 +171,13 @@ final class WindowShell {
         }
     }
 
+    /// The line the save panel shows: the library file's notice while the library export is the one presented, nil for a trip's.
+    var exportDialogMessage: String? { exportsLibrary ? LibraryFileNotice.text : nil }
+
     func exportLibrary() {
         do {
             let file = try library.exportLibrary()
+            exportsLibrary = true
             beginExport(file)
         } catch {
             notice = .exportFailed(error.localizedDescription)
@@ -173,6 +188,7 @@ final class WindowShell {
         guard case .trip(let id) = route else { return }
         do {
             guard let file = try library.exportTrip(id, form: .shared) else { notice = .exportFailed("That trip is no longer in your library."); return }
+            exportsLibrary = false
             beginExport(file)
         } catch {
             notice = .exportFailed(error.localizedDescription)
@@ -187,6 +203,7 @@ final class WindowShell {
 
     func finishExport(_ result: Result<URL, any Error>) {
         exportDocument = nil
+        exportsLibrary = false
         if case .failure(let error) = result { notice = .exportFailed(error.localizedDescription) }
     }
 

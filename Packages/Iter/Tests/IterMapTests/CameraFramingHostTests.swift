@@ -264,7 +264,7 @@ import AppKit
             let h = Host(size: size, insets: insets, systemSafeArea: name == "phone" ? Self.phoneSafeArea : .zero)
             defer { h.close() }
             h.session.layers.results = results
-            h.session.searchSubmitted()
+            h.session.searchSubmitted(search: 1)
             h.run()
             expectRoom(h, h.pictures(h.isResult), "\(name): two results")
             expectFramed(h, h.pictures(h.isResult), "\(name): two results")
@@ -359,7 +359,7 @@ import AppKit
         #expect(h.area.minX == 668, "setup: the framing insets begin at 668")
         h.session.layers.results = [Fixtures.result(UUID(), rank: 1, at: Coordinate(latitude: 38.4708, longitude: -109.7405)),
                                     Fixtures.result(UUID(), rank: 2, at: Coordinate(latitude: 38.389, longitude: -109.8677))]
-        h.session.searchSubmitted()
+        h.session.searchSubmitted(search: 1)
         h.run()
         #expect(h.controller.statistics.commandsRun >= 1)
         expectFramed(h, h.pictures(h.isResult), "two results, the card floating")
@@ -405,7 +405,7 @@ import AppKit
         let at = { (x: Double, y: Double) in MapKitBridge.coordinate(map.convert(CGPoint(x: x, y: y), toCoordinateFrom: map)) }
         let target = at(450, 400)
         h.session.layers.results = [Fixtures.result(id, rank: 1, at: target), Fixtures.result(UUID(), rank: 2, at: at(1000, 300))]
-        h.session.searchSubmitted()
+        h.session.searchSubmitted(search: 1)
         h.run()
         h.session.select(.place(id), from: .panel)
         h.run()
@@ -500,12 +500,12 @@ import AppKit
         h.controller.sync()
         #expect(h.pictures(h.isResult).minX < h.area.minX, "setup: a picture crosses the framing area's edge")
         let commands = h.controller.statistics.commandsRun
-        h.session.searchSubmitted()
+        h.session.searchSubmitted(search: 1)
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1, "a coordinate on screen is not a pin on screen: the camera moves")
         expectFramed(h, h.pictures(h.isResult), "the two results")
         // Asked again for the same results (a return to a list that is framed), nothing is sent and it does not move.
-        h.session.searchSubmitted()
+        h.session.searchSubmitted(search: 1)
         h.run()
         #expect(h.controller.statistics.commandsRun == commands + 1)
     }
@@ -526,7 +526,7 @@ import AppKit
             #expect(!before.isEmpty && before.allSatisfy { h.visibleRoom.contains($0) }, "\(name), setup: what the first camera draws of the results is inside the framing area \(before)")
             #expect(view.contains(before.reduce(CGRect.null) { $0.union($1) }))
             let commands = h.controller.statistics.commandsRun
-            h.session.searchSubmitted()
+            h.session.searchSubmitted(search: 1)
             h.run()
             #expect(h.controller.statistics.commandsRun == commands + 1, "\(name): the camera moves though every result was visible")
             expectFramed(h, h.pictures(h.isResult), "\(name): the two results, framed from the first launch camera")

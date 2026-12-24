@@ -40,11 +40,13 @@ struct PlaceCardHost: View {
     }
 
     /// Close steps back exactly one level, to the list the card was opened from (2.4): the card and what is over it in the sidebar's stack,
-    /// whatever a trip open in the inspector has pushed after it.
-    private func close() {
+    /// whatever a trip open in the inspector has pushed after it. A function of its own so a test runs what the button runs.
+    static func close(_ shell: Shell2, _ placeID: UUID) {
         shell.models.find.deselect()
         shell.navigator.back(from: .place(placeID))
     }
+
+    private func close() { Self.close(shell, placeID) }
 }
 
 /// A symbol in a 28 pt circle on the control fill.

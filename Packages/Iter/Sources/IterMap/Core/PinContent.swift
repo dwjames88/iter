@@ -100,6 +100,17 @@ struct PinContent: Hashable, Sendable {
         return CGSize(width: width, height: height)
     }
 
+    /// The transparent margin, at each side of the bitmap in points at the standard size, that a name narrower than its block leaves.
+    /// The bitmap is as wide as the wider of the body and the 160 pt name block, and the padding round it. The ink is as wide as the
+    /// wider of the body with its padding (the ring and the casing are drawn out to it) and the name as it is laid out (`PinArtwork.
+    /// laidOutNameWidth`, 160 at most) with its halo. Zero without a name, and for a body that is wider than the name.
+    func inkInset(nameWidth: CGFloat?) -> CGFloat {
+        guard hasName, let nameWidth else { return 0 }
+        let body = bodySize.width + 2 * padding
+        let name = min(nameWidth, Self.nameBlock.width) + 2 * PinMetrics.nameHalo
+        return max(0, (max(bodySize.width, Self.nameBlock.width) + 2 * padding - max(body, name)) / 2)
+    }
+
     /// The point of the bitmap that sits on the coordinate: the tail's tip for a result, the centre of a circle. Nil where the
     /// canvas is unknown (labels sit centred on the coordinate).
     var anchor: CGPoint? {

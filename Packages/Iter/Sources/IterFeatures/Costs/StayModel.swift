@@ -97,11 +97,11 @@ public final class StayModel {
 
     public func setNotes(_ text: String) { edit(CostsWords.changeNotes) { $0.stayNotes = Self.text(text) } }
 
-    /// Remove Booking: the nights, total, confirmation, link and notes go. The Place ID stays: it is the stay's place, not its booking.
+    /// Remove Booking: the total, confirmation, link and notes go. The nights stay: they are how long he stays there, and a stay exists
+    /// without a booking, so removing one never leaves a night with no place to stay. The Place ID stays: it is the stay's place.
     public func removeBooking() {
         guard Self.hasBooking(store.stopCosts(stopID)) else { return }
         edit(CostsWords.removeBooking) {
-            $0.stayNights = nil
             $0.stayTotalCents = nil
             $0.stayURL = nil
             $0.stayConfirmation = nil
@@ -126,11 +126,10 @@ public final class StayModel {
             spokenValue: CostsWords.stayTotalSpoken(totalCents: cents, nights: nights))
     }
 
-    /// Something Remove Booking would remove: nights other than one (nil is one), a total, a link, a confirmation or notes.
-    /// Text that is only spaces (stored by another holder) is no booking: it shows nothing to remove.
+    /// Something Remove Booking would remove: a total, a link, a confirmation or notes; never the nights. Text that is only spaces
+    /// (stored by another holder) is no booking: it shows nothing to remove.
     private static func hasBooking(_ fields: StopCostFields) -> Bool {
-        (fields.stayNights ?? 1) != 1 || fields.stayTotalCents != nil
-            || [fields.stayURL, fields.stayConfirmation, fields.stayNotes].contains { text($0 ?? "") != nil }
+        fields.stayTotalCents != nil || [fields.stayURL, fields.stayConfirmation, fields.stayNotes].contains { text($0 ?? "") != nil }
     }
 
     /// Typed text as it is stored: nil when it is only spaces or new lines.
@@ -165,7 +164,7 @@ public final class StayModel {
 
 extension AppContainer {
     /// A lodging stop's Stay module over this container's library; nil when the trip or the stop is gone.
-    /// `undoManager`: the window's (`@Environment(\.undoManager)`), the one the library writes to in that window.
+    /// `undoManager`: the window's (`@Environment(\.undoManager)`); each edit's step goes on it.
     public func makeStayModel(tripID: UUID, stopID: UUID, store: any CostsStoring, costs: TripCostsModel,
                               undoManager: UndoManager?) -> StayModel? {
         StayModel(tripID: tripID, stopID: stopID, library: library, store: store, costs: costs, now: now, timeZone: .autoupdatingCurrent,

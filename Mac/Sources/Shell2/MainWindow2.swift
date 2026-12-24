@@ -12,13 +12,14 @@ struct MainWindow2: View {
     let app: AppShell
     @State private var box: Lazy<Shell2>
     @State private var visibility = NavigationSplitViewVisibility.all
-    /// The trip inspector is hidden by the toggle, though a trip is open; opening a trip shows it again (`-IterInspector NO` starts hidden).
-    @State private var inspectorHidden: Bool
     @State private var windowWidth: CGFloat = 0
     /// The free map and the safe area around it: the toolbar, the sidebar and the inspector float over the map, and the system holds them
     /// in its safe area.
     @State private var space = MapSpace()
     @State private var cardWidth: CGFloat = 0
+    /// This window's undo manager, which the library registers its edits on while this is the key window (section 8, Edit).
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.controlActiveState) private var controlActiveState
 
     struct MapSpace: Equatable {
         var size = CGSize.zero
@@ -29,30 +30,35 @@ struct MainWindow2: View {
     init(app: AppShell, shell: Shell2? = nil) {
         self.app = app
         _box = State(initialValue: Lazy { shell ?? Shell2(container: app.container) })
-        _inspectorHidden = State(initialValue: app.container.options.inspector == false)
     }
 
     var body: some View {
         let shell = box.value
         let docked = Window2Layout.docksCard(freeMapWidth: space.size.width)
-        let inspectorOpen = shell.navigator.split.trip != nil && !inspectorHidden
+        let inspectorOpen = shell.navigator.split.trip != nil && !shell.navigator.inspectorHidden
         NavigationSplitView(columnVisibility: $visibility) {
             SidebarPanel(shell: shell, docksCard: docked)
                 .navigationSplitViewColumnWidth(min: Window2Layout.sidebar.min, ideal: Window2Layout.sidebar.ideal, max: Window2Layout.sidebar.max)
         } detail: {
             detail(shell, docked: docked, inspectorOpen: inspectorOpen)
         }
+        .shell2Sheets(shell)
         .frame(minWidth: Window2Layout.minSize.width, minHeight: Window2Layout.minSize.height)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .environment(\.locale, app.container.options.clockLocale)
         .task(id: Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth)) {
             if windowWidth > 0 { visibility = Window2Layout.sidebarVisibility(hasInspector: inspectorOpen, windowWidth: windowWidth) }
         }
-        .onChange(of: shell.navigator.split.trip) { _, trip in if trip != nil { inspectorHidden = false } }
+        // A card floats while the free map is wide enough for it; it is then one slot (`AppNavigator.cardsFloat`, R5-M3).
+        .onChange(of: !docked, initial: true) { _, floats in shell.navigator.setCardsFloat(floats) }
         // With the sidebar hidden, a card that cannot float (the free map is under 620 pt) is pushed in the inspector's stack, never in the
         // hidden sidebar's (R11).
         .onChange(of: visibility == .detailOnly && docked, initial: true) { _, inInspector in shell.navigator.cardsInInspector = inInspector }
         .task { await shell.announceReady(app: app) }
+        // The library has one undo manager at a time: this window's, from its appearance and whenever it becomes key or its manager changes.
+        .onAppear { shell.adoptUndoManager(undoManager) }
+        .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager) }
+        .onChange(of: controlActiveState) { _, state in if state == .key { shell.adoptUndoManager(undoManager) } }
         #if DEBUG || ITER_RIG
         .onAppear { LaunchTimer.contentAppeared() }   // the rig's first-frame line (Rig/)
         #endif
@@ -77,8 +83,8 @@ struct MainWindow2: View {
         .overlay { MapControlCluster(session: shell.session) }
         .onChange(of: mapInsets(card: card), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
         .navigationTitle(name ?? "Find")
-        .toolbar { toolbar(subject: name ?? shell.models.find.card?.name, inTrip: trip != nil, inspectorOpen: inspectorOpen) }
-        .inspector(isPresented: Binding(get: { inspectorOpen }, set: { inspectorHidden = !$0 })) {
+        .toolbar { toolbar(shell, subject: name ?? shell.models.find.card?.name, inTrip: trip != nil, inspectorOpen: inspectorOpen) }
+        .inspector(isPresented: Binding(get: { inspectorOpen }, set: { shell.navigator.inspectorHidden = !$0 })) {
             if let trip {
                 TripInspector(shell: shell, tripID: trip)
                     .inspectorColumnWidth(min: Window2Layout.inspector.min, ideal: Window2Layout.inspector.ideal, max: Window2Layout.inspector.max)
@@ -100,12 +106,12 @@ struct MainWindow2: View {
     /// Leading: the system's sidebar button. Trailing, in three groups with no prominent item: Add, Share (a menu in a trip, which adds Send
     /// to iPhone and Export), and the inspector's button, which needs an open trip. The actions are phase 2's.
     @ToolbarContentBuilder
-    private func toolbar(subject: String?, inTrip: Bool, inspectorOpen: Bool) -> some ToolbarContent {
+    private func toolbar(_ shell: Shell2, subject: String?, inTrip: Bool, inspectorOpen: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
-                Button("New Trip…") {}
-                Button("New Folder") {}
-                Button("Drop Pin") {}
+                ForEach(Shell2Commands.add) { command in
+                    Button(command.title) { command.perform(on: shell.navigator) }.disabled(!command.isEnabled)
+                }
             } label: { Label("Add", systemImage: "plus") }
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -113,8 +119,9 @@ struct MainWindow2: View {
             if inTrip {
                 Menu {
                     ShareLink(item: subject ?? "")
-                    Button("Send to iPhone…") {}
-                    Button("Export…") {}
+                    ForEach(Shell2Commands.tripShare) { command in
+                        Button(command.title) { command.perform(on: shell.navigator) }.disabled(!command.isEnabled)
+                    }
                 } label: { Label("Share", systemImage: "square.and.arrow.up") }
             } else {
                 ShareLink(item: subject ?? "").disabled(subject == nil)
@@ -123,7 +130,7 @@ struct MainWindow2: View {
         .highVisibilityPriority()
         ToolbarSpacer(.fixed, placement: .primaryAction)
         ToolbarItem(placement: .primaryAction) {
-            Button { inspectorHidden.toggle() } label: {
+            Button { shell.navigator.inspectorHidden.toggle() } label: {
                 Label(inspectorOpen ? "Hide Trip Inspector" : "Show Trip Inspector", systemImage: "sidebar.trailing")
             }
             .disabled(!inTrip)
