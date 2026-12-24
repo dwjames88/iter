@@ -55,7 +55,7 @@ enum PageBarItems {
     @ViewBuilder static var share: some View { Button("Share", systemImage: "square.and.arrow.up") {} }
 
     /// A trip's Share and More, the menu being the Panel's.
-    @ViewBuilder static func trip(models: PanelModels, trip: UUID) -> some View {
+    @MainActor @ViewBuilder static func trip(models: PanelModels, trip: UUID) -> some View {
         share
         Menu { PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: trip)) } label: { Label("More", systemImage: "ellipsis") }
     }
