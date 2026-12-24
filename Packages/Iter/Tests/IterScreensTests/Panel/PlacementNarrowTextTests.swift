@@ -47,12 +47,16 @@ import IterUI
             lines.append("Choose Vehicle button: no frame reported")
         }
         // The bar itself, drawn at 375 pt and xxxLarge, for looking at: build/tc8/bar-375-xxxlarge-ios.png (on the simulator), bar-375-xxxlarge.png (on the Mac).
-        let image = try await Snapshot.image(view().frame(width: 375, alignment: .topLeading), appearance: .light, size: CGSize(width: 375, height: 420))
         var repo = URL(fileURLWithPath: #filePath)
         for _ in 0..<6 { repo = repo.deletingLastPathComponent() }
         let folder = repo.appending(path: "build/tc8", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Snapshot.write(image, to: folder.appending(path: "bar-375-xxxlarge\(Snapshot.suffix).png"))
+        // The same bar at accessibility1, where the pairs have always stacked, beside it for comparing.
+        for (name, size) in [("bar-375-xxxlarge", DynamicTypeSize.xxxLarge), ("bar-375-accessibility1", .accessibility1)] {
+            let drawn = CostsBar(bar, onOpenSummary: {}, onChooseVehicle: {}, onCommitPrice: { _ in .saved }, onUseAverages: {}).padding(.horizontal, 16).dynamicTypeSize(size)
+            let image = try await Snapshot.image(drawn.frame(width: 375, alignment: .topLeading), appearance: .light, size: CGSize(width: 375, height: 560))
+            try Snapshot.write(image, to: folder.appending(path: "\(name)\(Snapshot.suffix).png"))
+        }
         // The lead's ruling of 07:02Z, 24 Dec: the Choose Vehicle title holds its words whole, so where the grid cannot hold them the pairs stack. (The report above is
         // kept as the failure's message.)
         let report: String = lines.joined(separator: " | ")
