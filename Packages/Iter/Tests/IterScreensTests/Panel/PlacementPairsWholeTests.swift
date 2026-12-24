@@ -16,7 +16,8 @@ import IterUI
 // every pair is held to the rule from the frames it reports: the header's pairs, the trip screen's Day pane and Costs bar, and the Day pane as Summary's card draws it.
 
 @MainActor @Suite("Placement: the pairs keep every word whole at the Mac's widths", .serialized) struct PlacementPairsWholeTests {
-    private static let widths: [CGFloat] = [300, 340, 440, 560]
+    /// The Mac inspector's narrowest drawing (300), its minimum (380 is the window's; 340 is below it), the two phones (375, 402), its ideal (440) and its widest (560).
+    private static let widths: [CGFloat] = [300, 340, 375, 402, 440, 560]
     private let us = TimelineLines.us
 
     /// A trailing zone: an all-capitals token of two to five letters (not AM or PM) after a time. This is the test's own reading of the rule, not the kit's.
@@ -91,18 +92,17 @@ import IterUI
     @Test func theTripScreensPairsKeepTheirWordsWhole() async throws {
         var me = self
         let m = try await montana()
-        var columns: [String: [Int]] = [:]
+        var columns: [String: [CGFloat: Int]] = [:]
         for width in Self.widths {
             let p = try await TripScreenFrames.probe(models: m.models, m.id, width: width)
             for form in m.forms {
-                let drawn = try await me.check(p, form, width: width)
-                columns[form.name, default: []].append(drawn)
+                columns[form.name, default: [:]][width] = try await me.check(p, form, width: width)
             }
         }
-        // Where the four columns do fit (the inspector's own 440 and 560 pt), the Day pane keeps them: the rule takes columns away only where a word would break.
+        // Where the four columns do fit (both phones, the inspector's own 440 and its widest 560), the Day pane keeps them: the rule takes columns away only where a word would break.
         let day = try #require(columns["the Day pane"])
-        #expect(day[2] == 4 && day[3] == 4, "the Day pane is four columns at 440 and 560 pt; got \(day) at \(Self.widths)")
-        #expect(day[0] < 4, "at 300 pt four columns cannot hold \"12:18 PM\" whole; got \(day[0]) columns")
+        for width in [CGFloat(375), 402, 440, 560] { #expect(day[width] == 4, "the Day pane is four columns at \(Int(width)) pt; got \(day[width] ?? 0)") }
+        #expect((day[300] ?? 4) < 4, "at 300 pt four columns cannot hold \"12:18 PM\" whole; got \(day[300] ?? 0) columns")
     }
 
     /// The Day pane as Summary's card draws it: inside a button, at the width of a card in a sheet of the same size.
