@@ -7,18 +7,21 @@ import Testing
 @testable import IterMap
 
 /// What the owner saw on the iPhone with the Montana trip, Sunday selected: a thick, ruler-straight, solid line from the capsule "1 bed home" at
-/// Great Falls to Whitefish, and then the road west to Libby. No drive runs Great Falls to Whitefish. The capsule is a cluster of the other day's
-/// stops (the start place, Logan Pass and the lodge), drawn at its seed, Great Falls; the drive from the lodge to Libby has its first point
-/// REPLACED by the cluster's coordinate (DESIGN 3.3 point 7), so its first segment runs from Great Falls to the first point of the road, 117 pt
-/// of line that is no road. The camera, the stops and the roads are the app's; the road is a bent stand-in with as many points as Apple's.
+/// Great Falls to Whitefish, and then the road west to Libby. No drive runs Great Falls to Whitefish. The capsule was a cluster of the other
+/// day's stops, drawn at its seed, Great Falls, and the drive from the lodge to Libby had its first point REPLACED by the cluster's coordinate
+/// (DESIGN 3.3 point 7): 127 pt of line that is no road. Ruled on 24 December (P1 to P3, `ClusterEngine+Coverage`):
+/// - P1: a leg's end is replaced by a cluster's coordinate only for a stop whose own point is under that cluster's picture;
+/// - P2: a stop that is an end of a drawn leg and is not under a picture has a pin of its own at its own place (the day's departure in the
+///   active style), unless that pin would lie on another picture;
+/// - P3: a leg is left undrawn only when both its ends are under the same capsule;
+/// and no two pictures overlap. The camera, stops and roads are the app's (a bent stand-in road with as many points as Apple's).
 @MainActor
 @Suite struct LegEndsMontanaTests {
     static let tripID = UUID()
     static let places: [(name: String, lat: Double, lon: Double, number: Int, role: StopPin.Role, day: Int)] = [
         ("Great Falls", 47.50024, -111.30081, 0, .start, 0), ("Logan Pass", 48.69627, -113.71811, 1, .stop, 0),
         ("Lodge at Whitefish Lake", 48.41107, -114.33763, 2, .lodging, 0), ("Libby", 48.38829, -115.556, 3, .stop, 1),
-        ("Kootenai Falls", 48.45556, -115.76472, 4, .stop, 1), ("Sandpoint", 48.27659, -116.55325, 5, .stop, 1),
-        ("Spokane", 47.65878, -117.42605, 6, .stop, 1),
+        ("Sandpoint", 48.27659, -116.55325, 4, .stop, 1), ("Spokane", 47.65878, -117.42605, 5, .stop, 1),
     ]
     /// The settled camera of the iPhone picture (`fix6-iphone-trip-day2-roads.log`): centre 44.83, -112.49, 12.96 by 10.52 degrees on 402 by 874 pt.
     static let map = CGSize(width: 402, height: 874)
@@ -36,56 +39,194 @@ import Testing
         }
     }
 
-    /// The fixture's five drives (the skipped Kootenai Falls is bridged: Libby to Sandpoint).
+    /// The fixture's drives, named by their two stops as the app's layer names them.
     func layer(activeDay: Int?, estimated: Bool = false) -> TripLayer {
-        let order = [0, 1, 2, 3, 5, 6]
         var legs: [LegValue] = []
-        for (a, b) in zip(order, order.dropFirst()) {
-            let from = pins[a], to = pins[b]
-            legs.append(LegValue(id: "\(a)-\(b)", day: to.day, path: estimated ? [from.coordinate, to.coordinate] : road(from: from.coordinate, to: to.coordinate),
+        for (from, to) in zip(pins, pins.dropFirst()) {
+            legs.append(LegValue(id: "\(from.number)-\(to.number)", day: to.day,
+                                 path: estimated ? [from.coordinate, to.coordinate] : road(from: from.coordinate, to: to.coordinate),
                                  isEstimated: estimated, durationText: "1 h", fromStopID: from.stopID, toStopID: to.stopID))
         }
         return TripLayer(tripID: Self.tripID, activeDay: activeDay, stops: pins, legs: legs)
     }
 
-    func camera() -> ClusterEngine.Camera {
+    /// The picture camera, `steps` buckets (a quarter of a zoom level each) finer or coarser.
+    func camera(steps: Int = 0) -> ClusterEngine.Camera {
         let (lat, lon, dLat, dLon) = (44.8331, -112.4926, 12.957, 10.523)
         let nw = MKMapPoint(CLLocationCoordinate2D(latitude: lat + dLat / 2, longitude: lon - dLon / 2))
         let se = MKMapPoint(CLLocationCoordinate2D(latitude: lat - dLat / 2, longitude: lon + dLon / 2))
-        let rect = MKMapRect(x: nw.x, y: nw.y, width: se.x - nw.x, height: se.y - nw.y)
-        return ClusterEngine.Camera(visible: rect, pointsPerMapPoint: Double(Self.map.width) / rect.width)
+        let ppm = Double(Self.map.width) / (se.x - nw.x) * pow(2, Double(steps) / 4)
+        let size = MKMapSize(width: Double(Self.map.width) / ppm, height: Double(Self.map.height) / ppm)
+        let centre = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        return ClusterEngine.Camera(visible: MKMapRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height),
+                                    pointsPerMapPoint: ppm)
     }
 
     func points(_ a: Coordinate, _ b: Coordinate, _ camera: ClusterEngine.Camera) -> Double {
-        { let p = MKMapPoint(MapKitBridge.coordinate(a)), q = MKMapPoint(MapKitBridge.coordinate(b)); return hypot(p.x - q.x, p.y - q.y) * camera.pointsPerMapPoint }()
+        let p = MKMapPoint(MapKitBridge.coordinate(a)), q = MKMapPoint(MapKitBridge.coordinate(b))
+        return hypot(p.x - q.x, p.y - q.y) * camera.pointsPerMapPoint
     }
 
-    @Test func whatTheOwnerSawOnSunday() throws {
-        let layer = layer(activeDay: 1)
+    struct Arrangement {
+        var layer: TripLayer
+        var engine: ClusterEngine
+        var handed: [AnnotationSpec]
+        var camera: ClusterEngine.Camera
+    }
+
+    func arrange(activeDay: Int?, steps: Int = 0, estimated: Bool = false) -> Arrangement {
+        let layer = layer(activeDay: activeDay, estimated: estimated)
         let engine = ClusterEngine()
         engine.setPlaces(Camera.specs(MapLayers(trip: layer)), sizeFactor: 1)
-        let cam = camera()
-        let handed = engine.handOver(cam)
-        let names = Dictionary(uniqueKeysWithValues: pins.map { ($0.stopID, "\($0.number) \($0.name)") })
-        for cluster in handed.filter(\.isCluster) {
-            guard case .stopCluster(let label, let otherDay) = cluster.content.kind else { continue }
-            print("leg-ends: cluster \"\(label.text)\" \(label.symbols) otherDay \(otherDay) width \(Int(label.capsuleWidth)) pt at (\(cluster.coordinate.latitude), \(cluster.coordinate.longitude)); members \(cluster.clusterMembers?.count ?? 0)")
+        let cam = camera(steps: steps)
+        return Arrangement(layer: layer, engine: engine, handed: engine.handOver(cam), camera: cam)
+    }
+
+    /// The box a handed stop picture covers, and where it is.
+    func stopPictures(_ a: Arrangement) -> [(id: String, box: PinClusterer.Box, point: MKMapPoint)] {
+        a.handed.filter { $0.id.hasPrefix("stop:") || $0.id.hasPrefix("cluster:") }.compactMap { spec in
+            guard case .stop = spec.content.kind else {
+                guard case .stopCluster = spec.content.kind else { return nil }
+                return ClusterFootprints.box(of: spec.content, factor: 1).map { (spec.id, $0, MKMapPoint(MapKitBridge.coordinate(spec.coordinate))) }
+            }
+            return ClusterFootprints.box(of: spec.content, factor: 1).map { (spec.id, $0, MKMapPoint(MapKitBridge.coordinate(spec.coordinate))) }
         }
-        for pin in pins {
-            let c = engine.stopClusters[pin.stopID]
-            print("leg-ends: stop \(pin.number) \(pin.name): \(c.map { "in \($0.id.suffix(6)), drawn \(Int(points(pin.coordinate, $0.coordinate, cam))) pt from its own place" } ?? "alone")")
+    }
+
+    /// How far outside a capsule an end may lie and still be under it (half a line's casing).
+    static let underTolerance = 6.0
+    static let days: [Int?] = [1, 0, nil]
+    static let zooms = Array(stride(from: -12, through: 12, by: 3))
+
+    // MARK: P1 to P3, at every zoom and for the day, the other day and all days
+
+    @Test func aDrawnLegIsItsOwnRoadAndAnEndMovesOnlyUnderAPicture() {
+        for day in Self.days {
+            for steps in Self.zooms {
+                let a = arrange(activeDay: day, steps: steps)
+                let tag = "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets"
+                for leg in a.layer.legs {
+                    let drawn = RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters)
+                    guard !drawn.isEmpty else { continue }
+                    let ends = a.layer.endStops(of: leg)!
+                    for (own, shown, stop) in [(leg.path[0], drawn[0], ends.from), (leg.path[leg.path.count - 1], drawn[drawn.count - 1], ends.to)] where own != shown {
+                        // The end is a cluster's coordinate: the stop is under that cluster's capsule.
+                        let cluster = a.handed.first { $0.isCluster && $0.coordinate == shown }
+                        guard let cluster, case .stopCluster(let label, _) = cluster.content.kind else {
+                            Issue.record("\(tag), leg \(leg.id): an end was moved to a point that is no cluster's coordinate"); continue
+                        }
+                        let box = ClusterFootprints.box(of: cluster.content, factor: 1)!
+                        let p = MKMapPoint(MapKitBridge.coordinate(stop.coordinate)), q = MKMapPoint(MapKitBridge.coordinate(shown))
+                        let dx = (p.x - q.x) * a.camera.pointsPerMapPoint, dy = (p.y - q.y) * a.camera.pointsPerMapPoint
+                        let slack = Self.underTolerance + 0.5
+                        #expect(dx >= box.minX - slack && dx <= box.maxX + slack && dy >= box.minY - slack && dy <= box.maxY + slack,
+                                "\(tag), leg \(leg.id): the end moved \(Int(hypot(dx, dy))) pt, from a stop that is not under the capsule \"\(label.text)\" (\(Int(label.capsuleWidth)) pt)")
+                    }
+                }
+            }
         }
-        for leg in layer.legs {
-            let drawn = RouteOverlayProvider.path(of: leg, in: layer, clusters: engine.stopClusters)
-            let first = drawn.first.map { points(leg.path[0], $0, cam) } ?? 0, last = drawn.last.map { points(leg.path[leg.path.count - 1], $0, cam) } ?? 0
-            print("leg-ends: leg \(leg.id) day \(leg.day): \(leg.path.count) points, drawn \(drawn.count) points, first end moved \(Int(first)) pt, last end moved \(Int(last)) pt")
+    }
+
+    @Test func aLegIsUndrawnOnlyWhenBothEndsAreUnderOneCapsule() {
+        for day in Self.days {
+            for steps in Self.zooms {
+                let a = arrange(activeDay: day, steps: steps)
+                for leg in a.layer.legs {
+                    let ends = a.layer.endStops(of: leg)!
+                    let drawn = !RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters).isEmpty
+                    let from = a.engine.stopClusters[ends.from.stopID], to = a.engine.stopClusters[ends.to.stopID]
+                    let sameCapsule = from != nil && from?.id == to?.id
+                    #expect(drawn == !sameCapsule, "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets, leg \(leg.id): drawn \(drawn), both ends under one capsule \(sameCapsule)")
+                }
+            }
         }
-        // The invariant: a drawn leg is its own road. Where an end is under a cluster it may move by no more than half the capsule's width.
-        for leg in layer.legs {
-            let drawn = RouteOverlayProvider.path(of: leg, in: layer, clusters: engine.stopClusters)
-            guard !drawn.isEmpty else { continue }
-            let moved = max(points(leg.path[0], drawn[0], cam), points(leg.path[leg.path.count - 1], drawn[drawn.count - 1], cam))
-            #expect(moved <= 30, "leg \(leg.id): an end of its drawn line is \(Int(moved)) pt from the place it belongs to; the line runs where no drive does")
+    }
+
+    // MARK: P2
+
+    @Test func theDayTwoLegStartsAtTheLodgeWhichIsDrawnAsThatDaysStop() throws {
+        let a = arrange(activeDay: 1)
+        let lodge = pins[2]
+        let leg = try #require(a.layer.legs.first { $0.id == "2-3" })
+        let drawn = RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters)
+        #expect(drawn.first == leg.path.first, "the drive's first point is the lodge's own, not a capsule's coordinate")
+        let pin = try #require(a.handed.first { $0.id == "stop:\(lodge.stopID.uuidString)" }, "the lodge has a pin of its own")
+        guard case .stop(_, _, let otherDay) = pin.content.kind else { Issue.record("the lodge is a stop pin"); return }
+        #expect(!otherDay, "it is the place the day leaves from: drawn as the day's, not dimmed")
+        #expect(pin.priority == .required)
+    }
+
+    @Test func everyEndOfADrawnLegHasAPinOrIsUnderOneOrHasNoRoomForOne() {
+        for day in Self.days {
+            for steps in Self.zooms {
+                let a = arrange(activeDay: day, steps: steps)
+                let pictures = stopPictures(a)
+                for leg in a.layer.legs {
+                    guard !RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters).isEmpty else { continue }
+                    let ends = a.layer.endStops(of: leg)!
+                    for stop in [ends.from, ends.to] {
+                        if a.engine.stopClusters[stop.stopID] != nil || a.handed.contains(where: { $0.id == "stop:\(stop.stopID.uuidString)" }) { continue }
+                        // No pin and not under a capsule: only where a pin of its own would lie on another picture.
+                        let p = MKMapPoint(MapKitBridge.coordinate(stop.coordinate))
+                        let own = ClusterFootprints.box(of: PinContent(kind: .stop(number: stop.number, role: stop.role, otherDay: stop.day != day)), factor: 1)!
+                        let blocked = pictures.contains { other in
+                            let dx = (other.point.x - p.x) * a.camera.pointsPerMapPoint, dy = (other.point.y - p.y) * a.camera.pointsPerMapPoint
+                            return own.minX < dx + other.box.maxX && dx + other.box.minX < own.maxX && own.minY < dy + other.box.maxY && dy + other.box.minY < own.maxY
+                        }
+                        #expect(blocked, "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets, leg \(leg.id): stop \(stop.number) ends a drawn line with no pin of its own, though its pin would lie on nothing")
+                    }
+                }
+            }
         }
+    }
+
+    // MARK: No two pictures overlap
+
+    @Test func noTwoStopPicturesOverlapAtAnyZoom() {
+        for day in Self.days {
+            for steps in Self.zooms {
+                let a = arrange(activeDay: day, steps: steps)
+                let pictures = stopPictures(a)
+                for (i, p) in pictures.enumerated() {
+                    for q in pictures[(i + 1)...] {
+                        let dx = (q.point.x - p.point.x) * a.camera.pointsPerMapPoint, dy = (q.point.y - p.point.y) * a.camera.pointsPerMapPoint
+                        let overlap = p.box.minX < dx + q.box.maxX - 2 && dx + q.box.minX + 2 < p.box.maxX && p.box.minY < dy + q.box.maxY - 2 && dy + q.box.minY + 2 < p.box.maxY
+                        #expect(!overlap, "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets: \(p.id.suffix(6)) and \(q.id.suffix(6)) overlap")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: A far member is released
+
+    @Test func aMemberWhosePinWouldNotTouchTheCapsuleHasAPinOfItsOwn() throws {
+        let id = UUID()
+        func stop(_ n: Int, _ dx: Double, _ dy: Double) -> StopPin {
+            StopPin(tripID: id, stopID: UUID(), coordinate: Camera.coordinate(dx, dy), name: "S\(n)", number: n, role: .stop, day: 0)
+        }
+        // One stop, and two 70 pt away that lie on each other: the widest capsule groups all three, the capsule of the two is 41 pt wide.
+        let seed = stop(1, 0, 0), a = stop(2, 70, 0), b = stop(3, 74, 4)
+        let layer = TripLayer(tripID: id, activeDay: 0, stops: [seed, a, b], legs: [])
+        let engine = ClusterEngine()
+        engine.setPlaces(Camera.specs(MapLayers(trip: layer)), sizeFactor: 1)
+        let handed = engine.handOver(Camera.camera())
+        let ids = Set(handed.map(\.id))
+        #expect(ids.contains("stop:\(seed.stopID.uuidString)"), "the first stop is a pin of its own: nothing is near it")
+        let cluster = try #require(handed.first(where: \.isCluster))
+        #expect(cluster.clusterMembers?.count == 2 && cluster.coordinate == a.coordinate, "the other two are one capsule, at their own place")
+        #expect(engine.stopClusters[seed.stopID] == nil && engine.stopClusters[a.stopID]?.id == engine.stopClusters[b.stopID]?.id)
+    }
+
+    @Test func aMemberUnderTheCapsuleStaysInIt() {
+        let id = UUID()
+        func stop(_ n: Int, _ dx: Double) -> StopPin { StopPin(tripID: id, stopID: UUID(), coordinate: Camera.coordinate(dx, 0), name: "S\(n)", number: n, role: .stop, day: 0) }
+        let one = stop(1, 0), two = stop(2, 14)
+        let layer = TripLayer(tripID: id, activeDay: 0, stops: [one, two], legs: [])
+        let engine = ClusterEngine()
+        engine.setPlaces(Camera.specs(MapLayers(trip: layer)), sizeFactor: 1)
+        let handed = engine.handOver(Camera.camera())
+        #expect(handed.filter(\.isCluster).count == 1 && handed.filter { $0.id.hasPrefix("stop:") }.isEmpty)
+        #expect(engine.stopClusters[one.stopID] != nil && engine.stopClusters[one.stopID] == engine.stopClusters[two.stopID], "both are under the capsule")
     }
 }
