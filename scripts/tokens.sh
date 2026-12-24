@@ -3,7 +3,7 @@
 #   scripts/tokens.sh          generate Packages/Iter/Sources/IterUI/Tokens/TokenValues.swift from Design/tokens.json
 #   scripts/tokens.sh check    exit 0 if TokenValues.swift is exactly what generate would write, else 1
 #   scripts/tokens.sh format   rewrite Design/tokens.json in the canonical layout
-#   scripts/tokens.sh assets [dir]   write Tokens/*.colorset and AccentColor.colorset into an asset catalogue
+#   scripts/tokens.sh assets [dir]   write Tokens/*.colorset (and AccentColor.colorset, only while accent/primary is a fixed colour) into an asset catalogue
 #                                    (default build/tokens-assets; nothing in the app reads them yet)
 # Set ITER_SCRATCH to build somewhere other than Packages/Iter/.build.
 set -euo pipefail

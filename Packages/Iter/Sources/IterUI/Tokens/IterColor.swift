@@ -89,9 +89,25 @@ public enum IterColor {
 
     public static func color(for token: ColorToken) -> Color {
         #if canImport(AppKit)
-        if let alias = token.systemAlias, let system = systemColor(alias) { return Color(nsColor: system) }
+        if let alias = token.systemAlias, let system = systemColor(alias) {
+            guard let o = token.aliasOpacity else { return Color(nsColor: system) }
+            // A tint of the system colour: resolved in the appearance it is drawn in, so the accent the user sets shows through.
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                var out = system
+                appearance.performAsCurrentDrawingAppearance {
+                    let isDark = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]).map { $0 == .darkAqua || $0 == .accessibilityHighContrastDarkAqua } ?? false
+                    out = system.withAlphaComponent(isDark ? o.dark : o.light)
+                }
+                return out
+            })
+        }
         #elseif canImport(UIKit)
-        if let alias = token.systemAlias, let system = systemColor(alias) { return Color(uiColor: system) }
+        if let alias = token.systemAlias, let system = systemColor(alias) {
+            guard let o = token.aliasOpacity else { return Color(uiColor: system) }
+            return Color(uiColor: UIColor { traits in
+                system.resolvedColor(with: traits).withAlphaComponent(traits.userInterfaceStyle == .dark ? o.dark : o.light)
+            })
+        }
         #endif
         return dynamic(light: token.lightRGB, dark: token.darkRGB,
                        highContrastLight: token.highContrast.flatMap { RGB(hex: $0.light) },
@@ -137,6 +153,8 @@ public enum IterColor {
     public static let supportedSystemAliases: [String] = [
         "labelColor", "secondaryLabelColor", "tertiaryLabelColor", "quaternaryLabelColor",
         "separatorColor", "windowBackgroundColor", "controlBackgroundColor", "textBackgroundColor", "systemBlueColor",
+        // The platform accent: on the Mac the accent the user sets in System Settings, on iOS the default tint (the system blue).
+        "controlAccentColor",
     ]
 
     #if canImport(AppKit)
@@ -151,6 +169,7 @@ public enum IterColor {
         case "controlBackgroundColor": .controlBackgroundColor
         case "textBackgroundColor": .textBackgroundColor
         case "systemBlueColor": .systemBlue
+        case "controlAccentColor": .controlAccentColor
         default: nil
         }
     }
@@ -166,6 +185,7 @@ public enum IterColor {
         case "controlBackgroundColor": .secondarySystemBackground
         case "textBackgroundColor": .systemBackground
         case "systemBlueColor": .systemBlue
+        case "controlAccentColor": .tintColor
         default: nil
         }
     }

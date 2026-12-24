@@ -9,10 +9,12 @@ import UIKit
 @testable import IterUI
 
 // The operator's word, 24 Dec: "switch from red to blue for the main color", because the app "missed the mark on following Apple's design".
-// The main colour is the system's own blue, in light and dark and under Increase Contrast, drawn by the system where the system draws
-// (buttons, toggles, pickers, links, the focus ring) and by these tokens where the app draws (the route, pins, chips, selected states).
-// Red stays where it means something: a destructive action is a `role: .destructive` control, which the system draws in its red, and
-// `status/danger` is the app's own error colour. This suite pins that, from the platform's own values and not from a copy of them.
+// Things a user presses or selects alias the PLATFORM ACCENT (the accent the user sets in System Settings on the Mac, the default tint, the system
+// blue, on iOS); things drawn on the map (the route, the pins) alias the system blue itself, as Apple Maps' route stays blue whatever the accent. Both
+// are drawn by the system where the system draws (buttons, toggles, pickers, links) and by these tokens where the app draws (chips, selected states).
+// Red stays where it means something: a destructive action is a `role: .destructive` control, which the system draws in its red, and `status/danger`
+// is the app's own error colour. This suite pins that, from the platform's own values and not from a copy of them. (The hex pair of an alias is the
+// default accent, the system blue, as a reference for the map and for contrast arithmetic; it is compared with `systemBlue`, never with the user's accent.)
 
 private func hex(_ c: (r: Int, g: Int, b: Int)) -> String { String(format: "#%02X%02X%02X", c.r, c.g, c.b) }
 
@@ -77,47 +79,61 @@ private func contrast(_ a: String, _ b: String) -> Double {
 
 @Suite("The main colour is the system blue")
 struct AccentIsSystemBlueTests {
-    /// What the app draws in the main colour. The three `*HC` tokens are the Increase Contrast values the map reads as plain colours.
-    static let plain = ["accent/primary", "accent/text", "accent/emphasis", "route/active", "map/pin", "brand/dot", "focus/ring"]
-    static let highContrast = ["accent/primaryHC", "accent/textHC", "accent/emphasisHC", "route/activeHC"]
+    /// What a user presses or selects: the platform accent. The `*HC` tokens are the Increase Contrast values the map reads as plain colours.
+    static let platformAccent = ["accent/primary", "accent/text", "accent/emphasis", "focus/ring", "brand/dot", "accent/primaryHC", "accent/textHC", "accent/emphasisHC"]
+    /// Tints of the platform accent: the same colour at an opacity, per appearance.
+    static let tints = ["accent/hover", "accent/pressed", "accent/disabled", "selection/fill"]
+    /// What the map draws: the system blue itself, whatever accent the user sets.
+    static let map = ["route/active", "route/activeHC", "map/pin"]
 
-    @Test func everyMainColourTokenIsTheSystemBlueAlias() {
-        for name in Self.plain + Self.highContrast {
-            #expect(TokenValues.color(name).systemAlias == "systemBlueColor", "\(name) is \(TokenValues.color(name).systemAlias ?? "a fixed colour"), not the system blue")
-            #expect(TokenValues.color(name).highContrast == nil, "\(name): the system's own Increase Contrast darkening applies, not a pair of ours")
+    @Test func whatAUserPressesOrSelectsAliasesThePlatformAccent() {
+        for name in Self.platformAccent + Self.tints {
+            let t = TokenValues.color(name)
+            #expect(t.systemAlias == "controlAccentColor", "\(name) is \(t.systemAlias ?? "a fixed colour"), not the platform accent")
+            #expect(t.highContrast == nil, "\(name): the system's own Increase Contrast darkening applies, not a pair of ours")
+        }
+        for name in Self.tints {
+            let o = TokenValues.color(name).aliasOpacity
+            #expect(o != nil && o!.light > 0 && o!.light < 1 && o!.dark > 0 && o!.dark < 1, "\(name) is a tint: the accent at an opacity")
+        }
+        for name in Self.platformAccent { #expect(TokenValues.color(name).aliasOpacity == nil, "\(name) is the accent itself") }
+    }
+
+    @Test func whatTheMapDrawsAliasesTheSystemBlue() {
+        for name in Self.map {
+            let t = TokenValues.color(name)
+            #expect(t.systemAlias == "systemBlueColor", "\(name) is \(t.systemAlias ?? "a fixed colour"), not the system blue")
+            #expect(t.highContrast == nil && t.aliasOpacity == nil)
         }
     }
 
+    @Test func theTokenToolKnowsTheAliases() {
+        for alias in ["systemBlueColor", "controlAccentColor"] { #expect(IterColor.supportedSystemAliases.contains(alias)) }
+    }
+
+    /// The default accent is the system blue, so the references are what the platform resolves in each appearance (the user's own accent is not
+    /// read: it is whatever this machine has). Under Increase Contrast the platform darkens its blue on iOS and not on every Mac release, so the
+    /// HC reference is checked for what it must be: blue, and at least as strong against the ground as the plain value.
     @Test(arguments: [false, true]) func theReferenceValuesAreWhatThePlatformResolves(dark: Bool) {
-        let normal = systemBlue(dark: dark, high: false), high = systemBlue(dark: dark, high: true)
-        for name in Self.plain {
+        let normal = systemBlue(dark: dark, high: false)
+        for name in Self.platformAccent.filter({ !$0.hasSuffix("HC") }) + Self.map.filter({ !$0.hasSuffix("HC") }) {
             let t = TokenValues.color(name)
             #expect(near(dark ? t.dark : t.light, normal), "\(name) \(dark ? "dark" : "light") is \(dark ? t.dark : t.light); the platform's systemBlue is \(hex(normal))")
         }
-        for name in Self.highContrast {
-            let t = TokenValues.color(name)
-            #expect(near(dark ? t.dark : t.light, high), "\(name) \(dark ? "dark" : "light") is \(dark ? t.dark : t.light); systemBlue under Increase Contrast is \(hex(high))")
+        let ground = TokenValues.color("background/window"), g = dark ? ground.dark : ground.light
+        for name in Self.platformAccent.filter({ $0.hasSuffix("HC") }) + Self.map.filter({ $0.hasSuffix("HC") }) {
+            let t = TokenValues.color(name), h = dark ? t.dark : t.light
+            #expect(hueDistance(h, hex(normal)) <= 20, "\(name) \(dark ? "dark" : "light") \(h) is not blue")
+            #expect(contrast(h, g) >= contrast(hex(normal), g) - 0.01, "\(name) \(dark ? "dark" : "light") \(h) is weaker than the plain blue \(hex(normal)) on the ground")
         }
     }
 
-    @Test(arguments: [false, true]) func theAppsOwnBlueResolvesToTheSystemBlue(dark: Bool) {
-        var env = EnvironmentValues()
-        env.colorScheme = dark ? .dark : .light
-        let want = systemBlue(dark: dark, high: false)
-        for name in ["accent/primary", "accent/text", "route/active", "map/pin"] {
-            let c = IterColor.make(name).resolve(in: env)
-            let got = (r: Int((c.red * 255).rounded()), g: Int((c.green * 255).rounded()), b: Int((c.blue * 255).rounded()))
-            #expect(abs(got.r - want.r) <= 2 && abs(got.g - want.g) <= 2 && abs(got.b - want.b) <= 2,
-                    "\(name) \(dark ? "dark" : "light") resolves to \(hex(got)); systemBlue is \(hex(want))")
-        }
-    }
-
-    /// The fills and tints that are not the system colour itself (a selected row, a custom control's hover, press and disabled states) are blue.
+    /// The tints' references are blue (the accent at its opacity over paper), so contrast arithmetic and the map read blue too.
     @Test(arguments: [false, true]) func theTintsAreBlue(dark: Bool) {
         let blue = hex(systemBlue(dark: dark, high: false))
-        for name in ["selection/fill", "accent/hover", "accent/pressed", "accent/disabled"] {
+        for name in Self.tints {
             let t = TokenValues.color(name), h = dark ? t.dark : t.light
-            #expect(hueDistance(h, blue) <= 20, "\(name) \(dark ? "dark" : "light") \(h) is \(hueDistance(h, blue)) degrees from the system blue")
+            #expect(hueDistance(h, blue) <= 30, "\(name) \(dark ? "dark" : "light") \(h) is \(hueDistance(h, blue)) degrees from the system blue")
         }
     }
 
@@ -139,8 +155,8 @@ struct AccentIsSystemBlueTests {
         }
     }
 
-    /// Small blue text on paper is the platform's own contrast, not DESIGN 5.5's 4.5:1: pinned at the measured value with a floor of 3.0:1
-    /// (the bar for large text and control graphics). DESIGN 5.5 is the row the documents round must amend. Dark mode keeps 4.5:1.
+    /// Small blue text on paper is the platform's own contrast (the system blue, 3.3:1 on paper in light mode), not DESIGN 5.5's 4.5:1: pinned with a floor of
+    /// 3.0:1 (the bar for large text and control graphics). DESIGN 5.5 is the row the documents round must amend. Dark mode keeps 4.5:1.
     @Test func accentTextKeepsTheFloorTheSystemBlueAllows() {
         for (name, ground) in [("window", "background/window"), ("control", "background/control")] {
             let light = contrast(TokenValues.color("accent/text").light, TokenValues.color(ground).light)

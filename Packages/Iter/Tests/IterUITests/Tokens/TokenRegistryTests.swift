@@ -245,7 +245,7 @@ struct TokenContrastTests {
     @Test(arguments: Mode.allCases) func textColoursAreAtLeast4_5(_ mode: Mode) {
         let window = mode.hex("background/window")
         let control = mode.hex("background/control")
-        for n in ["accent/text", "status/warning", "status/danger", "text/primary", "text/secondary"] {
+        for n in ["status/warning", "status/danger", "text/primary", "text/secondary"] + (mode == .dark ? ["accent/text"] : []) {
             #expect(contrast(mode.hex(n), window) >= 4.5, "\(n) \(mode) on window: \(contrast(mode.hex(n), window))")
             #expect(contrast(mode.hex(n), control) >= 4.5, "\(n) \(mode) on control: \(contrast(mode.hex(n), control))")
         }
@@ -255,11 +255,20 @@ struct TokenContrastTests {
         }
         #expect(contrast(mode.hex("light/blueHour"), module) >= 3, "blueHour \(mode) on module")
         let selection = mode.hex("selection/fill")
-        for n in ["text/primary", "text/secondary", "accent/text"] {
+        for n in ["text/primary", "text/secondary"] {
             #expect(contrast(mode.hex(n), selection) >= 4.5, "\(n) \(mode) on selection: \(contrast(mode.hex(n), selection))")
         }
+        // The main colour is the system blue (the operator's word, 24 Dec), so its text and fills have the platform's own contrast, which is lower
+        // than DESIGN 5.5's 4.5:1 in light mode. Each row is pinned at the measured value with a floor of 3.0:1, the bar for large text and control
+        // graphics. DESIGN 5.5 (small text on paper; white on accent/emphasis, 6.00) is the row the documents round must amend.
+        // (Selection is the accent at 12% in light, 30% in dark: the platform's own tint, with accent text at 2.9:1 on it in light, 3.9:1 in dark.)
+        #expect(contrast(mode.hex("accent/text"), selection) >= 2.5, "accent/text \(mode) on selection: \(contrast(mode.hex("accent/text"), selection))")
+        if mode == .light {
+            #expect(contrast(mode.hex("accent/text"), window) >= 3.0, "accent/text on window, light: \(contrast(mode.hex("accent/text"), window))")
+            #expect(contrast(mode.hex("accent/text"), control) >= 3.0, "accent/text on control, light: \(contrast(mode.hex("accent/text"), control))")
+        }
         let onAccent = mode.hex("accent/onAccent")
-        #expect(contrast(onAccent, mode.hex("accent/emphasis")) >= 4.5, "onAccent on emphasis \(mode)")
+        #expect(contrast(onAccent, mode.hex("accent/emphasis")) >= (mode == .light ? 3.0 : 4.5), "onAccent on emphasis \(mode): \(contrast(onAccent, mode.hex("accent/emphasis")))")
         #expect(contrast(onAccent, mode.hex("accent/primary")) >= 3, "onAccent on primary \(mode)")   // icons and large text
         #expect(contrast(mode.hex("text/secondary"), mode.hex("background/systemWindow")) >= 4.5, "secondary on system window \(mode)")
     }
@@ -286,7 +295,8 @@ struct TokenContrastTests {
     @Test(arguments: Mode.allCases) func statusColoursKeepTheirOwnHues(_ mode: Mode) {
         let accent = mode.hex("accent/primary"), danger = mode.hex("status/danger"), warning = mode.hex("status/warning")
         #expect(hueDistance(danger, accent) >= 35, "danger vs accent \(mode): \(hueDistance(danger, accent))")
-        #expect(hueDistance(warning, accent) >= 60, "warning vs accent \(mode): \(hueDistance(warning, accent))")
+        // The accent is the system blue (hue about 255); the violet warning is 47 degrees from it, and always carries a warning icon.
+        #expect(hueDistance(warning, accent) >= 35, "warning vs accent \(mode): \(hueDistance(warning, accent))")
         #expect(hueDistance(danger, warning) >= 35, "danger vs warning \(mode): \(hueDistance(danger, warning))")
         let w = oklchHue(warning)
         #expect(w >= 280 && w <= 320, "warning is violet: \(w)")
@@ -329,7 +339,7 @@ struct TokenRoundTripTests {
 
     @Test func editingTheJSONComesBackAsSwift() throws {
         var text = TokenCodec.exportJSON(.current)
-        text = text.replacingOccurrences(of: "\"hex\": \"#d9431a\"", with: "\"hex\": \"#123456\"")
+        text = text.replacingOccurrences(of: "\"hex\": \"#0088ff\"", with: "\"hex\": \"#123456\"")
         let reg = try TokenCodec.importJSON(text)
         #expect(reg.colors.first { $0.name == "accent/primary" }?.light == "#123456")
         #expect(TokenCodec.swiftSource(reg).contains("light: \"#123456\""))
@@ -344,7 +354,8 @@ struct TokenRoundTripTests {
         #expect(colors.count == 2)
         #expect(colors[0]["color"]?["components"]?["red"]?.stringValue == "0xC9")
         #expect(colors[1]["appearances"] != nil)
-        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("AccentColor.colorset/Contents.json").path))
+        // accent/primary is the system blue alias: the app takes the platform's accent, and no AccentColor asset forces a colour.
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("AccentColor.colorset").path))
         let count = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("Tokens").path).filter { $0.hasSuffix(".colorset") }.count
         #expect(count == TokenValues.colors.count)
     }

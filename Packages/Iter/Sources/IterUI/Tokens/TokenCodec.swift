@@ -76,6 +76,7 @@ public enum TokenCodec {
         let c = t.lightRGB
         var x: [(key: String, value: OrderedJSON)] = [("dark", .string(t.darkRGB.hex))]
         if let s = t.systemAlias { x.append(("system", .string(s))) }
+        if let o = t.aliasOpacity { x.append(("systemOpacity", .object([("light", .number(o.light)), ("dark", .number(o.dark))]))) }
         if let hc = t.highContrast {
             x.append(("highContrast", .object([("light", .string(hc.light)), ("dark", .string(hc.dark))])))
         }
@@ -179,7 +180,14 @@ public enum TokenCodec {
             }
             highContrast = .init(light: l.hex, dark: d.hex)
         }
-        return ColorToken(name, light: light.hex, dark: dark.hex, system: iterExtension(node)?["system"]?.stringValue,
+        var opacity: ColorToken.AliasOpacity?
+        if let o = iterExtension(node)?["systemOpacity"] {
+            guard let l = o["light"]?.numberValue, let d = o["dark"]?.numberValue, (0...1).contains(l), (0...1).contains(d) else {
+                throw TokenError("Token \(name) has a bad systemOpacity pair")
+            }
+            opacity = .init(light: l, dark: d)
+        }
+        return ColorToken(name, light: light.hex, dark: dark.hex, system: iterExtension(node)?["system"]?.stringValue, opacity: opacity,
                           highContrast: highContrast, node["$description"]?.stringValue ?? "")
     }
 
@@ -232,8 +240,9 @@ public enum TokenCodec {
         """
         for t in registry.colors {
             let sys = t.systemAlias.map { ", system: \(q($0))" } ?? ""
+            let opacity = t.aliasOpacity.map { ", opacity: .init(light: \(OrderedJSON.formatNumber($0.light)), dark: \(OrderedJSON.formatNumber($0.dark)))" } ?? ""
             let hc = t.highContrast.map { ", highContrast: .init(light: \(q($0.light)), dark: \(q($0.dark)))" } ?? ""
-            out += "        ColorToken(\(q(t.name)), light: \(q(t.light)), dark: \(q(t.dark))\(sys)\(hc), \(q(t.description))),\n"
+            out += "        ColorToken(\(q(t.name)), light: \(q(t.light)), dark: \(q(t.dark))\(sys)\(opacity)\(hc), \(q(t.description))),\n"
         }
         out += "    ]\n\n    public static let dimensions: [DimensionToken] = [\n"
         for t in registry.dimensions {
@@ -250,8 +259,9 @@ public enum TokenCodec {
 
     // MARK: Asset catalog
 
-    /// Writes `Tokens/<name>.colorset` for every colour and `AccentColor.colorset` from `accent/primary`.
-    /// The `Tokens` folder is owned by this tool and rewritten from scratch.
+    /// Writes `Tokens/<name>.colorset` for every colour. `AccentColor.colorset` is written from `accent/primary` only while that token is a
+    /// fixed colour: when it is an alias of a system colour (the system blue), the app takes the platform's own accent and no asset forces
+    /// one, so a stale `AccentColor.colorset` is removed. The `Tokens` folder is owned by this tool and rewritten from scratch.
     public static func writeAssets(_ registry: TokenRegistry, to catalog: URL) throws {
         let fm = FileManager.default
         let tokens = catalog.appendingPathComponent("Tokens", isDirectory: true)
@@ -263,10 +273,12 @@ public enum TokenCodec {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             try write(colorsetJSON(t).serialized(), to: dir.appendingPathComponent("Contents.json"))
         }
-        if let accent = registry.colors.first(where: { $0.name == "accent/primary" }) {
-            let dir = catalog.appendingPathComponent("AccentColor.colorset", isDirectory: true)
+        let dir = catalog.appendingPathComponent("AccentColor.colorset", isDirectory: true)
+        if let accent = registry.colors.first(where: { $0.name == "accent/primary" }), accent.systemAlias == nil {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             try write(colorsetJSON(accent).serialized(), to: dir.appendingPathComponent("Contents.json"))
+        } else if fm.fileExists(atPath: dir.path) {
+            try fm.removeItem(at: dir)
         }
     }
 
