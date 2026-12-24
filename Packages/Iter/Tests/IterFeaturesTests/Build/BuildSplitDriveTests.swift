@@ -18,6 +18,23 @@ import IterStore
 private let cafeCoordinate = Coordinate(latitude: 48.40, longitude: -116.10)
 private let cafeName = "Trestle Creek Café"
 
+// MARK: A router that only estimates
+
+/// Answers every pair with `Leg.estimate(from:to:)`, the house's straight-line estimate (1.3 x the straight line at 70 km/h), as `SampleRouting`
+/// did for every pair before the Montana fixture's five drives were given their routed legs. Stamped as an estimate in the route.
+private struct EstimateOnlyRouting: RoutingProvider {
+    let descriptor = SourceCatalogue.appleDirections
+
+    func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
+        Route(leg: .estimate(from: from, to: to), departing: departing)
+    }
+
+    func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {
+        let leg = Leg.estimate(from: from, to: to)
+        return ETA(seconds: leg.seconds, arrival: departing.addingTimeInterval(leg.seconds), departing: departing)
+    }
+}
+
 // MARK: A router that waits
 
 /// A router whose calls wait, in the order they came, until the test lets them go, and then answer as `inner` does. Nothing here reads a
@@ -536,12 +553,13 @@ private func reading(_ s: SplitMontana) throws -> Reading {
         #expect(abs(shift(last.dayEnd, between.dayEnd) - (routedSecond - plainSecond)) < 0.001)
     }
 
-    /// MEASURED, same day. With the sample router, which answers every drive with the house's straight-line estimate, the whole Libby to
-    /// Sandpoint in memory is an estimate and the split of an estimate is exactly the plain pair: nothing is split, the day reads the same
-    /// at the drop and after both answers (to the second), and two row updates are published after the drop (the two answers, which only
-    /// change the rows' state from loading to ready).
+    /// MEASURED, same day. With a router that answers every drive with the house's straight-line estimate (`EstimateOnlyRouting`), the whole
+    /// Libby to Sandpoint in memory is an estimate and the split of an estimate is exactly the plain pair: nothing is split, the day reads the
+    /// same at the drop and after both answers (to the second), and two row updates are published after the drop (the two answers, which only
+    /// change the rows' state from loading to ready). It is not `SampleRouting`: since the rig's commits 45193397 and d8e54a6b the sample router
+    /// answers the Montana fixture's five drives, Libby to Sandpoint among them, with the fixture's routed legs, so the whole would not be an estimate.
     @Test func measureTheSampleRouterWhereTheWholeIsAnEstimateAndNothingIsSplit() async throws {
-        let routing = StepRouting(inner: SampleRouting())
+        let routing = StepRouting(inner: EstimateOnlyRouting())
         let s = try SplitMontana(whole: .absent, routing: routing, seedFixture: false)
         s.model.open()
         routing.releaseAll()
