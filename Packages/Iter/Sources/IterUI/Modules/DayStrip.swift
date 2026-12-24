@@ -3,8 +3,9 @@ import SwiftUI
 /// The trip's days as a strip of cells (DESIGN 2.5, 4.6): "Thu 10" in `subheadline` semibold, "2 stops" in `caption`, and the
 /// day's best score in a 20 [16] pt ramp dot at the bottom trailing corner. Cells are at least 56 [44] high, equal width, 8
 /// apart; the strip scrolls sideways past four days. From `accessibility1` the dot is replaced by the score as text on a
-/// third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: card fill and a 1.5 pt
-/// ink outline. Today carries a dot under the date.
+/// third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: the card fill among cells on the
+/// tertiary fill, as the system's segmented control marks its selected segment (no outline, no accent fill). Today carries a dot
+/// under the date.
 public struct DayStrip: View {
     public struct Day: Identifiable, Hashable, Sendable {
         public var id: Int
@@ -142,7 +143,6 @@ public struct DayStrip: View {
             .frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .topLeading)
             .fixedSize(horizontal: false, vertical: true)
             .background { shape.fill(selected ? AnyShapeStyle(IterTone.card) : AnyShapeStyle(.fill.tertiary)) }
-            .overlay { if selected { shape.strokeBorder(IterTone.ink, lineWidth: IterStroke.regular) } }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
