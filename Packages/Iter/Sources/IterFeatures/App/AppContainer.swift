@@ -85,13 +85,19 @@ public final class AppContainer {
     /// holds its provider (`.live`); with the switch off, `.off`: the switch is read once, when the container is built, so a change in
     /// Settings applies the next time Iter opens. A sample container holds the sample's seeded week and never a provider.
     public let regionalPrices: RegionalPrices
+    /// The one costs store of this container (DESIGN R14-3; the lead's ruling of 18:09Z): every main window and the Mac's Settings window read this same
+    /// object, and the hosts pass it to the models (a model never receives the container). Made once, by the composition, so it cannot be made twice. Only a
+    /// sample container whose library is itself in memory has one; every live container has none until its saved store arrives (TC8, C5), so nothing
+    /// that needs it is reachable there. Undo is each window's: a model is given its window's `UndoManager`, never one kept here.
+    public let costsStore: (any CostsStoring)?
 
     public init(options: LaunchOptions, dataMode: DataMode, now: @escaping @Sendable () -> Date, library: LibraryStore,
                 store: StoreStatus, conditionsService: ConditionsService, conditions: ConditionsStore, discovery: DiscoveryEngine,
                 placeSearch: any PlaceSearchProvider, geocoder: any Geocoder, routing: any RoutingProvider,
                 streetLevel: (any StreetLevelImageryProvider)?, magnetic: any MagneticModelProvider,
                 gridReference: any GridReferenceProvider, location: any LocationProviding, keyVault: KeyVault,
-                preferences: Preferences, sources: [SourceDescriptor], regionalPrices: RegionalPrices = .off) {
+                preferences: Preferences, sources: [SourceDescriptor], regionalPrices: RegionalPrices = .off,
+                costsStore: (any CostsStoring)? = nil) {
         self.options = options
         self.dataMode = dataMode
         self.now = now
@@ -111,6 +117,7 @@ public final class AppContainer {
         self.preferences = preferences
         self.sources = sources
         self.regionalPrices = regionalPrices
+        self.costsStore = costsStore
     }
 
     /// The shell calls this once it has shown the one-time "your library was recovered" notice. No-op when the store was

@@ -15,6 +15,17 @@ public enum AppSheet: Hashable, Identifiable, Sendable {
     public var id: Self { self }
 }
 
+/// A sheet the new shell presents over the panel for the road-trip views. A separate request from `AppSheet`, whose exhaustive switches belong to the
+/// old shells: the old shells never read it. Each needs the container's costs store and is refused without one.
+public enum PanelSheet: Hashable, Identifiable, Sendable {
+    /// The vehicle sheet (DESIGN 2.14): the form of the vehicle with this id, or the EPA picker when nil. `chooseFor`: the trip a vehicle just
+    /// added from its chooser becomes the vehicle of, once the sheet closes with it (the Mac's chooser, whose Garage pages are this sheet).
+    case vehicle(editing: UUID?, chooseFor: UUID?)
+    /// Trip Settings (DESIGN 2.13) for the trip with this id.
+    case tripSettings(tripID: UUID)
+    public var id: Self { self }
+}
+
 /// Cross-screen navigation and requests, shared by the Mac shell and the iOS shells. Screens read it from the environment
 /// and ask; the shell owns presentation (sheets, focus, windows). Not persisted itself: the shell restores `route`.
 @MainActor @Observable
@@ -23,12 +34,21 @@ public final class AppNavigator {
     public var route: AppRoute?
     /// A sheet the shell should present.
     public var sheet: AppSheet?
+    /// A road-trip sheet the new shell should present (`PanelSheet`). Set only through `openVehicleSheet` and `openTripSettings`, which refuse without a costs store.
+    public var panelSheet: PanelSheet?
+    /// The container has a costs store (set by `PanelModels` from `AppContainer.costsStore`). Every road-trip level and sheet is refused while it is false,
+    /// so none is reachable in a live container.
+    @ObservationIgnored public var hasCostsStore = false
     /// Bumped to ask the Find screen to focus its search field (⌘F).
     public private(set) var searchFocusRequest = 0
     /// Bumped to ask Find to run Search Here (⇧⌘F).
     public private(set) var searchHereRequest = 0
     /// Bumped to ask Find to enter Add Spot (drop a pin) mode (⇧⌘N).
     public private(set) var addSpotRequest = 0
+    /// Bumped to ask the trip's Costs bar to come into view and take focus in Your price: a drive's Add Price (tc4b/API.md). The host scrolls to the
+    /// bar, then focuses the field on the next turn of the main actor; `addPriceTrip` is the trip it is for.
+    public private(set) var addPriceRequest = 0
+    public private(set) var addPriceTrip: UUID?
 
     // MARK: The new panel (E13). The old shell never reads these.
 
@@ -36,7 +56,16 @@ public final class AppNavigator {
     public var root: PanelRoot = .home
     /// The levels pushed over `root`, bottom first. Empty is the root itself. The sheet's `NavigationStack(path:)` and the
     /// Mac and iPad sidebar bind to it; Back removes exactly one level and swiping the sheet never touches it.
-    public var path: [PanelRoute] = []
+    public var path: [PanelRoute] = [] {
+        didSet { announceClosedTrip(oldValue) }
+    }
+    /// Told, on the main actor, with the id of the open trip each time it leaves the path (closed, replaced by another trip, or popped by Back).
+    /// The window's models let go of what they held for it.
+    @ObservationIgnored public var tripDidClose: (@MainActor (UUID) -> Void)?
+    private func announceClosedTrip(_ old: [PanelRoute]) {
+        guard let was = PanelPathSplit(old).trip, PanelPathSplit(path).trip != was else { return }
+        tripDidClose?(was)
+    }
     /// The iPhone sheet's height. Launch is medium; the methods below move it by the rules of DESIGN.md 1.2, and the user's own
     /// drag writes it directly and is never overridden afterwards (nothing here sets it except on those events).
     public var detent: PanelDetent = .medium
@@ -71,6 +100,10 @@ public final class AppNavigator {
     public func focusSearch() { route = .find; searchFocusRequest += 1 }
     public func searchHere() { route = .find; searchHereRequest += 1 }
     public func addSpot() { route = .find; addSpotRequest += 1 }
+    public func addPrice(trip: UUID) { addPriceTrip = trip; addPriceRequest += 1 }
+    /// Bumped to ask the stop's Stay module to take focus in its Total: Summary's Add Price on an unpriced stay (the placement of the module is the card's).
+    public private(set) var stayPriceRequest = 0
+    public private(set) var stayPriceStop: UUID?
 
     // MARK: Panel moves (DESIGN.md 1.2, "How you move" and "Which detent when")
 
@@ -191,6 +224,44 @@ public final class AppNavigator {
         inspectorHidden = false
     }
 
+    // MARK: The road-trip levels and sheets (each refused without a costs store)
+
+    /// The trip's vehicle chooser over whatever the trip's stack shows (Back returns to it). The Costs bar's Choose Vehicle, a stop's road section's and
+    /// Summary's Vehicle row ask for it. The trip is made the open one first when it is not. Asked again, it pops back to the one already open.
+    public func openVehicleChooser(trip: UUID) { openTripLevel(.tripVehicle(trip), trip: trip) }
+
+    /// The trip's Summary, as the chooser: the trip header's Days pair and the Costs bar's Summary row ask for it.
+    public func openSummary(trip: UUID) { openTripLevel(.tripSummary(trip), trip: trip) }
+
+    private func openTripLevel(_ level: PanelRoute, trip: UUID) {
+        guard hasCostsStore else { return }
+        if split.trip != trip { bringTrip(trip) }
+        var split = self.split
+        inspectorHidden = false
+        if let at = split.inspector.lastIndex(of: level) { split.inspector = Array(split.inspector[...at]) } else { split.inspector.append(level) }
+        if split.path != path { path = split.path }
+    }
+
+    /// Summary's Add Price on an unpriced stay: that stop's card over the trip, and a request for its Stay module's Total to take focus.
+    public func addStayPrice(trip: UUID, stop: UUID) {
+        guard hasCostsStore else { return }
+        showStop(trip: trip, stop: stop)
+        stayPriceStop = stop
+        stayPriceRequest += 1
+    }
+
+    /// Trip Settings for the trip, as a sheet (the trip's name line, its More menu).
+    public func openTripSettings(trip: UUID) {
+        guard hasCostsStore else { return }
+        panelSheet = .tripSettings(tripID: trip)
+    }
+
+    /// The vehicle sheet: the form of the Garage vehicle `id`, or the EPA picker when nil.
+    public func openVehicleSheet(editing id: UUID?, chooseFor trip: UUID? = nil) {
+        guard hasCostsStore else { return }
+        panelSheet = .vehicle(editing: id, chooseFor: trip)
+    }
+
     /// A stop's detail on top of its trip; the stack gets the trip too when it is not the open one (one trip is open at a time).
     public func showStop(trip: UUID, stop: UUID) {
         if split.trip != trip { bringTrip(trip) }
@@ -245,7 +316,7 @@ public final class AppNavigator {
     /// falls back to Home. `.place` with `hasQuery` sits on Results (Back returns to them); `.suggest` and `.results` assume the
     /// query is already in the model. `.go` makes Go the root (small, the tray's height) with nothing pushed.
     public func apply(_ state: PanelState, detent override: PanelDetent? = nil, hasQuery: Bool = false, tripID: UUID? = nil, placeID: UUID? = nil,
-                      sheet launchSheet: LaunchSheet? = nil) {
+                      sheet launchSheet: LaunchSheet? = nil, tripVehicleID: UUID? = nil) {
         root = .home
         path = []
         switch state {
@@ -259,9 +330,21 @@ public final class AppNavigator {
             if let tripID { path = [.trip(tripID)] }
             detent = .medium
         case .go: root = .go; detent = .small
+        // The road-trip states need the container's costs store: without one `garage` is Home and `vehicle` and `summary` are the plain trip.
+        case .garage:
+            if hasCostsStore { path = [.garage]; detent = .large } else { detent = .medium }
+        case .vehicle, .summary:
+            if let tripID {
+                path = [.trip(tripID)]
+                if hasCostsStore { path.append(state == .vehicle ? .tripVehicle(tripID) : .tripSummary(tripID)) }
+            }
+            detent = .medium
         }
         if let override { detent = override }
         // `-IterSheet newTrip`: the New Trip sheet over the panel, with the place the panel opened (the card's "New Trip…") as its first stop.
         if case .newTrip? = launchSheet { sheet = .newTrip(templateID: nil, firstPlace: state == .place ? placeID : nil) }
+        // `-IterSheet vehicle`: the trip's vehicle's form, or the picker when it has none. `-IterSheet tripSettings`: over the trip the panel opened.
+        if case .vehicle? = launchSheet { openVehicleSheet(editing: tripVehicleID) }
+        if case .tripSettings? = launchSheet, let tripID { openTripSettings(trip: tripID) }
     }
 }

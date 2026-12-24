@@ -2,6 +2,8 @@ import SwiftUI
 import IterDiscovery
 import IterFeatures
 import IterModel
+import IterScreens
+import IterShell
 import IterUI
 
 // OWNER: W4 (settings and sharing). CONTRACT: the shell hosts this inside its own NavigationStack (a sheet on iPhone, the
@@ -22,11 +24,17 @@ struct SettingsRoot: View {
     @Bindable var model: SettingsModel
     var shell: IOSShell?
     var dataMode: DataMode
+    /// The Garage's models, made once for this screen over the container's one store; nil without a store (a live container has none), so no Garage section.
+    @State private var vehicles: VehicleModels?
+    @State private var vehicleRequest: VehicleRequest?
+    /// The window's own undo manager: a Garage edit is undone in the window that made it (on the phone, the manager the library has).
+    @Environment(\.undoManager) private var undoManager
 
     init(model: SettingsModel, shell: IOSShell?) {
         self.model = model
         self.shell = shell
         dataMode = shell?.container.dataMode ?? .live
+        _vehicles = State(initialValue: shell.flatMap { $0.container.costsStore != nil ? VehicleModels(container: $0.container) : nil })
     }
 
     var body: some View {
@@ -40,6 +48,9 @@ struct SettingsRoot: View {
                 Text("Map")
             } footer: {
                 Text("Daylight shades the night side of the globe when the map is zoomed out.")
+            }
+            if let vehicles, let garage = vehicles.garageModel() {
+                GarageSections(model: garage, onAdd: { vehicleRequest = .add }, onEdit: { vehicleRequest = .edit($0) })
             }
             Section {
                 NavigationLink("Search") { IOSSearchSettings(model: model) }
@@ -62,6 +73,13 @@ struct SettingsRoot: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        // Add Vehicle and a row's form are a sheet by item here: the stack this screen sits in belongs to the shell that hosts it (a sheet on the
+        // iPhone, the detail on the iPad), so there is no path to push on. The same item is one sheet, however often a row calls its open.
+        .sheet(item: $vehicleRequest, onDismiss: { vehicles?.reset() }) { request in
+            if let vehicles { VehicleRequestSheet(request: request, models: vehicles) { _ in vehicleRequest = nil } }
+        }
+        .onAppear { vehicles?.undoManager = undoManager }
+        .onChange(of: undoManager) { _, manager in vehicles?.undoManager = manager }
     }
 }
 
