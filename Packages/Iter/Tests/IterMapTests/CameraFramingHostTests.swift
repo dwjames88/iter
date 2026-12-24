@@ -12,6 +12,12 @@ import UIKit
 import AppKit
 #endif
 
+/// The unanimated camera the host tests run in: `PlatformAccessibility.reduceMotionOverride`, a process-wide switch.
+@MainActor enum MotionPin {
+    static func hold() { PlatformAccessibility.reduceMotionOverride = true }
+    static func release() { PlatformAccessibility.reduceMotionOverride = nil }
+}
+
 /// The camera on a real `MKMapView` in a window (never shown): where a fit lands, and what moves the camera afterwards.
 ///
 /// A map in a window measures its camera in `MapController.visibleArea`, the view less its safe area or layout margins, which is what
