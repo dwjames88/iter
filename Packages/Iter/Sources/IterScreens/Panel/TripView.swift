@@ -17,11 +17,6 @@ public struct TripView: View {
     let tripID: UUID
     var detent: PanelDetent = .large
 
-    /// Where Summary and the vehicle chooser are pushed from the Costs bar and the header's Days pair: the host gives them when the move exists. With none the
-    /// Days pair is a plain pair, and the bar's two ways in do nothing (the host places them with its navigator moves).
-    var onOpenSummary: (() -> Void)?
-    var onChooseVehicle: (() -> Void)?
-
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
     @State private var openLeave: String?
@@ -34,12 +29,6 @@ public struct TripView: View {
         self.detent = detent
     }
 
-    init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large, onOpenSummary: (() -> Void)?, onChooseVehicle: (() -> Void)?) {
-        self.init(models: models, tripID: tripID, detent: detent)
-        self.onOpenSummary = onOpenSummary
-        self.onChooseVehicle = onChooseVehicle
-    }
-
     /// The trip with the arithmetic of one Leave row open, as a tap on the row leaves it (the iPhone's disclosure under the row).
     init(models: PanelModels, tripID: UUID, openLeave: String) {
         self.init(models: models, tripID: tripID)
@@ -50,6 +39,8 @@ public struct TripView: View {
     /// The trip's cost model, made by the window with the container's one store; nil with no store (a live container), which draws nothing of cost.
     private var costs: TripCostsModel? { models.costsModel(for: tripID) }
     private var today: LocalDay { models.library.today }
+    /// The trip's moves through the navigator; nil where the container has no costs store, and then nothing that needs one is drawn.
+    private var actions: TripActions? { Self.actions(models: models, tripID: tripID) }
 
     public var body: some View {
         if detent != .small {
@@ -73,9 +64,10 @@ public struct TripView: View {
                     model.close()
                     models.hidesCosts(for: tripID)
                 }
-                // A caller outside the trip screen asks for Add Price (the place card's, a Go module's): the same sequence the drive's own button runs.
+                // Add Price is one path: a drive's button, the place card and a Go module all ask the navigator (`addPrice(trip:)`), and the trip screen answers the
+                // request with its own scroll-then-focus.
                 .onChange(of: models.navigator.addPriceRequest) {
-                    if models.navigator.addPriceTrip == tripID { addPrice.request() }
+                    Self.answerAddPriceRequest(for: tripID, navigator: models.navigator, sequence: addPrice)
                 }
             }
         }
@@ -86,7 +78,7 @@ public struct TripView: View {
     @ViewBuilder private func content(_ header: BuildHeader) -> some View {
         headerView(header, isLoadingDrives: model.rows.contains(where: TripTimeline.isLoadingDrive))
         if let costs, let bar = costs.bar { costsBar(bar, costs) }
-        readiness(header).iterProbe("trip.readiness")
+        readinessRow(header)
         if model.stops.isEmpty {
             ContentUnavailableView {
                 Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
@@ -117,10 +109,15 @@ public struct TripView: View {
 
     /// What the trip's controls ask of the navigator (DESIGN 2.5): the bar's Choose Vehicle, the bar's Summary row and the header's Days pair, Trip Settings,
     /// and a drive's Add Price. nil where the container has no costs store, so nothing here is drawn or reachable in a live library.
-    static func actions(models: PanelModels, tripID: UUID) -> TripActions? { nil }
+    static func actions(models: PanelModels, tripID: UUID) -> TripActions? {
+        guard models.navigator.hasCostsStore, models.costsModel(for: tripID) != nil else { return nil }
+        return TripActions(tripID: tripID, navigator: models.navigator)
+    }
 
     /// What the trip screen does when `addPriceRequest` changes: the sequence, for this trip's request only.
-    static func answerAddPriceRequest(for tripID: UUID, navigator: AppNavigator, sequence: AddPriceSequence) {}
+    static func answerAddPriceRequest(for tripID: UUID, navigator: AppNavigator, sequence: AddPriceSequence) {
+        if navigator.addPriceTrip == tripID { sequence.request() }
+    }
 
     /// The id the Costs bar scrolls to and is probed by.
     static let costsBarID = "trip.costsBar"
@@ -169,7 +166,7 @@ public struct TripView: View {
     /// The Costs bar (DESIGN 2.5): Fuel, Lodging and Total, the gas price line and Your price, the Summary row. Every figure is the model's; a price typed here
     /// is written through the model, so every figure on the screen changes in the same frame.
     private func costsBar(_ bar: CostsBarValues, _ costs: TripCostsModel) -> some View {
-        CostsBar(bar, priceFocus: $priceFocused, onOpenSummary: { onOpenSummary?() }, onChooseVehicle: { onChooseVehicle?() },
+        CostsBar(bar, priceFocus: $priceFocused, onOpenSummary: { actions?.openSummary() }, onChooseVehicle: { actions?.chooseVehicle() },
                  onCommitPrice: costs.setYourPrice, onUseAverages: costs.clearYourPrice, onUseLastPrice: costs.useLastPrice)
             .id(Self.costsBarID)
             .iterProbe(Self.costsBarID)
@@ -179,15 +176,46 @@ public struct TripView: View {
 
     /// While a drive of the trip is being worked out, the totals that depend on it are "–" (DESIGN 2.5 States).
     private func headerView(_ h: BuildHeader, isLoadingDrives: Bool) -> some View {
-        let facts = Self.headerFacts(h, costsHeader: costs?.header, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: onOpenSummary != nil)
+        let facts = Self.headerFacts(h, costsHeader: costs?.header, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: actions != nil)
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            // Start Trip sits beside the name; when the text size leaves the name no room it goes under it.
+                .iterProbe("header.name")
+            // The one button beside the name: Start Trip while the trip starts today or tomorrow, else Trip Settings (DESIGN 2.5 Header). When the text size or the
+            // name leaves no room for it, it goes under the name; the name is never shortened for a button, and with Start Trip showing Trip Settings is in the
+            // readiness line's row.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
-                VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
+                HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); nameLineButton(h) }
+                VStack(alignment: .leading, spacing: 8) { name; nameLineButton(h) }
             }
-            HeaderPairs(facts: facts, onTap: onOpenSummary).environment(\.iterProbePrefix, "header.")
+            HeaderPairs(facts: facts, onTap: actions.map { a in { a.openSummary() } }).environment(\.iterProbePrefix, "header.")
+        }
+    }
+
+    @ViewBuilder private func nameLineButton(_ h: BuildHeader) -> some View {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today) { startTrip(h) } else if actions != nil { tripSettingsButton }
+    }
+
+    /// Trip Settings: a capsule with `slider.horizontal.3` and the words, never the symbol alone (DESIGN 2.5 Header). The house capsule (the control fill, 44 pt on iOS).
+    private var tripSettingsButton: some View {
+        Button { actions?.openTripSettings() } label: {
+            Label(String(localized: "Trip Settings", locale: locale, comment: "The trip header's button that opens Trip Settings"), systemImage: "slider.horizontal.3")
+                .font(IterFont.subheadline.weight(.medium)).lineLimit(1).fixedSize()
+        }
+        .buttonStyle(PanelCapsuleStyle())
+        .iterProbe("header.tripSettings")
+    }
+
+    /// The readiness line's row: while Start Trip shows beside the name, Trip Settings leads this row as a labelled button (DESIGN 2.5 Header).
+    @ViewBuilder private func readinessRow(_ h: BuildHeader) -> some View {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today), actions != nil {
+            HStack(alignment: .center, spacing: 12) {
+                tripSettingsButton
+                readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
+                Spacer(minLength: 0)
+            }
+            .iterProbe("trip.readinessRow")
+        } else {
+            readiness(h).iterProbe("trip.readiness").iterProbe("trip.readinessRow")
         }
     }
 
@@ -262,6 +290,7 @@ public struct TripView: View {
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
         if Self.showsStartTrip(firstDay: h.startDay, today: today) {
             Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
+                .iterProbe("header.startTrip")
         }
     }
 
@@ -397,7 +426,7 @@ public struct TripView: View {
                 // leg's fuel first, as DESIGN 4.4 orders them, then the clock the drive enters.
                 if hasLines {
                     DriveLinesRow(spine: s) {
-                        if let fuel { DriveFuelLines(fuel, onAddPrice: { addPrice.request() }).iterProbe("drive.\(d.index).fuel") }
+                        if let fuel { DriveFuelLines(fuel, onAddPrice: { actions?.addPrice() }).iterProbe("drive.\(d.index).fuel") }
                         ForEach(d.lines, id: \.self) { DriveLine($0).iterProbe("drive.\(d.index).zone") }
                     }
                     .iterProbe("drive.\(d.index).linesRow")
