@@ -1,6 +1,15 @@
 import SwiftUI
 import IterFeatures
 
+/// The Settings window's tabs, by name, so a command can open one.
+enum SettingsTab: Hashable { case general, garage, search, sources, keys, updates }
+
+/// The tab the Settings window shows: set by whatever opens the window on a tab (the Garage).
+@MainActor @Observable
+final class SettingsTabSelection {
+    var tab: SettingsTab = .general
+}
+
 /// The Settings scene: five panes, each a grouped form of system controls.
 struct SettingsView: View {
     let shell: AppShell
@@ -9,16 +18,17 @@ struct SettingsView: View {
     static func showsGarage(for container: AppContainer) -> Bool { container.costsStore != nil }
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettingsPane(model: shell.settings) }
+        @Bindable var selection = shell.settingsTab
+        return TabView(selection: $selection.tab) {
+            Tab("General", systemImage: "gearshape", value: SettingsTab.general) { GeneralSettingsPane(model: shell.settings) }
             // The Garage is shown only while the container has a costs store (a sample in-memory container): a live one has none until its saved store arrives.
             if Self.showsGarage(for: shell.container) {
-                Tab("Garage", systemImage: "car") { GarageSettingsPane(container: shell.container) }
+                Tab("Garage", systemImage: "car", value: SettingsTab.garage) { GarageSettingsPane(container: shell.container) }
             }
-            Tab("Search", systemImage: "magnifyingglass") { SearchSettingsPane(model: shell.settings) }
-            Tab("Sources & Credits", systemImage: "books.vertical") { SourcesSettingsPane(model: shell.settings) }
-            Tab("Keys", systemImage: "key") { KeysSettingsPane(model: shell.settings) }
-            Tab("Updates", systemImage: "arrow.down.circle") { UpdatesSettingsPane(controller: shell.updates) }
+            Tab("Search", systemImage: "magnifyingglass", value: SettingsTab.search) { SearchSettingsPane(model: shell.settings) }
+            Tab("Sources & Credits", systemImage: "books.vertical", value: SettingsTab.sources) { SourcesSettingsPane(model: shell.settings) }
+            Tab("Keys", systemImage: "key", value: SettingsTab.keys) { KeysSettingsPane(model: shell.settings) }
+            Tab("Updates", systemImage: "arrow.down.circle", value: SettingsTab.updates) { UpdatesSettingsPane(controller: shell.updates) }
         }
         .frame(width: 600, height: 560)
         .scenePadding()

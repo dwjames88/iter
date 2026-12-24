@@ -1,5 +1,6 @@
 import Foundation
 import IterFeatures
+import IterScreens
 
 /// A command of the Mac toolbar's menus. A command nobody has wired is disabled, not hidden (section 8), and says who wires it.
 public struct Shell2Command: Identifiable, Sendable {
@@ -34,6 +35,16 @@ public struct Shell2Command: Identifiable, Sendable {
 
 /// The menus of the Mac window's toolbar (DESIGN 2.10), one table for the toolbar and the tests.
 public enum Shell2Commands {
+    /// Edit ▸ Search, ⌘F (DESIGN section 8): focuses the sidebar's field. The window's `SidebarSearch` answers the request.
+    @MainActor public static func search(on shell: Shell2) { shell.navigator.focusSearch() }
+
+    /// Trip ▸ Trip Settings… (DESIGN 2.13, section 8): opens Trip Settings for the trip open in the window. nil where there is nothing to open: no trip open,
+    /// or a container with no costs store (every live library today). The rule is the trip More menu's own (`PanelTripMenuItems.opener`), so the menu bar and
+    /// the More menu cannot disagree.
+    @MainActor public static func tripSettings(for shell: Shell2) -> (() -> Void)? {
+        PanelTripMenuItems.opener(models: shell.models, trip: shell.navigator.split.trip)
+    }
+
     /// Add: "New Trip…, New Folder, Drop Pin".
     public static let add: [Shell2Command] = [
         Shell2Command("New Trip…") { $0.present(.newTrip(templateID: nil, firstPlace: nil)) },

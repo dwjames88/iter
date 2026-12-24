@@ -36,6 +36,11 @@ public final class AppNavigator {
     public var sheet: AppSheet?
     /// A road-trip sheet the new shell should present (`PanelSheet`). Set only through `openVehicleSheet` and `openTripSettings`, which refuse without a costs store.
     public var panelSheet: PanelSheet?
+    /// The Garage is a tab of the Settings window, not a level of the panel (the Mac: DESIGN 2.14, REVIEW-12 finding 9). Set by the Mac's models; the iPhone and the iPad keep
+    /// the Garage level (`PanelRoute.garage`).
+    @ObservationIgnored public var garageLivesInSettings = false
+    /// Bumped to ask the app to open the Settings window on its Garage tab: what opens the Garage on the Mac (`openGarage`, and `-IterPanel garage`).
+    public private(set) var settingsGarageRequest = 0
     /// The container has a costs store (set by `PanelModels` from `AppContainer.costsStore`). Every road-trip level and sheet is refused while it is false,
     /// so none is reachable in a live container.
     @ObservationIgnored public var hasCostsStore = false
@@ -226,6 +231,12 @@ public final class AppNavigator {
 
     // MARK: The road-trip levels and sheets (each refused without a costs store)
 
+    /// Opens the Garage where it lives: the Settings window's Garage tab on the Mac, the Garage level of the panel on the iPhone and the iPad. Refused without a costs store.
+    public func openGarage() {
+        guard hasCostsStore else { return }
+        if garageLivesInSettings { settingsGarageRequest += 1 } else if path.last != .garage { path.append(.garage) }
+    }
+
     /// The trip's vehicle chooser over whatever the trip's stack shows (Back returns to it). The Costs bar's Choose Vehicle, a stop's road section's and
     /// Summary's Vehicle row ask for it. The trip is made the open one first when it is not. Asked again, it pops back to the one already open.
     public func openVehicleChooser(trip: UUID) { openTripLevel(.tripVehicle(trip), trip: trip) }
@@ -332,7 +343,8 @@ public final class AppNavigator {
         case .go: root = .go; detent = .small
         // The road-trip states need the container's costs store: without one `garage` is Home and `vehicle` and `summary` are the plain trip.
         case .garage:
-            if hasCostsStore { path = [.garage]; detent = .large } else { detent = .medium }
+            if hasCostsStore, garageLivesInSettings { settingsGarageRequest += 1; detent = .medium }
+            else if hasCostsStore { path = [.garage]; detent = .large } else { detent = .medium }
         case .vehicle, .summary:
             if let tripID {
                 path = [.trip(tripID)]
