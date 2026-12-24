@@ -19,10 +19,15 @@ struct FactPairsCaptionButtonTests {
     }
 
     /// The frames of the caption button and of its title at `width`, for a caption `title`.
-    private func button(_ title: String, width: CGFloat) async throws -> (button: CGRect, title: CGRect) {
+    private func button(_ title: String, width: CGFloat, typeSize: DynamicTypeSize? = nil) async throws -> (button: CGRect, title: CGRect) {
         let view = FactPairs([.init("Fuel", "–", caption: title, captionIsAction: true)], columns: 3, onCaption: { _ in }).padding(.horizontal, 16)
-        let probe = try await Measure.frames(view, width: width)
+        let probe = try await Measure.frames(view, width: width, typeSize: typeSize)
         return (probe.rect("pair.Fuel.caption"), probe.rect("pair.Fuel.caption.title"))
+    }
+
+    /// Whether the pairs were drawn as the grid (a label per column) or stacked as rows (every label at the leading edge).
+    private func isGrid(_ p: LayoutProbe) -> Bool {
+        Set(["Fuel", "Lodging", "Total"].compactMap { p.frame("pair.\($0).label")?.minX.rounded() }).count == 3
     }
 
     @Test func atThreeHundredPointsTheTitleTakesTwoLinesAndIsNotCut() async throws {
@@ -46,5 +51,41 @@ struct FactPairsCaptionButtonTests {
         let roomy = try await Measure.frames(bar(), width: 1_200).rect("pair.Fuel.caption")
         let wide = try await Measure.frames(bar(), width: 440).rect("pair.Fuel.caption")
         #expect(abs(wide.height - roomy.height) < 0.5 && abs(wide.width - roomy.width) < 0.5, "440 pt: one line, as it was: roomy \(roomy), 440 \(wide)")
+    }
+
+    // MARK: The longest word is never broken: the pairs stack where a column cannot hold it (the lead's ruling of 07:02Z, 24 Dec)
+
+    /// At a width no column can hold "Vehicle" in, on any platform's font, the grid is not drawn: the pairs take the stacked form, whose button has the whole row.
+    @Test func whereNoColumnCanHoldAWordThePairsStack() async throws {
+        let p = try await Measure.frames(bar(), width: 150)
+        let title = p.rect("pair.Fuel.caption.title")
+        let ideal = try await button("Choose\nVehicle", width: 1_200)
+        #expect(!isGrid(p), "stacked: every label at the leading edge: \(["Fuel", "Lodging", "Total"].map { p.frame("pair.\($0).label") as Any })")
+        #expect(title.width >= ideal.title.width - 0.5, "no word is broken: the title is \(title.width) wide, its two whole lines need \(ideal.title.width)")
+    }
+
+    /// Where the grid holds every word it stays the grid: the Mac panel's 300, the phones' 375 and 402, the inspector's 440, at the default size.
+    @Test(arguments: [CGFloat(300), 375, 402, 440]) func whereTheWordsFitTheGridStaysTheGrid(width: CGFloat) async throws {
+        let p = try await Measure.frames(bar(), width: width)
+        #expect(isGrid(p), "\(width) pt at the default size is the grid")
+    }
+
+    /// A bar with no action caption is the grid at any width: nothing to measure, nothing changes.
+    @Test func aBarWithNoActionCaptionNeverStacksForAWord() async throws {
+        let plain = FactPairs([.init("Fuel", "$48.64", caption: "15.7 gal"), .init("Lodging", "–", caption: "2 nights · 2 unpriced"), .init("Total", "–")],
+                              columns: 3, onCaption: { _ in }).padding(.horizontal, 16)
+        let p = try await Measure.frames(plain, width: 150)
+        #expect(isGrid(p))
+    }
+
+    /// The rule as an invariant over the widths and text sizes the app draws at: whichever form is drawn, the button's title holds its words whole. On the phone
+    /// at 375 pt and xxxLarge a three-column grid cannot (the bar read "Choos / e Ve…"), and the pairs stack.
+    @Test(arguments: [CGFloat(300), 375, 402, 440], [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3])
+    func noWidthOrTextSizeBreaksAWord(width: CGFloat, size: DynamicTypeSize) async throws {
+        let p = try await Measure.frames(bar(), width: width, typeSize: size)
+        let title = p.rect("pair.Fuel.caption.title")
+        let ideal = try await button("Choose\nVehicle", width: 2_400, typeSize: size)
+        #expect(title.width >= ideal.title.width - 0.5, "\(width) pt at \(size): the title is \(title.width) wide, its whole words need \(ideal.title.width) (\(isGrid(p) ? "grid" : "stacked"))")
+        if size >= .accessibility1 { #expect(!isGrid(p), "from accessibility1 the pairs stack, as they always have") }
     }
 }
