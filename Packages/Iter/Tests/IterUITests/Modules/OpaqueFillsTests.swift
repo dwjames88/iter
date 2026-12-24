@@ -42,4 +42,23 @@ import Testing
         let onGreen = try await boxPixel(behind: .green, opaque: true), onMagenta = try await boxPixel(behind: .pink, opaque: true)
         #expect(same(onGreen, onMagenta), "the box shows what is behind it: over green \(onGreen.note) | over pink \(onMagenta.note)")
     }
+
+    /// An opaque box still has an edge: it differs from the ground it sits on, in light and in dark (a box the colour of its ground is no box).
+    @Test(arguments: [SnapshotAppearance.light, .dark]) func theBoxIsNotTheColourOfItsGround(_ appearance: SnapshotAppearance) async throws {
+        struct Ground: View {
+            var body: some View {
+                ModuleCard(title: "Trip") { Text("A box").frame(maxWidth: .infinity, minHeight: 60) }.iterProbe("box").padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(IterColor.windowGround)
+                    .environment(\.isOnGlass, true)
+                    .environment(\.usesOpaqueSystemFills, true)
+            }
+        }
+        let (probe, image) = try await Measure.render(Ground(), width: 300, height: 160, appearance: appearance)
+        let box = probe.rect("box")
+        let p = try #require(Pixels(image))
+        let inside = p.rgba(Int((box.maxX - 20) * Snapshot.defaultScale), Int((box.minY + 8) * Snapshot.defaultScale))
+        let ground = p.rgba(4, 4)
+        #expect(abs(inside.r - ground.r) + abs(inside.g - ground.g) + abs(inside.b - ground.b) >= 9, "\(appearance): the box (\(inside.r), \(inside.g), \(inside.b)) is the colour of its ground (\(ground.r), \(ground.g), \(ground.b))")
+    }
 }

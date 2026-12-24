@@ -35,8 +35,8 @@ public extension IterColor {
     /// The window's own background, opaque: the ground of the Mac inspector's trip.
     static var windowGround: Color { opaqueSystem(.windowBackground) }
 
-    /// A system background colour made opaque: composited over the window background in the appearance it is drawn in. On macOS the control and text
-    /// backgrounds carry alpha; iOS's system backgrounds are opaque already.
+    /// A system fill made opaque: composited over the window background in the appearance it is drawn in. On macOS the box fills are the system's tertiary
+    /// and quaternary fills (translucent); iOS's system backgrounds are opaque already.
     static func opaqueSystem(_ ground: SystemGround) -> Color {
         #if canImport(AppKit)
         func srgb(_ c: NSColor) -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
@@ -50,8 +50,10 @@ public extension IterColor {
                 let c: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat)
                 switch ground {
                 case .windowBackground: c = (window.r, window.g, window.b, 1)
-                case .controlBackground: c = srgb(.controlBackgroundColor)
-                case .textBackground: c = srgb(.textBackgroundColor)
+                // The same fills a box on glass takes (`.fill.tertiary`, `.fill.quaternary`), composited over the window's ground so they are opaque: the
+                // system's control and text backgrounds are white, which on a white ground (macOS 27's window in light) leaves a box with no edge.
+                case .controlBackground: c = srgb(.tertiarySystemFill)
+                case .textBackground: c = srgb(.quaternarySystemFill)
                 }
                 let a = min(max(c.a, 0), 1)
                 out = NSColor(srgbRed: c.r * a + window.r * (1 - a), green: c.g * a + window.g * (1 - a), blue: c.b * a + window.b * (1 - a), alpha: 1)

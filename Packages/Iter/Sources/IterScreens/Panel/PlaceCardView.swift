@@ -261,6 +261,7 @@ public struct PlaceCardView: View {
         Button(role: .destructive) { Self.removeFromTrip(stop, models: models) } label: {
             Label(String(localized: "Remove from Trip", locale: locale), systemImage: "minus.circle")
                 .frame(maxWidth: .infinity, minHeight: PanelMetrics.target)
+                .foregroundStyle(Color.red)   // the system's red, said outright: a render that is not a live window does not apply the destructive role's
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
