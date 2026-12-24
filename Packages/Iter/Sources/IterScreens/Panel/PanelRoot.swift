@@ -147,7 +147,7 @@ public struct PanelRoot: View {
 
     private var tripMenu: some View {
         PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the trip's More menu")) {
-            PanelTripMenuItems()
+            PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: screen.openTrip))
         }
     }
 }

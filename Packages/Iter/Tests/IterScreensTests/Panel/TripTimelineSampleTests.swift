@@ -58,7 +58,6 @@ import IterModel
         let f = try PanelFixture()
         #expect(await f.settleTrip())
         let model = f.models.buildModel(for: try #require(f.canyonCountry).id)
-        model.attachCosts(store: InMemoryCostsStore(now: { PanelFixture.clock }))
         let fuel = try #require(model.stops.first { $0.name == "Fuel in Hanksville" })
         let items = TripTimeline.items(day: 3, rows: model.rows, locale: us)
         let text = TimelineLines.lines(items)

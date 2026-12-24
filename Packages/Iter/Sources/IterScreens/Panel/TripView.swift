@@ -19,7 +19,10 @@ public struct TripView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var openLeave: String?
+    @FocusState private var priceFocused: Bool
+    @State private var addPrice = AddPriceSequence()
 
     public init(models: PanelModels, tripID: UUID, detent: PanelDetent = .large) {
         self.models = models
@@ -34,21 +37,40 @@ public struct TripView: View {
     }
 
     private var model: BuildModel { models.buildModel(for: tripID) }
+    /// The trip's cost model, made by the window with the container's one store; nil with no store (a live container), which draws nothing of cost.
+    private var costs: TripCostsModel? { models.costsModel(for: tripID) }
     private var today: LocalDay { models.library.today }
+    /// The trip's moves through the navigator; nil where the container has no costs store, and then nothing that needs one is drawn.
+    private var actions: TripActions? { Self.actions(models: models, tripID: tripID) }
 
     public var body: some View {
         if detent != .small {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    PanelStateNotes(models: models, showsSample: false)
-                    if let header = model.header { content(header) } else { notFound }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        PanelStateNotes(models: models, showsSample: false)
+                        if let header = model.header { content(header) } else { notFound }
+                    }
+                    .padding(.horizontal, PanelMetrics.margin)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, PanelMetrics.margin)
-                .padding(.bottom, 24)
+                .scrollBounceBehavior(.basedOnSize)
+                .onAppear {
+                    model.open()
+                    models.showsCosts(for: tripID)
+                    addPrice.scrollTo = { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                    addPrice.focus = { priceFocused = true }
+                }
+                .onDisappear {
+                    model.close()
+                    models.hidesCosts(for: tripID)
+                }
+                // Add Price is one path: a drive's button, the place card and a Go module all ask the navigator (`addPrice(trip:)`), and the trip screen answers the
+                // request with its own scroll-then-focus.
+                .onChange(of: models.navigator.addPriceRequest) {
+                    Self.answerAddPriceRequest(for: tripID, navigator: models.navigator, sequence: addPrice)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .onAppear { model.open() }
-            .onDisappear { model.close() }
         }
     }
 
@@ -56,7 +78,8 @@ public struct TripView: View {
 
     @ViewBuilder private func content(_ header: BuildHeader) -> some View {
         headerView(header, isLoadingDrives: model.rows.contains(where: TripTimeline.isLoadingDrive))
-        readiness(header)
+        if let costs, let bar = costs.bar { costsBar(bar, costs) }
+        readinessRow(header)
         if model.stops.isEmpty {
             ContentUnavailableView {
                 Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
@@ -68,7 +91,8 @@ public struct TripView: View {
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
-            if let day = dayHeader { dayTitle(day, isLoadingDrives: items.contains { if case .driveLoading = $0.kind { true } else { false } }) }
+            // The Day pane replaces the title (DESIGN 2.5), with the cost half where the trip has a cost model and the schedule's half alone where it has none.
+            if let day = dayHeader { dayBlock(day) }
             timeline(items)
         }
     }
@@ -82,26 +106,132 @@ public struct TripView: View {
         }
     }
 
+    // MARK: Placement of the road-trip views (TC8)
+
+    /// What the trip's controls ask of the navigator (DESIGN 2.5): the bar's Choose Vehicle, the bar's Summary row and the header's Days pair, Trip Settings,
+    /// and a drive's Add Price. nil where the container has no costs store, so nothing here is drawn or reachable in a live library.
+    static func actions(models: PanelModels, tripID: UUID) -> TripActions? {
+        guard models.navigator.hasCostsStore, models.costsModel(for: tripID) != nil else { return nil }
+        return TripActions(tripID: tripID, navigator: models.navigator)
+    }
+
+    /// What the trip screen does when `addPriceRequest` changes: the sequence, for this trip's request only.
+    static func answerAddPriceRequest(for tripID: UUID, navigator: AppNavigator, sequence: AddPriceSequence) {
+        if navigator.addPriceTrip == tripID { sequence.request() }
+    }
+
+    /// The id the Costs bar scrolls to and is probed by.
+    static let costsBarID = "trip.costsBar"
+
+    /// The Day pane of day `day` (0-based): the schedule's facts with the model's costs, or, with no cost model, the schedule's half alone.
+    static func dayPane(day: Int, build: BuildModel, costs: TripCostsModel?, deviceZone: TimeZone, today: LocalDay, locale: Locale) -> DayPane? {
+        guard let schedule = build.dayFacts.first(where: { $0.dayIndex == day }) else { return nil }
+        if let costs, costs.days.indices.contains(day) { return DayPane(schedule, costs.days[day], deviceZone: deviceZone, today: today) }
+        // No cost model (a live container, until its saved store arrives): the schedule's half alone, from the plan.
+        guard let d = dayHeaderFor(day, in: build) else { return nil }
+        let figures = scheduleOnlyFigures(d, unit: build.header?.distanceUnit ?? .miles, isLoadingDrives: build.isLoadingDrives, locale: locale)
+        return DayPane(schedule, figures, deviceZone: deviceZone, today: today, showsCosts: false)
+    }
+
+    private static func dayHeaderFor(_ day: Int, in build: BuildModel) -> BuildDayHeader? {
+        build.rows.lazy.compactMap { row -> BuildDayHeader? in if case .dayHeader(let h) = row.kind, h.index == day { h } else { nil } }.first
+    }
+
+    /// The day's driving and distance from the plan (the shown minutes the rows add up to; the legs' tenths), "–" while a drive is worked out, in the
+    /// carrier the pane takes; the cost pairs in it are never drawn (`showsCosts: false`).
+    private static func scheduleOnlyFigures(_ d: BuildDayHeader, unit: DistanceUnit, isLoadingDrives: Bool, locale: Locale) -> DayCostValues {
+        let minutes: Int? = isLoadingDrives ? nil : d.drivingShownMinutes
+        let tenths: Int? = isLoadingDrives ? nil : d.distanceTenths
+        let none = CostPairValue(label: "", value: "–", caption: nil, spoken: "")
+        return DayCostValues(dayIndex: d.index, distance: CostsText.distance(miles: tenths, kilometers: tenths, unit: unit, locale: locale),
+                             distanceSpoken: CostsWords.spokenDistance(tenths: tenths, unit: unit), fuel: none, lodging: none, dayTotal: none, gasLine: nil,
+                             noPlaceToStay: false, drivesEstimated: d.hasEstimatedDrive, drivingMinutes: minutes,
+                             driving: CostsText.drivingTotal(minutes: minutes, locale: locale),
+                             drivingSpoken: minutes.map { CostsWords.spokenDuration(minutes: $0) } ?? CostsWords.spokenUnknown)
+    }
+
+    /// "Moon 4%", under a light bar: only on a day that has one (DESIGN 2.5, Light bar; it was a pair of the day title).
+    static func moonCaption(_ d: BuildDayHeader, hasPhotoStop: Bool, locale: Locale) -> String? {
+        guard hasPhotoStop, let moon = d.moonIllumination else { return nil }
+        return String(localized: "Moon \(NumberText.percent(moon, locale: locale))", locale: locale, comment: "The day's Moon under the light bar, e.g. Moon 4%")
+    }
+
+    /// The cost model's fuel lines for the drive at `index` (its place in the trip's drives), when it has a fuel line to draw: none with no vehicle, none
+    /// while the drive loads.
+    private func fuelValue(forDriveAt index: Int) -> DriveFuelValue? {
+        guard let costs, costs.driveFuel.indices.contains(index) else { return nil }
+        let value = costs.driveFuel[index]
+        return value.fuelLine == nil ? nil : value
+    }
+
+    /// The Costs bar (DESIGN 2.5): Fuel, Lodging and Total, the gas price line and Your price, the Summary row. Every figure is the model's; a price typed here
+    /// is written through the model, so every figure on the screen changes in the same frame.
+    private func costsBar(_ bar: CostsBarValues, _ costs: TripCostsModel) -> some View {
+        CostsBar(bar, priceFocus: $priceFocused, onOpenSummary: { actions?.openSummary() }, onChooseVehicle: { actions?.chooseVehicle() },
+                 onCommitPrice: costs.setYourPrice, onUseAverages: costs.clearYourPrice, onUseLastPrice: costs.useLastPrice)
+            .id(Self.costsBarID)
+            .iterProbe(Self.costsBarID)
+    }
+
     // MARK: Header
 
     /// While a drive of the trip is being worked out, the totals that depend on it are "–" (DESIGN 2.5 States).
     private func headerView(_ h: BuildHeader, isLoadingDrives: Bool) -> some View {
-        let facts: [FactPairs.Fact] = [
-            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale)),
-            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale)),
-            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale)),
-        ]
+        let facts = Self.headerFacts(h, costsHeader: costs?.header, isLoadingDrives: isLoadingDrives, today: today, locale: locale, opensSummary: actions != nil)
         return VStack(alignment: .leading, spacing: 8) {
             let name = Text(h.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            // Start Trip sits beside the name; when the text size leaves the name no room it goes under it.
+                .iterProbe("header.name")
+            // The one button beside the name: Start Trip while the trip starts today or tomorrow, else Trip Settings (DESIGN 2.5 Header). When the text size or the
+            // name leaves no room for it, it goes under the name; the name is never shortened for a button, and with Start Trip showing Trip Settings is in the
+            // readiness line's row.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); startTrip(h) }
-                VStack(alignment: .leading, spacing: 8) { name; startTrip(h) }
+                HStack(alignment: .center, spacing: 12) { name; Spacer(minLength: 0); nameLineButton(h) }
+                VStack(alignment: .leading, spacing: 8) { name; nameLineButton(h) }
             }
-            HeaderPairs(facts: facts).environment(\.iterProbePrefix, "header.")
+            HeaderPairs(facts: facts, onTap: actions.map { a in { a.openSummary() } }).environment(\.iterProbePrefix, "header.")
         }
     }
+
+    @ViewBuilder private func nameLineButton(_ h: BuildHeader) -> some View {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today) { startTrip(h) } else if actions != nil { tripSettingsButton }
+    }
+
+    /// Trip Settings: a capsule with `slider.horizontal.3` and the words, never the symbol alone (DESIGN 2.5 Header). The house capsule (the control fill, 44 pt on iOS).
+    private var tripSettingsButton: some View {
+        Button { actions?.openTripSettings() } label: {
+            Label(String(localized: "Trip Settings", locale: locale, comment: "The trip header's button that opens Trip Settings"), systemImage: "slider.horizontal.3")
+                .font(IterFont.subheadline.weight(.medium)).lineLimit(stacksTheHeader ? 2 : 1).fixedSize(horizontal: !stacksTheHeader, vertical: true)
+        }
+        .buttonStyle(PanelCapsuleStyle())
+        .iterProbe("header.tripSettings")
+    }
+
+    /// The readiness line's row: while Start Trip shows beside the name, Trip Settings leads this row as a labelled button (DESIGN 2.5 Header).
+    @ViewBuilder private func readinessRow(_ h: BuildHeader) -> some View {
+        if Self.showsStartTrip(firstDay: h.startDay, today: today), actions != nil {
+            if stacksTheHeader {
+                // From accessibility1 the button takes most of the width: the line goes under it, whole, instead of down a column of its own.
+                VStack(alignment: .leading, spacing: 8) {
+                    tripSettingsButton
+                    readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .iterProbe("trip.readinessRow")
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    tripSettingsButton
+                    readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
+                    Spacer(minLength: 0)
+                }
+                .iterProbe("trip.readinessRow")
+            }
+        } else {
+            readiness(h).iterProbe("trip.readiness").iterProbe("trip.readinessRow")
+        }
+    }
+
+    /// From `accessibility1` the kit stacks the pairs; the header's button and its line stack with them.
+    private var stacksTheHeader: Bool { typeSize >= .accessibility1 }
 
     /// The header's four pairs (DESIGN 546): one row of four equal columns when every value (and label) fits a column on one line, else two rows of
     /// two; a value is never wrapped, shortened or shrunk. From `accessibility1` the kit stacks the pairs as it always has. The fit is asked of
@@ -109,18 +239,25 @@ public struct TripView: View {
     /// `ViewThatFits` takes it only when that row fits the width.
     private struct HeaderPairs: View {
         let facts: [FactPairs.Fact]
+        /// Days opens Summary where the host can push it; the other three pairs are plain readouts (`isTappable` is false for them).
+        var onTap: (() -> Void)?
         @Environment(\.dynamicTypeSize) private var typeSize
+
+        private func pairs(columns: Int) -> FactPairs {
+            let tap: ((FactPairs.Fact.ID) -> Void)? = onTap.map { open in { (_: FactPairs.Fact.ID) in open() } }
+            return FactPairs(facts, columns: columns, onTap: tap)
+        }
 
         var body: some View {
             if typeSize >= .accessibility1 {
-                FactPairs(facts, columns: 4)
+                pairs(columns: 4)
             } else {
                 ViewThatFits(in: .horizontal) {
                     ZStack(alignment: .topLeading) {
                         columnsOfTheWidestText
-                        FactPairs(facts, columns: 4)
+                        pairs(columns: 4)
                     }
-                    FactPairs(facts, columns: 2)
+                    pairs(columns: 2)
                 }
             }
         }
@@ -141,6 +278,21 @@ public struct TripView: View {
         }
     }
 
+    /// The header's four pairs: Dates, Stops (Days where the trip has a cost model: "4 · 3 nights"), Driving, Distance.
+    static func headerFacts(_ h: BuildHeader, costsHeader: TripHeaderCostValues?, isLoadingDrives: Bool, today: LocalDay, locale: Locale, opensSummary: Bool) -> [FactPairs.Fact] {
+        let second: FactPairs.Fact = if let costsHeader {
+            .init(String(localized: "Days", locale: locale), costsHeader.days, isTappable: opensSummary)
+        } else {
+            .init(String(localized: "Stops", locale: locale), h.stopCount.formatted(.number.locale(locale)), isTappable: false)
+        }
+        return [
+            .init(String(localized: "Dates", locale: locale), TimeText.dateRange(from: h.startDay, to: h.endDay, today: today, locale: locale), isTappable: false),
+            second,
+            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(h.drivingSeconds, locale: locale), isTappable: false),
+            .init(String(localized: "Distance", locale: locale), Self.distanceText(h, isLoadingDrives: isLoadingDrives, locale: locale), isTappable: false),
+        ]
+    }
+
     /// The header's Distance: the sum of the days' distances in tenths of the trip's unit, "432.7 mi" (6.1, RP21), with no "about"; "–" while a drive is
     /// being worked out and when a leg's distance is unknown.
     static func distanceText(_ h: BuildHeader, isLoadingDrives: Bool, locale: Locale) -> String {
@@ -152,6 +304,7 @@ public struct TripView: View {
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
         if Self.showsStartTrip(firstDay: h.startDay, today: today) {
             Button {} label: { Text("Start Trip").font(IterFont.headline) }.buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
+                .iterProbe("header.startTrip")
         }
     }
 
@@ -204,19 +357,20 @@ public struct TripView: View {
         }.first
     }
 
-    private func dayTitle(_ d: BuildDayHeader, isLoadingDrives: Bool) -> some View {
-        // A day with no Photo stop has neither the light bar nor the Moon (DESIGN 551): the bar marks stop windows and the Moon belongs to it.
-        let hasLight = TripTimeline.hasPhotoStop(day: d.index, rows: model.rows)
-        var facts: [FactPairs.Fact] = [
-            .init(String(localized: "Stops", locale: locale), d.stopCount.formatted(.number.locale(locale))),
-            .init(String(localized: "Driving", locale: locale), isLoadingDrives ? "–" : TimeText.shortDuration(d.drivingSeconds, locale: locale)),
-        ]
-        if hasLight, let moon = d.moonIllumination { facts.append(.init(String(localized: "Moon", locale: locale), NumberText.percent(moon, locale: locale))) }
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Day \((d.index + 1).formatted(.number.locale(locale))) · \(TimeText.dateLine(d.date, today: today, locale: locale))")
-                .font(IterFont.headline).foregroundStyle(IterText.primary).accessibilityAddTraits(.isHeader)
-            FactPairs(facts, columns: 4).environment(\.iterProbePrefix, "day.")
-            if hasLight { lightBar(d) }
+    /// The day's block with a cost model: the Day pane in place of the title, then, on a day with a Photo stop, the light bar with the day's Moon under its labels,
+    /// trailing. A day with no Photo stop has neither (DESIGN 2.5).
+    @ViewBuilder private func dayBlock(_ d: BuildDayHeader) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let pane = Self.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale) {
+                pane.environment(\.iterProbePrefix, "day.").iterProbe("trip.dayPane")
+            }
+            if TripTimeline.hasPhotoStop(day: d.index, rows: model.rows) {
+                lightBar(d)
+                if let moon = Self.moonCaption(d, hasPhotoStop: true, locale: locale) {
+                    Text(moon).font(IterFont.caption).foregroundStyle(IterText.secondary).iterProbe("day.moonCaption")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
         }
     }
 
@@ -276,11 +430,21 @@ public struct TripView: View {
             .timelineLeg(spoken: leave.spoken)
         case .drive(let d):
             // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
+            let fuel = fuelValue(forDriveAt: d.index)
+            let hasLines = fuel != nil || !d.lines.isEmpty
             VStack(spacing: 0) {
-                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: !d.lines.isEmpty, spine: s)
+                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: hasLines, spine: s)
                     .accessibilityHidden(isSpokenByLeave(items, i))
-                // The lines are a row of their own, outside the leg's spoken element: each is read as its text.
-                if !d.lines.isEmpty { DriveLinesRow(spine: s) { ForEach(d.lines, id: \.self) { DriveLine($0) } } }
+                    .iterProbe("drive.\(d.index).row")
+                // The lines are a row of their own, outside the leg's spoken element (so the leg's sentence carries no fuel and nothing is read twice): the
+                // leg's fuel first, as DESIGN 4.4 orders them, then the clock the drive enters.
+                if hasLines {
+                    DriveLinesRow(spine: s) {
+                        if let fuel { DriveFuelLines(fuel, onAddPrice: { actions?.addPrice() }).iterProbe("drive.\(d.index).fuel") }
+                        ForEach(d.lines, id: \.self) { DriveLine($0).iterProbe("drive.\(d.index).zone") }
+                    }
+                    .iterProbe("drive.\(d.index).linesRow")
+                }
             }
         case .driveLoading: DriveRow(spine: s)
         case .skipped(let name): SkippedStopRow(name: name, spine: s)
@@ -345,10 +509,7 @@ public struct TripView: View {
     /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward
     /// shows its arrive-by like a planned stop, no "about"; a stop without a time has none.
     private func placeTime(_ s: BuildStop, arriveBy: Date?) -> TimelineTime {
-        if let arriveBy { return TimelineTime(arriveBy, zone: s.timeZone, locale: locale) }
-        if let about = s.arriveAbout { return TimelineTime(about, zone: s.timeZone, locale: locale, prefix: String(localized: "about", locale: locale)) }
-        if let t = s.time { return TimelineTime(t, zone: s.timeZone, locale: locale) }
-        return TimelineTime("–:––")
+        TripTimeline.laneTime(s, arriveBy: arriveBy, device: models.deviceZone, locale: locale)
     }
 
     private func placeLine(_ s: BuildStop, planned: Bool) -> String? {
@@ -359,4 +520,40 @@ public struct TripView: View {
         if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+}
+
+/// A drive's Add Price (DESIGN 4.4): bring the Costs bar into view, then focus Your price on the next turn of the main actor.
+@MainActor final class AddPriceSequence {
+    var scrollTo: @MainActor (String) -> Void
+    var focus: @MainActor () -> Void
+    private var pending: Task<Void, Never>?
+
+    init(scrollTo: @escaping @MainActor (String) -> Void = { _ in }, focus: @escaping @MainActor () -> Void = {}) {
+        self.scrollTo = scrollTo
+        self.focus = focus
+    }
+
+    /// The bar scrolls into view now; the field takes focus on the next turn of the main actor, once however many requests came before it.
+    func request() {
+        pending?.cancel()
+        scrollTo(TripView.costsBarID)
+        pending = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, let self else { return }
+            self.focus()
+        }
+    }
+
+    func settle() async { await pending?.value }
+}
+
+/// The moves the trip screen makes through the navigator, each a call of the hosts' (`AppNavigator`): a value so a test can run them without drawing.
+@MainActor struct TripActions {
+    let tripID: UUID
+    let navigator: AppNavigator
+
+    func chooseVehicle() { navigator.openVehicleChooser(trip: tripID) }
+    func openSummary() { navigator.openSummary(trip: tripID) }
+    func openTripSettings() { navigator.openTripSettings(trip: tripID) }
+    /// Asks for Add Price: the navigator's request is the one path, the trip screen's `AddPriceSequence` the one thing that answers it.
+    func addPrice() { navigator.addPrice(trip: tripID) }
 }

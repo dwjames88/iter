@@ -265,13 +265,14 @@ import IterModel
     }
 
     /// What this reference is for: the inspector's trip page has Close, in Back's place, 44 pt on the phone-sized target and 28 on the Mac, and
-    /// no Share beside it (the window's toolbar has Share, frame 10), only More. The picture is the bar and the first of the page.
+    /// no Share beside it (the window's toolbar has Share, frame 10), only More. The picture is the bar and the first of the page: the header's pairs and the
+    /// Costs bar's Fuel, Lodging and Total, cut at 143 pt, between the figures and the captions under them, so no line of text is sliced by the edge.
     @Test func k5TripInspectorClose() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
         f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
         try await PanelSnapshot.assertMatches(root(f, .sidebar, closesTrip: true), name: "k5-trip-inspector-close-\(Int(PanelSize.inspector))",
-                                              size: CGSize(width: PanelSize.inspector, height: 150), variants: [.light])
+                                              size: CGSize(width: PanelSize.inspector, height: 143), variants: [.light])
     }
 
     /// A trip as the shells open it, with nothing selecting a day for them (DESIGN 2.5): the model opens on day 1, so the strip marks Tue 8 and the

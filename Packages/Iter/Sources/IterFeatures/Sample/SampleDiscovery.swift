@@ -155,11 +155,17 @@ public struct SampleRouting: RoutingProvider {
     public init() {}
 
     public func route(from: Coordinate, to: Coordinate, departing: Date?) async throws -> Route {
-        Route(leg: .estimate(from: from, to: to), departing: departing)
+        Route(leg: Self.leg(from: from, to: to), departing: departing)
     }
 
     public func eta(from: Coordinate, to: Coordinate, departing: Date) async throws -> ETA {
-        let leg = Leg.estimate(from: from, to: to)
+        let leg = Self.leg(from: from, to: to)
         return ETA(seconds: leg.seconds, arrival: departing.addingTimeInterval(leg.seconds), departing: departing)
+    }
+
+    /// The Montana sample's five drives are answered with the fixture's metres and seconds, routed (SAMPLE-DATA section 6; `MontanaSample`),
+    /// so a trip seeded by `-IterSeedTrip montana` shows the sheet's figures; every other pair is the straight-line estimate.
+    private static func leg(from: Coordinate, to: Coordinate) -> Leg {
+        MontanaSample.fixtureLeg(from: from, to: to) ?? .estimate(from: from, to: to)
     }
 }

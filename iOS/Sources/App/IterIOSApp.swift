@@ -131,6 +131,7 @@ enum IOSLaunch {
         container.location.start()
         #if DEBUG || ITER_RIG
         PinLoad.seedIfRequested(container)   // -IterSeedPins N (Rig/): in-memory stores only
+        MontanaLoad.seedIfRequested(container)   // -IterSeedTrip montana (Rig/): in-memory stores only
         #endif
         let shell = IOSShell(container: container)
         shell.apply(.current)
