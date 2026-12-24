@@ -55,6 +55,25 @@ import IterUI
         #expect(settings.height >= IterSize.hitTargetPlatform - 0.5, "labelled and 44 pt on iOS: \(settings.height)")
     }
 
+    /// The k5 reference at accessibility3 (402 pt, iOS) drew the readiness line one letter wide, down the page, because the button that leads its row takes the width the
+    /// text size gives it. At the sizes where the pairs stack (accessibility1 and up) the line goes under the button, and the button stays inside the width.
+    @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5], [CGFloat(375), 402])
+    func theReadinessLineIsNeverBrokenIntoLettersAndTheButtonStaysInTheWidth(size: DynamicTypeSize, width: CGFloat) async throws {
+        let f = try PanelFixture()
+        let id = try await trip(f, startsIn: 1)
+        func probe(_ w: CGFloat) async throws -> LayoutProbe {
+            try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, TimelineLines.us).dynamicTypeSize(size), width: w, height: 14_000)
+        }
+        let p = try await probe(width), roomy = try await probe(2_400)
+        let readiness = try #require(p.frame("trip.readiness"), "\(p.frames.keys.sorted())"), line = try #require(roomy.frame("trip.readiness"))
+        let settings = try #require(p.frame("header.tripSettings"))
+        let lines = (readiness.height / line.height).rounded()
+        #expect(readiness.width >= 100, "\(size) at \(width) pt: the readiness line is \(readiness.width) pt wide: a word is broken, \(Int(lines)) lines high")
+        #expect(lines <= 8, "\(size) at \(width) pt: the readiness line takes \(Int(lines)) lines")
+        #expect(settings.minX >= -0.5 && settings.maxX <= width + 0.5, "\(size) at \(width) pt: the Trip Settings button \(settings) is outside the \(width) pt width")
+        if size >= .accessibility1 { #expect(readiness.minY >= settings.maxY - 0.5, "\(size): the line goes under the button: button \(settings), line \(readiness)") }
+    }
+
     @Test func theButtonIsDrawnOnlyWhereTripSettingsCanOpen() async throws {
         let f = try PanelFixture()
         let id = try await trip(f, startsIn: 30)
