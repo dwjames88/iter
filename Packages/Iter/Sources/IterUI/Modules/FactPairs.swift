@@ -165,12 +165,14 @@ public struct FactPairs: View {
 
     private var grid: some View {
         let n = max(columns ?? facts.count, 1)
-        return Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 8) {
+        // Rows of equal columns, 8 pt apart each way. Each row is as tall as its tallest cell *at the width the column is given*: a `Grid` measured its rows
+        // before a value wrapped (a time over its zone), so the next row's labels ran into the second line.
+        return VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                GridRow {
+                HStack(alignment: .top, spacing: 8) {
                     ForEach(row) { cell($0) }
                     // A short last row keeps its columns the width of the others.
-                    ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                    ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
             }
         }
