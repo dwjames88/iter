@@ -38,6 +38,7 @@ public struct SampleRoadGeometry: RoutingProvider {
     /// from `roads` (the live provider, made only when the switch is there).
     public static func routing(arguments: [String], roads: () -> any RoutingProvider = { MapKitDirections() }) -> any RoutingProvider {
         guard isRequested(in: arguments) else { return SampleRouting() }
+        say("\(switchName) is on: the Montana fixture's drives ask the live provider for their road, in memory only")
         return SampleRoadGeometry(roads: roads())
     }
 
@@ -67,7 +68,7 @@ public struct SampleRoadGeometry: RoutingProvider {
 
     /// One line a show can read in its log: a count or the reason a road did not come, never a coordinate (the road itself is Apple Maps data
     /// and goes nowhere but the drive fetcher's memory).
-    private static func say(_ line: String) {
+    static func say(_ line: String) {
         print("iter-sample-roads: \(line)")
         fflush(stdout)
     }
