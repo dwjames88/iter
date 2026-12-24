@@ -3,8 +3,8 @@ import SwiftUI
 /// The trip's days as a strip of cells (DESIGN 2.5, 4.6): "Thu 10" in `subheadline` semibold, "2 stops" in `caption`, and the
 /// day's best score in a 20 [16] pt ramp dot at the bottom trailing corner. Cells are at least 56 [44] high, equal width, 8
 /// apart; the strip scrolls sideways past four days. From `accessibility1` the dot is replaced by the score as text on a
-/// third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: the card fill among cells on the
-/// tertiary fill, as the system's segmented control marks its selected segment (no outline, no accent fill). Today carries a dot
+/// third line ("best 82"). A warning symbol replaces the dot when the day has a conflict. Selected: the raised, lighter segment among cells on the
+/// tertiary fill (the card fill, a hairline separator), as the system's segmented control marks its selected segment (no ink outline, no accent fill). Today carries a dot
 /// under the date.
 public struct DayStrip: View {
     public struct Day: Identifiable, Hashable, Sendable {
@@ -35,6 +35,7 @@ public struct DayStrip: View {
     @State private var width: CGFloat = 0
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.locale) private var locale
     @Environment(\.self) private var env
 
@@ -115,6 +116,10 @@ public struct DayStrip: View {
         return index < first || index >= first + whole ? days[max(0, index - whole + 1)].id : nil
     }
 
+    /// The selected cell is the raised, lighter segment: the card fill in light; in dark, where the card fill is darker than the cells around it and would read
+    /// as sunken, the system's primary fill, which is lighter than their tertiary one.
+    private var selectedFill: AnyShapeStyle { scheme == .dark ? AnyShapeStyle(.fill) : AnyShapeStyle(IterTone.card) }
+
     /// A cell: the date and the count on the left, 8 pt from the leading edge; the day's best score in a ramp dot at the bottom trailing
     /// corner, inset 6; the count and the dot never closer than 4 pt.
     private func cell(_ day: Day) -> some View {
@@ -142,7 +147,9 @@ public struct DayStrip: View {
             .padding(.top, 8)
             .frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .topLeading)
             .fixedSize(horizontal: false, vertical: true)
-            .background { shape.fill(selected ? AnyShapeStyle(IterTone.card) : AnyShapeStyle(.fill.tertiary)) }
+            .background { shape.fill(selected ? selectedFill : AnyShapeStyle(.fill.tertiary)) }
+            // The raised segment's edge: the kit's separator hairline, not a stroke of ink (the kit's one shadow is cut off by this strip's scroll view).
+            .overlay { if selected { shape.strokeBorder(IterTone.separator, lineWidth: IterStroke.hairline) } }
             .contentShape(shape)
         }
         .buttonStyle(.plain)

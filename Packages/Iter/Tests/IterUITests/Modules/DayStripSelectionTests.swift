@@ -5,8 +5,9 @@ import Testing
 
 // The operator, 24 Dec, looking at the Mac's trip with Sat 12 selected: "what is this border???". The selected day was the card fill with a
 // 1.5 pt ink outline. That is not how Apple marks a selection. The selected day is now the way the system's segmented control shows it: the
-// raised, lighter segment (the card fill) among cells on the tertiary fill, with no stroke and no accent fill. The kit's one shadow for a raised
-// card (`builderCardShadow`, y 6) would be cut off by the strip's scroll view and needs room the strip does not have, so none is drawn.
+// raised, lighter segment among cells on the tertiary fill (the card fill in light; the system's primary fill in dark, where the card fill is darker than its
+// neighbours), with a hairline separator and no ink stroke and no accent fill. The kit's one shadow for a raised card (`builderCardShadow`, y 6) would be cut
+// off by the strip's scroll view and needs room the strip does not have, so none is drawn.
 
 @MainActor @Suite("Day strip: the selected day", .serialized) struct DayStripSelectionTests {
     private static let days: [DayStrip.Day] = [
@@ -32,33 +33,34 @@ import Testing
 
     private func hex(_ c: (r: Int, g: Int, b: Int)) -> String { String(format: "#%02X%02X%02X", c.r, c.g, c.b) }
 
-    @Test(arguments: [SnapshotAppearance.light, .dark]) func theSelectedDayHasNoOutline(_ appearance: SnapshotAppearance) async throws {
+    @Test(arguments: [SnapshotAppearance.light, .dark]) func theSelectedDayHasNoInkOutline(_ appearance: SnapshotAppearance) async throws {
         let (probe, image) = try await Measure.render(Host(), width: 402, height: 120, appearance: appearance)
         let selected = probe.rect("day.cell.1"), other = probe.rect("day.cell.2")
         let p = try #require(Pixels(image))
-        let card = RGB(hex: appearance == .dark ? TokenValues.color("background/control").dark : TokenValues.color("background/control").light)!
-        let cardRGB = (r: card.red, g: card.green, b: card.blue)
-        // Half a point inside the left and right edges and the top edge, level with the middle (an ink stroke of 1.5 pt is there), and in from the corners.
         let inside = pixel(p, selected.midX, selected.midY)
-        #expect(close(inside, cardRGB, 6), "the selected cell's fill is \(hex(inside)); the card fill is \(hex(cardRGB))")
-        for (name, x, y) in [("left", selected.minX + 0.75, selected.midY), ("right", selected.maxX - 0.75, selected.midY),
-                             ("top", selected.midX, selected.minY + 0.75), ("bottom", selected.midX, selected.maxY - 0.75)] {
+        // 1.5 pt in from each edge, level with the middle (an ink stroke of 1.5 pt covers that): the fill, not ink. (A hairline separator is 0.5 pt, outside.)
+        for (name, x, y) in [("left", selected.minX + 1.25, selected.midY), ("right", selected.maxX - 1.25, selected.midY),
+                             ("top", selected.midX, selected.minY + 1.25), ("bottom", selected.midX, selected.maxY - 1.25)] {
             let edge = pixel(p, x, y)
             #expect(close(edge, inside, 6), "an outline: the selected cell's \(name) edge is \(hex(edge)) where its fill is \(hex(inside))")
         }
-        // The other days stay on the tertiary fill: not the card fill, and no stroke either.
-        let otherFill = pixel(p, other.midX, other.midY), otherEdge = pixel(p, other.minX + 0.75, other.midY)
-        #expect(!close(otherFill, cardRGB, 6), "a day that is not selected is on the card fill \(hex(otherFill))")
+        // The other days stay on the tertiary fill: not the selected fill, and no stroke either.
+        let otherFill = pixel(p, other.midX, other.midY), otherEdge = pixel(p, other.minX + 1.25, other.midY)
+        #expect(!close(otherFill, inside, 6), "the day that is not selected is on the selected day's fill \(hex(otherFill))")
         #expect(close(otherEdge, otherFill, 6), "an outline on a day that is not selected: edge \(hex(otherEdge)), fill \(hex(otherFill))")
     }
 
-    /// Light mode: the selected segment is the lighter one, as in the system's segmented control.
-    @Test func inLightTheSelectedDayIsTheLighterSegment() async throws {
-        let (probe, image) = try await Measure.render(Host(), width: 402, height: 120, appearance: .light)
+    /// Light: the selected fill is the card fill, and it is the lighter. Dark: it is the lighter of the two too (the card fill alone would be darker than its neighbours).
+    @Test(arguments: [SnapshotAppearance.light, .dark]) func theSelectedDayIsTheLighterSegment(_ appearance: SnapshotAppearance) async throws {
+        let (probe, image) = try await Measure.render(Host(), width: 402, height: 120, appearance: appearance)
         let p = try #require(Pixels(image))
         let selected = pixel(p, probe.rect("day.cell.1").midX, probe.rect("day.cell.1").midY)
         let other = pixel(p, probe.rect("day.cell.2").midX, probe.rect("day.cell.2").midY)
-        #expect(selected.r + selected.g + selected.b > other.r + other.g + other.b, "selected \(hex(selected)), other \(hex(other))")
+        #expect(selected.r + selected.g + selected.b > other.r + other.g + other.b, "\(appearance): selected \(hex(selected)), other \(hex(other))")
+        if appearance == .light {
+            let card = RGB(hex: TokenValues.color("background/control").light)!
+            #expect(close(selected, (r: card.red, g: card.green, b: card.blue), 6), "light: the selected fill is the card fill: \(hex(selected))")
+        }
     }
 
     /// The cell's text and its geometry are as they were (DESIGN 2.5): the text 8 pt from the leading edge, the cells at least 44 [56] high.
