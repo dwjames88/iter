@@ -213,7 +213,7 @@ import Testing
         let handed = engine.handOver(Camera.camera())
         let ids = Set(handed.map(\.id))
         #expect(ids.contains("stop:\(seed.stopID.uuidString)"), "the first stop is a pin of its own: nothing is near it")
-        let cluster = try #require(handed.first(where: \.isCluster))
+        let cluster = try #require(handed.first { $0.isCluster })
         #expect(cluster.clusterMembers?.count == 2 && cluster.coordinate == a.coordinate, "the other two are one capsule, at their own place")
         #expect(engine.stopClusters[seed.stopID] == nil && engine.stopClusters[a.stopID]?.id == engine.stopClusters[b.stopID]?.id)
     }
