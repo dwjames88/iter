@@ -51,6 +51,14 @@ public struct FactPairs: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// What the hidden grid measured of an action caption: its text, the width its title was given and the widest word of it in the button's own font.
+    private struct CaptionFit: Equatable {
+        var text = ""
+        var title: CGFloat = 0
+        var word: CGFloat = 0
+    }
+    @State private var fits: [Fact.ID: CaptionFit] = [:]
+
     public init(_ facts: [Fact], columns: Int? = nil, valueStyle: AnyShapeStyle = AnyShapeStyle(IterText.primary),
                 onCaption: ((Fact.ID) -> Void)? = nil, onTap: ((Fact.ID) -> Void)? = nil) {
         self.facts = facts
@@ -74,11 +82,45 @@ public struct FactPairs: View {
     /// A pair somebody can tap is a target. Its plain neighbours keep `minHeight`; the row is as tall as its tallest cell.
     private func cellHeight(_ fact: Fact) -> CGFloat { isTappable(fact) ? max(minHeight, IterSize.hitTargetPlatform) : minHeight }
 
+    /// An action caption whose longest word its column cannot draw whole on one line at this width and text size (the grid's own button measured it:
+    /// the title was given less width than its widest word).
+    private var columnsCannotHoldAWord: Bool {
+        facts.contains { fact in
+            guard isButton(fact), let fit = fits[fact.id], fit.text == fact.caption else { return false }
+            return fit.title > 0 && fit.word > 0 && fit.title < fit.word - 0.5
+        }
+    }
+
+    /// The pairs are a grid of columns; from `accessibility1`, and wherever the grid's button cannot hold its longest word whole (measured, not guessed from the
+    /// text size: the grid is used when it fits, the stacked rows when it does not), they are rows, the label leading and the value trailing.
     public var body: some View {
         Group {
-            if typeSize >= .accessibility1 { stacked } else { grid }
+            if typeSize >= .accessibility1 || columnsCannotHoldAWord { stacked } else { grid(measuring: false) }
         }
+        .background(alignment: .topLeading) { measuringGrid }
         .accessibilityElement(children: .contain)
+    }
+
+    /// The grid again, hidden and 0 high, only where a caption is a button: it is laid out at the width and text size the visible form has, whichever form that is,
+    /// so what it measures does not depend on which form is showing (no flip back and forth). It reports no frame, takes no focus and is not read.
+    @ViewBuilder private var measuringGrid: some View {
+        if typeSize < .accessibility1, facts.contains(where: isButton) {
+            grid(measuring: true)
+                .frame(height: 0, alignment: .top)
+                .hidden()
+                .environment(\.iterProbe, nil)
+                .disabled(true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func record(_ fact: Fact, title: CGFloat? = nil, word: CGFloat? = nil) {
+        var fit = fits[fact.id] ?? CaptionFit()
+        if fit.text != fact.caption { fit = CaptionFit(text: fact.caption ?? "") }
+        if let title { fit.title = title }
+        if let word { fit.word = word }
+        if fits[fact.id] != fit { fits[fact.id] = fit }
     }
 
     private var rows: [[Fact]] {
@@ -86,12 +128,12 @@ public struct FactPairs: View {
         return stride(from: 0, to: facts.count, by: n).map { Array(facts[$0..<min($0 + n, facts.count)]) }
     }
 
-    private var grid: some View {
+    private func grid(measuring: Bool) -> some View {
         let n = max(columns ?? facts.count, 1)
         return Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 GridRow {
-                    ForEach(row) { cell($0) }
+                    ForEach(row) { cell($0, measuring: measuring) }
                     // A short last row keeps its columns the width of the others.
                     ForEach(0..<(n - row.count), id: \.self) { _ in Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
                 }
@@ -117,11 +159,21 @@ public struct FactPairs: View {
         Text(text).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func captionButton(_ fact: Fact, _ title: String) -> some View {
-        // The title takes a second line, between its two words, where its column is too narrow for one: never cut, never broken inside a word.
-        Button { onCaption?(fact.id) } label: {
+    private func captionButton(_ fact: Fact, _ title: String, measuring: Bool = false) -> some View {
+        // The title takes a second line, between its words, where its column is too narrow for one. Where the column cannot hold even its longest word the grid is
+        // not used (`columnsCannotHoldAWord`): the hidden grid measures the title's width against its widest word, in the button's own font.
+        let words = title.split(whereSeparator: \.isWhitespace).map(String.init)
+        return Button { onCaption?(fact.id) } label: {
             Text(title).lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .iterProbe("pair.\(fact.id).caption.title")
+                .background(alignment: .leading) {
+                    if measuring {
+                        ZStack(alignment: .leading) { ForEach(words, id: \.self) { Text($0).fixedSize() } }
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, word: $0) }
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if measuring { record(fact, title: $0) } }
         }
             .buttonStyle(.bordered).controlSize(.large)
             .iterProbe("pair.\(fact.id).caption")
@@ -130,11 +182,11 @@ public struct FactPairs: View {
 
     // MARK: Cells
 
-    @ViewBuilder private func cell(_ fact: Fact) -> some View {
+    @ViewBuilder private func cell(_ fact: Fact, measuring: Bool = false) -> some View {
         if isButton(fact), let title = fact.caption {
             VStack(alignment: .leading, spacing: 0) {
                 element(fact, lines(fact))
-                captionButton(fact, title)
+                captionButton(fact, title, measuring: measuring)
             }
         } else {
             element(fact, lines(fact))
