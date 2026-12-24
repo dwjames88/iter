@@ -19,6 +19,7 @@ public struct TripView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var openLeave: String?
     @FocusState private var priceFocused: Bool
     @State private var addPrice = AddPriceSequence()
@@ -199,7 +200,7 @@ public struct TripView: View {
     private var tripSettingsButton: some View {
         Button { actions?.openTripSettings() } label: {
             Label(String(localized: "Trip Settings", locale: locale, comment: "The trip header's button that opens Trip Settings"), systemImage: "slider.horizontal.3")
-                .font(IterFont.subheadline.weight(.medium)).lineLimit(1).fixedSize()
+                .font(IterFont.subheadline.weight(.medium)).lineLimit(stacksTheHeader ? 2 : 1).fixedSize(horizontal: !stacksTheHeader, vertical: true)
         }
         .buttonStyle(PanelCapsuleStyle())
         .iterProbe("header.tripSettings")
@@ -208,16 +209,29 @@ public struct TripView: View {
     /// The readiness line's row: while Start Trip shows beside the name, Trip Settings leads this row as a labelled button (DESIGN 2.5 Header).
     @ViewBuilder private func readinessRow(_ h: BuildHeader) -> some View {
         if Self.showsStartTrip(firstDay: h.startDay, today: today), actions != nil {
-            HStack(alignment: .center, spacing: 12) {
-                tripSettingsButton
-                readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
-                Spacer(minLength: 0)
+            if stacksTheHeader {
+                // From accessibility1 the button takes most of the width: the line goes under it, whole, instead of down a column of its own.
+                VStack(alignment: .leading, spacing: 8) {
+                    tripSettingsButton
+                    readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .iterProbe("trip.readinessRow")
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    tripSettingsButton
+                    readiness(h).fixedSize(horizontal: false, vertical: true).iterProbe("trip.readiness")
+                    Spacer(minLength: 0)
+                }
+                .iterProbe("trip.readinessRow")
             }
-            .iterProbe("trip.readinessRow")
         } else {
             readiness(h).iterProbe("trip.readiness").iterProbe("trip.readinessRow")
         }
     }
+
+    /// From `accessibility1` the kit stacks the pairs; the header's button and its line stack with them.
+    private var stacksTheHeader: Bool { typeSize >= .accessibility1 }
 
     /// The header's four pairs (DESIGN 546): one row of four equal columns when every value (and label) fits a column on one line, else two rows of
     /// two; a value is never wrapped, shortened or shrunk. From `accessibility1` the kit stacks the pairs as it always has. The fit is asked of

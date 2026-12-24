@@ -59,8 +59,9 @@ import IterUI
     /// text size gives it. At the sizes where the pairs stack (accessibility1 and up) the line goes under the button, and the button stays inside the width.
     @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5], [CGFloat(375), 402])
     func theReadinessLineIsNeverBrokenIntoLettersAndTheButtonStaysInTheWidth(size: DynamicTypeSize, width: CGFloat) async throws {
+        // Canyon Country: Start Trip shows, and its readiness line is the long one ("Sample data · forecasts for all 9 stops · drives estimated").
         let f = try PanelFixture()
-        let id = try await trip(f, startsIn: 1)
+        let id = try await TripScreenFrames.canyon(f)
         func probe(_ w: CGFloat) async throws -> LayoutProbe {
             try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, TimelineLines.us).dynamicTypeSize(size), width: w, height: 14_000)
         }
