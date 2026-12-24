@@ -55,4 +55,27 @@ import IterUI
         }
         #expect(!wrapped.isEmpty, "no width wrapped the zone under a time: the pictures show nothing of it")
     }
+
+    /// At the phone's largest text before the pairs stack (xxxLarge), Summary's card draws its rows by hand and the trip screen's pane is a `Grid`: in neither is a
+    /// label cut ("Day to…"), and both are drawn at 375 and 402 pt for looking at (build/tc8/daypane-zone-<form>-<width>-xxxlarge).
+    @Test func atXXXLargeNoLabelIsCutInEitherForm() async throws {
+        var repo = URL(fileURLWithPath: #filePath)
+        for _ in 0..<6 { repo = repo.deletingLastPathComponent() }
+        let folder = repo.appending(path: "build/tc8", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (form, opens) in [("trip", false), ("summary", true)] {
+            for width in [375, 402] {
+                let narrow = try await CostsSnapshot.frames(try await pane(opens: opens).environment(\.locale, us).padding(.horizontal, 16).dynamicTypeSize(.xxxLarge), width: CGFloat(width))
+                let roomy = try await CostsSnapshot.frames(try await pane(opens: opens).environment(\.locale, us).padding(.horizontal, 16).dynamicTypeSize(.xxxLarge), width: 1_500)
+                for name in narrow.names(withPrefix: "pair.").filter({ $0.hasSuffix(".label") }) {
+                    guard let n = narrow.frame(name), let r = roomy.frame(name) else { continue }
+                    #expect(n.width >= r.width - 0.5, "\(form) at \(width) pt and xxxLarge: \(name) is \(n.width) wide where it needs \(r.width): it is cut")
+                }
+                let height: CGFloat = 400
+                let drawn = try await pane(opens: opens).environment(\.locale, us).padding(.horizontal, 16).dynamicTypeSize(.xxxLarge)
+                let image = try await Snapshot.image(drawn.frame(width: CGFloat(width), height: height, alignment: .topLeading), appearance: .light, size: CGSize(width: CGFloat(width), height: height))
+                try Snapshot.write(image, to: folder.appending(path: "daypane-zone-\(form)-\(width)-xxxlarge\(Snapshot.suffix).png"))
+            }
+        }
+    }
 }
