@@ -160,7 +160,8 @@ extension CostsReferenceTests {
     }
 
     /// A short strip: the fixture at 10:00 PM with Tuesday not held, two columns, "10:00 PM" and "11:00 PM", in the first two
-    /// quarters, the other two empty.
+    /// quarters, the other two empty. Above it module 3 is about Tuesday's sunrise (today's window is over): "Sunrise in 9 h 26 min",
+    /// "tomorrow, Tue, Oct 13", Tuesday's bar with no now tick, and no score words, for Tuesday's forecast is not held.
     @Test func lightHereGoHoursLate() async throws {
         let tenPM = LightHereConditions.morning.addingTimeInterval(16 * 3600)
         let conditions = await LightHereConditions.model(.after, at: tenPM)

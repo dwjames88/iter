@@ -278,12 +278,12 @@ extension CostsWords {
 
     /// "Drives estimated"; "Drives estimated · fuel range not checked".
     public static func drivesEstimatedNote(fuelRangeNotChecked: Bool) -> String {
-        fuelRangeNotChecked ? "Drives estimated · fuel range not checked" : "Drives estimated"
+        fuelRangeNotChecked ? "\(CostsText.drivesEstimated) · fuel range not checked" : CostsText.drivesEstimated
     }
 
     /// The note as VoiceOver reads it: "Drives estimated"; "Drives estimated, fuel range not checked".
     public static func drivesEstimatedNoteSpoken(fuelRangeNotChecked: Bool) -> String {
-        fuelRangeNotChecked ? "Drives estimated, fuel range not checked" : "Drives estimated"
+        fuelRangeNotChecked ? "\(CostsText.drivesEstimated), fuel range not checked" : CostsText.drivesEstimated
     }
 
     /// A flag read as one sentence: "No rest, Arrives 9:00 AM, after the 8:00 AM day start"; a flag with no line, its title.

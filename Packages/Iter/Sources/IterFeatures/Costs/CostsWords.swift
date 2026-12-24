@@ -118,9 +118,9 @@ public enum CostsWords {
 
     // Spoken (DESIGN 9). Each sentence follows its section's example word for word in its form.
 
-    /// What VoiceOver says for a figure shown as "–": the kit's word for a missing value (IterUI's `CloudBars`, "no data"), so the trip
-    /// speaks as the rest of the app does. Ours: DESIGN 9 gives none.
-    public static let spokenUnknown = "no data"
+    /// What VoiceOver says for a figure shown as "–": the cost core's `CostsText.unknownSpoken`, "no data", the kit's word for a missing
+    /// value (IterUI's `CloudBars`), so the trip speaks as the rest of the app does. Ours: DESIGN 9 gives none.
+    public static let spokenUnknown = CostsText.unknownSpoken
 
     /// A pair, label then value then caption (9): "Fuel, 48 dollars 64 cents, 15.7 gallons". It only joins: the parts come spoken
     /// already (`spokenMoney`, `spokenEnergy`, `spokenDistance`, `spokenDuration`).
@@ -139,7 +139,7 @@ public enum CostsWords {
         return "\(tenths / 10).\(tenths % 10) \(unit == .gallons ? "gallons" : "kilowatt hours")"
     }
 
-    /// A price in words, the one form (DESIGN 9, R12-8): "3 dollars 9.8 cents per gallon", "3 dollars 19.9 cents per gallon",
+    /// A price in words, the one form (DESIGN 9): "3 dollars 9.8 cents per gallon", "3 dollars 19.9 cents per gallon",
     /// "16 cents per kilowatt hour". Every spoken price of ours is this: a price field's value, a drive row's fuel line, By Leg's
     /// fuel cell, a source row, a passed-over price, the Fuel module. The tenth of a cent stays in figures ("9.8"), as DESIGN writes it.
     public static func spokenPrice(milli: Int, unit: EnergyUnit) -> String {
@@ -158,9 +158,9 @@ public enum CostsWords {
         return [line, source].compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// A price field as VoiceOver reads it (9, R12-8: label "Gas price", value "3 dollars 9.8 cents per gallon", then the TextField's
+    /// A price field as VoiceOver reads it (DESIGN 9: label "Gas price", value "3 dollars 9.8 cents per gallon", then the TextField's
     /// "text field"): the value is `spokenPrice`. The field takes both apart (`.accessibilityLabel`, `.accessibilityValue`) so the
-    /// amount is read once. Empty, the value is "none entered, per gallon" (R12-8): nothing typed is not "no price", which is an
+    /// amount is read once. Empty, the value is "none entered, per gallon": nothing typed is not "no price", which is an
     /// unpriced leg's or stay's word alone.
     public static func priceFieldSpoken(milli: Int?, unit: EnergyUnit) -> (label: String, value: String) {
         (unit == .gallons ? "Gas price" : "Electricity price",
@@ -188,15 +188,16 @@ public enum CostsWords {
         "Leg \(number), \(from) to \(to)"
     }
 
-    /// "175.0 miles", "281.6 kilometers"; `spokenUnknown` for nil.
+    /// "175.0 miles", "1,050.3 kilometers": the cost core's one spoken distance (`CostsText.distanceSpoken(tenths:unit:)`);
+    /// `spokenUnknown` for nil.
     public static func spokenDistance(tenths: Int?, unit: DistanceUnit) -> String {
-        tenths.map { "\($0 / 10).\($0 % 10) \(unit == .miles ? "miles" : "kilometers")" } ?? spokenUnknown
+        tenths.map { CostsText.distanceSpoken(tenths: $0, unit: unit) } ?? spokenUnknown
     }
 
-    /// `CostsText.distance(whole:unit:locale:)` in words: "290 miles", "1 mile", "1050 kilometers", "0 miles". Digits with no separator,
-    /// as the tenths form says them, so no comma is read aloud.
+    /// `CostsText.distance(whole:unit:locale:)` in words: "290 miles", "1 mile", "1,050 kilometers", "0 miles", grouped as the screen
+    /// shows it (`CostsText.distanceSpoken(whole:unit:)`).
     public static func spokenDistance(whole: Int, unit: DistanceUnit) -> String {
-        "\(whole) \(unit == .miles ? (whole == 1 ? "mile" : "miles") : (whole == 1 ? "kilometer" : "kilometers"))"
+        CostsText.distanceSpoken(whole: whole, unit: unit)
     }
 
     /// "10 hours 17 minutes", "1 hour", "7 minutes" (9: "Drive 1 hour 20 minutes"); `spokenUnknown` for nil.

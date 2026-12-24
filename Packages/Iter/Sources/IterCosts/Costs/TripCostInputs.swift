@@ -41,6 +41,12 @@ public struct TripCostInputs: Hashable, Sendable {
     /// The days whose night has no stay, for "No place to stay": only days before the last, since ending a trip at home is the normal case.
     public let daysWithoutStay: [Int]
     public let legs: [CostLeg]
+    /// The stop each leg arrives at (`TripDriveItem.toStopID`), in the order of `legs`: where a Fuel stop ends a stretch (`fuelRange`).
+    public let legEnds: [UUID]
+    /// For each leg, in the order of `legs`: nil for a measured drive (routed, not loading); for any other (an estimate, or a drive still
+    /// loading) the least its road can be, in whole metres: its straight line scaled to hold anywhere on Earth (`leastRoadMeters`), or 0 with
+    /// no leg yet. The fuel range check's lower bound (`FuelRange.Length.atLeast`).
+    public let straightLines: [Int?]
     /// `FuelPriceResolver.resolve`'s, one per drive, for the vehicle held here: the texts read them (`CostsText.gasPrice`, `driveFuel`).
     public let prices: [LegPrice]
     public let lodging: [LodgingCost]
@@ -100,6 +106,11 @@ public struct TripCostInputs: Hashable, Sendable {
         legs = drives.enumerated().map { index, drive in
             CostLeg(dayIndex: drive.drivenOnDay, meters: drive.leg?.meters ?? 0, priceMilli: electric ? nil : prices[index].priceMilli,
                     hasResult: drive.leg != nil && !pending.contains(drive.toStopID))
+        }
+        legEnds = drives.map(\.toStopID)
+        straightLines = drives.map { drive in
+            guard let leg = drive.leg else { return 0 }
+            return leg.isEstimate || pending.contains(drive.toStopID) ? Self.leastRoadMeters(from: leg.from, to: leg.to) : nil
         }
         // A trip with no drive costs nothing whatever the price. The core says 0 for a trip with no legs only when it has a price (it mirrors the
         // web planner, which needs one), so the settings carry a price of 0, which prices no leg since there is none. A drive still loading or

@@ -43,16 +43,16 @@ struct LightHereView<Hours: View>: View {
     /// stale, an en dash with no forecast, loading while nothing has answered. nil without a window or on a past day.
     var chip: ScoreChip? {
         guard form == .compact, !light.isPastDay, let window = light.window else { return nil }
-        return ScoreChip(kind: window.kind, time: window.span.start, zone: light.zone, score: light.headline?.value, size: .compact,
+        return ScoreChip(kind: window.kind, time: window.span.start, zone: light.zone, score: light.shown?.value, size: .compact,
                          state: Self.chipState(light), band: light.score?.band, confidence: light.score?.level)
     }
 
     static func chipState(_ light: NextLightValues) -> ScoreChip.State {
         var state: ScoreChip.State = []
-        if light.isLoading { state.insert(.loading) } else if light.headline == nil { state.insert(.noForecast) }
-        if let headline = light.headline {
-            if PanelMapping.isDashed(isLowConfidence: light.score?.level == .low, isProvisional: headline.isProvisional) { state.insert(.lowConfidence) }
-            if headline.isStale { state.insert(.stale) }
+        if light.isLoading || light.scoreIsWaiting { state.insert(.loading) } else if light.shown == nil { state.insert(.noForecast) }
+        if let shown = light.shown {
+            if PanelMapping.isDashed(isLowConfidence: light.score?.level == .low, isProvisional: shown.isProvisional) { state.insert(.lowConfidence) }
+            if shown.isStale { state.insert(.stale) }
         }
         return state
     }
@@ -144,7 +144,7 @@ struct LightHereView<Hours: View>: View {
 
     /// Without a score: "No forecast" and the reason, as module 3 says it; nothing while loading (the placeholders say it).
     @ViewBuilder private var noScore: some View {
-        if light.score == nil, !light.isLoading {
+        if light.score == nil, !light.isLoading, !light.scoreIsWaiting {
             StatusLabel(.noForecast, locale: locale)
             if let reasons = light.reasons { Text(reasons).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
         }
