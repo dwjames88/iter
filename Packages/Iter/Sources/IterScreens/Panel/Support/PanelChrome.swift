@@ -148,18 +148,8 @@ public struct PanelTripMenuItems: View {
 
     public init(onTripSettings: (() -> Void)? = nil) { self.onTripSettings = onTripSettings }
 
-    /// The items the menu draws, in order; the test reads the same list.
-    static func items(hasTripSettings: Bool, locale: Locale) -> [Item] {
-        let rest = [Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
-                    Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
-                    Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
-        if hasTripSettings {
-            return [Item(kind: .tripSettings, title: String(localized: "Trip Settings…", locale: locale, comment: "The trip's More menu: opens Trip Settings"), symbol: "slider.horizontal.3")] + rest
-        }
-        return [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
-         Item(kind: .changeDates, title: String(localized: "Change Dates…", locale: locale), symbol: "calendar"),
-         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse")] + rest
-    }
+    /// What every caller of the menu passes as `onTripSettings` (PanelRoot's bar, the iPhone page's and the iPad inspector's toolbars): the navigator's `openTripSettings` for the open trip, or nil where there is no trip or no costs store. The one place that decides.
+    @MainActor public static func opener(models: PanelModels, trip: UUID?) -> (() -> Void)? { nil }
 
     public var body: some View {
         ForEach(Self.items(hasTripSettings: onTripSettings != nil, locale: locale), id: \.title) { item in
@@ -438,4 +428,9 @@ extension View {
     /// Lets a small control (a text button, the field's clear button) be tapped over `PanelMetrics.target`, without taking any room: the
     /// drawing stays where it is and its tappable area reaches `hitSlop` past it on every side.
     func panelHitArea() -> some View { contentShape(.rect.inset(by: -PanelMetrics.hitSlop)) }
+}
+
+extension PanelScreen {
+    /// The trip whose page this is; nil for every other screen (only a trip's page has the More menu).
+    var openTrip: UUID? { if case .trip(let id) = self { id } else { nil } }
 }

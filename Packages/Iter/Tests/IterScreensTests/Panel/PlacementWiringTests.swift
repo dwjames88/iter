@@ -87,4 +87,16 @@ import IterUI
         #expect(items.map(\.title) == ["Rename", "Change Dates…", "Set Start Place…", "Duplicate", "Move to Folder", "Delete"], "\(items.map(\.title))")
         #expect(items.allSatisfy { $0.kind != .tripSettings })
     }
+
+    // The two places that draw the menu (PanelRoot's bar and the iPhone page's toolbar) ask this for their closure.
+    @Test func theMenusOpenerRunsOpenTripSettingsForTheOpenTripOnly() async throws {
+        let (f, id, _) = try await canyon()
+        let opener = try #require(PanelTripMenuItems.opener(models: f.models, trip: id), "a trip in a container with a costs store")
+        opener()
+        #expect(f.navigator.panelSheet == .tripSettings(tripID: id))
+        #expect(PanelScreen.trip(id).openTrip == id && PanelScreen.home.openTrip == nil && PanelScreen.stop(trip: id, stop: UUID()).openTrip == nil, "only a trip's page has the menu")
+        #expect(PanelTripMenuItems.opener(models: f.models, trip: PanelScreen.home.openTrip) == nil)
+        f.navigator.hasCostsStore = false
+        #expect(PanelTripMenuItems.opener(models: f.models, trip: id) == nil, "no store: nil, so the menu keeps today's items")
+    }
 }
