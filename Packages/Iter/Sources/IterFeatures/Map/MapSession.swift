@@ -218,7 +218,7 @@ public final class MapSession {
     /// settled since it became ready, so the session's camera is still the one the map started on, not the one the framing leaves). A pan to reveal the coordinate now would be worked out on the old
     /// camera and run in the framing's place; the framing runs as the insets arrive, or is applied again to the new area once that holds
     /// still, and frames the selected stop with it.
-    private func framingIsComing(showing coordinate: Coordinate) -> Bool {
+    func framingIsComing(showing coordinate: Coordinate) -> Bool {
         let onItsWay = hasSettledSinceReady ? nil : command.flatMap { $0.isFit ? $0 : nil }
         return (Array(held.values) + (onItsWay.map { [$0] } ?? [])).contains {
             if case .fit(let fit) = $0.action { fit.coordinates.contains(coordinate) } else { false }
