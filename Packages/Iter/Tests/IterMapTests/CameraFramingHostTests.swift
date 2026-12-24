@@ -12,20 +12,32 @@ import UIKit
 import AppKit
 #endif
 
-/// The unanimated camera the host tests run in: `PlatformAccessibility.reduceMotionOverride`, a process-wide switch. Every host and every
-/// test that wants it claims it, and it is cleared when the last claim goes: a test that suspends while its host is open (the resize tests
-/// `await`) shares the process with other suites' hosts, which are made and closed in the gaps, and a switch cleared by the first of them to
-/// close left the rest of the test animated (the candidate's whole-bundle failures, `HostMotionPinTests`).
+/// A count of claims on a switch that is cleared when the last claim goes: the host tests' unanimated camera
+/// (`PlatformAccessibility.reduceMotionOverride`, a process-wide switch). Every host and every test that wants it claims it. A test that
+/// suspends while its host is open (the resize tests `await`) shares the process with other suites' hosts, which are made and closed in the
+/// gaps, and a switch cleared by the first of them to close left the rest of the test animated (the candidate's whole-bundle failures,
+/// `HostMotionPinTests`). The sink is a parameter so the clearing can be tested on a counter of its own.
+@MainActor final class MotionClaims {
+    private(set) var count = 0
+    private let sink: (Bool?) -> Void
+
+    init(sink: @escaping (Bool?) -> Void) { self.sink = sink }
+
+    func hold() {
+        count += 1
+        sink(true)
+    }
+
+    func release() {
+        count = max(0, count - 1)
+        if count == 0 { sink(nil) }
+    }
+}
+
 @MainActor enum MotionPin {
-    private static var claims = 0
-    static func hold() {
-        claims += 1
-        PlatformAccessibility.reduceMotionOverride = true
-    }
-    static func release() {
-        claims = max(0, claims - 1)
-        if claims == 0 { PlatformAccessibility.reduceMotionOverride = nil }
-    }
+    static let shared = MotionClaims { PlatformAccessibility.reduceMotionOverride = $0 }
+    static func hold() { shared.hold() }
+    static func release() { shared.release() }
 }
 
 /// The camera on a real `MKMapView` in a window (never shown): where a fit lands, and what moves the camera afterwards.
