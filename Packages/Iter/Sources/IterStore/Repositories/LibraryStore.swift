@@ -51,6 +51,7 @@ public final class LibraryStore {
     public var folders: FolderRepository { FolderRepository(store: self) }
     public var runs: RunRepository { RunRepository(store: self) }
     public var deletions: DeletionRepository { DeletionRepository(store: self) }
+    public var costs: CostsRepository { CostsRepository(store: self) }
 
     // MARK: - Saving
 
@@ -133,7 +134,7 @@ public final class LibraryStore {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
-                store.restore(change.before)
+                store.restore(change.before, opposite: change.after)
                 store.didChange()
                 store.register(change.reversed, action)
             }
@@ -141,8 +142,10 @@ public final class LibraryStore {
         undoManager.setActionName(actionName(action))
     }
 
-    /// Makes the records in `state` exactly as snapshotted: recreates, updates or deletes them.
-    private func restore(_ state: StoreState) {
+    /// Makes the records in `state` exactly as snapshotted: recreates, updates or deletes them. The cost columns (V6) are the exception:
+    /// a re-created record gets them all; a record that still exists gets back only those the undone step changed (`opposite` is the
+    /// state it left), so a library edit's undo never writes a cost another window wrote since.
+    private func restore(_ state: StoreState, opposite: StoreState) {
         // Folders first, so places and trips can link to them.
         for id in state.folderIDs {
             guard let snapshot = state.folders[id] else { continue }
@@ -168,21 +171,28 @@ public final class LibraryStore {
                 if let trip = tripRecord(id: id) { context.delete(trip) }
                 continue
             }
-            let trip = tripRecord(id: id) ?? {
+            let found = tripRecord(id: id)
+            let trip = found ?? {
                 let new = TripRecord(id: id)
                 context.insert(new)
                 return new
             }()
             snapshot.write(to: trip)
+            let undone = opposite.trips[id]
+            trip.costs = found == nil ? snapshot.costs : snapshot.costs.restoring(over: undone?.costs, onto: trip.costs)
             trip.folder = snapshot.folderID.flatMap { folderRecord(id: $0) }
             var existing = Dictionary((trip.stops ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for stopSnapshot in snapshot.stops {
-                let record = existing.removeValue(forKey: stopSnapshot.id) ?? {
+                let foundStop = existing.removeValue(forKey: stopSnapshot.id)
+                let record = foundStop ?? {
                     let new = StopRecord(id: stopSnapshot.id)
                     context.insert(new)
                     return new
                 }()
                 stopSnapshot.write(to: record)
+                let undoneStop = undone?.stops.first { $0.id == stopSnapshot.id }
+                record.costs = foundStop == nil
+                    ? stopSnapshot.costs : stopSnapshot.costs.restoring(over: undoneStop?.costs, onto: record.costs)
                 record.trip = trip
                 record.place = stopSnapshot.placeID.flatMap { placeRecord(id: $0) }
             }

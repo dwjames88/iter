@@ -4,7 +4,10 @@ import SwiftData
 
 /// Which schema a store file is at.
 public enum StoreSchemaVersion: Int, Comparable, Sendable, CaseIterable {
-    case v1 = 1, v2, v3, v4, v5
+    case v1 = 1, v2, v3, v4, v5, v6
+
+    /// The version this build writes (`IterStoreSchema.current`).
+    public static let current = StoreSchemaVersion.v6
 
     public static func < (a: StoreSchemaVersion, b: StoreSchemaVersion) -> Bool { a.rawValue < b.rawValue }
 
@@ -17,6 +20,7 @@ public enum StoreSchemaVersion: Int, Comparable, Sendable, CaseIterable {
         case .v3: IterSchemaV3.models
         case .v4: IterSchemaV4.models
         case .v5: IterSchemaV5.models
+        case .v6: IterSchemaV6.models
         }
     }
 }

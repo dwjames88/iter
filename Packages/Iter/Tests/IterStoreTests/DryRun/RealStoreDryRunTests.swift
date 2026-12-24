@@ -146,8 +146,8 @@ final class DryRunner {
         }
 
         try migrate(work1, detected: detected)
-        if let detected, detected < .v5 { try failurePath(work2) } else {
-            report.failurePath = .init(note: "skipped: the store is already V5, so there is no backup to recover from")
+        if let detected, detected < .current { try failurePath(work2) } else {
+            report.failurePath = .init(note: "skipped: the store is already current, so its open does not upgrade it")
         }
 
         // 7. Copy 1 stays for the lead's renders.
@@ -273,8 +273,11 @@ final class DryRunner {
         } else { problem("backup.json is missing") }
     }
 
-    // MARK: - Copy 2: the V5 open fails
+    // MARK: - Copy 2: the real open fails, and the open stops
 
+    /// The real open is made to fail, twice: each open stops with `openFailed`; no store is rebuilt or replaced and no manifest is
+    /// written; one backup is kept, made once while the store's bytes are unchanged; the opener adds no change of its own to the
+    /// store's files. The injected failure comes before anything migrates, so this does not show what a real failed migration leaves.
     private func failurePath(_ dir: URL) throws {
         var f = DryRunReport.FailureInfo()
         defer { report.failurePath = f }
@@ -282,64 +285,29 @@ final class DryRunner {
         let originalBefore = fileHashes(dir)
         let backups = dir.appending(path: "Backups", directoryHint: .isDirectory)
 
-        var recoveredURL: URL?
-        do {
-            let opener = StoreOpener(storeURL: storeURL, backupsDirectory: backups, clock: { Date() },
-                                     containers: .failingCurrent(for: storeURL))
-            let outcome = try opener.open()
-            recoveredURL = outcome.activeURL
-            f.recoveredStore = outcome.activeURL.lastPathComponent
-            f.recoveredNameDiffers = outcome.activeURL.lastPathComponent != storeURL.lastPathComponent
-            if outcome.recovered == nil { problem("failure path: no recovery was reported") }
-            if f.recoveredNameDiffers != true { problem("failure path: the recovered store has the original's name") }
-
-            // The recovered store's trips against the expected plans.
-            let context = ModelContext(outcome.container)
-            let trips = try context.fetch(FetchDescriptor<TripRecord>())
-            f.recoveredCounts = .init(folders: try context.fetchCount(FetchDescriptor<FolderRecord>()), places: try context.fetchCount(FetchDescriptor<PlaceRecord>()),
-                                      trips: trips.count, stops: try context.fetchCount(FetchDescriptor<StopRecord>()))
-            var rec = ComparisonRecorder()
-            rec.check("recoveredTrips", UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, "trip ids", expected: Set(expected.trips.map(\.id)), actual: Set(trips.map(\.id)))
-            for want in expected.trips {
-                guard let plan = want.plan, let got = trips.first(where: { $0.id == want.id }) else { continue }
-                try StoreComparison.planDifferences(expected: plan, actual: ITERFileV1(trip: got.value(), exportedAt: epoch).plan,
-                                                    entity: "recoveredTrip", id: want.id, label: want.name, into: &rec)
+        var attempts: [String] = []
+        for attempt in 1...2 {
+            do {
+                _ = try StoreOpener(storeURL: storeURL, backupsDirectory: backups, clock: { Date() },
+                                    containers: .failingCurrent(for: storeURL)).open()
+                attempts.append("attempt \(attempt) opened")
+                problem("failure path: attempt \(attempt) opened although its real open was made to fail")
+            } catch StoreOpenError.openFailed {
+                attempts.append("attempt \(attempt) stopped with openFailed")
+            } catch {
+                attempts.append("attempt \(attempt) threw \(error)")
+                problem("failure path: attempt \(attempt) threw \(error), not openFailed")
             }
-            f.recoveredTripComparison = info(ComparisonResult(differences: rec.differences, skipped: rec.skipped, checkCount: rec.checkCount))
-            if !rec.differences.isEmpty { problem("failure path: \(rec.differences.count) difference(s) in the recovered trips") }
+        }   // containers released
 
-            // What a v1-import recovery cannot carry (counts of what the expected store has).
-            let savedPlaces = expected.places.filter { $0.isSaved || $0.originRaw == "user" }.count
-            let recoveredSaved = try context.fetch(FetchDescriptor<PlaceRecord>()).filter(\.isSaved).count
-            f.expectedLosses = [
-                "folders: \(expected.folders.count) in the library, \(f.recoveredCounts?.folders ?? 0) recovered; trips filed in a folder: \(expected.trips.filter { $0.folderID != nil }.count)",
-                "pinned trips: \(expected.trips.filter(\.isPinned).count) in the library, \(trips.filter(\.isPinned).count) recovered",
-                "pinned folders: \(expected.folders.filter(\.isPinned).count); pinned places: \(expected.places.filter(\.isPinned).count)",
-                "saved or own places: \(savedPlaces) in the library, \(recoveredSaved) saved after recovery; places in the recovered store are only those used by a stop (\(expected.places.count) in the library)",
-                "sort order of trips and places",
-            ]
-        }   // container released
-
-        // The original is untouched; a manifest names the recovered store.
+        let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        f.recoveredStore = names.first { $0.contains("-recovered-") }
+        if let recovered = f.recoveredStore { problem("failure path: a store was rebuilt from the backup: \(recovered)") }
+        if names.contains(RecoveryManifest.fileName) { problem("failure path: a recovery manifest was written") }
+        let kept = ((try? fm.contentsOfDirectory(atPath: backups.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+        if kept.count != 1 { problem("failure path: \(kept.count) backups after two failed opens; one is kept, made once") }
+        f.note = attempts.joined(separator: "; ") + "; backups kept: " + (kept.isEmpty ? "none" : kept.joined(separator: ", "))
         f.originalFilesUnchanged = (fileHashes(dir) == originalBefore) && (fileHashes(dir) == fileHashes(input))
-        if f.originalFilesUnchanged != true { problem("failure path: the original store files changed") }
-        let manifestURL = dir.appending(path: RecoveryManifest.fileName)
-        if let data = try? Data(contentsOf: manifestURL), let m = try? RecoveryManifest.decoder().decode(RecoveryManifest.self, from: data) {
-            f.manifestNamesRecovered = m.activeFileName == recoveredURL?.lastPathComponent && fm.fileExists(atPath: dir.appending(path: m.activeFileName).path)
-            f.manifestDetails = ["activeFileName": m.activeFileName, "originalFileName": m.originalFileName, "backupFolder": m.backupFolder,
-                                 "noticeShown": "\(m.noticeShown)", "skippedFiles": "\(m.skippedFiles.count)"]
-            if !m.skippedFiles.isEmpty { problem("failure path: \(m.skippedFiles.count) backup file(s) were skipped by the recovery") }
-        } else {
-            f.manifestNamesRecovered = false
-        }
-        if f.manifestNamesRecovered != true { problem("failure path: the recovery manifest does not name the recovered store") }
-
-        // A second open (live containers) must use the recovered store, not recover again.
-        do {
-            let again = try StoreOpener(storeURL: storeURL, backupsDirectory: backups, clock: { Date() }).open()
-            f.reopenUsesRecovered = again.activeURL == recoveredURL && again.recovered != nil
-        } catch { f.reopenUsesRecovered = false }
-        if f.reopenUsesRecovered != true { problem("failure path: a second open did not use the recovered store") }
-        if fileHashes(dir) != originalBefore { f.originalFilesUnchanged = false; problem("failure path: the original changed during the second open") }
+        if f.originalFilesUnchanged != true { problem("failure path: the opener changed the store's files") }
     }
 }

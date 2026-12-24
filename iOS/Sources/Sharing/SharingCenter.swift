@@ -155,7 +155,7 @@ struct ShareTripButton: View {
     var body: some View {
         let name = library.tripRow(id: tripID)?.name ?? "Trip"
         let item = IterFileExport(fileName: ITERFileInfo.suggestedFileName(forTripNamed: name)) { [library, tripID] in
-            try? library.exportTrip(tripID)
+            try? library.exportTrip(tripID, form: .shared)
         }
         ShareLink(item: item, preview: SharePreview(name)) { Label("Share Trip", systemImage: "square.and.arrow.up") }
     }

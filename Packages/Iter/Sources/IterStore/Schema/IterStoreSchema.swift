@@ -4,7 +4,7 @@ import SwiftData
 /// Entry points for building containers on the live schema. (Not named `IterStore`: that is the module name.)
 public enum IterStoreSchema {
     /// The current schema.
-    public static var current: Schema { Schema(versionedSchema: IterSchemaV5.self) }
+    public static var current: Schema { Schema(versionedSchema: IterSchemaV6.self) }
 
     /// An on-disk container at `url`, migrating an older store there if needed. iCloud sync is off.
     /// Callers that open a user's store go through `StoreOpener`, which backs up first.

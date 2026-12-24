@@ -33,6 +33,13 @@ public final class Preferences {
     /// as in the old app. Never leaves the device.
     public var learnFromLibrary: Bool { didSet { defaults.set(learnFromLibrary, forKey: Keys.learnFromLibrary) } }
 
+    /// The gas price he typed last, in thousandths of a dollar per gallon: the next trip's suggestion (DESIGN 1.7, 2.13).
+    public var lastGasPriceMilli: Int? { didSet { defaults.set(lastGasPriceMilli, forKey: Keys.lastGasPriceMilli) } }
+    /// The electricity price he typed last, in thousandths of a dollar per kWh.
+    public var lastElectricityPriceMilli: Int? {
+        didSet { defaults.set(lastElectricityPriceMilli, forKey: Keys.lastElectricityPriceMilli) }
+    }
+
     public enum Keys {
         public static let learnFromLibrary = "IterSearchLearnsFromLibrary"
         public static let preferenceText = "IterPreferenceText"
@@ -42,6 +49,8 @@ public final class Preferences {
         public static let enabledOverrides = "IterEnabledSourceOverrides"
         public static let mapStyle = "IterMapStyle"
         public static let showDaylight = "IterShowDaylight"
+        public static let lastGasPriceMilli = "IterLastGasPriceMilli"
+        public static let lastElectricityPriceMilli = "IterLastElectricityPriceMilli"
     }
 
     public init(defaults: UserDefaults) {
@@ -55,6 +64,8 @@ public final class Preferences {
         mapStyle = defaults.string(forKey: Keys.mapStyle) ?? "hybrid"
         learnFromLibrary = defaults.object(forKey: Keys.learnFromLibrary) as? Bool ?? true
         showDaylight = defaults.object(forKey: Keys.showDaylight) as? Bool ?? true
+        lastGasPriceMilli = defaults.object(forKey: Keys.lastGasPriceMilli) as? Int
+        lastElectricityPriceMilli = defaults.object(forKey: Keys.lastElectricityPriceMilli) as? Int
     }
 
     /// A throwaway in-memory suite (tests, previews, render copies).

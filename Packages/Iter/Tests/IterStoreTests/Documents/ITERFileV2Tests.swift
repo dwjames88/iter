@@ -34,7 +34,7 @@ private func fullTrip() -> Trip {
 struct ITERFileV2Tests {
     @Test func tripRoundTrip() throws {
         let trip = fullTrip()
-        let file = ITERFileV2.trip(trip, exportedAt: Date(timeIntervalSince1970: 1_800_000_000.7))
+        let file = ITERFileV2.trip(trip, exportedAt: Date(timeIntervalSince1970: 1_800_000_000.7), form: .complete)
         let data = try file.encoded()
         let back = try ITERFileV2.decode(data)
         #expect(back == file)
@@ -156,7 +156,7 @@ struct ITERFileV2Tests {
     }
 
     @Test func dispatch() throws {
-        let v2 = try ITERFileV2.trip(sampleTrip(1), exportedAt: at(0)).encoded()
+        let v2 = try ITERFileV2.trip(sampleTrip(1), exportedAt: at(0), form: .complete).encoded()
         guard case .v2 = try ITERFile.read(v2) else { Issue.record("expected v2"); return }
         let v1 = try ITERFileV1(trip: sampleTrip(1), exportedAt: at(0)).encoded()
         guard case .v1(let file) = try ITERFile.read(v1) else { Issue.record("expected v1"); return }

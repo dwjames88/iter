@@ -2,7 +2,7 @@ import Foundation
 import IterModel
 
 // Value copies of the records an undoable edit touches. Undo restores these, recreating deleted records with the same
-// ids and relationships. They carry every stored column, the V5 ones included.
+// ids and relationships. They carry every stored column, the V5 and V6 ones included.
 
 struct PlaceSnapshot: Sendable {
     /// The whole place, provenance and library metadata included; `folderID` is the folder link.
@@ -25,6 +25,7 @@ struct StopSnapshot: Sendable {
     var dwellMinutes: Int
     var fixedArrivalISO: String
     var kindRaw: String
+    var costs: StoredStopCosts
     var placeID: UUID?
 
     init(_ record: StopRecord) {
@@ -38,9 +39,11 @@ struct StopSnapshot: Sendable {
         dwellMinutes = record.dwellMinutes
         fixedArrivalISO = record.fixedArrivalISO
         kindRaw = record.kindRaw
+        costs = record.costs
         placeID = record.place?.id
     }
 
+    /// Every column but the cost columns (V6), which `LibraryStore.restore` applies.
     func write(to record: StopRecord) {
         record.dayIndex = dayIndex
         record.sortOrder = sortOrder
@@ -69,6 +72,7 @@ struct TripSnapshot: Sendable {
     var transferTimingsRaw: String
     var startPlaceID: UUID?
     var timeZonePolicyRaw: String
+    var costs: StoredTripCosts
     var stops: [StopSnapshot]
 
     init(_ record: TripRecord) {
@@ -86,9 +90,11 @@ struct TripSnapshot: Sendable {
         transferTimingsRaw = record.transferTimingsRaw
         startPlaceID = record.startPlaceID
         timeZonePolicyRaw = record.timeZonePolicyRaw
+        costs = record.costs
         stops = (record.stops ?? []).map(StopSnapshot.init)
     }
 
+    /// Every column but the cost columns, as `StopSnapshot.write(to:)`.
     func write(to record: TripRecord) {
         record.name = name
         record.startDayISO = startDayISO

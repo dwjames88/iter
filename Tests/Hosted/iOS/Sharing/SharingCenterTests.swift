@@ -81,7 +81,7 @@ import IterStore
     @Test func theShareItemBuildsALazyV2File() async throws {
         let mac = try shell(seed: true)
         let id = try #require(mac.library.trips.first?.id)
-        let item = IterFileExport(fileName: "x.iter") { [library = mac.library] in try? library.exportTrip(id) }
+        let item = IterFileExport(fileName: "x.iter") { [library = mac.library] in try? library.exportTrip(id, form: .shared) }
         let file = try #require(item.build())
         guard case .v2 = try ITERFile.read(file.data) else { Issue.record("not v2"); return }
     }

@@ -160,7 +160,7 @@ import IterModel
         #expect(try ModelContext(outcome.container).fetchCount(FetchDescriptor<TripRecord>()) == 0)
         let scratch = try TestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
-        #expect(try StoreSchemaDetector.detectOnCopy(storeURL: url, scratchDirectory: scratch) == .v5)
+        #expect(try StoreSchemaDetector.detectOnCopy(storeURL: url, scratchDirectory: scratch) == .current)
     }
 
     @Test func alreadyV5MakesNoBackup() throws {
@@ -305,52 +305,38 @@ import IterModel
         #expect(try plans(of: outcome.container).count == 4)
     }
 
-    // MARK: - V5 open fails: recovered store
+    // MARK: - The real open fails: the open stops
 
+    /// The real open of an old store fails after its copy opened: the open stops with `openFailed`; nothing is rebuilt or replaced and
+    /// no manifest is written; the opener adds no change of its own to the original (the injected failure comes before anything
+    /// migrates); the backup is kept, made once while the bytes are unchanged.
+    /// A store an earlier build recovered, named by its manifest, is still the one opened, with its one-time notice.
     @Test(arguments: [("v4-realistic", "Iter.store"), ("v1", "Iter.store"), ("v3", "default.store")])
-    func failedV5OpenFallsBackToARecoveredStore(fixture: String, storeName: String) throws {
+    func aFailedOpenOfAnOldStoreStopsAndAnEarlierRecoveredStoreStillOpens(fixture: String, storeName: String) throws {
         let h = try harness(fixture, storeName: storeName)
         defer { h.cleanup() }
-        let expected = try ExpectedStore.load(fixture)
         let failing = StoreContainerFactory.failingCurrent(for: h.storeURL)
-        let recoveredURL: URL, backupFolder: URL
-        do {
-            let outcome = try opener(h, containers: failing).open()
-            let info = try #require(outcome.recovered)
-            #expect(info.needsNotice)
-            #expect(info.originalURL == h.storeURL)
-            #expect(info.skippedFiles.isEmpty)
-            recoveredURL = outcome.activeURL
-            backupFolder = try #require(outcome.backupFolder)
-            #expect(info.backupFolder == backupFolder && info.activeURL == recoveredURL)
-            let base = storeName == "Iter.store" ? "Iter" : "default"
-            #expect(recoveredURL.lastPathComponent == "\(base)-recovered-\(StoreBackup.timestamp(fixedNow)).store")
-            #expect(recoveredURL.deletingLastPathComponent() == h.dir)
-            // The recovered store holds the fixture's trips: same plans.
-            let got = try plans(of: outcome.container)
-            #expect(Set(got.keys) == Set(expected.trips.map(\.id)))
-            for trip in expected.trips { #expect(got[trip.id] == trip.plan, "trip \(trip.name)") }
+        for attempt in 1...2 {
+            do { _ = try opener(h, containers: failing).open(); Issue.record("attempt \(attempt) should throw") }
+            catch StoreOpenError.openFailed {} catch { Issue.record("attempt \(attempt): wrong error \(error)") }
+            #expect(try TestSupport.storeHashes(dir: h.dir, storeName: storeName) == h.originalHashes, "attempt \(attempt)")
+            #expect(!TestSupport.names(in: h.dir).contains { $0.contains("recovered") || $0 == "store-manifest.json" }, "attempt \(attempt)")
+            #expect(backupFolders(h).count == 1, "attempt \(attempt): the backup is kept, and made once while the bytes are unchanged")
         }
-        // The original is untouched, byte for byte (the V5 open was never attempted for real).
-        #expect(try TestSupport.storeHashes(dir: h.dir, storeName: storeName) == h.originalHashes)
-        // The manifest.
-        let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: h.dir.appending(path: "store-manifest.json"))) as? [String: Any]
-        #expect(manifest?["activeFileName"] as? String == recoveredURL.lastPathComponent)
-        #expect(manifest?["originalFileName"] as? String == storeName)
-        #expect(manifest?["backupFolder"] as? String == backupFolder.path)
-        #expect(manifest?["noticeShown"] as? Bool == false)
 
-        // A second open uses the recovered store and does not import again.
+        // A store an earlier build recovered, named by its manifest, is still the one opened, with its one-time notice.
+        let base = storeName == "Iter.store" ? "Iter" : "default"
+        let recoveredURL = h.dir.appending(path: "\(base)-recovered-\(StoreBackup.timestamp(fixedNow)).store")
+        do { _ = try IterStoreSchema.makeContainer(url: recoveredURL) }
+        let backupFolder = try #require(backupFolders(h).first.map { h.backups.appending(path: $0, directoryHint: .isDirectory) })
+        let manifest = RecoveryManifest(activeFileName: recoveredURL.lastPathComponent, originalFileName: storeName,
+                                        backupFolder: backupFolder.path, recoveredAt: fixedNow, noticeShown: false, skippedFiles: [])
+        try RecoveryManifest.encoder().encode(manifest).write(to: h.dir.appending(path: "store-manifest.json"))
         let second = try opener(h, containers: failing).open()
         #expect(second.activeURL == recoveredURL)
         #expect(second.backupFolder == backupFolder)
-        #expect(try plans(of: second.container).count == expected.trips.count)
-        #expect(try ModelContext(second.container).fetchCount(FetchDescriptor<StopRecord>()) == expected.stops.filter { $0.placeID != nil }.count)
-        #expect(backupFolders(h).count == 1)
-        #expect(try TestSupport.storeHashes(dir: h.dir, storeName: storeName) == h.originalHashes)
         #expect(second.recovered?.needsNotice == true)
-
-        // The notice is one-time.
+        #expect(try TestSupport.storeHashes(dir: h.dir, storeName: storeName) == h.originalHashes)
         try opener(h, containers: failing).markRecoveryNoticeShown()
         let third = try opener(h, containers: failing).open()
         #expect(third.recovered?.needsNotice == false)
@@ -370,13 +356,19 @@ import IterModel
         #expect(!TestSupport.names(in: dir).contains { $0.contains("recovered") })
     }
 
-    @Test func recoveryFailingLeavesNoRecoveredStoreBehind() throws {
+    @Test func aFailedOpenOfAnOldStoreLeavesNoRecoveredStoreBehind() throws {
         let h = try harness("v4-realistic")
         defer { h.cleanup() }
-        // Both the original and the recovered open fail.
-        let allFail = StoreContainerFactory(openCurrent: { _ in throw InjectedFailure(label: "any open") },
+        // Every open fails but the copy's, opened first in the scratch folder.
+        let scratch = h.scratch.standardizedFileURL.path
+        let allFail = StoreContainerFactory(openCurrent: { url in
+                                                guard url.standardizedFileURL.path.hasPrefix(scratch) else {
+                                                    throw InjectedFailure(label: "any open")
+                                                }
+                                                return try StoreContainerFactory.live.openCurrent(url)
+                                            },
                                             openLegacyV4: StoreContainerFactory.live.openLegacyV4)
-        do { _ = try opener(h, containers: allFail).open(); Issue.record("should throw") } catch StoreOpenError.recoveryFailed {} catch { Issue.record("wrong error \(error)") }
+        do { _ = try opener(h, containers: allFail).open(); Issue.record("should throw") } catch StoreOpenError.openFailed {} catch { Issue.record("wrong error \(error)") }
         #expect(try TestSupport.storeHashes(dir: h.dir) == h.originalHashes)
         #expect(!TestSupport.names(in: h.dir).contains { $0.contains("recovered") || $0 == "store-manifest.json" })
         #expect(backupFolders(h).count == 1)   // the backup is kept: it is the user's data

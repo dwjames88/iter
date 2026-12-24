@@ -16,9 +16,9 @@ import IterModel
 /// day 0 is never listed, and a V6 writer lists every arriving day that is not Morning Of whatever the default. So the key "2"
 /// is `trip.transferTiming(intoDay: 2)`, the transfer into the third calendar day, and it is the one Morning day here.
 ///
-/// A build without V6 reads the per-day list and ignores `costs`, and so ignores the default. The per-day timings are what
-/// today's scheduler reads (`Scheduler.swift:174`, `LiveSchedule.swift:248`, `BuildRowFactory.swift:70` all call
-/// `Trip.transferTiming(intoDay:)`), so the trip behaves as it did on the day it was written.
+/// A build without V6 read the per-day list and ignored `costs`, and so the default. A V6 build reads both: the per-day timings are
+/// still what the scheduler reads (`Scheduler.swift:174`, `LiveSchedule.swift:248`, `BuildRowFactory.swift:70` all call
+/// `Trip.transferTiming(intoDay:)`), so the trip behaves as it did on the day it was written, and the default is kept with it.
 @MainActor
 @Suite("Today's build reads a trip whose V6 default is Evening Before")
 struct PreV6ReadsAnEveningBeforeDefaultTests {
@@ -66,6 +66,20 @@ struct PreV6ReadsAnEveningBeforeDefaultTests {
         var store: LibraryStore
         var directory: URL
         func remove() { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    /// The trips without the `costs` of each trip and each stop: what the same file without them decodes to.
+    private static func costless(_ trips: [Trip]) -> [Trip] {
+        trips.map { trip in
+            var trip = trip
+            trip.costs = nil
+            trip.stops = trip.stops.map { stop in
+                var stop = stop
+                stop.costs = nil
+                return stop
+            }
+            return trip
+        }
     }
 
     private static func makeStore() throws -> TempStore {
@@ -128,18 +142,18 @@ struct PreV6ReadsAnEveningBeforeDefaultTests {
         #expect(trip.transferTimings[Self.morningDay] == nil)
     }
 
-    @Test func itDecodesToExactlyWhatItIsWithoutTheCostsObjects() throws {
+    @Test func itDecodesToWhatItIsWithItsCostsAndWithoutThemToTheCostlessFile() throws {
         let root = try Self.object(Self.data())
         let stripped = try Self.withoutCosts(root)
         #expect(Self.allKeys(root).contains("costs") && Self.allKeys(root).contains("transferTimingDefault"))
         #expect(!Self.allKeys(stripped).contains("costs"))
         let with = try ITERFileV2.decode(Self.serialized(root))
         let without = try ITERFileV2.decode(Self.serialized(stripped))
-        #expect(with == without)
-        #expect(with.trips == without.trips)
+        #expect(with.trips.first?.costs?.transferTimingDefaultRaw == "eveningBefore", "a V6 build reads the default")
+        #expect(with.unreadableCosts.trips == 0 && with.unreadableCosts.stops == 0, "every costs object is one this build reads")
+        #expect(Self.costless(with.trips) == without.trips)
         #expect(with.trips.map(\.transferTimings) == without.trips.map(\.transferTimings))
         #expect(with.places == without.places)
-        #expect(try with.encoded() == without.encoded(), "nothing of costs is held anywhere")
         // The comparison can fail: take Morning day 2 off the stripped copy's neighbour and the two differ.
         var changed = stripped
         var trips = try #require(stripped["trips"] as? [[String: Any]])
@@ -150,9 +164,9 @@ struct PreV6ReadsAnEveningBeforeDefaultTests {
         #expect(other.trips.first?.transferTiming(intoDay: Self.morningDay) == .eveningBefore)
     }
 
-    // MARK: The store keeps the per-day list and nothing of the default
+    // MARK: The store keeps the per-day list and the default
 
-    @Test func mergedIntoAStoreTheDaysAreTheSameThroughTheRecordsOwnAccessorAndTheDefaultIsNotKept() throws {
+    @Test func mergedIntoAStoreTheDaysAreTheSameThroughTheRecordsOwnAccessorAndTheDefaultIsKept() throws {
         let raw = try Self.data()
         let file = try ITERFileV2.decode(raw)
         let temp = try Self.makeStore()
@@ -162,19 +176,20 @@ struct PreV6ReadsAnEveningBeforeDefaultTests {
         #expect(temp.store.lastSaveError == nil)
         let tripID = try #require(file.trips.first?.id)
         let record = try #require(temp.store.tripRecord(id: tripID))
-        // The record's column is written against Morning, and its accessor gives the same answers.
-        #expect(record.transferTimingsRaw == "1:eveningBefore,3:eveningBefore,4:eveningBefore")
+        // The record keeps each day's own choice against the trip's default: the one day that differs from Evening Before is day 2,
+        // Morning; its accessor gives the same answers as the file's list.
+        #expect(record.transferTimingsRaw == "2:morning")
         #expect(Self.timings { record.transferTiming(intoDay: $0) } == Self.expectedTimings)
+        #expect(record.transferTimingDefaultRaw == "eveningBefore", "the default is kept")
         let value = try #require(temp.store.trips.value(id: tripID))
         #expect(Self.timings { value.transferTiming(intoDay: $0) } == Self.expectedTimings)
 
-        // What today's code writes back keeps the per-day list and has no default: the loss pinned for V6's author.
-        let exported = try #require(temp.store.exportV2(tripID: tripID)).encoded()
+        // What a V6 build writes back: the same per-day list, and the default in the trip's costs.
+        let exported = try #require(temp.store.exportV2(tripID: tripID, form: .complete)).encoded()
         let root = try Self.object(exported)
         let trip = try #require((root["trips"] as? [[String: Any]])?.first)
         #expect(trip["transferTimings"] as? [String: String] == ["1": "eveningBefore", "3": "eveningBefore", "4": "eveningBefore"])
-        let keys = Self.allKeys(root)
-        #expect(!keys.contains("transferTimingDefault") && !keys.contains("costs"), "today's export carries no default (a V6 build changes this)")
+        #expect((trip["costs"] as? [String: Any])?["transferTimingDefault"] as? String == "eveningBefore", "the default is written back")
         let again = try #require(try ITERFileV2.decode(exported).trips.first)
         #expect(Self.timings { again.transferTiming(intoDay: $0) } == Self.expectedTimings)
     }
