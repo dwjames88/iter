@@ -108,6 +108,7 @@ p2={
  'T':(['scripts/**','Rig/**'],[]),
 }
 for k in ('TC1','TC3','TC4','TC6'): p2[k]=TC_NOW[k]
+p2['TC9-author']=([S+'IterFeatures/TripAI/**',T+'IterFeaturesTests/TripAI/**',S+'IterScreens/TripAI/**',T+'IterScreensTests/TripAI/**'],[])   # G2 widened (W1): the TripAI folders in phase 2's scope, the owner wave 2R names (round 21a)
 new2=[S+'IterScreens/Panel/HomeView.swift',S+'IterScreens/Panel/SuggestionsView.swift',S+'IterScreens/Panel/ResultsView.swift',S+'IterScreens/Panel/PlaceCardView.swift',S+'IterScreens/Panel/Modules/NextLight.swift',S+'IterScreens/Panel/TripView.swift',S+'IterScreens/Panel/GoTrayView.swift',S+'IterScreens/Panel/PanelRoot.swift',S+'IterScreens/Panel/Support/PanelStyle.swift',S+'IterScreens/Sheets/ScoreLegendSheet.swift',S+'IterMap/Core/IterMapCoordinator.swift',S+'IterFeatures/Map/MapSession.swift','iOS/Sources/Shell2/PhoneShell2.swift','Mac/Sources/Shell2/MainWindow2.swift',T+'IterScreensTests/Panel/HomeTests.swift',S+'IterUI/Status/StatusLabel.swift',S+'IterFeatures/Find/RecentSearches.swift',S+'IterCosts/Costs/TripCosts.swift',S+'IterFeatures/Costs/TripCostsModel.swift',S+'IterScreens/Costs/CostsBar.swift',T+'IterScreensTests/Costs/CostsBarTests.swift']
 scope2=[S+'IterScreens/**',S+'IterUI/**',S+'IterFeatures/**',S+'IterMap/**','Mac/Sources/**','iOS/Sources/**','Tests/Hosted/**',T+'IterScreensTests/**',T+'IterUITests/**',T+'IterFeaturesTests/**',T+'IterPlanTests/**',T+'IterGoTests/**']
 check('PHASE 2', p2, new2, scope2)
