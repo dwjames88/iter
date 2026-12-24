@@ -32,6 +32,8 @@ public struct TripSettingsForm: View {
     @State private var adding = false
     /// A figure is typed and not yet committed: a swipe would drop it, so the swipe is held as for a changed draft.
     @State private var typing = false
+    /// The system's dismiss action, read here, above the navigation stack: from inside the stack it closed nothing on the Mac.
+    @Environment(\.dismiss) private var dismiss
 
     /// - `makePicker`, `makeForm`: the Garage's models for Add Vehicle and Edit Vehicle, made for each push
     ///   (`container.makeVehiclePickerModel(store:)`, `container.makeVehicleFormModel(store:editing:)`). Without both, the chooser offers no
@@ -55,8 +57,10 @@ public struct TripSettingsForm: View {
         self.showsRoute = showsRoute
     }
 
-    /// The house's Mac sheet height, as Edit Location's (`PlaceEditorForm`); the form scrolls inside it.
-    private static let macMinHeight: CGFloat = 520
+    /// The Mac sheet's height, fixed: the form scrolls inside it. A sheet that sets a minimum and no maximum takes the height of whatever it
+    /// is shown over, and in a window shorter than that it rides up and clips above the window's edge. 560 fits the smallest window the app
+    /// allows (761 by 600) with room above and below.
+    static let macHeight: CGFloat = 560
 
     public var body: some View {
         NavigationStack(path: $path) {
@@ -64,7 +68,8 @@ public struct TripSettingsForm: View {
                                                onOpenDayStarts: { path.append(TripSettingsLevel.dayStarts) },
                                                onOpenVehicles: { path.append(TripSettingsLevel.vehicles) },
                                                onEditVehicle: makePicker != nil && makeForm != nil ? { open(.edit($0)) } : nil,
-                                               showsRoute: showsRoute, showsDriveIntoNewArea: showsDriveIntoNewArea, typing: $typing))
+                                               showsRoute: showsRoute, showsDriveIntoNewArea: showsDriveIntoNewArea, typing: $typing,
+                                               onClose: { dismiss() }))
                 .navigationDestination(for: TripSettingsLevel.self) { level in
                     let offersForms = makePicker != nil && makeForm != nil
                     TripSettingsLevelPage(level: level, model: model, useCurrentLocation: useCurrentLocation, searchStartPlace: searchStartPlace,
@@ -72,10 +77,9 @@ public struct TripSettingsForm: View {
                                           onEditVehicle: offersForms ? { open(.edit($0)) } : nil)
                 }
         }
-        .interactiveDismissDisabled(model.hasChanges || typing)
+        .interactiveDismissDisabled(TripSettingsPage.holdsAgainstDismissal(hasChanges: model.hasChanges, typing: typing))
         #if os(macOS)
-        .frame(width: IterSize.listMax)
-        .frame(minHeight: Self.macMinHeight)
+        .frame(width: IterSize.listMax, height: Self.macHeight)
         #endif
         .tint(nil)
     }
