@@ -45,6 +45,13 @@ public enum Shell2Commands {
         PanelTripMenuItems.opener(models: shell.models, trip: shell.navigator.split.trip)
     }
 
+    /// File ▸ Close Trip (DESIGN section 8, row "Close Trip"): what the sidebar's triangle on the open trip's row does, `navigator.closeTrip()`: the content column goes to 0 wide and the map takes the
+    /// room. nil with no trip open, which is the menu item disabled. It has no keyboard shortcut (⌘W is the window's Close).
+    @MainActor public static func closeTrip(for shell: Shell2) -> (() -> Void)? {
+        guard shell.navigator.split.trip != nil else { return nil }
+        return { shell.navigator.closeTrip() }
+    }
+
     /// Add: "New Trip…, New Folder, Drop Pin".
     public static let add: [Shell2Command] = [
         Shell2Command("New Trip…") { $0.present(.newTrip(templateID: nil, firstPlace: nil)) },
