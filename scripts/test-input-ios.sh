@@ -7,6 +7,7 @@
 #                                                   build/DerivedData-input-ios, and the probe dylib. A hold by itself (cold: a long one).
 #   scripts/test-input-ios.sh test [CLASS[/TEST]]   test-without-building: InputGuardTests and InputFlowsiOS by default; pictures, trees and logs
 #                                                   exported to build/input/ios/<run>/. One xcodebuild, at most 15 minutes.
+#   scripts/test-input-ios.sh probe                 only the probe dylib (a clang run, seconds; no Xcode build, no simulator)
 #   scripts/test-input-ios.sh perf [RUNS]           the performance flow, RUNS (default 5) fresh launches in one xcodebuild, with the probe
 #                                                   injected into the app under test: console file, first-frame lines, main-thread stalls.
 #   scripts/test-input-ios.sh --verdict LOG         judges an xcodebuild test log: prints the verdict line, exits 0 only on PASS.
@@ -46,13 +47,13 @@ input_verdict() {
     n="$(printf '%s' "$exe" | sed -E 's/.*Executed ([0-9]+) tests?, with ([0-9]+) failures?.*/\1/')"
     f="$(printf '%s' "$exe" | sed -E 's/.*Executed ([0-9]+) tests?, with ([0-9]+) failures?.*/\2/')"
   fi
-  suc="$(grep -ac "\*\* TEST SUCCEEDED \*\*" "$log" || true)"; fail="$(grep -ac "\*\* TEST FAILED \*\*" "$log" || true)"
+  suc="$(grep -aEc "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" "$log" || true)"; fail="$(grep -aEc "\*\* TEST (EXECUTE )?FAILED \*\*" "$log" || true)"
   [ "$rc" -ne 0 ] && why+=("xcodebuild exited with status $rc")
-  [ "$fail" -gt 0 ] && why+=("the log says ** TEST FAILED **")
+  [ "$fail" -gt 0 ] && why+=("the log says ** TEST FAILED ** (or EXECUTE FAILED)")
   [ "$f" -gt 0 ] && why+=("$f test failures")
   [ -z "$exe" ] && why+=("no \"Executed N tests\" line in the log")
   [ -n "$exe" ] && [ "$n" -eq 0 ] && why+=("no test ran")
-  [ "$suc" -eq 0 ] && why+=("no ** TEST SUCCEEDED ** line")
+  [ "$suc" -eq 0 ] && why+=("no ** TEST SUCCEEDED ** (or EXECUTE SUCCEEDED) line")
   if [ "${#why[@]}" -eq 0 ]; then echo "test-input-ios: PASS, $n tests"; return 0; fi
   local msg="" w; for w in "${why[@]}"; do msg="${msg:+$msg; }$w"; done
   echo "test-input-ios: FAIL, $msg ($exe; log: $log)"; return 1
@@ -60,7 +61,7 @@ input_verdict() {
 if [ "${1:-}" = "--verdict" ]; then input_verdict "${2:?--verdict needs a log path}" "${3:-0}"; exit $?; fi
 
 MODE="${1:-}"; shift || true
-case "$MODE" in build|test|perf) ;; *) echo "usage: $0 build | test [CLASS[/TEST]] | perf [RUNS] | --verdict LOG" >&2; exit 2 ;; esac
+case "$MODE" in build|probe|test|perf) ;; *) echo "usage: $0 build | probe | test [CLASS[/TEST]] | perf [RUNS] | --verdict LOG" >&2; exit 2 ;; esac
 
 # The device: the one scripts/test-ios.sh picks (the rig's own, "Iter Rebuild" on iOS 27.2), refused on the iOS 27.0 runtime.
 UDID="${ITER_IOS_UDID:-$("$ROOT/scripts/test-ios.sh" --print-device | awk '/^udid:/{print $2}')}"
@@ -75,12 +76,16 @@ sys.exit(1)' "$UDID"; then echo "Refusing $UDID: iOS 27.0 runtime" >&2; exit 1; 
 rig_one_device_guard "$UDID" || exit $?
 DEST="platform=iOS Simulator,id=$UDID"
 
-if [ "$MODE" = build ]; then
+build_probe() {
   mkdir -p "$ROOT/build/input/probe"
   echo "== probe (Tests/Input/Probe/InputProbe.c, for the iOS Simulator)"
   if xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=26.0 -dynamiclib -O1 -Wall -o "$PROBE" "$ROOT/Tests/Input/Probe/InputProbe.c" -install_name @rpath/libIterInputProbe.dylib 2>"$ROOT/build/input/probe/clang.log" \
-     && codesign -f -s - "$PROBE" 2>>"$ROOT/build/input/probe/clang.log"; then echo "probe: built $PROBE"
-  else echo "probe: NOT built (perf runs will have no console file or stall log); see $ROOT/build/input/probe/clang.log"; head -20 "$ROOT/build/input/probe/clang.log"; rm -f "$PROBE"; fi
+     && codesign -f -s - "$PROBE" 2>>"$ROOT/build/input/probe/clang.log"; then echo "probe: built $PROBE"; return 0
+  else echo "probe: NOT built (perf runs will have no console file or stall log); see $ROOT/build/input/probe/clang.log"; head -20 "$ROOT/build/input/probe/clang.log"; rm -f "$PROBE"; return 1; fi
+}
+if [ "$MODE" = probe ]; then build_probe && { echo "test-input-ios: PROBE OK"; exit 0; } || { echo "test-input-ios: FAIL, the probe did not build"; exit 1; }; fi
+if [ "$MODE" = build ]; then
+  build_probe
   command -v xcodegen >/dev/null || { echo "test-input-ios: FAIL, XcodeGen is needed (brew install xcodegen)"; exit 1; }
   echo "== xcodegen"
   xcodegen generate --quiet || { echo "test-input-ios: FAIL, xcodegen failed"; exit 1; }

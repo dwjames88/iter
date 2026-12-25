@@ -39,6 +39,18 @@ and a log of its steps, as XCTest attachments; the script exports them from the 
 **A pass is the script's last line, read from the log**: `test-input-ios: PASS, N tests`, which needs the run's own "Executed N tests, with 0 failures", no
 `** TEST FAILED **` and an `xcodebuild` status of 0. Never an exit status alone.
 
+### The iOS 27.2 device is an iPhone Duo, not a phone-shaped one
+
+The rig's 27.2 device ("Iter Rebuild") is the only device type the iOS 27.2 runtime here offers: an **iPhone Duo, 466 x 678 pt (1398 x 2034 px), with no top safe-area inset** (no status
+bar band, no notch or island above the app: the sheet at full height starts 8 pt from the screen's top edge, and its grabber is centred 16 pt from it). Anything that is true of the Duo's
+geometry is not true of a phone: on the iPhone 17 Pro (iOS 26.5, 402 x 874 pt) the same full-height grabber is at y=69. So:
+
+* a gesture that starts or ends within about 30 pt of the top edge is a system gesture on the Duo (the Cover Sheet pull: "The drag that opened the Cover Sheet", below) and is not one on the phone;
+  the rig's drags never start inside that zone (`dragSheetFull` leaves a full-height sheet alone);
+* a flow that passes on the Duo says nothing yet about the same flow on a phone, and the reverse: run both before trusting either (the iPhone 17 Pro device is "Iter Shots iPhone 26.5", UDID `FC769993-9B97-4CE7-8149-7F5456299127`
+  in `xcrun simctl list devices`; pass it as `ITER_IOS_UDID`);
+* pictures from the Duo are 466 x 678 pt: do not compare them with a phone's by eye.
+
 ### The flows (WAVE-2-PLAN section 4)
 
 1. **Launch, Home, open the trip.** Home lists "Montana Loop"; open it; the trip shows "Day 1" and its first stop.
@@ -139,6 +151,42 @@ length as Debug's `MKMapView.init(frame:)`, `MapController.swift:142`; its app f
 first Day view). Release app frames show as `?` in the probe's stacks (the app's local symbols are not in the binary's symbol table), so "the app's own code" is not attributed in
 Release; the probe would need to log the image's load address and the script to run `atos` with the dSYM.
 
+#### The app alone, without XCUITest (25 Dec 2026): most of the "4.7 s to a first frame" was the UI test's
+
+`scripts/test-input-launch-ios.sh` launches the same Release app with plain `xcrun simctl launch` (the console in a file, the Montana switches, nothing injected, no test runner,
+no UI-test accessibility): first-frame and content-ready are the app's own lines (`Rig/Shared/LaunchTimer.swift`, ms since the kernel started the process, dyld included).
+Each device was shut down, booted, the app installed, 15 s settled, then five launches with a `terminate` and 3 s between them (run 1 is the first launch after a boot,
+while the system's own start-up work is still running: load average 94 on the Duo, 45 on the phone).
+
+| ms since process start (Release) | run 1 | runs 2-5 | median of five |
+|---|---|---|---|
+| iPhone Duo, iOS 27.2, **no XCUITest**: window appeared | 1551 | 875, 755, 718, 732 | 755 |
+| iPhone Duo, iOS 27.2, **no XCUITest**: first frame (content ready is the same ms or 1 later) | **2359** | **1214, 1056, 1055, 1087** | **1087** |
+| iPhone 17 Pro, iOS 26.5, **no XCUITest**: first frame | 1241 | 777, 802, 769, 771 | 777 |
+| iPhone Duo, **with XCUITest** (the Release perf flow, 23:50Z): first frame, Montana launch | 7259 | 5015, 4730, 4670, 4743 | 4743 |
+| iPhone Duo, **with XCUITest** (the same flow again, 00:21Z): first frame, Montana launch | 5529 | 5015, 4831, 4900, 4761 | 4900 |
+| iPhone Duo, no XCUITest, the Montana trip open at launch (`-IterPanel trip -IterSheetDetent large`; probe injected, 6 launches) | 1594 | 1524, 1308, 1254, 1246, 1259 | 1259 |
+
+With the probe injected (3 plain Montana launches: 1080, 1041, 1076) the numbers are the same as without it: the probe is not what is slow. With the trip open the first Day view
+costs about 0.2 s more before the first frame.
+
+**What a person sees** (`rec-*-sheet.png`, a recording of the launch, a frame every 0.15 s): the Home Screen, the system's zoom of a blank white card (about 0.4 s), then a blank cream
+screen (about 0.4 s on the Duo; on the phone the map's buttons and the "Maps Legal" mark are already on it), then the map's grid with the Home sheet at once, and the terrain tiles about
+0.15 s after that: about 1.1 s after the tap on the Duo, about 0.8 s on the iPhone 17 Pro. `UILaunchScreen` is an empty dictionary, so the system shows its plain background; there is no
+launch image and never seconds of white.
+
+**Where the 4.8 s under XCUITest went** (`scripts/test-input-ios.sh perf 5` with the probe's frame bases, symbolicated by `Tests/Input/Tools/symbolicate_stalls.py` with the Release dSYM;
+ms after the process started; ten launches, five Montana and five Canyon, run `20261225T002148Z-perf`):
+
+| block | began | length | what the main thread was doing (samples every ~50 ms) |
+|---|---|---|---|
+| A | 1.05 s (1.03 to 1.08) | 1.97 s (1.85 to 2.32) | **218 of 263 samples (83%) in `-[UIApplication(UIKitApplicationAccessibility) _accessibilityBundlePrincipalClass]` -> `-[NSBundle loadAndReturnError:]` -> dyld, called from `UIApplicationMain`**: UIKit loading its accessibility bundle. In all ten launches; in none of the eight plain launches that were sampled from the first moment (`20261225T001956Z-launch-duo-early`). Nothing of the app is on those stacks. |
+| B | 3.7 s (3.3 to 4.3) | 0.92 s (0.77 to 1.13) | the first scene's own work, which also runs in a plain launch (about 0.5 s there, before the first frame): `MKMapView.init(frame:)` <- `MapController.init` (`MapController.swift:142`) <- `MapController.shared` (`:133`) <- `IterMapView.controller()` (`IterMapView.swift:35`) <- `makeUIView` (`:27`): 10 of 58 Montana samples (17%), in 3 of 5 launches; `PinBitmapCache.render` (`PinBitmapCache.swift:101`, SwiftUI `ImageRenderer.cgImage` on the main thread): 14%, in all 5; `HostedSearchBar.makeUIView` (`SheetSearchField.swift:77`): 3%; the rest SwiftUI's first evaluation of the sheet (`ObservableObject.objectWillChange` and `DynamicPropertyCache.fields(of:for:)`, both `swift_conformsToProtocol` lookups, once per type), `StopClusterLabel.measuredWidth` (`StopClusterLabel.swift:132`) |
+| C | 7.5 s (7.2 to 7.7) | 0.44 s (0.32 to 0.55) | the first Day view after the tap: 40% of 20 Montana samples in `DynamicPropertyCache.fields(of:for:)` (SwiftUI reflecting on view types, first use); the same block without XCUITest (trip open at launch, `20261225T000822Z-launch-duo`, 320 to 590 ms) shows `TimelineRowFrame.lane` <- `TimelineMetrics.laneWidth` (`TimelineMetrics.swift:15`) <- `FontMeasure.widestTime` (`ScoreChipMetrics.swift:139`) <- `ScoreChipMetrics.localeKey` (`:127`), a string interpolation that does a protocol-conformance lookup; `TimeText.shortDurationText` (`TimeText+Formats.swift`) |
+
+First frame under XCUITest: median 4.97 s over the ten launches (4.76 to 5.53 s). The probe starts 0.35 s (plain) or 0.50 s (XCUITest) after the process does, and ignores anything shorter than 250 ms
+(100 ms in the `early` launches), so about 1.9 s of the 3.9 s difference to a plain launch is not attributed: B runs about twice as long as in a plain launch, and there are pieces below the threshold.
+
 ## Mac: the Accessibility route (`scripts/test-input-mac.sh`)
 
 `build` builds the render copy; `flows` launches ONE render copy per flow (own pid, in memory, sample data, Montana Loop seeded, window below the desktop) and drives it
@@ -161,5 +209,5 @@ summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibili
 ## Files
 
 `Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments), `Tests/Input/Probe/InputProbe.c`,
-`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-mac.sh`. The two project files
+`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `symbolicate_stalls.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
 (`project-ios.yml`: target `IterInputTestsiOS`, scheme "Iter iOS Input") are changed separately.
