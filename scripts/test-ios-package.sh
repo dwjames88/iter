@@ -6,14 +6,15 @@
 #   scripts/test-ios-package.sh IterScreensTests Some.XCTestCase   an XCTest filter (a Swift Testing test runs only if named as Module.Suite)
 #   ITER_SWIFT_TESTING_SUITES="CostsViewTests CostsAccessibilityTests" scripts/test-ios-package.sh IterScreensTests
 #                                                                  only these Swift Testing suites: the suites form, below
-# Env: ITER_IOS_UDID (default: the "Iter Rebuild" device on iOS 27.2, refused if on iOS 27.0), ITER_IOS_PKG_DERIVED (derived
+# Env: ITER_IOS_PKG_TIMEOUT (the runner's cap in seconds, default 900) and ITER_IOS_PKG_GRACE (seconds between TERM and KILL, default 15), ITER_IOS_UDID (default: the "Iter Rebuild" device on iOS 27.2, refused if on iOS 27.0), ITER_IOS_PKG_DERIVED (derived
 # data, default build/DerivedData-ios-package), and any ITER_* variable is passed into the test process
 # (e.g. ITER_SNAPSHOT_RECORD=1). Uses Xcode.app (iOS 27.2 SDK) unless DEVELOPER_DIR is set.
+#   scripts/test-ios-package.sh --self-test-cap                 shows a run that overstays its cap being ended and judged FAIL (no simulator, no build)
 #   scripts/test-ios-package.sh --verdict LOG [STATUS]         judge an existing xctest log the way a run does (STATUS = the runner's
 #                                                              exit status, default 0): prints the verdict line, exits 0 only on PASS
 # EXIT STATUS: 0 only when the tests were actually checked and passed, by the rule of `ios_verdict` in scripts/test-ios.sh: this run's
 # build succeeded (the target's earlier bundle is removed first and a failed build stops before any test, so an old bundle is never
-# run), the runner ended normally (not the 900 s timeout, not a crash), at least one test ran, neither Swift Testing nor XCTest
+# run), the runner ended normally (not ended by the cap, not a crash), at least one test ran, neither Swift Testing nor XCTest
 # reported a failure, and no snapshot reference was recorded unasked ("Snapshot: recorded" while no ITER_*RECORD* variable is 1).
 # The last line printed is the script's own verdict, "test-ios-package: PASS, N Swift Testing tests, M XCTest tests" or
 # "test-ios-package: FAIL, <why> ..."; quote that line, not a grep. ITER_IOS_PKG_DERIVED must lie inside this repository's build/.
@@ -43,7 +44,7 @@ verdict() {
     | LC_ALL=C grep -aE "^Child process terminated with signal|Test run with [0-9]+ tests? in |^◇ Test run started|^✘|recorded an issue|Executed [0-9]+ tests?, with|^Test Suite '(All|Selected) tests' |Snapshot: recorded " > "$keep" || true
   case "$rc" in
     0) ;;
-    124) why+=("the runner hit its 900 s timeout and was killed") ;;
+    124) why+=("the runner overstayed its cap (${CAP:-900} s) and was ended by TERM, then KILL (status 124)") ;;
     *) if [ "$rc" -gt 128 ] 2>/dev/null; then why+=("the runner died on signal $((rc - 128)) (status $rc)"); else why+=("the runner exited with status $rc"); fi ;;
   esac
   sig="$(grep -m1 "^Child process terminated with signal" "$keep" || true)"; [ -n "$sig" ] && why+=("the log says: $sig")
@@ -76,6 +77,56 @@ verdict() {
   echo "test-ios-package: FAIL, $msg (Swift Testing $swt_n tests, XCTest $xc_n tests; log: $log)"
   return 1
 }
+# ---- The cap. `timeout 900 xcrun simctl spawn …` never ended a run: `timeout` sends TERM once, `simctl spawn` ignores it, and the agent it started inside the
+# simulator is not its child (seen on 25 Dec: a run at 16 minutes under a 15-minute cap). capped_spawn runs the runner through Tests/Input/Tools/capped_run.py, which at the cap
+# sends TERM to the run's own pids, waits ITER_IOS_PKG_GRACE seconds (default 15) and sends KILL; then the same to the xctest agent the spawn started inside the simulator,
+# found by its bundle's path in its command line; each pid only after `ps` shows this worktree's path or simctl in its command line. Status 124 when the cap ended it,
+# which `verdict` always reads as FAIL, whatever the log says.
+CAP="${ITER_IOS_PKG_TIMEOUT:-900}"; GRACE="${ITER_IOS_PKG_GRACE:-15}"
+case "$CAP$GRACE" in ''|*[!0-9]*) echo "ITER_IOS_PKG_TIMEOUT and ITER_IOS_PKG_GRACE must be whole seconds (got: $CAP, $GRACE)" >&2; exit 2 ;; esac
+# capped_spawn BUNDLE LOG CMD...: CMD with its output in LOG, under the cap; returns CMD's status, or 124.
+capped_spawn() {
+  local bundle="$1" log="$2"; shift 2
+  python3 -I "$ROOT/Tests/Input/Tools/capped_run.py" "$CAP" --grace "$GRACE" --also-match "$bundle" -- "$@" > "$log" 2>&1
+}
+# --self-test-cap: no simulator, no build. A fake runner that ignores TERM (as `simctl spawn` does) starts a fake agent that ignores it too, detached, with a bundle path in its
+# command line, and prints a summary that says "passed". It overstays a 3 s cap. The run must be ended (status 124), nothing of it may be left, an unrelated process must
+# be left alone, and the verdict must be FAIL although the log says passed. A control: the same log from a runner that finishes in time is PASS.
+if [ "${1:-}" = "--self-test-cap" ]; then
+  ST="$ROOT/build/ios-package-cap-selftest"; rm -rf "$ST"; mkdir -p "$ST"
+  mkdir -p "$ST/Agents"
+  print -r -- '#!/bin/bash
+trap "" TERM
+while true; do sleep 1; done' > "$ST/Agents/xctest"
+  print -r -- "#!/bin/bash
+trap '' TERM
+( set -m; nohup /bin/bash $ST/Agents/xctest $ST/Fake.xctest >/dev/null 2>&1 & )
+echo 'Test run with 4 tests in 1 suites passed after 0.004 seconds'
+while true; do sleep 1; done" > "$ST/runner.sh"
+  print -r -- "#!/bin/bash
+echo 'Test run with 4 tests in 1 suites passed after 0.004 seconds'" > "$ST/runner-ok.sh"
+  chmod +x "$ST"/*.sh "$ST/Agents/xctest"
+  CAP=3; GRACE=2; sleep 600 & STRANGER=$!
+  echo "== self-test of the cap: a fake runner that ignores TERM, cap ${CAP} s, grace ${GRACE} s"
+  T0=$SECONDS; RC=0; capped_spawn "$ST/Fake.xctest" "$ST/overstay.log" /bin/bash "$ST/runner.sh" || RC=$?
+  TOOK=$((SECONDS - T0)); sleep 1
+  LEFT="$(ps -axo pid=,command= | grep -F "$ST" | grep -v grep || true)"
+  if kill -0 $STRANGER 2>/dev/null; then ALIVE=yes; else ALIVE=no; fi
+  kill $STRANGER 2>/dev/null || true; wait $STRANGER 2>/dev/null || true
+  V1="$(verdict "$ST/overstay.log" "$RC" || true)"
+  echo "self-test: the run ended with status $RC after ${TOOK} s; its log says: $(grep -c 'Test run with .* passed' "$ST/overstay.log") summary line(s) saying passed"
+  echo "self-test: processes of the fake run still alive: ${LEFT:-none}; the unrelated process was left alone: $ALIVE"
+  echo "self-test: verdict of the overstaying run: $V1"
+  RC2=0; capped_spawn "$ST/Fake.xctest" "$ST/ok.log" /bin/bash "$ST/runner-ok.sh" || RC2=$?
+  V2="$(verdict "$ST/ok.log" "$RC2" || true)"
+  echo "self-test: control, a runner that finishes in time (status $RC2): $V2"
+  rm -rf "$ST"
+  if [ "$RC" -eq 124 ] && [ "$TOOK" -le $((CAP + GRACE + 6)) ] && [ -z "$LEFT" ] && [ "$ALIVE" = yes ] && [[ "$V1" == "test-ios-package: FAIL"* ]] && [[ "$V1" == *"overstayed its cap"* ]] \
+     && [ "$RC2" -eq 0 ] && [[ "$V2" == "test-ios-package: PASS"* ]]; then
+    echo "test-ios-package: SELF-TEST PASS, a run that overstayed its cap was ended (status 124, ${TOOK} s) and judged FAIL although its log said passed; a run in time was judged PASS"; exit 0
+  fi
+  echo "test-ios-package: SELF-TEST FAIL, see the lines above"; exit 1
+fi
 if [ "${1:-}" = "--verdict" ]; then if verdict "${2:?--verdict needs a log path}" "${3:-0}"; then exit 0; fi; exit 1; fi
 TARGET="${1:?usage: test-ios-package.sh <TestTarget> [filter]}"
 FILTER="${2:-}"
@@ -151,11 +202,11 @@ if (( ${#SUITES} )); then
   P="$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer"
   for v in ${(k)parameters[(I)ITER_*]}; do export "SIMCTL_CHILD_$v=${(P)v}"; done
   # spawn_xctest DERIVED BUNDLE LOG ARG...: the agent on the booted device, run as the two forms run it, with ARG... before the bundle;
-  # returns the runner's status as `timeout` gives it.
+  # returns the runner's status, or 124 when the cap ended it (capped_spawn).
   spawn_xctest() {
     local products="$1/Build/Products/Debug-iphonesimulator" bundle="$2" log="$3"; shift 3
-    (cd /tmp && SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$P/Library/Frameworks:$P/Library/PrivateFrameworks:$P/usr/lib:$products/PackageFrameworks:$products" \
-      SIMCTL_CHILD_DYLD_LIBRARY_PATH="$P/usr/lib" timeout 900 xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" "$@" "$bundle" > "$log" 2>&1)
+    (cd /tmp && export SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$P/Library/Frameworks:$P/Library/PrivateFrameworks:$P/usr/lib:$products/PackageFrameworks:$products" \
+      SIMCTL_CHILD_DYLD_LIBRARY_PATH="$P/usr/lib" && capped_spawn "$bundle" "$log" xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" "$@" "$bundle")
   }
   # suites_in LOG: every suite a Swift Testing log shows started or skipped, sorted, one a line (a display name keeps its quotes).
   suites_in() { sed -nE -e 's/^[^A-Za-z]*Suite (.+) started\.$/\1/p' -e 's/^[^A-Za-z]*Suite (.+) skipped(: .*|\.)$/\1/p' "$1" | sort -u; }
@@ -245,9 +296,9 @@ echo "== xctest (log: $LOG)"
 cd /tmp
 RUNNER_RC=0
 if [ -n "$FILTER" ]; then
-  timeout 900 xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" -XCTest "$FILTER" "$BUNDLE" > "$LOG" 2>&1 || RUNNER_RC=$?
+  capped_spawn "$BUNDLE" "$LOG" xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" -XCTest "$FILTER" "$BUNDLE" || RUNNER_RC=$?
 else
-  timeout 900 xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" "$BUNDLE" > "$LOG" 2>&1 || RUNNER_RC=$?
+  capped_spawn "$BUNDLE" "$LOG" xcrun simctl spawn "$UDID" "$P/Library/Xcode/Agents/xctest" "$BUNDLE" || RUNNER_RC=$?
 fi
 grep -E "Test run with|^✘|recorded an issue|error:|Executed|Snapshot: recorded " "$LOG" | cut -c1-240 | tail -40 || true
 verdict "$LOG" "$RUNNER_RC"
