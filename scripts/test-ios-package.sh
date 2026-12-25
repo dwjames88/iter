@@ -30,6 +30,7 @@
 set -euo pipefail
 JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be a positive integer (got: $JOBS)" >&2; exit 2 ;; esac   # parallel compile jobs; see TESTING.md
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$ROOT/scripts/rig-sim.sh"   # sim_lock_guard (RULES-W1 rule I)
 # verdict LOG [RUNNER_STATUS]: the whole decision on one xctest log, by the rule and in the form of `ios_verdict` in scripts/test-ios.sh,
 # plus one case of this script's own: a reference recorded unasked. Prints one line, returns 0 for PASS and 1 for FAIL.
 # A pass is never inferred from the absence of an error line: it needs a summary line, a test count above zero, and no failure.
@@ -184,6 +185,7 @@ for rid, ds in json.load(sys.stdin)["devices"].items():
     if any(d["udid"]==sys.argv[1] for d in ds): print(rid)' "$UDID" 2>/dev/null)" in
   *iOS-27-0*) echo "Refusing $UDID: iOS 27.0 runtime" >&2; exit 1 ;;
 esac
+sim_lock_guard   # RULES-W1 rule I: the lane named in ITER_SIM_LANE must own sim.lock, or nothing below runs
 # One simulator at a time: another device that is up (or on its way up) stops the run here, before anything is booted or built.
 UP="$(xcrun simctl list devices -j | python3 -X utf8 -c '
 import json,sys

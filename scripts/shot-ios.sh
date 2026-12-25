@@ -61,28 +61,13 @@ JOBS="${ITER_JOBS:-2}"; case "$JOBS" in ''|*[!0-9]*|0*) echo "ITER_JOBS must be 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 . "$ROOT/scripts/rig-lines.sh"
+. "$ROOT/scripts/rig-sim.sh"   # sim_lock_guard (RULES-W1 rule I) and rig_one_device_guard
+sim_lock_guard   # RULES-W1 rule I, once, before every mode (--cleanup, --shutdown, --build-only and a shot): this script exists to drive a device, so none of it runs without the lock
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"   # Xcode 27.2, not the beta xcode-select points at; override from the environment
 BUNDLE_ID="com.dwjames.iter.ios"
 DD="${ITER_SHOT_DD:-$ROOT/build/DerivedData-iOS}"
 BUILD=1; BUILD_ONLY=0; SETTLE="${ITER_SHOT_SETTLE:-6}"; TIMEOUT=90; RELEASE=0; WAITFOR=""; SHOT=1; TEXT_SIZE=large; CONTRAST=disabled
 UDID=""; UI_TOUCHED=0; STATUS_TOUCHED=0; LOCATION_TOUCHED=0
-# Back to the simulator's defaults on every way out (exit 1 included). Skipped until this run has changed something.
-restore_ui() {
-  [ -n "$UDID" ] || return 0
-  if [ "$STATUS_TOUCHED" = 1 ]; then xcrun simctl status_bar "$UDID" clear >/dev/null 2>&1; fi
-  if [ "$LOCATION_TOUCHED" = 1 ]; then
-    xcrun simctl location "$UDID" clear >/dev/null 2>&1
-    xcrun simctl privacy "$UDID" reset location "$BUNDLE_ID" >/dev/null 2>&1
-  fi
-  [ "$UI_TOUCHED" = 1 ] || return 0
-  xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1
-  xcrun simctl ui "$UDID" content_size large >/dev/null 2>&1
-  xcrun simctl ui "$UDID" increase_contrast disabled >/dev/null 2>&1
-  return 0
-}
-trap restore_ui EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 if [ "${1:-}" = "--cleanup" ]; then
   xcrun simctl list devices -j | python3 -c '
@@ -104,6 +89,23 @@ for rid, ds in json.load(sys.stdin)["devices"].items():
   done
   exit 0
 fi
+# Back to the simulator's defaults on every way out (exit 1 included). Skipped until this run has changed something.
+restore_ui() {
+  [ -n "$UDID" ] || return 0
+  if [ "$STATUS_TOUCHED" = 1 ]; then xcrun simctl status_bar "$UDID" clear >/dev/null 2>&1; fi
+  if [ "$LOCATION_TOUCHED" = 1 ]; then
+    xcrun simctl location "$UDID" clear >/dev/null 2>&1
+    xcrun simctl privacy "$UDID" reset location "$BUNDLE_ID" >/dev/null 2>&1
+  fi
+  [ "$UI_TOUCHED" = 1 ] || return 0
+  xcrun simctl ui "$UDID" appearance light >/dev/null 2>&1
+  xcrun simctl ui "$UDID" content_size large >/dev/null 2>&1
+  xcrun simctl ui "$UDID" increase_contrast disabled >/dev/null 2>&1
+  return 0
+}
+trap restore_ui EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-build) BUILD=0 ;;
@@ -224,7 +226,6 @@ if [ -z "$UDID" ]; then
 fi
 # One simulator at a time (the lane's rule): another device that is up stops the run here with exit 2, before this script boots or builds
 # anything. It shuts nothing down; its own device stays booted for the next run, and the caller shuts it down before another script.
-. "$ROOT/scripts/rig-sim.sh"
 rig_one_device_guard "$UDID" || exit $?
 STATE="$(xcrun simctl list devices -j | python3 -c '
 import json, sys

@@ -124,6 +124,10 @@ else
   export TEST_RUNNER_ITER_PERF_RUNS="$RUNS" TEST_RUNNER_ITER_PERF_DIR="$DIR/perf"
   if [ -f "$PROBE" ]; then export TEST_RUNNER_ITER_PROBE_DYLIB="$PROBE"; else echo "(no probe dylib: the runs have no console file or stall log)"; fi
 fi
+# ITER_INPUT_ITERATIONS=N: run the selected tests N times in the one xcodebuild (`-test-iterations N`), each iteration with its own launch; for a flaky route, to count misses.
+ITERS=()
+[ "${ITER_INPUT_ITERATIONS:-1}" -gt 1 ] 2>/dev/null && ITERS=(-test-iterations "$ITER_INPUT_ITERATIONS")   # xcodebuild refuses -test-iterations 1
+sim_lock_guard
 STATE="$(xcrun simctl list devices | grep "$UDID" | sed -E 's/.*\((Booted|Shutdown|[A-Za-z ]+)\) *$/\1/')"
 if [ "$STATE" != "Booted" ]; then xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" >/dev/null; fi
 # The app's unified log for the run (its own pid is recorded; it is stopped by that pid only).
@@ -141,7 +145,7 @@ if [ "${ITER_INPUT_RECORD:-0}" = 1 ]; then
 fi
 echo "== xcodebuild test-without-building ($MODE, $UDID) at $(date -u +%H:%M:%SZ); log $LOG"
 python3 -I "$TOOLS/capped_run.py" "${ITER_INPUT_TIMEOUT:-900}" -- xcodebuild test-without-building -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" \
-  -resultBundlePath "$DIR/result.xcresult" "${ONLY[@]}" > "$LOG" 2>&1
+  -resultBundlePath "$DIR/result.xcresult" "${ONLY[@]}" ${ITERS[@]+"${ITERS[@]}"} > "$LOG" 2>&1
 RC=$?
 echo "test run ended $(date -u +%H:%M:%SZ), xcodebuild status $RC"
 if ps -o command= -p "$LOGPID" 2>/dev/null | grep -q "log stream"; then kill "$LOGPID" 2>/dev/null; fi

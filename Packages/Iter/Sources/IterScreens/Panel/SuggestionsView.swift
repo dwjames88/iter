@@ -94,11 +94,19 @@ public struct SuggestionsView: View {
         if let coordinate = find.suggestions.coordinate {
             let text = NumberText.coordinates(latitude: coordinate.latitude, longitude: coordinate.longitude, locale: locale)
             SuggestionLine(symbol: .system("mappin.and.ellipse"), title: Text("Drop a pin at \(text)"), subtitle: nil, minHeight: 52, action: {
-                Task { _ = await find.dropPin(at: coordinate) }
+                Task { _ = await Self.dropPin(at: coordinate, models: models) }
             })
             divider
         }
         if let notice = find.completionNotice { PanelNote(text: Text(notice.text), systemImage: nil).panelRowMargins().padding(.vertical, 8) }
+    }
+
+    /// The coordinate row: drops the pin (an own spot, with its Add Place Undo toast) and opens the card of the spot it made. Returns the spot's id; nil when no spot was made.
+    @MainActor @discardableResult
+    static func dropPin(at coordinate: Coordinate, models: PanelModels) async -> UUID? {
+        guard let dropped = await models.find.dropPin(at: coordinate) else { return nil }
+        models.navigator.showPlace(dropped.place.id)
+        return dropped.place.id
     }
 
     // MARK: Row 1: Ask Iter
