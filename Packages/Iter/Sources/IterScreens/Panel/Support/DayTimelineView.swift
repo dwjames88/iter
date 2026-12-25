@@ -21,6 +21,18 @@ struct DayTimelineView: View {
     var fuelAt: (Int) -> DriveFuelValue? = { _ in nil }
     var onAddPrice: () -> Void = {}
 
+    init(models: PanelModels, tripID: UUID, day: Int, items: [TimelineItem], openLeave: Binding<String?>, fuelAt: @escaping (Int) -> DriveFuelValue? = { _ in nil },
+         onAddPrice: @escaping () -> Void = {}, startsEditing: Bool = false) {
+        self.models = models
+        self.tripID = tripID
+        self.day = day
+        self.items = items
+        _openLeave = openLeave
+        self.fuelAt = fuelAt
+        self.onAddPrice = onAddPrice
+        _isEditing = State(initialValue: startsEditing)
+    }
+
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
     @Environment(\.horizontalSizeClass) private var sizeClass

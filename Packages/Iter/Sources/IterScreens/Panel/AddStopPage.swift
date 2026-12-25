@@ -73,7 +73,7 @@ struct AddStopPage: View {
     }
 
     private var filterField: some View {
-        TextField(text: $query, prompt: Text("Saved Places")) { Text("Saved Places") }
+        TextField(text: $query, prompt: Text("Search Saved Places")) { Text("Search Saved Places") }
             .textFieldStyle(.roundedBorder)
             .padding(.horizontal, PanelMetrics.margin)
             .padding(.vertical, 8)
@@ -118,9 +118,9 @@ struct AddStopPage: View {
         HStack(spacing: 0) {
             PlaceRowView(name: c.place.name, detail: detail(c).map { PlaceRowView.Detail($0) }, symbol: CategorySymbol.symbol(c.place.category), chip: chip(c),
                          style: .phone, action: { add(c) })
-            if c.isOnDay {
-                Image(systemName: "checkmark").font(IterFont.subheadline.weight(.semibold)).foregroundStyle(IterText.secondary).padding(.trailing, 4).accessibilityHidden(true)
-            }
+            // A slot of its own on every row, so the chips line up whether or not the place is already on the day.
+            Image(systemName: "checkmark").font(IterFont.subheadline.weight(.semibold)).foregroundStyle(IterText.secondary).opacity(c.isOnDay ? 1 : 0)
+                .frame(width: 20).accessibilityHidden(true)
         }
         .panelRowMargins()
         .accessibilityLabel(Text("Add \(c.place.name)"))
@@ -131,8 +131,9 @@ struct AddStopPage: View {
     private func detail(_ c: BuildAddCandidate) -> String? {
         let place = c.place
         guard let meters = c.distanceMeters else { return place.locality.isEmpty ? nil : place.locality }
+        // The distance first: where the line is cut it is the locality that loses its end, not the figure the list is ordered by.
         let distance = TimeText.distance(meters: meters, locale: locale)
-        return place.locality.isEmpty ? distance : "\(place.locality) · \(distance)"
+        return place.locality.isEmpty ? distance : "\(distance) · \(place.locality)"
     }
 
     private func chip(_ c: BuildAddCandidate) -> PlaceRowView.Chip? {
