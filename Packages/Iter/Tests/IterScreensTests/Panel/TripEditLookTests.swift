@@ -66,4 +66,29 @@ import IterUI
         let p = try await CostsSnapshot.frames(editing, width: 402, height: 3_000)
         #expect(p.frame("trip.editLine") != nil, "the Edit line is there while editing, as Done")
     }
+
+    /// What the Edit line adds to the page, measured: the timeline's first drive row sits this much lower with the line (compact) than without it (regular), at 375 and 402 pt
+    /// (the lead's request of 25 Dec). The numbers go to build/ga/edit-line-heights.txt, with the line's own height and one caption line of text for comparison.
+    @Test(arguments: [CGFloat(375), 402]) func theEditLineAddsOneCaptionLine(width: CGFloat) async throws {
+        let (f, id, model, day) = try await settledCanyon()
+        let items = TripTimeline.items(day: day, rows: model.rows, locale: us, unit: model.header?.distanceUnit ?? .miles, today: f.models.library.today)
+        func probe(_ sizeClass: UserInterfaceSizeClass) async throws -> LayoutProbe {
+            let view = DayTimelineView(models: f.models, tripID: id, day: day, items: items, openLeave: .constant(nil))
+                .padding(.horizontal, PanelMetrics.margin).environment(\.locale, us).environment(\.horizontalSizeClass, sizeClass)
+            return try await CostsSnapshot.frames(view, width: width, height: 3_000)
+        }
+        let compact = try await probe(.compact), regular = try await probe(.regular)
+        let drive = try #require(compact.names(withPrefix: "drive.").first { $0.hasSuffix(".row") })
+        let added = try #require(compact.frame(drive)).minY - (try #require(regular.frame(drive))).minY
+        let line = try #require(compact.frame("trip.editLine")).height
+        let caption = try await CostsSnapshot.frames(Text("Edit").font(IterFont.caption.weight(.semibold)).fixedSize().iterProbe("w"), width: 200, height: 100)
+        let text = try #require(caption.frame("w")).height
+        #expect(line >= text - 0.5 && line <= text + 6, "the line is one caption line and its 4 pt of air: \(line) against \(text)")
+        #expect(abs(added - line) < 0.5, "and it is all the page gains: \(added) against \(line)")
+        #expect(added > 0 && added <= 24, "the page is \(added) pt longer above the timeline")
+        let note = "\(Int(width)) pt: the Edit line is \(line) pt high (one caption line of text is \(text) pt) and with its 4 pt of air moves the timeline down by \(added) pt\n"
+        let file = try folder().appending(path: "edit-line-heights\(Snapshot.suffix).txt")
+        let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try (old.split(separator: "\n").filter { !$0.hasPrefix("\(Int(width)) pt") }.joined(separator: "\n") + (old.isEmpty ? "" : "\n") + note).write(to: file, atomically: true, encoding: .utf8)
+    }
 }
