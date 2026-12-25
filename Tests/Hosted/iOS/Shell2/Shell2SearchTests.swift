@@ -75,14 +75,15 @@ private final class Flag: @unchecked Sendable { var value = false }
         #expect(!written.value, "a second focus and an empty change leave the path, the detent and the text alone")
     }
 
-    @Test func aTripPageHasShareAndMoreAtItsTrailingEdgeAndNoClose() async throws {
+    /// G-A item 5: the trip page's Share did nothing, so it is not drawn until something answers it (a trip's Share is Send to iPhone and Export…); More is the one trailing item.
+    @Test func aTripPageHasOnlyMoreAtItsTrailingEdgeAndNoCloseAndNoDeadShare() async throws {
         let (h, _, _) = try await panel()
         h.navigator.showTrip(try #require(h.shell.models.library.trips.first?.id))
         #expect(await h.wait { h.pages.count == 2 })
         let page = try #require(h.pages.last)
         let items = (page.navigationItem.rightBarButtonItems ?? []) + page.navigationItem.trailingItemGroups.flatMap(\.barButtonItems)
         let titles = items.map { $0.title ?? $0.accessibilityLabel ?? "" }
-        #expect(titles.contains("Share") && items.count == 2 && !titles.contains("Close"), "Share and the More menu, each its own item: \(titles)")
+        #expect(titles.contains("More") && items.count == 1 && !titles.contains("Share") && !titles.contains("Close"), "the More menu alone: \(titles)")
     }
 
     @Test func theFieldIsOnTheRootPageOnlyAndAPushedCardHasBackAndShareAndNoClose() async throws {
