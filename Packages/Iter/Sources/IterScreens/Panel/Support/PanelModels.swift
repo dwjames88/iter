@@ -62,6 +62,9 @@ public final class PanelModels {
         self.goSnapshot = goSnapshot ?? Self.sampleGo(container.options)
         navigator.tripDidClose = { [weak self] id in self?.tripClosed(id) }
         navigator.hasCostsStore = container.costsStore != nil
+        #if os(macOS)
+        navigator.garageLivesInSettings = true   // the Mac keeps the Garage in its Settings window (REVIEW-12 finding 9)
+        #endif
     }
 
     /// The container's clock.

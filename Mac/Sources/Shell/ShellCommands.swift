@@ -1,6 +1,7 @@
 import SwiftUI
 import IterFeatures
 import IterScreens
+import IterShell
 
 /// The menu bar, with the old shortcuts for every feature that still exists. Context comes from the focused window's
 /// `WindowShell` (a scene value), so a command is disabled when no main window is key. Undo and Redo are the system's: they
@@ -8,6 +9,8 @@ import IterScreens
 struct ShellCommands: Commands {
     let shell: AppShell?
     @FocusedValue(\.windowShell) private var window
+    /// The new shell's window, when that is the focused one: Search and Trip Settings… act on it, the rest of the old items do not exist there.
+    @FocusedValue(\.shell2) private var shell2
     @FocusedValue(\.selectedSavedPlace) private var selectedSavedPlace
 
     var body: some Commands {
@@ -36,9 +39,14 @@ struct ShellCommands: Commands {
                 .disabled(window?.editPlaceTarget(selectedSaved: selectedSavedPlace) == nil)
         }
         CommandGroup(after: .textEditing) {
-            Button("Find Spots") { window?.findSpots() }
-                .keyboardShortcut("f")
-                .disabled(window == nil)
+            if let shell2 {
+                Button("Search") { Shell2Commands.search(on: shell2) }
+                    .keyboardShortcut("f")
+            } else {
+                Button("Find Spots") { window?.findSpots() }
+                    .keyboardShortcut("f")
+                    .disabled(window == nil)
+            }
             Button("Search Here") { window?.searchHere() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(window == nil)
@@ -66,6 +74,12 @@ struct ShellCommands: Commands {
                 .disabled(!(window?.availability.refreshConditions ?? false))
         }
         CommandMenu("Trip") {
+            if let shell2 {
+                let open = Shell2Commands.tripSettings(for: shell2)
+                Button("Trip Settings…") { open?() }
+                    .disabled(open == nil)
+                Divider()
+            }
             Button("Change Dates…") { window?.changeDates() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(!(window?.availability.tripCommands ?? false))

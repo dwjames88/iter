@@ -242,7 +242,6 @@ extension MapController {
         let top = PinClusterer.bucket(pointsPerMapPoint: cap)
 
         var chosen: (scale: Double, items: [FitItem])?
-        var last: (scale: Double, items: [FitItem])?
         var tried = 0
         for bucket in stride(from: top, to: top - Self.maximumFitBuckets, by: -1) {
             tried += 1
@@ -251,7 +250,6 @@ extension MapController {
             // bucket and not the next, or what is drawn there is not what was measured here.
             let low = PinClusterer.scale(ofBucket: bucket), high = min(cap, PinClusterer.scale(ofBucket: bucket + 1) * 0.999)
             guard low <= high else { continue }
-            last = (low, items)
             func fits(_ s: Double) -> Bool {
                 let e = Self.extent(of: items, at: s)
                 return e.maxX - e.minX <= Double(room.width) + 0.01 && e.maxY - e.minY <= Double(room.height) + 0.01
@@ -267,7 +265,14 @@ extension MapController {
             chosen = (lo, items)
             break
         }
-        guard let (scale, items) = chosen ?? last else { return nil }
+        // No zoom fits the room (a room narrower than the smallest picture of the trip: the first pass of a window whose inspector has not yet
+        // taken its width, 3.6 "Before the map is ready"): nothing is framed and the camera stays. The fit stays on its way, because no settle
+        // carries its serial (`MapSession.framingIsComing`), and is solved again when the framing area changes. Falling back to the coarsest
+        // zoom tried put the map on the whole world, and the settle there was taken for the fit's own.
+        guard let (scale, items) = chosen else {
+            CameraTrace.log("fit not solvable: no zoom of \(tried) buckets from \(top) holds \(fit.coordinates.count) points in the room \(CameraTrace.text(room))")
+            return nil
+        }
         let e = Self.extent(of: items, at: scale)
         // Screen = scale x map point + shift, with the middle of the pictures at the middle of the framing area.
         let shift = CGPoint(x: Double(area.midX) - (e.minX + e.maxX) / 2, y: Double(area.midY) - (e.minY + e.maxY) / 2)

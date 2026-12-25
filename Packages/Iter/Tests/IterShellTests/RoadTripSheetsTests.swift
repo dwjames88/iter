@@ -159,7 +159,11 @@ import IterCosts
 
     @Test func aSampleContainerOpensTheRoadTripLevelsAtLaunch() async throws {
         let garage = try ShellFixture.shell(["-IterPanel", "garage"])
+        #if os(macOS)
+        #expect(garage.navigator.path.isEmpty && garage.navigator.settingsGarageRequest == 1, "the Mac's Garage is Settings' tab, not a level")
+        #else
         #expect(garage.navigator.path == [.garage] && garage.isContentReady)
+        #endif
         let vehicle = try ShellFixture.shell(["-IterPanel", "vehicle"])
         let trip = try #require(vehicle.navigator.split.trip)
         #expect(vehicle.navigator.split.inspector == [.tripVehicle(trip)])

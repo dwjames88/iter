@@ -92,19 +92,32 @@ public struct ColorToken: Sendable, Hashable {
         }
     }
 
+    /// How much of a system colour an alias shows, per appearance: a selection tint is the platform accent at 12% in light and 30% in dark.
+    /// The hex pair of such a token is the tint over paper, a reference.
+    public struct AliasOpacity: Sendable, Hashable {
+        public var light: Double
+        public var dark: Double
+        public init(light: Double, dark: Double) {
+            self.light = light
+            self.dark = dark
+        }
+    }
+
     public var name: String
     public var light: String
     public var dark: String
     public var systemAlias: String?
+    public var aliasOpacity: AliasOpacity?
     public var highContrast: HighContrast?
     public var description: String
 
-    public init(_ name: String, light: String, dark: String, system: String? = nil, highContrast: HighContrast? = nil,
-                _ description: String) {
+    public init(_ name: String, light: String, dark: String, system: String? = nil, opacity: AliasOpacity? = nil,
+                highContrast: HighContrast? = nil, _ description: String) {
         self.name = name
         self.light = light
         self.dark = dark
         self.systemAlias = system
+        self.aliasOpacity = opacity
         self.highContrast = highContrast
         self.description = description
     }

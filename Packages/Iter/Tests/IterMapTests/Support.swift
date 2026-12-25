@@ -87,6 +87,12 @@ enum Camera {
         }
     }
 
+    /// The number a stop spec draws, for printing.
+    static func specsNumber(_ spec: AnnotationSpec) -> Int {
+        if case .stop(let n, _, _) = spec.content.kind { return n }
+        return -1
+    }
+
     /// The specs the flattener makes of them (and of anything else in `layers`).
     static func specs(_ layers: MapLayers, selection: MapSelection? = nil) -> [AnnotationSpec] {
         AnnotationFlattener(layers: layers, selection: selection, visibleRegion: nil).specs()

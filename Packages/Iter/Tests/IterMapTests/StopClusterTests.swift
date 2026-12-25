@@ -20,7 +20,7 @@ import Testing
         LegValue(id: id, day: day, path: [a.coordinate, b.coordinate], isEstimated: true, durationText: "20 min", fromStopID: a.stopID, toStopID: b.stopID)
     }
 
-    /// A lodging and stops 1 and 2 close together, 3 on its own, 4 and 5 and 6 in a row of the other day.
+    /// A lodging and stops 1 and 2 close together, under one capsule, 3 on its own.
     struct Trip {
         var lodging: StopPin, one: StopPin, two: StopPin, three: StopPin
         var layer: TripLayer
@@ -28,7 +28,9 @@ import Testing
 
     func trip() -> Trip {
         let lodging = stop(0, role: .lodging, 0)
-        let one = stop(1, 30, 6), two = stop(2, 62, -5), three = stop(3, 420)
+        // The three are one capsule and each is under it (DESIGN 3.3 point 7 as ruled on 24 December: an end moves to a cluster's coordinate only
+        // from a stop that is under the capsule); stop 3 is on its own.
+        let one = stop(1, 10, 4), two = stop(2, 22, -3), three = stop(3, 420)
         let legs = [leg("a", lodging, one), leg("b", one, two), leg("c", two, three)]
         let layer = TripLayer(tripID: Self.tripID, activeDay: 0, stops: [lodging, one, two, three], legs: legs, selectedLegID: "b")
         return Trip(lodging: lodging, one: one, two: two, three: three, layer: layer)
@@ -123,13 +125,19 @@ import Testing
         #expect(t.layer.endStops(of: named)?.from.stopID == t.lodging.stopID && t.layer.endStops(of: named)?.to.stopID == t.one.stopID)
         var unnamed = named
         unnamed.fromStopID = nil; unnamed.toStopID = nil
-        unnamed.path = [Camera.coordinate(0.0005, 0), Camera.coordinate(30.0005, 6)]   // a routed path ends near its stop, not on it
+        unnamed.path = [Camera.coordinate(0.0005, 0), Camera.coordinate(10.0005, 4)]   // a routed path ends near its stop, not on it
         #expect(t.layer.endStops(of: unnamed)?.from.stopID == t.lodging.stopID)
         unnamed.path = [Coordinate(latitude: 10, longitude: 10), t.one.coordinate]
         #expect(t.layer.endStops(of: unnamed) == nil, "an end that is nowhere near a stop has none")
     }
 
     // MARK: F2 on a map: no end in empty map
+
+    /// How far from a picture the end of a drawn leg may lie (DESIGN 3.3 point 7, as ruled on 24 December): a leg keeps its real end, and a stop
+    /// is in a cluster only where its own pin would touch the cluster's capsule, so the end is at most a pin's radius (18) and the 2 pt the
+    /// pictures may lie on each other by from a picture. Under it, when the stop is under the capsule; the exact rules are in
+    /// `LegEndsMontanaTests`.
+    static let pinReach = 20.0
 
     /// The sample trip's route and the app's, at cameras from the whole trip to a few stops, on a phone and in a Mac window: every end of
     /// every route line that is in view lies under the picture of a stop or of a cluster of stops. Before this, a stop absorbed into a
@@ -158,8 +166,8 @@ import Testing
                     sawAHiddenLeg = sawAHiddenLeg || c.routeLineCount < 2 * allLegs - 2
                     let view = c.mapView.bounds
                     for end in (straight ? c.routeVertices() : c.routeEnds()) where view.insetBy(dx: 1, dy: 1).contains(end.point) {
-                        #expect(frames.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(end.point) },
-                                "\(Int(size.width)) pt wide, span \(span): a route line has a point at \(end.point) with no stop or cluster picture there; frames \(frames)")
+                        #expect(frames.contains { $0.insetBy(dx: -Self.pinReach, dy: -Self.pinReach).contains(end.point) },
+                                "\(Int(size.width)) pt wide, span \(span): a route line has a point at \(end.point) more than a pin's radius from every stop or cluster picture; frames \(frames)")
                     }
                 }
             }
@@ -187,8 +195,8 @@ import Testing
             #expect(!clusters.isEmpty, "\(name): the trip fit's camera clusters stops, or this proves nothing")
             let view = h.controller.mapView.bounds
             for v in h.controller.routeVertices() where view.insetBy(dx: 1, dy: 1).contains(v.point) {
-                #expect(frames.contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(v.point) },
-                        "\(name): a route line has a point at \(v.point) with no stop or cluster picture there; frames \(frames)")
+                #expect(frames.contains { $0.insetBy(dx: -Self.pinReach, dy: -Self.pinReach).contains(v.point) },
+                        "\(name): a route line has a point at \(v.point) more than a pin's radius from every stop or cluster picture; frames \(frames)")
             }
         }
     }

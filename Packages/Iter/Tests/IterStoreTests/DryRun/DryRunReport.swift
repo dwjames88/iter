@@ -7,6 +7,9 @@ struct DryRunReport: Codable {
     struct Counts: Codable, Equatable { var folders = 0, places = 0, trips = 0, stops = 0
         var text: String { "folders \(folders), places \(places), trips \(trips), stops \(stops)" }
     }
+    struct EntityCounts: Codable, Equatable { var before: [String: Int] = [:]; var after: [String: Int] = [:]
+        func text(_ counts: [String: Int]) -> String { counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") }
+    }
     struct OpenInfo: Codable { var activeURL: String; var recovered: Bool; var backupFolder: String?; var storeIsOriginalURL: Bool }
     struct ComparisonInfo: Codable { var checks: Int; var differences: [StoreDifference]; var skipped: [String] }
     struct BackupInfo: Codable {
@@ -43,6 +46,8 @@ struct DryRunReport: Codable {
     var countsBeforeSource: String?
     var countsExpected: Counts?
     var countsAfter: Counts?
+    /// Records per entity before and after (the V5 path only: all eight V5 entities, and `vehicles` after, which V6 adds).
+    var entityCounts: EntityCounts?
     var comparison: ComparisonInfo?
     var libraryComparison: ComparisonInfo?
     var backup: BackupInfo?
@@ -70,6 +75,7 @@ struct DryRunReport: Codable {
         if let b = countsBefore { m += "- Before (\(countsBeforeSource ?? "?")): \(b.text)\n" }
         if let e = countsExpected { m += "- Expected (old code after its open): \(e.text)\n" }
         if let a = countsAfter { m += "- After (new store): \(a.text)\n" }
+        if let e = entityCounts { m += "- Every entity before: \(e.text(e.before))\n- Every entity after: \(e.text(e.after))\n" }
         m += "\n"
         for (title, c) in [("Differences: raw V5 records vs expected", comparison), ("Differences: through LibraryStore vs expected", libraryComparison)] {
             guard let c else { continue }

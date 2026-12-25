@@ -1,4 +1,9 @@
 import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import IterFeatures
 import IterModel
 import IterUI
@@ -25,11 +30,12 @@ public struct PlaceCardStop: Equatable, Sendable {
 public struct PlaceCardView: View {
     let models: PanelModels
     var detent: PanelDetent = .large
-    /// Opened from a trip's stop: the first tile reads Remove, and the trip says which. nil: a place opened from Find or Home.
+    /// Opened from a trip's stop: the card ends with Remove from Trip, and the trip says which. nil: a place opened from Find or Home.
     let stop: PlaceCardStop?
     var isStop: Bool { stop != nil }
 
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsWhy = false
     @State private var width: CGFloat = 0
@@ -156,6 +162,8 @@ public struct PlaceCardView: View {
                 WorthKnowingModule(card: card, score: find.cardScore, conditions: conditions, readout: find.spots.readout(for: card.coordinate, elevationMeters: card.place.elevationMeters))
                 WhyPlaceModule(card: card)
                 SourcesModule(conditions: conditions, now: models.now)
+                // A stop's card ends with the one destructive action, in the system's red and not filled (HIG Buttons).
+                if let stop { removeFromTripRow(stop) }
             }
             .padding(.horizontal, PanelMetrics.margin)
             .padding(.bottom, 24)
@@ -206,24 +214,64 @@ public struct PlaceCardView: View {
 
     private func actions(_ card: PlaceCard) -> some View {
         ActionTileRow {
-            if isStop {
-                ActionTile(String(localized: "Remove", locale: locale), systemImage: "minus.circle", emphasis: .prominent)
-            } else {
-                addToTrip(card)
-            }
+            if !isStop { addToTrip(card) }
             ActionTile(card.isSaved ? String(localized: "Saved", locale: locale) : String(localized: "Save", locale: locale), systemImage: "bookmark",
                        isDone: card.isSaved, doneSystemImage: "bookmark.fill") { find.toggleSaved() }
-            ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill")
+            ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill") { openURL(Self.directionsURL(card)) }
             ActionTileMenu(String(localized: "More", locale: locale), systemImage: "ellipsis") {
-                Button(String(localized: "Share", locale: locale), systemImage: "square.and.arrow.up") {}
-                Button(String(localized: "Edit", locale: locale), systemImage: "pencil") {}
-                Button(String(localized: "Move Pin", locale: locale), systemImage: "mappin.and.ellipse") {}
-                Button(String(localized: "Look Around", locale: locale), systemImage: "binoculars") {}
-                Button(String(localized: "Copy Coordinates", locale: locale), systemImage: "doc.on.doc") {}
-                Button(String(localized: "More from Apple Maps", locale: locale), systemImage: "map") {}
-                Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+                ShareLink(item: Self.mapsURL(card), subject: Text(card.name)) { Label(String(localized: "Share", locale: locale), systemImage: "square.and.arrow.up") }
+                Button(String(localized: "Copy Coordinates", locale: locale), systemImage: "doc.on.doc") { Self.copy(Self.coordinatesText(card)) }
+                Button(String(localized: "More from Apple Maps", locale: locale), systemImage: "map") { openURL(Self.mapsURL(card)) }
             }
         }
+    }
+
+    /// Apple Maps for the place: its pin, named. Opening a URL writes nothing to disk.
+    static func mapsURL(_ card: PlaceCard) -> URL {
+        var c = URLComponents(string: "https://maps.apple.com/")!
+        c.queryItems = [URLQueryItem(name: "ll", value: coordinatesText(card)), URLQueryItem(name: "q", value: card.name)]
+        return c.url!
+    }
+
+    /// Apple Maps' directions to the place by car, from where the user is.
+    static func directionsURL(_ card: PlaceCard) -> URL {
+        var c = URLComponents(string: "https://maps.apple.com/")!
+        c.queryItems = [URLQueryItem(name: "daddr", value: coordinatesText(card)), URLQueryItem(name: "dirflg", value: "d")]
+        return c.url!
+    }
+
+    /// "47.1234,-113.5678": what a coordinates URL and the clipboard take.
+    static func coordinatesText(_ card: PlaceCard) -> String {
+        "\(String(format: "%.5f", card.coordinate.latitude)),\(String(format: "%.5f", card.coordinate.longitude))"
+    }
+
+    static func copy(_ text: String) {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #elseif canImport(UIKit)
+        UIPasteboard.general.string = text
+        #endif
+    }
+
+    // MARK: Remove from Trip (a stop's card)
+
+    /// The stop's one destructive action, last on the card: the system's red, bordered and not filled, and it does it.
+    private func removeFromTripRow(_ stop: PlaceCardStop) -> some View {
+        Button(role: .destructive) { Self.removeFromTrip(stop, models: models) } label: {
+            Label(String(localized: "Remove from Trip", locale: locale), systemImage: "minus.circle")
+                .frame(maxWidth: .infinity, minHeight: PanelMetrics.target)
+                .foregroundStyle(Color.red)   // the system's red, said outright: a render that is not a live window does not apply the destructive role's
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .iterProbe("card.removeFromTrip")
+    }
+
+    /// Takes the stop out of its trip through the library (one undo step, "Remove Stop", like every other delete), then goes back to the trip.
+    @MainActor static func removeFromTrip(_ stop: PlaceCardStop, models: PanelModels) {
+        models.buildModel(for: stop.trip).removeStop(stop.stop)
+        models.navigator.back(from: .stop(trip: stop.trip, stop: stop.stop))
     }
 
     /// The one prominent tile: a menu of trips, each with its days, then New Trip… (the kit's menu tile is never prominent).

@@ -387,6 +387,7 @@ public final class MapController: NSObject {
                                  providerRevision: providerRevision, stopClusters: clustering.stopClusters)
         guard input != lastOverlayInput else { return }
         lastOverlayInput = input
+        if CameraTrace.isOn, let trip = layers.trip { CameraTrace.log(CameraTrace.routes(of: trip, clusters: clustering.stopClusters)) }
         let context = MapDrawContext(layers: layers, selection: selection, mode: mode, environment: environment, visibleRegion: region,
                                      stopClusters: clustering.stopClusters)
         let all = overlayProviders.flatMap { $0.overlaySpecs(for: context) }

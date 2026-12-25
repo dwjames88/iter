@@ -12,6 +12,11 @@ import IterModel
 ///                             `.schema.json` next to it are used for the "before" counts and the raw version identifiers)
 ///     ITER_DRYRUN_OUT         an output folder: work-1/, work-2/, migrated/Iter/, after.json, report.md, report.json
 ///
+/// A store whose version identifier is 5.x (written by the rebuild's schema) has no old-code dump: the old code knows versions 1 to 4
+/// only. `ITER_DRYRUN_EXPECTED` must still be set but is not read; the before-picture is `V5Oracle`'s (the frozen V5 classes, on a
+/// copy), which is the rebuild's own reader and so NOT independent of it. That path compares all eight entities and every V5 column,
+/// checks every V6 column is at its default, and writes no value, name or note: a difference is an entity, an id and a field's name.
+///
 /// The report holds counts, ids, trip names and field names. `notes`, `blurb`, `note` and `driveNote` values are never
 /// written; a difference there reads "differs (len a -> b)".
 @Suite(.enabled(if: DryRunEnvironment.isEnabled, "set ITER_DRYRUN_STORE_DIR, ITER_DRYRUN_EXPECTED and ITER_DRYRUN_OUT to run"))
@@ -39,24 +44,39 @@ final class DryRunner {
     let input: URL
     let expectedURL: URL
     let out: URL
-    let expected: ExpectedStore
+    /// The old code's dump (versions 1 to 4). For a store at V5 there is none: `runV5` sets it from `V5Oracle`'s reading instead.
+    private(set) var expected: ExpectedStore
+    private var expectedLoadError: (any Error)?
     var report = DryRunReport()
+    /// A negative control only (`V5OracleTests`): changes what the upgrade is read back as, so a run must report the difference.
+    var tamperAfter: ((inout V5Dump) -> Void)?
+    /// The V5 path writes no value, name or note into the report: every difference is an entity, an id and a field's name.
+    private var redact = false
     private let fm = FileManager.default
     private let epoch = Date(timeIntervalSince1970: 0)
 
-    init() throws {
+    convenience init() throws {
         let env = DryRunEnvironment.environment
         guard let dir = env["ITER_DRYRUN_STORE_DIR"], let exp = env["ITER_DRYRUN_EXPECTED"], let out = env["ITER_DRYRUN_OUT"] else {
             throw DryRunSetupError(description: "ITER_DRYRUN_STORE_DIR, ITER_DRYRUN_EXPECTED and ITER_DRYRUN_OUT must all be set")
         }
-        input = URL(fileURLWithPath: dir, isDirectory: true).standardizedFileURL
-        expectedURL = URL(fileURLWithPath: exp)
-        self.out = URL(fileURLWithPath: out, isDirectory: true).standardizedFileURL
-        guard !self.out.path.hasPrefix(input.path + "/"), self.out != input else {
+        try self.init(input: URL(fileURLWithPath: dir, isDirectory: true), expectedURL: URL(fileURLWithPath: exp),
+                      out: URL(fileURLWithPath: out, isDirectory: true))
+    }
+
+    init(input: URL, expectedURL: URL, out: URL) throws {
+        self.input = input.standardizedFileURL
+        self.expectedURL = expectedURL
+        self.out = out.standardizedFileURL
+        guard !self.out.path.hasPrefix(self.input.path + "/"), self.out != self.input else {
             throw DryRunSetupError(description: "ITER_DRYRUN_OUT must not be inside the store folder")
         }
-        guard fm.fileExists(atPath: input.appending(path: "Iter.store").path) else { throw DryRunSetupError(description: "no Iter.store in ITER_DRYRUN_STORE_DIR") }
-        expected = try ExpectedStore.load(contentsOf: expectedURL)
+        guard fm.fileExists(atPath: self.input.appending(path: "Iter.store").path) else { throw DryRunSetupError(description: "no Iter.store in ITER_DRYRUN_STORE_DIR") }
+        // A store at V5 has no old-code dump (the old code knows versions 1 to 4): the load error is raised by `run` for any other store.
+        do { expected = try ExpectedStore.load(contentsOf: expectedURL) } catch {
+            expected = ExpectedStore(fixture: "", writtenSchemaVersion: "", flattenedFolderIDs: [], folders: [], places: [], trips: [], stops: [])
+            expectedLoadError = error
+        }
     }
 
     func writeReport() {
@@ -78,7 +98,13 @@ final class DryRunner {
     }
 
     private func info(_ r: ComparisonResult) -> DryRunReport.ComparisonInfo {
-        .init(checks: r.checkCount, differences: r.differences, skipped: r.skipped)
+        .init(checks: r.checkCount, differences: redact ? r.differences.map(Self.withoutContent) : r.differences, skipped: r.skipped)
+    }
+
+    /// The entity, the id and the field's name; no label, no value.
+    private static func withoutContent(_ d: StoreDifference) -> StoreDifference {
+        StoreDifference(entity: d.entity, id: d.id, label: nil, field: d.field,
+                        before: "(not shown)", after: "(not shown)")
     }
 
     private func sha(_ url: URL) -> String? { fm.fileExists(atPath: url.path) ? try? TestSupport.sha256(url) : nil }
@@ -107,6 +133,10 @@ final class DryRunner {
 
     func run() throws {
         try fm.createDirectory(at: out, withIntermediateDirectories: true)
+        // A store at V5 is read by the frozen V5 classes, not the old code's dump (which knows versions 1 to 4 only).
+        let identifiers = (try? rawIdentifiers(of: input)) ?? []
+        if !identifiers.isEmpty, identifiers.allSatisfy({ $0.hasPrefix("5.") }) { try runV5(); return }
+        if let expectedLoadError { throw expectedLoadError }
         for stale in ["work-1", "work-2", "migrated"] { try? fm.removeItem(at: out.appending(path: stale)) }
 
         // 0. The input: hashes before; the old code's version of events.
@@ -162,6 +192,116 @@ final class DryRunner {
         report.inputUnchanged = (before == after)
         if !report.inputUnchanged { problem("the input store files changed during the run") }
         report.inputFolderItems = ((try? fm.contentsOfDirectory(atPath: input.path)) ?? []).sorted()
+    }
+
+    // MARK: - A store at V5 (the rebuild's own schema): the before-picture is the frozen V5 reader's
+
+    private func counts(of dump: V5Dump) -> DryRunReport.Counts {
+        .init(folders: dump.folders.count, places: dump.places.count, trips: dump.trips.count, stops: dump.stops.count)
+    }
+
+    /// The same run as `run()`, for a store whose identifier is 5.x. There is no old-code dump: `V5Oracle.readBefore` reads a third copy
+    /// with the frozen V5 classes, and the upgrade (the Mac app's open of copy 1) is compared with it, all eight entities, every V5
+    /// column, and every V6 column at its default. Nothing of a record's content is written to the report.
+    private func runV5() throws {
+        redact = true
+        for stale in ["work-0", "work-1", "work-2", "migrated"] { try? fm.removeItem(at: out.appending(path: stale)) }
+
+        // The input: hashes before.
+        report.inputFolderItems = ((try? fm.contentsOfDirectory(atPath: input.path)) ?? []).sorted()
+        let before = fileHashes(input)
+        report.inputFiles = Self.storeFiles.map { name in
+            let url = input.appending(path: name)
+            return .init(name: name, bytes: (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil, sha256Before: before[name] ?? nil, sha256After: nil)
+        }
+        report.oldCodeWrittenSchema = "5.0.0 (read with the frozen V5 classes on a copy; the old code cannot read V5)"
+
+        // Copy 0 (read by the V5 reader), copy 1 (the migration) and copy 2 (the failure path), made before anything is opened.
+        let work0 = out.appending(path: "work-0/Iter", directoryHint: .isDirectory)
+        let work1 = out.appending(path: "work-1/Iter", directoryHint: .isDirectory)
+        let work2 = out.appending(path: "work-2/Iter", directoryHint: .isDirectory)
+        try copyStore(to: work0)
+        try copyStore(to: work1)
+        try copyStore(to: work2)
+        report.rawVersionIdentifiers = try rawIdentifiers(of: work1)
+
+        let scratch = try TestSupport.makeTempDirectory("iter-dryrun-scratch")
+        defer { try? fm.removeItem(at: scratch) }
+        let detected = try StoreSchemaDetector.detectOnCopy(storeURL: work1.appending(path: "Iter.store"), scratchDirectory: scratch)
+        report.detectedSchema = detected?.versionString
+        if detected == nil { problem("StoreSchemaDetector does not recognise the store's schema") }
+        if let detected, detected != .v5 { problem("detector says \(detected.versionString), the V5 reader says 5.0.0") }
+
+        // The before-picture.
+        let picture = try V5Oracle.readBefore(storeURL: work0.appending(path: "Iter.store"))
+        expected = try V5Oracle.expectedStore(from: picture)
+        report.countsBefore = counts(of: picture)
+        report.countsBeforeSource = "V5 reader (frozen V5 classes) on a copy"
+        report.countsExpected = counts(of: picture)
+        report.entityCounts = .init(before: picture.entityCounts, after: [:])
+
+        try migrateV5(work1, picture: picture)
+        if let detected, detected < .current { try failurePath(work2) } else {
+            report.failurePath = .init(note: "skipped: the store is already current, so its open does not upgrade it")
+        }
+
+        // Copy 1 stays for the lead's renders.
+        let migrated = out.appending(path: "migrated/Iter", directoryHint: .isDirectory)
+        try fm.createDirectory(at: migrated.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: work1, to: migrated)
+        report.migratedFolder = migrated.path
+
+        // The input must be byte-identical.
+        let after = fileHashes(input)
+        for i in report.inputFiles.indices { report.inputFiles[i].sha256After = after[report.inputFiles[i].name] ?? nil }
+        report.inputUnchanged = (before == after)
+        if !report.inputUnchanged { problem("the input store files changed during the run") }
+        report.inputFolderItems = ((try? fm.contentsOfDirectory(atPath: input.path)) ?? []).sorted()
+    }
+
+    private func migrateV5(_ dir: URL, picture: V5Dump) throws {
+        let storeURL = dir.appending(path: "Iter.store")
+        var backupFolder: URL?
+        do {
+            // As StoreBuilder does for a real store: backups next to the store, the same call, a LibraryStore on the container.
+            let opener = StoreOpener(storeURL: storeURL, backupsDirectory: dir.appending(path: "Backups", directoryHint: .isDirectory),
+                                     clock: { Date() })
+            let outcome = try opener.open()
+            let library = LibraryStore(container: outcome.container, clock: { Date() })
+            backupFolder = outcome.backupFolder
+            report.open = .init(activeURL: outcome.activeURL.path, recovered: outcome.recovered != nil,
+                                backupFolder: outcome.backupFolder?.path, storeIsOriginalURL: outcome.activeURL == storeURL)
+            if outcome.recovered != nil { problem("the migration open fell back to recovery") }
+            if outcome.activeURL != storeURL { problem("the open did not use the requested store file") }
+
+            // After-picture: the same reader, on what the upgrade made.
+            let context = ModelContext(outcome.container)
+            var after = try V5Dump.read(from: context, fixture: picture.fixture, writtenSchemaVersion: picture.writtenSchemaVersion,
+                                        generator: "dry-run after", flattenedFolderIDs: picture.flattenedFolderIDs)
+            tamperAfter?(&after)
+            report.countsAfter = counts(of: after)
+            let vehicles = try context.fetchCount(FetchDescriptor<VehicleRecord>())
+            var afterCounts = after.entityCounts
+            afterCounts["vehicles"] = vehicles
+            report.entityCounts?.after = afterCounts
+
+            let result = try V5Oracle.compare(expected: picture, actual: after)
+            report.comparison = .init(checks: result.checks, differences: result.differences, skipped: result.skipped)
+            if !result.differences.isEmpty { problem("\(result.differences.count) difference(s) between the new store and the V5 reader's picture") }
+
+            // Every V6 column at its default, and no vehicle.
+            let badTrips = try context.fetch(FetchDescriptor<TripRecord>()).filter { !V5FixtureUpgradeTests.atLiteralDefaults($0) }.count
+            let badStops = try context.fetch(FetchDescriptor<StopRecord>()).filter { !V5FixtureUpgradeTests.atLiteralDefaults($0) }.count
+            if badTrips + badStops > 0 { problem("V6 columns not at their defaults: \(badTrips) trip(s), \(badStops) stop(s)") }
+            if vehicles != 0 { problem("\(vehicles) vehicle(s) after an upgrade that adds none") }
+
+            let libraryResult = try StoreComparison.compareLibrary(library, expected: expected)
+            report.libraryComparison = info(libraryResult)
+            if !libraryResult.differences.isEmpty { problem("\(libraryResult.differences.count) difference(s) through LibraryStore") }
+            if report.countsExpected != report.countsAfter { problem("counts after (\(report.countsAfter?.text ?? "?")) differ from expected") }
+            library.flush()
+        }   // container and library released here, before anything is copied or hashed
+        try checkBackup(backupFolder, detected: nil)
     }
 
     /// The version identifiers in the store's metadata, read on a scratch copy.
@@ -238,6 +378,8 @@ final class DryRunner {
         // One `.iter` per trip, decoded with the v1 reader, against the expected plans.
         let iterNames = b.items.filter { $0.hasSuffix(".iter") }
         b.iterFiles = iterNames.count
+        // A trip's file is named after the trip: the V5 path's report lists the count, not the names.
+        if redact { b.items = b.items.map { $0.hasSuffix(".iter") ? "(a trip file)" : $0 } }
         var rec = ComparisonRecorder()
         var seen = Set<UUID>()
         for name in iterNames {
@@ -247,7 +389,7 @@ final class DryRunner {
             guard let want = expected.trips.first(where: { $0.id == file.plan.id }), let plan = want.plan else {
                 problem("a backup .iter file is for a trip that is not in the expected dump"); continue
             }
-            if !seen.insert(file.plan.id).inserted { problem("two backup .iter files for the trip \(want.name)") }
+            if !seen.insert(file.plan.id).inserted { problem("two backup .iter files for the trip \(redact ? want.id.uuidString : want.name)") }
             try StoreComparison.planDifferences(expected: plan, actual: file.plan, entity: "backupIter", id: want.id, label: want.name, into: &rec)
         }
         rec.check("backupIter", UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, "trip ids covered", expected: Set(expected.trips.map(\.id)), actual: seen)

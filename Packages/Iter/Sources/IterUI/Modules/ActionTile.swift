@@ -106,6 +106,7 @@ public struct ActionTileStyle: ButtonStyle {
         @Environment(\.actionTileLayout) private var layout
         @Environment(\.iterPressedOverride) private var pressedOverride
         @Environment(\.isOnGlass) private var isOnGlass
+        @Environment(\.usesOpaqueSystemFills) private var opaque
         @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
         @Environment(\.self) private var env
 
@@ -138,6 +139,8 @@ public struct ActionTileStyle: ButtonStyle {
         @ViewBuilder private func fill(_ shape: RoundedRectangle, prominent: Bool) -> some View {
             if prominent {
                 shape.fill(IterTone.accentEmphasis)
+            } else if opaque {
+                shape.fill(Color.opaqueBox)
             } else if isOnGlass && !reduceTransparency {
                 shape.fill(.fill.tertiary)
             } else {

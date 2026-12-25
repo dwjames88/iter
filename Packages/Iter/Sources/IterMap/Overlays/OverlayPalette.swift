@@ -46,7 +46,7 @@ struct OverlayPalette: Equatable, Sendable {
             OverlayColor(PinPalette.rgb(name, dark: dark, fallbackLight: light, fallbackDark: darkHex))
         }
         casing = color("map/casing", "#FFFFFF", "#150C0A")
-        routeActive = hc ? color("route/activeHC", "#A82E08", "#FFA883") : color("route/active", "#D9431A", "#FF8A5C")
+        routeActive = hc ? color("route/activeHC", "#0040DD", "#409CFF") : color("route/active", "#0088FF", "#0091FF")
         routeInactive = color("route/inactive", "#9C7B70", "#8F6E62")
         ink = color("text/primary", "#1E0F0A", "#FFF4E8")
         sun = color("map/sun", "#D9431A", "#FF8A5C")

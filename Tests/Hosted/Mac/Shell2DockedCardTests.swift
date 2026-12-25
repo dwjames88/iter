@@ -13,18 +13,11 @@ import IterShell
 /// card that docks after the window was wide, for one pushed after launch, and for Home (read the log); the tests pin the one fact that
 /// separates drawn from empty.
 ///
-/// What is established (the probe's log, build/logs/probe2.txt and probe3.txt in the J1 worktree): with a card docked, in either way of getting
-/// there, the card's `PlatformContainer` is 300 x 0 at y = 652 (the column's bottom edge), its `HostingScrollView` 300 x 0 over a 1140 pt document, the
-/// bar's two buttons sit at y = 622 where a zero-height box centred on 652 would put them, and nothing is animating (`animationKeys` empty, the
-/// presented frame equal to the model's), eight seconds on. Home, the floating card and a wide window's Home are full height. What is NOT
-/// established: whether a window on a display is in that state. A control push (See All over Home at 1440 x 900) realised no second scroll view in
-/// the same harness at all, so a level pushed into the sidebar stack of a hidden window is not trustworthy here; a stack rebuilt when the card docks
-/// (`.id(docksCard)` on the NavigationStack) changed nothing and was not kept. The picture that would settle it, `scripts/shot-mac.sh` at 761 x 600 with
-/// a place open, needs an unlocked screen: not run. The tests are known issues until then: one that starts to pass fails ("known issue not recorded").
+/// Cause (found with `SidebarPushedLevelTests`, which measures each variant in a plain window): a level pushed in the sidebar's navigation stack kept the system's back button, and
+/// under it a `VStack { bar; list }` was laid out at the foot of the column with no height (the card's scroll view 300 x 0 over a 1140 pt document). `shell2SidebarPage()` hides
+/// the system button (the level draws its own Back), and the card is laid out in the column. These tests were known issues until then.
 @MainActor
 @Suite("Docked card (Mac)", .serialized, .timeLimit(.minutes(3))) struct Shell2DockedCardTests {
-    static let knownIssue: Comment = "N1 (the shell pass): the docked card's container is 300 x 0 at the column's bottom, its scroll view 300 x 0 over a 1140 document. Not yet explained or fixed; see this suite's doc comment"
-
     struct Fact {
         var depth: Int; var type: String; var frame: CGRect; var document: CGRect?
         var hidden: Bool; var alpha: CGFloat; var animations: [String]; var shown: CGRect?
@@ -73,9 +66,7 @@ import IterShell
         let facts = Self.sidebarFacts(h)
         Self.dump("docked at launch 761x600", facts)
         #expect(h.shell.navigator.split.sidebar.last != nil, "the card is the sidebar's top level, docked")
-        withKnownIssue(Self.knownIssue) {
-            #expect(drawn, "the docked card's scroll view has a content and a height to show it on: it is drawn, not empty")
-        }
+        #expect(drawn, "the docked card's scroll view has a content and a height to show it on: it is drawn, not empty")
     }
 
     @Test func aCardThatDocksAfterTheWindowWasWideIsDrawn() async throws {
@@ -87,9 +78,7 @@ import IterShell
         h.window.setContentSize(CGSize(width: 761, height: 600))
         let drawn = await h.wait { Window2Layout.docksCard(freeMapWidth: h.host.bounds.width - h.sidebarWidth) && Self.cardIsDrawn(Self.sidebarFacts(h)) }
         Self.dump("docked after narrowing to 761x600", Self.sidebarFacts(h))
-        withKnownIssue(Self.knownIssue) {
-            #expect(drawn, "narrowing the window docks the card, and the docked card is drawn")
-        }
+        #expect(drawn, "narrowing the window docks the card, and the docked card is drawn")
     }
 
     @Test func aCardPushedAfterLaunchIntoTheNarrowWindowIsDrawn() async throws {
@@ -103,9 +92,7 @@ import IterShell
         #expect(await h.wait { h.navigator.split.sidebar.last == .place(place) })
         let drawn = await h.wait { Self.cardIsDrawn(Self.sidebarFacts(h)) }
         Self.dump("place pushed after launch 761x600", Self.sidebarFacts(h))
-        withKnownIssue(Self.knownIssue) {
-            #expect(drawn, "a card pushed after launch is drawn")
-        }
+        #expect(drawn, "a card pushed after launch is drawn")
     }
 
     /// A control, not a pin: any level pushed into the sidebar stack of a window that has no card at all (See All over Home, at a wide size). If a

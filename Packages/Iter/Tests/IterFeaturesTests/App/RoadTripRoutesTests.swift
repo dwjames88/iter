@@ -162,4 +162,34 @@ import Testing
         #expect(navigator.panelSheet == .vehicle(editing: nil, chooseFor: trip))
         #expect(navigator.sheet == nil, "AppSheet, the old shells', is untouched")
     }
+
+    // MARK: Where the Garage lives (REVIEW-12 finding 9)
+
+    @Test func onTheMacTheGarageOpensTheSettingsWindowNotALevel() {
+        let navigator = Self.navigator()
+        navigator.garageLivesInSettings = true
+        navigator.apply(.garage)
+        #expect(navigator.path.isEmpty, "no Garage level in the sidebar")
+        #expect(navigator.settingsGarageRequest == 1, "-IterPanel garage asks the app to open Settings on its Garage tab")
+        navigator.openGarage()
+        #expect(navigator.path.isEmpty && navigator.settingsGarageRequest == 2, "whatever opens the Garage asks again, and pushes nothing")
+    }
+
+    @Test func onThePhoneTheGarageStaysALevelAndAskedTwiceIsOne() {
+        let navigator = Self.navigator()
+        #expect(!navigator.garageLivesInSettings, "the iPhone and the iPad keep the Garage level")
+        navigator.openGarage()
+        navigator.openGarage()
+        #expect(navigator.path == [.garage] && navigator.settingsGarageRequest == 0)
+    }
+
+    @Test func withNoStoreNeitherPlaceOpensTheGarage() {
+        for inSettings in [true, false] {
+            let navigator = Self.navigator(store: false)
+            navigator.garageLivesInSettings = inSettings
+            navigator.openGarage()
+            navigator.apply(.garage)
+            #expect(navigator.path.isEmpty && navigator.settingsGarageRequest == 0, "inSettings \(inSettings)")
+        }
+    }
 }

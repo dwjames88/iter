@@ -64,12 +64,15 @@ struct FactPairsCaptionButtonTests {
         #expect(isGrid(p), "\(width) pt at the default size is the grid")
     }
 
-    /// A bar with no action caption is the grid at any width: nothing to measure, nothing changes.
-    @Test func aBarWithNoActionCaptionNeverStacksForAWord() async throws {
+    /// A bar with no action caption takes the same rule for its own words (FactText): where the values, labels and captions fit three columns it is the grid; where they do
+    /// not, fewer columns, and the stacked rows where two cannot hold them. At 150 pt not even two can, so the pairs stack and no word is broken.
+    @Test func aBarWithNoActionCaptionKeepsItsWordsWholeToo() async throws {
         let plain = FactPairs([.init("Fuel", "$48.64", caption: "15.7 gal"), .init("Lodging", "–", caption: "2 nights · 2 unpriced"), .init("Total", "–")],
                               columns: 3, onCaption: { _ in }).padding(.horizontal, 16)
-        let p = try await Measure.frames(plain, width: 150)
-        #expect(isGrid(p))
+        let wide = try await Measure.frames(plain, width: 300)
+        #expect(isGrid(wide), "at 300 pt every word fits a third of the width")
+        let narrow = try await Measure.frames(plain, width: 150)
+        #expect(!isGrid(narrow), "at 150 pt a third of the width holds no \"$48.64\": the pairs stack")
     }
 
     /// The rule as an invariant over the widths and text sizes the app draws at: whichever form is drawn, the button's title holds its words whole. On the phone

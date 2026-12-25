@@ -11,6 +11,10 @@ public final class Shell2 {
     public let session = MapSession()
     /// The models a presented sheet holds, made when it is asked for and dropped when it closes (`shell2Sheets`).
     public private(set) var sheetModels: Shell2SheetModels!
+    #if os(macOS)
+    /// The Mac window's search focus rules, set by the window when it has its views (`shell2SearchFocus`). nil until then and on the other platforms.
+    public var searchFocus: SearchFocusCoordinator?
+    #endif
     public var navigator: AppNavigator { models.navigator }
 
     public init(container: AppContainer) {

@@ -352,6 +352,9 @@ import Testing
         s.framingSettleInterval = settle
         s.layers.trip = trip()
         s.tripOpened()
+        // The host ran the fit and the map settled on it, which says so with the fit's serial (`CameraChange.commandSerial`): the framing is
+        // applied and no longer on its way. (Without it the fit is still on its way, which is the case `MapSessionOnItsWayTests` pins.)
+        if let fit = s.command { s.cameraSettled(CameraChange(region: Self.region, heading: 0, byUser: false, commandSerial: fit.serial)) }
         return s
     }
 
