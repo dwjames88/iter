@@ -21,6 +21,8 @@ extension CostsWords {
     /// character.
     public static let currentLocation = "Current Location"
     public static let searchPlaces = "Search…"
+    /// The filter field of Start place's list: the Add Stop list's own words.
+    public static let filterStartPlaces = "Search Saved Places"
     public static let folderRow = "Folder"
     public static let noFolder = "None"
 
