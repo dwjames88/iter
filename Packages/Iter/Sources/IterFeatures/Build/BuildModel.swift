@@ -526,8 +526,14 @@ public final class BuildModel {
         var waypoints: [BuildWaypoint] = []
         var legs: [BuildMapLeg] = []
         var live: Set<UUID> = []
+        /// The places a drive can leave from, in trip order: the start place, then each stop as it is passed.
+        var passed: [(id: UUID, coordinate: Coordinate)] = start.map { [($0.id, $0.coordinate)] } ?? []
+        func stop(at point: Coordinate) -> UUID? {
+            passed.last { abs($0.coordinate.latitude - point.latitude) < 1e-6 && abs($0.coordinate.longitude - point.longitude) < 1e-6 }?.id
+        }
         for group in layout.groups {
             for entry in group.stops {
+                defer { passed.append((entry.id, entry.stop.place.coordinate)) }
                 waypoints.append(BuildWaypoint(stopID: entry.id, number: entry.number, coordinate: entry.stop.place.coordinate,
                                                kind: entry.stop.kind, name: entry.stop.place.name, day: group.index))
                 guard let leg = entry.schedule?.legFromPrevious else { continue }
@@ -541,7 +547,8 @@ public final class BuildModel {
                 }
                 // Drawn dashed when the leg is an estimate, or when it has no road in it (a router that gave only its two ends): a straight
                 // segment is never drawn as a route (DESIGN 3.4, acceptance 3.8 item 6). Captions and costs keep reading `leg.isEstimate`.
-                legs.append(BuildMapLeg(toStopID: entry.id, day: group.index, path: path, isEstimate: leg.isEstimate || leg.path.count < 3))
+                legs.append(BuildMapLeg(toStopID: entry.id, day: group.index, path: path, isEstimate: leg.isEstimate || leg.path.count < 3,
+                                          fromStopID: stop(at: leg.from)))
             }
         }
         for id in simplified.keys where !live.contains(id) { simplified[id] = nil }

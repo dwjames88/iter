@@ -1237,6 +1237,80 @@ At `-IterSheetDetent small` with `-IterPanel trip` the iPhone app does not ask f
 asks ten times. The Build model's fetcher only wants drives while the model `isOpen` (`BuildModel.swift` near :392); something opens it only when the trip's panel is laid out. Not
 investigated; for the owner of `PanelModels`/the trip view.
 
+## Follow-up: the one straight solid line (24 December, `fix-map-route` on top of 52f6ed74)
+
+The owner's picture (`fix6-iphone-trip-day2-roads.png`, Sunday selected) still had one thick, solid, ruler-straight line from the capsule "1 bed home" at Great
+Falls to the corner at Whitefish, and then the road west to Libby. Established by a probe at the picture's own camera (`LegEndsMontanaTests`, Montana
+coordinates, a 120-point stand-in road; `build/logs/legends2.log`) and by the real app's own trace (`-IterMapCameraTrace YES` now prints a `routes:` line, in
+stop numbers and counts only: `build/camera4/routes-a-*.log`):
+
+1. **What the segment is.** The day-2 drive *lodge at Whitefish to Libby*: a real leg (201 points reached the map layer, solid because it has a road). Its first
+   point was replaced by the coordinate of the cluster the lodge was in (`RouteOverlayProvider.path(of:in:clusters:)`, `RouteOverlayProvider.swift:96-105`, the rule
+   of DESIGN 3.3 point 7). That cluster is the capsule "1 bed home": the other day's stops (start, Logan Pass, the lodge) drawn at their seed, Great Falls
+   (`ClusterEngine.stopClusters`, cluster coordinate = seed coordinate). The lodge is 127 pt from Great Falls on screen, so the drawn leg's first end moved 127 pt:
+   a straight segment from Great Falls to the first point of the road. In the estimate picture the same replacement drew a dashed line Great Falls to the "3-5"
+   capsule. It was solid because the path is a real road: my two-point rule never saw it.
+2. **Day 1's first drive (Great Falls to Logan Pass)** was not drawn at all: both its ends were in that one cluster, and a leg inside one cluster is not drawn
+   (3.3 point 7). Logan Pass to the lodge, in the real app, was matched to no stop (`?` in the trace: Apple's road ends 300+ m from the stop, `endStops` finds
+   the nearest stop within 300 m) and so was drawn unchanged: the dim loop north-east of Whitefish.
+3. **"1 bed home"** stands for the start place (house), Logan Pass (1) and the lodge (bed): a dim cluster drawn at its seed. The clusterer groups stops whose
+   pictures would collide, measured against the WIDEST capsule a cluster can have (123 pt), so members were up to 130 pt from the seed while the capsule was 41 to
+   65 pt wide. **The cause is DESIGN, not a coding slip:** 3.3 point 7 (:846) says every member sits under its capsule and the end of a leg at a member is replaced
+   by the cluster's coordinate; it is also :863, R6 (:2178) and CA6 (:2399).
+
+**Ruled (24 December, the lead): P1** a leg's end is replaced by a cluster's coordinate only when the stop's own point is under that cluster's picture, otherwise
+the line keeps its real end (never a dashed stub: a line no drive makes); **P2** a stop that is an end of a drawn leg and is not under a capsule gets a pin of its
+own at its real place, in the active style when it belongs to the selected day or is the place that day leaves from, dimmed otherwise, provided no picture
+overlaps another (otherwise: bring the arrangement); **P3** a leg is left undrawn only when both its real ends are under the same capsule.
+
+**What changed** (tests first: `LegEndsMontanaTests`, red on the old clusterer with 87 issues in 5 of its 7 tests, `build/logs/legends4.log`):
+
+- `PinClusterer+Stops.swift` (new) and the hook in `PinClusterer.level` (`PinClusterer.swift:340-358`): right after a stop family's groups are formed, each
+  group is cut down by `refinedStopGroups`: a cluster grows from its seed by the members whose own pins lie on its picture (the seed's pin, then the capsule the
+  members so far make); the next member not taken seeds the next cluster; a stop whose pin lies on nothing is a pin of its own; capsules that then lie on each
+  other are one. Geometry: a pin is a circle, a capsule a stadium (visible extent, without its 4 pt halo), at the coarse end of the bucket (so it holds for the
+  whole bucket), 2 pt of tolerance (the P7 gate). A cut that would put a picture on the selected pin, on an earlier family's group or on an earlier stop
+  family's picture is not made, and the group stays as the clusterer made it. Each group now records what it draws (`Group.box`), so what is placed after the
+  stops (saved places, results, labels) keeps clear of the capsule that is drawn and not the widest one. Done in the clusterer and not after it: a first version in
+  the engine left a saved place's pin (Kootenai Falls' own spot, on the phone) lying on the lodge's released pin, which kept the lodge in a capsule with Libby,
+  Sandpoint and Spokane.
+- `ClusterEngine+Coverage.swift`: `stopClusters` now holds only the stops under their capsule (inside its visible extent plus 6 pt for the casing, at the finest scale of
+  the bucket). Nothing in the overlay changed: `RouteOverlayProvider.path` replaces an end only for those, and a leg is undrawn only when both ends are in the
+  same cluster (P1, P3). (Turned or tilted levels are left as the clusterer made them and report no stop as under a capsule: no end moves there.)
+- `AnnotationFlattener.swift`: the stop the selected day leaves from (the lodge on day 2) is drawn as that day's (`.required`, active family) (P2).
+- `BuildMapLeg` and `LegValue` now carry `fromStopID` and `toStopID` (`BuildModel.mapContent`, `ModelLayers.trip(of:)`), so a leg's ends are matched to their stops exactly
+  and not by the nearest stop within 300 m of a road's end.
+- Existing tests: `StopClusterTests`' fixture puts its three clustered stops under the capsule; its two rule-7 route tests (`noDrawnLegEndsInEmptyMap`,
+  `noDrawnLegHasAPointInEmptyMapAtTheCamerasTheTripFitMakes`) now allow an end a pin's radius (20 pt) from a picture instead of exactly under one, because P1 keeps
+  a member's real end. No pinned number of a fit changed. Nothing in a reference image.
+
+**DESIGN rows to amend in the documents round (not mine to edit):** 3.3 point 7 (:846) and :863 (a leg's end is replaced only for a stop under the capsule; a leg
+is undrawn only when both ends are under one capsule; every other end keeps its place), R6 (:2178) and CA6 (:2399) the same; 3.2/3.3 on the other days' stops
+(the stop the selected day leaves from is drawn as that day's); 3.3 point 1 (the clusterer groups by what is drawn, a stop whose pin touches nothing is a pin).
+
+**Proof (package, Mac, `-j 2`, code head 32caa270; logs `build/logs/final6-*.log`):** IterMapTests **257 tests in 32 suites passed**, twice (80.6 s, 77.6 s);
+IterFeaturesTests **1352 tests in 133 suites passed with 3 known issues** (1351 and one new, `aLegNamesTheStopsItJoins`); IterShellTests 60 in 11 suites passed.
+
+**On the iPhone (iPhone 17 Pro, iOS 26.5, sheet at medium, `-IterSampleRoads YES`; `build/camera4/fix9-iphone-*.png`, with their logs).** The trace of each:
+`routes: day 2 clusters [0 | 2] legs [0>1 302 points drawn; 1>2 303 drawn; 2>3 201 drawn; 3>4 172 drawn; 4>5 108 drawn]` (every leg drawn along its fetched road, none
+estimated; the ends that moved are the ones under a capsule). Sunday (`fix9-iphone-day2.png`), line by line:
+- Great Falls to Logan Pass: a thin dim brown road from the dim capsule "1 house" (the start place with Logan Pass) at Great Falls north and west to Logan Pass, where it loops. Solid, along the road.
+- Logan Pass to the lodge: the dim loop north-east of Whitefish, ending at the red capsule "3 bed" (the lodge, with Libby): along its road.
+- The lodge to Libby: a red road leaving the lodge's capsule and winding west; it starts at the lodge's own place (no straight run from Great Falls). Solid.
+- Libby to Sandpoint and Sandpoint to Spokane: red roads to the pins "4" and "5", each a pin of its own at its own place. Solid, along the roads.
+- Between two places no drive joins: no line. Nothing is dashed (every drive was fetched).
+The app opens a trip on its first day (`-IterTripDay` absent gives Saturday: the log reads `routes: day 1`), so "all days" is not a state of the trip screen: the Saturday picture
+(`fix9-iphone-all.png`, identical to `-day1`) draws Saturday's two drives red and Sunday's three dim, all along their roads.
+
+**Arrangements that cannot give every end its own pin without putting a picture on another picture (the ruling's "bring me the arrangement"):**
+- Sunday, Logan Pass: its pin would lie on the lodge's, 28 pt away. It stays in the dim capsule at Great Falls ("1 house", 114 pt away); its two dim lines end at its real place, beside the lodge's pin, with no pin of its own.
+- Saturday, the lodge: its pin would lie on Logan Pass's (28 pt); the capsule "bed house" at Great Falls holds it (`fix9-iphone-all.png`); the red loop ends at the lodge's real place.
+- Saturday, Spokane (dim): in the dim capsule "3-5" at Libby, 60 pt away; its dim road ends at its real place at the "Spokane" label with no pin. Releasing it puts its capsule on the other day's.
+The tests hold the rule at every zoom for what cannot be blocked (`aDrawnLegIsItsOwnRoad...`, `aLegIsUndrawn...`, `noTwoStopPictures...`, and the pin rule from the zoom of the picture in).
+
+**Not proven:** a Mac picture (the screen is locked); the Mac's headless trace at the earlier head showed `clusters [0 | 2]` and five drawn legs (`routes-b-*.log`), not re-run on the final
+head; iOS 27.2, hosted suites and iOS 26.5 package runs (the lead's order); `-IterSampleRoads` in a live container.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and
