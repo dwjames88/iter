@@ -231,7 +231,7 @@ injected probe (`ITER_STALL_THRESHOLD_MS=100`; no app file and no Rig change: th
 (**app**: an app frame is on the sampled stack; **test traffic**: UIKit accessibility or XCUITest's own queries, which the test causes; **system**: no app frame in the 96 frames sampled) and
 names the innermost app frames with file and line from the Release dSYM. The flows: `flow1` (launch, Home, open the trip, 4 s with no input), `days121` (open the trip, Day 2, Day 1),
 `scrollday2` (Day 2, sheet to full height, swipe up through its timeline until two screens in a row are identical), `stopcard` (open the trip, Logan Pass's card, Back, and again) and `search`
-(flow 2: focus, type, Search, Results, clear, Cancel). Raw files, per run: `build/input/ios/<run>/stalls/`; the reports: `iphone265-stalls-combined/stall-report.txt` (iPhone 17 Pro, iOS 26.5; 75 files)
+(flow 2: focus, type, Search, Results, clear, Cancel). Raw files, per run: `build/input/ios/<run>/stalls/`; the reports: `iphone265-stalls-combined/stall-report.txt` (iPhone 17 Pro, iOS 26.5)
 and `duo-stalls-combined/stall-report.txt` (iPhone Duo, iOS 27.2); each lists every stall over 100 ms.
 
 After the first frame, app and system stalls over 100 ms, five runs of each flow (a "frozen" run is one with a stall over 500 ms, the lead's word for it):
@@ -260,9 +260,9 @@ function holds more than about 20%: the block is the whole page being built in o
   `TextInputUILibrary`, UIKitCore), triggered by our field's first focus: not our code.
 * **before the first frame** (known; the launch step): `MapController.init` (`IterMap/Core/MapController.swift:142`, 0.67-1.19 s on the phone), `GoLaunchHooks.install` (`iOS/Sources/Go/GoLaunchHooks.swift:22`), `IOSLaunch.gate`
   (`iOS/Sources/App/IterIOSApp.swift:90`), `PhoneShell2.lowest` (`PhoneShell2.swift:24`); and, only under XCUITest, UIKit loading its accessibility bundle (0.35 s on the phone, 2.0-2.3 s on the Duo).
-* **test traffic** (not the app): `XCTAutomationSession attributesForElement` and `AXUIElementCopyMultipleAttributeValues`, 104-285 ms, mostly in the loops that poll for an element (the `find-Logan-Pass` swipes: 36 on the Duo, 27 on the phone).
+* **test traffic** (not the app): `XCTAutomationSession attributesForElement` and `AXUIElementCopyMultipleAttributeValues`, 104-285 ms, mostly in the loops that poll for an element (the `stopcard` flow's `find-Logan-Pass` step: 36 test-traffic stalls over its five runs on the Duo, 27 on the phone).
 
-Limits: a simulator on a loaded Mac (load average 20-60 in these runs), not a phone; the Duo is slower than the phone-shaped device, which is also the one the owner uses; samples are the stack 100 ms into a stall and every 50 ms
+Limits: a simulator on a Mac that was not quiet (other workers' builds and tests ran in the lane's package slots; the load average was not recorded in these runs), not a phone; the Duo is slower than the phone-shaped device, which is also the one the owner uses; samples are the stack 100 ms into a stall and every 50 ms
 after, so a stall of 100-150 ms has one sample; "system" can hide an app frame beyond the 96 frames the probe keeps; the first frame of each run is under XCUITest, whose accessibility bundle makes launch slower than a plain launch.
 The existing flows 1, 2, 3, 3b and 3r also pass on the iPhone 17 Pro in a Release build (`test-input-ios: PASS, 9 tests`, 25 Dec 09:09Z); the first pass of the new `search` flow there failed at its own mistake (a Cancel
 button before the field was cleared: the picture showed Results with the x in the field and no Cancel; flow 2's order, clear then Cancel, is what the new flow now does).
