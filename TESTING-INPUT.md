@@ -1,0 +1,289 @@
+# TESTING-INPUT.md: the real-input rig
+
+Until this rig, nothing in the project ever sent a real tap, click or key to the app: every check was a model call or an offscreen render. The rig
+drives the running app by real input and keeps the pictures a person then opens. A passing step is not proof until someone has looked at its picture.
+
+## What runs where
+
+| Platform | How | Where it runs | Needs |
+|---|---|---|---|
+| iPhone (and iPad later) | XCUITest, `scripts/test-input-ios.sh` | the rig's own simulator device ("Iter Rebuild", iOS 27.2), headless, nothing on the owner's screen | a `sim` hold of the lane |
+| Mac | XCUITest: **not run yet** | a real window; it moves the real pointer and takes the keyboard | an unlocked, awake screen and either Automation Mode (a system setting, his password) or his click on a prompt: the owner's decision |
+| Mac, without the pointer | `scripts/test-input-mac.sh flows`: the Accessibility API on the render copy's below-the-desktop window (`Tests/Input/Mac/ax.py`, `flows_mac.py`) | the render copy this worktree builds (bundle id `com.dwjames.iter.render`) | an UNLOCKED screen (the script exits 4 when it is locked) and Accessibility for the app that hosts our shells, which holds it |
+
+## Safety
+
+* The app under test is always the iPhone app on a simulator (`com.dwjames.iter.ios`) or the Mac render copy (`com.dwjames.iter.render`). One launch helper,
+  `Tests/Input/Shared/InputApp.swift`, refuses anything else **before it launches**, and names the real Mac app (`com.dwjames.iter`) in its message.
+  `InputGuardTests` pins that.
+* Every launch carries `-IterShell new -IterInMemoryStore YES -IterSampleDataEnabled YES`, plus `-IterSeedTrip montana`, a fixed clock (`-IterNow`) and
+  location, and never `-IterStorePath`. The helper refuses a launch without the in-memory switch or with a store path.
+* The rig never opens `~/Library/Application Support/Iter`, never launches the real app, never changes a system or simulator setting, never kills a process by
+  name (it stops only the pid it started, after checking the command line).
+* One simulator at a time, under `sim.lock` (the lane's rule): the script exits 2 if another device is up. It never opens Simulator.app.
+
+## iPhone: `scripts/test-input-ios.sh`
+
+```
+scripts/test-input-ios.sh build               # xcodegen, the probe dylib, xcodebuild build-for-testing (a hold by itself)
+scripts/test-input-ios.sh test                # InputGuardTests + the flows; pictures and trees to build/input/ios/<run>/
+scripts/test-input-ios.sh test InputFlowsiOS/testFlow3_AddToTripThenRemove
+scripts/test-input-ios.sh perf 5              # the performance flow, five fresh launches, with the probe
+scripts/test-input-ios.sh --verdict LOG       # judge an xcodebuild log
+```
+
+The tests are `Tests/Input/iOS/*.swift` (target `IterInputTestsiOS`, scheme "Iter iOS Input"). Controls are found by the words a person reads on them
+(`XCUIApplication.anyElement(labelContaining:)`), never by position. Each flow keeps a picture of every step, the accessibility tree when a control is not found,
+and a log of its steps, as XCTest attachments; the script exports them from the `.xcresult` into `build/input/ios/<run>/pictures` and `.../text`.
+
+**A pass is the script's last line, read from the log**: `test-input-ios: PASS, N tests`, which needs the run's own "Executed N tests, with 0 failures", no
+`** TEST FAILED **` and an `xcodebuild` status of 0. Never an exit status alone.
+
+### The cap on a run is real (25 Dec 2026, wave 1)
+
+`timeout 900 xcrun simctl spawn ... xctest` never ended a run: `timeout` sends TERM once, `simctl spawn` ignores it, and the agent it started inside the simulator is not its child (a
+run seen at 16 minutes under a 15-minute cap). Every run the rig makes now goes through `Tests/Input/Tools/capped_run.py SECONDS [--grace N] [--also-match BUNDLE] -- COMMAND`: it
+starts the command in a session of its own, and at the cap ends only what it can show is its own, by two rules, each checked when the process is found and again just before every signal
+(`ps` read afresh for that pid): a member of that session whose command line shows this worktree's path or `simctl`; and the xctest agent a `simctl spawn` started in the simulator, found
+only through `--also-match ABSOLUTE_PATH` (anything not an absolute path is refused, exit 2) and ended only while its command line still holds both `/Agents/xctest` and exactly that path as a
+whole argument (the session rule's "or simctl" allowance does not apply to it). Never an ancestor of the wrapper, never itself: TERM, 15 s, KILL. Status 124 means "ended by the cap";
+the verdicts read 124 as FAIL whatever the log says. `scripts/test-input-ios.sh` (build and test) and `scripts/test-ios-package.sh` use it (`ITER_INPUT_TIMEOUT`,
+`ITER_INPUT_BUILD_TIMEOUT`; `ITER_IOS_PKG_TIMEOUT`, `ITER_IOS_PKG_GRACE`), and the hold scripts wrap the whole script once more. Self-tests, no simulator and no build:
+`python3 -I Tests/Input/Tools/capped_run.py --selftest` (27 rows: decoys with a different, an extended or a no-agent path stay alive, an ancestor that spells both strings out is never signalled, relative paths are refused, and a table of command lines for the rule itself) and `scripts/test-ios-package.sh --self-test-cap` (a fake runner that ignores TERM, with a detached agent that does too,
+overstays a 3 s cap: it must be ended with status 124 in about 5 s, nothing of it left, an unrelated process untouched, and the verdict FAIL although the log says "passed"; a runner
+in time must be PASS). With the old timeout-only form the same self-test fails (the run only ended after 96 s, by hand).
+
+### The iOS 27.2 device is an iPhone Duo, not a phone-shaped one
+
+The rig's 27.2 device ("Iter Rebuild") is the only device type the iOS 27.2 runtime here offers: an **iPhone Duo, 466 x 678 pt (1398 x 2034 px), with no top safe-area inset** (no status
+bar band, no notch or island above the app: the sheet at full height starts 8 pt from the screen's top edge, and its grabber is centred 16 pt from it). Anything that is true of the Duo's
+geometry is not true of a phone: on the iPhone 17 Pro (iOS 26.5, 402 x 874 pt) the same full-height grabber is at y=69. So:
+
+* a gesture that starts or ends within about 30 pt of the top edge is a system gesture on the Duo (the Cover Sheet pull: "The drag that opened the Cover Sheet", below) and is not one on the phone;
+  the rig's drags never start inside that zone (`dragSheetFull` leaves a full-height sheet alone);
+* a flow that passes on the Duo says nothing yet about the same flow on a phone, and the reverse: run both before trusting either (the iPhone 17 Pro device is "Iter Shots iPhone 26.5", UDID `FC769993-9B97-4CE7-8149-7F5456299127`
+  in `xcrun simctl list devices`; pass it as `ITER_IOS_UDID`);
+* pictures from the Duo are 466 x 678 pt: do not compare them with a phone's by eye.
+
+### The flows (WAVE-2-PLAN section 4)
+
+1. **Launch, Home, open the trip.** Home lists "Montana Loop"; open it; the trip shows "Day 1" and its first stop.
+2. **Search.** Focus the field, type "Whitefish", Return: Results has a row. Cancel: the keyboard is gone and Home is back.
+3. **Add to Trip, then Remove.** Place card, Add to Trip, Montana Loop, Day 2; open the trip's Day 2: the row is there; open its card and Remove: the row must go.
+
+Flow 3's last step failed on candidate-4 (`80ad3af3`) because Remove did nothing (`ActionTile("Remove", ...)` had no action): the rig seeing what was dead. On `rebuild` 32c3cd89
+(candidate 5) a stop's card ends with a bordered destructive **Remove from Trip** (`PlaceCardView.swift:260`), wired at `:272` to `BuildModel.removeStop` and `navigator.back`. The first
+run on that tip failed at the old control (the card has no Remove tile any more: the picture `flow3r-04-missing-Remove...` shows Saved, Directions, More); the flow now scrolls the
+lazy card to its end, presses Remove from Trip, and reads the day strip fall from "2 stops" to "1 stop" (run `20261225T074451Z-test`: `test-input-ios: PASS, 9 tests`). It is split in
+two tests: `testFlow3_AddToTrip` (Add, Day 2 goes from 3 to 4 stops) and `testFlow3r_RemoveFromTrip` (Remove, on the seeded Logan Pass).
+
+### What the first runs found (24 Dec 2026, candidate-4 `80ad3af3`, iOS 27.2 simulator)
+
+* **The sample's search answers only the sample's own words.** With the map in Montana "Whitefish" and a bare "viewpoints" both find "No Results" (in the Moab world too);
+  "viewpoints near Canyonlands", the sample's own recent search, finds 2 Places. The flows type that.
+* **The simulator device is an "iPhone Duo"** (466 x 678 pt, 1398 x 2034 px): the iOS 27.2 runtime on this Mac supports no other device type. A phone-shaped screen exists only on iOS 26.5.
+* **A drag of the sheet's grabber sent the app "Home" in the first runs: the rig's own gesture, explained and cured below** ("The drag that opened the Cover Sheet").
+* **The trip page's back button has no label** (accessibility identifier `BackButton` only): VoiceOver cannot name it.
+* **Remove on a stop's card does nothing** (`testFlow3r_RemoveFromTrip` fails: the strip still says 2 stops, the card is unchanged).
+
+### The drag that opened the Cover Sheet (24 Dec 2026; `Tests/Input/iOS/InputSheetDragiOS.swift`)
+
+**What it was.** Five of the first holds ended with the app "sent to the background" about a second after a drag of the sheet (the app's log: `Deactivation reason added:
+5 SystemAnimation`, then `1 NotificationCenter`, then `11 Suspension`; the recording shows the Lock Screen's wallpaper, then black; the process stays alive; XCUITest then
+times out trying to open the app). It is not a crash, not the Home gesture and not the bottom edge. It is **SpringBoard's Cover Sheet pull** (Notification Center / Lock
+Screen) answering a drag that starts 16 pt below the screen's top edge.
+
+**Why that drag happened.** The flows' `dragSheetFull` drags from the middle of the sheet's grabber to 4% of the screen's height (27 pt on the 678 pt iPhone Duo). From the
+half-height sheet the grabber is at y=288, so that is a long drag UP. But a tap on a day cell makes XCUITest "Scroll element to visible" first: at the half-height detent the
+day strip lies below the screen's bottom edge (the "Sun 13" cell at y=713 on a 678 pt screen), and a scroll of a half-height system sheet's content takes the sheet to full
+height ("Expanded": the grabber moves to y=4..28, centre y=16, the sheet's top edge to y=8; the Duo has no top safe-area inset). Then the same drag starts at y=16 and ends at
+y=27: an 11 pt pull DOWN, entirely inside the top-edge zone. The system log of that second (`SpringBoard`, `systemlog.txt`):
+
+    SBGrabberTongue gestureRecognizerShouldBegin: <SBCoverSheetPresentationGestureRecognizer> (CoverSheetGrabberTongue-edgePullGestureRecognizer-1)
+    [CoverSheet] Present gesture: Began   position: 27.000000 velocity: 79.689055
+
+The app does nothing in that second but receive the touches and then `applicationWillResignActive` (its log, `Tests/Input/Tools/lifecycle_events.py`).
+Tapping a day cell by itself changes no detent (`testE8`: the cell tapped by its own coordinate with the strip already on screen: "Expanded" before and after; on the iPhone-shaped
+26.5 device, where the strip is on screen at half height, the tap leaves the sheet at "Half screen"). The app sets a detent when a trip opens (`AppNavigator.showTrip`,
+`AppNavigator.swift:203`: medium) and nowhere on a day's selection.
+
+| Experiment (`InputSheetDragiOS`) | iPhone Duo, iOS 27.2 (466 x 678 pt) | iPhone 17 Pro, iOS 26.5 (402 x 874 pt) |
+|---|---|---|
+| geometry, half-height sheet | grabber centre y=288, sheet top y=280 | grabber centre y=422, sheet top y=415 |
+| geometry, full height | grabber centre **y=16**, sheet top y=8 | grabber centre **y=69** (status bar and island above it; "Map Modes" at y=70) |
+| geometry, lowest detent (`testE9`) | grabber centre y=588, **89 pt above the bottom edge** | y=787, **86 pt above the bottom edge** |
+| day strip at half height | below the screen's bottom edge (the "Sun 13" cell at y=713), so a tap scrolls the sheet to full height | on screen: a tap leaves the sheet at half height |
+| E2 trip open at half height, the flows' drag UP (288 to 27) | stayed | (the setup drags of every 26.5 run: stayed) |
+| E1 day tap, then the flows' drag | **left the app** (2 runs, one with a recording) | stayed (the drag is from y=422 up) |
+| E3 full-height sheet, no trip, no tap, the flows' drag (16 to 27; 69 to 34) | **left the app** | stayed |
+| E4 the same drag slowly (0.5 s press, slow velocity, 0.5 s hold) | stayed | not run |
+| E7 the grabber pulled down 390 pt (what a person does to collapse the sheet) | stayed; the sheet went to half height | not meaningful (the sheet was at half height) |
+| E6 body drag down (no effect), then the 16-to-27 drag | the app was deactivated for 0.7 s and came back | not run |
+| E8 a day cell tapped by its own coordinate, strip on screen | detent unchanged ("Expanded") | detent unchanged ("Expanded") |
+
+So: the quick 11 pt flick from the full-height grabber opens the Cover Sheet on the Duo; a long pull or a slow one does not; on the iPhone-shaped device the full-height grabber is
+69 pt down and the same code path cannot reach the top edge. **The cure is in the rig**: `dragSheetFull` reads the grabber's value and does nothing when it says "Expanded", and the
+flows tap the day cell again (`testFlow3r` now taps Day 1's cell and passes through to its real failure, Remove). Nothing in the app was changed.
+
+**Not shown by this:** what the owner saw. On a phone-shaped screen the full-height grabber is not in the top zone, so this gesture does not explain a crash to the Home Screen
+there; no app-caused deactivation appears in any of the 26 runs kept before the Release one (`lifecycle_events.py` on each `applog.txt`: the only non-launch deactivations are the eight
+Cover Sheet runs, five of them in the flow runs and three in these experiments, one 0.7 s blip, and the harness's own Home press between two experiments).
+
+Run one experiment: `ITER_INPUT_RECORD=1 ITER_INPUT_RECORD_DISPLAY=1 ITER_INPUT_SYSLOG=1 scripts/test-input-ios.sh test InputSheetDragiOS/testE3_FullHeightThenDrag` (the Duo has
+two displays; `RECORD_DISPLAY=1` is the one XCUITest shows). One experiment per `xcodebuild` and a freshly booted device between them: after a Cover Sheet the next launch cannot
+get through.
+
+### Performance
+
+`perf` runs the flow N times (default 5), each from a freshly launched app, with `Tests/Input/Probe/InputProbe.c` injected into the app under test only
+(`DYLD_INSERT_LIBRARIES` in that launch's environment; it changes nothing in the app and is never loaded elsewhere). The probe keeps the app's console in a
+file, and a watchdog thread asks the main queue for an answer every 25 ms; when the answer is more than 250 ms late it records the main thread's stack
+(suspend, read the frame-pointer chain, resume) every 100 ms until the answer comes. The script demangles the Swift names and prints the table
+(`Tests/Input/Tools/summarize_perf.py`).
+
+**It is a simulator on a Mac, not a phone.** Every time includes XCUITest's own cost (an accessibility snapshot before and after each step). A stall whose stack is
+XCTest or AX frames is the test's, not the app's.
+
+#### Debug against Release, same head, same device (24 Dec 2026, iPhone Duo on iOS 27.2, each five runs in an exclusive hold)
+
+The Release build is `ITER_INPUT_CONFIG=Release ITER_INPUT_DERIVED=build/DerivedData-input-ios-release scripts/test-input-ios.sh build` (about 250 s cold): `xcodebuild -configuration
+Release ITER_RIG_FLAGS=ITER_RIG` (what `scripts/render.sh` does for the Mac render copy), so the rig's launch switches, the Montana seeding and the first-frame line are compiled in;
+the product is `-O -whole-module-optimization`, one 45 MB `Iter` binary and no `Iter.debug.dylib`. The probe loads in Release (10 of 10 launches). No change to the project files was needed.
+
+| (ms; run 1 / median of five) | Debug, 21:10Z | Release, 23:50Z |
+|---|---|---|
+| first frame, Montana launch (the app's own line, from process start) | 21591 / 6147 | 7259 / 4743 |
+| first frame, Canyon launch | 8191 / 6112 | 5233 / 5033 |
+| Home row present (test clock, from the launch call) | 26832 / 8375 | 11106 / 6962 |
+| tap the trip, Day 1's title present | 13611 / 3036 | 3870 / 2882 |
+| main-thread stalls over 250 ms per launch, Montana (runs 1 to 5) | 7 4 5 5 5 | 6 3 3 4 4 |
+| longest stall per launch, Montana | 9408 3272 2884 2161 2241 | 2819 2082 1852 1840 1870 |
+| stalls that began after the first frame, Montana | 2 1 2 2 2 | 3 1 1 1 1 |
+
+(`python3 -I Tests/Input/Tools/compare_perf.py LABEL DIR LABEL DIR` prints the whole table, with the Canyon launch and the other steps.) A Release build takes about 1.4 s (23%) off the median
+first frame and removes the first launch's 9.4 s stall; it does not remove the launch's blocks: in every Release launch the main thread is blocked for about 1.9 s at 0.8 s (its first sample: dyld loading a bundle for
+`-[UIApplication _accessibilityBundlePrincipalClass]`, present because the run is a UI test; the next: the Swift runtime's protocol-conformance and generic-metadata scans; how the
+1.9 s splits between the two was not measured), for 1.1 to 1.4 s at about 3.0 s (the same place and
+length as Debug's `MKMapView.init(frame:)`, `MapController.swift:142`; its app frames are not resolved in Release, see below) and for 0.4 to 0.5 s at about 7 s (SwiftUI building the
+first Day view). Release app frames show as `?` in the probe's stacks (the app's local symbols are not in the binary's symbol table), so "the app's own code" is not attributed in
+Release; the probe would need to log the image's load address and the script to run `atos` with the dSYM.
+
+#### The app alone, without XCUITest (25 Dec 2026): most of the "4.7 s to a first frame" was the UI test's
+
+`scripts/test-input-launch-ios.sh` launches the same Release app with plain `xcrun simctl launch` (the console in a file, the Montana switches, nothing injected, no test runner,
+no UI-test accessibility): first-frame and content-ready are the app's own lines (`Rig/Shared/LaunchTimer.swift`, ms since the kernel started the process, dyld included).
+Each device was shut down, booted, the app installed, 15 s settled, then five launches with a `terminate` and 3 s between them (run 1 is the first launch after a boot,
+while the system's own start-up work is still running: load average 94 on the Duo, 45 on the phone).
+
+| ms since process start (Release) | run 1 | runs 2-5 | median of five |
+|---|---|---|---|
+| iPhone Duo, iOS 27.2, **no XCUITest**: window appeared | 1551 | 875, 755, 718, 732 | 755 |
+| iPhone Duo, iOS 27.2, **no XCUITest**: first frame (content ready is the same ms or 1 later) | **2359** | **1214, 1056, 1055, 1087** | **1087** |
+| iPhone 17 Pro, iOS 26.5, **no XCUITest**: first frame | 1241 | 777, 802, 769, 771 | 777 |
+| iPhone Duo, **with XCUITest** (the Release perf flow, 23:50Z): first frame, Montana launch | 7259 | 5015, 4730, 4670, 4743 | 4743 |
+| iPhone Duo, **with XCUITest** (the same flow again, 00:21Z): first frame, Montana launch | 5529 | 5015, 4831, 4900, 4761 | 4900 |
+| iPhone Duo, no XCUITest, the Montana trip open at launch (`-IterPanel trip -IterSheetDetent large`; probe injected; six launches, not five) | 1524 (first of the plain-probe set) | 1308, 1254, 1594, 1246, 1259 | 1283 (median of the six) |
+
+With the probe injected (3 plain Montana launches: 1080, 1041, 1076) the numbers are the same as without it: the probe is not what is slow. With the trip open the first Day view
+costs about 0.2 s more before the first frame.
+
+**What a person sees** (`rec-*-sheet.png`, a recording of the launch, a frame every 0.15 s): the Home Screen, the system's zoom of a blank white card (about 0.4 s), then a blank cream
+screen (about 0.4 s on the Duo; on the phone the map's buttons and the "Maps Legal" mark are already on it), then the map's grid with the Home sheet at once, and the terrain tiles about
+0.15 s after that: about 1.1 s after the tap on the Duo, about 0.8 s on the iPhone 17 Pro. `UILaunchScreen` is an empty dictionary, so the system shows its plain background; there is no
+launch image and never seconds of white.
+
+**Where the 4.8 s under XCUITest went** (`scripts/test-input-ios.sh perf 5` with the probe's frame bases, symbolicated by `Tests/Input/Tools/symbolicate_stalls.py` with the Release dSYM;
+ms after the process started; ten launches, five Montana and five Canyon, run `20261225T002148Z-perf`):
+
+| block | began | length | what the main thread was doing (samples every ~50 ms) |
+|---|---|---|---|
+| A | 1.05 s (1.03 to 1.08) | 1.97 s (1.85 to 2.32) | **218 of 263 samples (83%) in `-[UIApplication(UIKitApplicationAccessibility) _accessibilityBundlePrincipalClass]` -> `-[NSBundle loadAndReturnError:]` -> dyld, called from `UIApplicationMain`**: UIKit loading its accessibility bundle. In all ten launches; in none of the eight plain launches that were sampled from the first moment (`20261225T001956Z-launch-duo-early`). Nothing of the app is on those stacks. |
+| B | 3.7 s (3.3 to 4.3) | 0.92 s (0.77 to 1.13) | the first scene's own work, which also runs in a plain launch (about 0.5 s there, before the first frame): `MKMapView.init(frame:)` <- `MapController.init` (`MapController.swift:142`) <- `MapController.shared` (`:133`) <- `IterMapView.controller()` (`IterMapView.swift:35`) <- `makeUIView` (`:27`): 10 of 58 Montana samples (17%), in 3 of 5 launches; `PinBitmapCache.render` (`PinBitmapCache.swift:101`, SwiftUI `ImageRenderer.cgImage` on the main thread): 14%, in all 5; `HostedSearchBar.makeUIView` (`SheetSearchField.swift:77`): 3%; the rest SwiftUI's first evaluation of the sheet (`ObservableObject.objectWillChange` and `DynamicPropertyCache.fields(of:for:)`, both `swift_conformsToProtocol` lookups, once per type), `StopClusterLabel.measuredWidth` (`StopClusterLabel.swift:132`) |
+| C | 7.5 s (7.2 to 7.7) | 0.44 s (0.32 to 0.55) | the first Day view after the tap: 40% of 20 Montana samples in `DynamicPropertyCache.fields(of:for:)` (SwiftUI reflecting on view types, first use); the same block without XCUITest (trip open at launch, `20261225T000822Z-launch-duo`, 320 to 590 ms) shows `TimelineRowFrame.lane` <- `TimelineMetrics.laneWidth` (`TimelineMetrics.swift:15`) <- `FontMeasure.widestTime` (`ScoreChipMetrics.swift:139`) <- `ScoreChipMetrics.localeKey` (`:127`), a string interpolation that does a protocol-conformance lookup; `TimeText.shortDurationText` (`TimeText+Formats.swift`) |
+
+First frame under XCUITest: median 4.97 s over the ten launches (4.76 to 5.53 s). The probe starts 0.35 s (plain) or 0.50 s (XCUITest) after the process does, and ignores anything shorter than 250 ms
+(100 ms in the `early` launches), so about 1.9 s of the 3.9 s difference to a plain launch is not attributed: B runs about twice as long as in a plain launch, and there are pieces below the threshold.
+
+## Mac: the Accessibility route (`scripts/test-input-mac.sh`)
+
+`build` builds the render copy; `flows` launches ONE render copy per flow (own pid, in memory, sample data, Montana Loop seeded, window below the desktop) and drives it
+with `Tests/Input/Mac/flows_mac.py` over `ax.py`: `AXPress` on the real controls and key events posted to that pid. Flows 1 and 2 are written; each ends in a
+summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibility tree and a window picture (`screencapture -l`) at its steps in `build/input/mac/<run>/`.
+
+* **Where it lives, and why.** `ax.py` is the trip-costs builder's scratch driver (`~/Developer/claude/iter-trip-costs/tcsm/ax.py`), copied here with its origin in the file's
+  header, because that folder is one worker's scratch and not a dependency. It is in `Tests/Input/Mac/` beside the flows rather than under `Rig/`, because `Rig/` is
+  compiled into the app and this is test code; the Mac XCUITest bundle, when the owner allows it, goes in the same folder.
+* **The typed-character path.** The first key sender posted an event whose character it had overridden, so the field received the override and not the key.
+  `ax.type_text` now posts one key press and release per character (US-layout key codes, Shift for capitals and shifted punctuation) and raises on a character
+  with no key; `flows_mac.py` reads the field back and fails the check if the typed text did not arrive.
+* **What a pass does not prove:** a real pointer click (`AXPress` is not a mouse event, so a view that swallows clicks would not show), dragging, and on-screen
+  hit-testing (the window is below the desktop). That is what the Mac XCUITest session is for.
+* **Needs an unlocked screen**, and each key flow takes keyboard focus for its seconds (`AXFrontmost`; the previous front app is put back at the end). The script
+  refuses to start (exit 4) while `CGSSessionScreenIsLocked` is set. **It has not been run on the Mac yet**: it was written in wave 0 while the screen was locked.
+* Never the real app: the script reads the bundle id of the app it opens and refuses anything but `com.dwjames.iter.render`; it stops only the pid it started, after
+  checking that pid's command line, and passes `-IterSmokeQuitAfter` so an abandoned copy quits on its own.
+
+### Where the main thread stalls ("froze"), by flow (25 Dec 2026, rebuild 32c3cd89, Release, probe at 100 ms)
+
+`scripts/test-input-ios.sh stalls [RUNS] [testStallsFlow1 ...]` runs the five flows of `Tests/Input/iOS/InputStallsiOS.swift`, RUNS (5) times each, every run from a fresh launch of the Release app with the
+injected probe (`ITER_STALL_THRESHOLD_MS=100`; no app file and no Rig change: the probe is a dylib loaded into this one process by the test). Each step is stamped with the wall clock
+(`steps-<flow>-run<N>.txt`); `Tests/Input/Tools/stall_report.py` puts each stall in its step (`stalls-...` times are the probe's t0-unix plus its own clock), says how long it was, classes it
+(**app**: an app frame is on the sampled stack; **test traffic**: UIKit accessibility or XCUITest's own queries, which the test causes; **system**: no app frame in the 96 frames sampled) and
+names the innermost app frames with file and line from the Release dSYM. The flows: `flow1` (launch, Home, open the trip, 4 s with no input), `days121` (open the trip, Day 2, Day 1),
+`scrollday2` (Day 2, sheet to full height, swipe up through its timeline until two screens in a row are identical), `stopcard` (open the trip, Logan Pass's card, Back, and again) and `search`
+(flow 2: focus, type, Search, Results, clear, Cancel). Raw files, per run: `build/input/ios/<run>/stalls/`; the reports: `iphone265-stalls-combined/stall-report.txt` (iPhone 17 Pro, iOS 26.5)
+and `duo-stalls-combined/stall-report.txt` (iPhone Duo, iOS 27.2); each lists every stall over 100 ms.
+
+After the first frame, app and system stalls over 100 ms, five runs of each flow (a "frozen" run is one with a stall over 500 ms, the lead's word for it):
+
+| flow | iPhone 17 Pro (26.5): stalls, longest, runs over 500 ms | iPhone Duo (27.2): stalls, longest, runs over 500 ms | which step |
+|---|---|---|---|
+| flow1 | 9, 433 ms, **0** of 5 | 5, 651 ms, **5** of 5 | opening the trip |
+| days121 | 7, 651 ms, **3** of 5 | 11, 875 ms, **5** of 5 | opening the trip (switching days: 115 ms at most on the phone, 254 ms on the Duo) |
+| scrollday2 | 12, 604 ms, **1** of 5 | 9, 808 ms, **5** of 5 | opening the trip; the sheet to full height 123-238 ms; **no stall over 100 ms in any of the swipes** |
+| stopcard | 37, 702 ms, **1** of 5 | 39, 797 ms, **5** of 5 | the first card (0.45-0.70 s phone, 0.49-0.80 s Duo, every run); opening the trip 0.40-0.43 s phone, 0.52-0.54 s Duo; the second card at most 240 ms |
+| search | 14, 888 ms, **1** of 5 | 19, 1504 ms, **1** of 5 | the first focus of the field (phone 256-292 ms but 888 ms in run 1; Duo 397-429 ms, 1504 ms in run 1); typing, Search, Results, Cancel at most 285 ms |
+
+Whole picture: the main thread is never blocked for 100 ms or more while the app is idle (4 s after opening a trip, 1 s after each step: no stall in any of them) or while a timeline is scrolled (up to 24 swipes
+x 5 runs x 2 devices: none). What blocks it is **the first time in a process that a screen is built**: the trip page (one block per run, 0.40-0.65 s on the phone, median 422 ms; 0.51-0.88 s on the Duo, median 546 ms),
+a stop's card (0.45-0.70 s, 0.49-0.80 s), the keyboard. The second trip open or card in the same process is cheap. Where it goes (innermost app frames, inclusive share of the samples of that step's stalls; no one
+function holds more than about 20%: the block is the whole page being built in one piece):
+* **opening the trip** (`TripView.body` / `content` / `readiness`, `TripView.swift:50-83, 335`): `InflectedCount.stops` (`IterUI/Text/InflectedCount.swift:44`) and `FactText.display` (`IterUI/Modules/FactText.swift:20`,
+  `FactPairs.swift:147, 249`: localised string formatting, ICU), `CostsText.dollars` / `.day` (`IterCosts/Costs/CostsText.swift:321, 342`), `PanelModels.buildModel` and `attachCosts` (`PanelModels.swift:96, 118`),
+  `AppContainer.makeTripCostsModel` (`IterFeatures/Costs/TripCostsModel.swift:670`) and `TripCostsModel.state(at:)` (`:389`), `BuildModel.recompute` (`BuildModel.swift:320, 469`), `TripTimeline.legItems`
+  (`TripTimeline.swift:168`), `FontMeasure.widestTime` (`ScoreChipMetrics.swift:134, 269`), `InlineValueField`/`BesideOrUnder` (`IterScreens/Costs/Kit/InlineValueField.swift:115, 343, 356`). Leaf: SwiftUI's own first-use
+  reflection of the view types (`DynamicPropertyCache.fields(of:)`, 13-32% of those samples).
+* **the first stop card**: `ModulePaddingLayout.sizeThatFits` (`IterUI/Modules/ModuleCard.swift:76`, 20%), `WeekGrid` (`WeekGrid.swift:236, 256, 344`), `TitleLegendLayout` (`WeekGridModule.swift:84, 113`), `FontMeasure.symbolWidth` / `width`
+  (`ScoreChipMetrics.swift:134, 193`), `ThisStopRoadSection.body` (`IterScreens/Costs/ThisStopRoadSection.swift:36`), `LightBar.drawLabels` (`IterUI/Light/LightBar.swift:201, 223`; the Duo's 797 ms), `ConditionsDerivation.freshness` /
+  `PlaceMoment.init` (`ConditionsTypes.swift:310`).
+* **the first focus of the search field**: `HostedSearchBar.updateUIView` (`iOS/Sources/Shell2/SheetSearchField.swift:91`) on the phone; on the Duo's slow run the system loading its text-input library (`_sl_dlopen` from
+  `TextInputUILibrary`, UIKitCore), triggered by our field's first focus: not our code.
+* **before the first frame** (known; the launch step): `MapController.init` (`IterMap/Core/MapController.swift:142`, 0.67-1.19 s on the phone), `GoLaunchHooks.install` (`iOS/Sources/Go/GoLaunchHooks.swift:22`), `IOSLaunch.gate`
+  (`iOS/Sources/App/IterIOSApp.swift:90`), `PhoneShell2.lowest` (`PhoneShell2.swift:24`); and, only under XCUITest, UIKit loading its accessibility bundle (0.35 s on the phone, 2.0-2.3 s on the Duo).
+* **test traffic** (not the app): `XCTAutomationSession attributesForElement` and `AXUIElementCopyMultipleAttributeValues`, 104-285 ms, mostly in the loops that poll for an element (the `stopcard` flow's `find-Logan-Pass` step: 36 test-traffic stalls over its five runs on the Duo, 27 on the phone).
+
+Limits: a simulator on a Mac that was not quiet (other workers' builds and tests ran in the lane's package slots; the load average was not recorded in these runs), not a phone; the Duo is slower than the phone-shaped device, which is also the one the owner uses; samples are the stack 100 ms into a stall and every 50 ms
+after, so a stall of 100-150 ms has one sample; "system" can hide an app frame beyond the 96 frames the probe keeps; the first frame of each run is under XCUITest, whose accessibility bundle makes launch slower than a plain launch.
+The existing flows 1, 2, 3, 3b and 3r also pass on the iPhone 17 Pro in a Release build (`test-input-ios: PASS, 9 tests`, 25 Dec 09:09Z); the first pass of the new `search` flow there failed at its own mistake (a Cancel
+button before the field was cleared: the picture showed Results with the x in the field and no Cancel; flow 2's order, clear then Cancel, is what the new flow now does).
+
+### Another window of the render copy: `scripts/shot-mac.sh --window-title` (25 Dec 2026, wave 1)
+
+`scripts/shot-mac.sh --window-title Garage out.png -- -IterShell new -IterPanel garage` pictures the Mac **Settings window on its Garage tab** (`-IterPanel garage` is the switch; no
+new one was needed: the navigator asks, `MainWindow2` opens Settings on the tab). The Settings window is titled with its selected tab's name, so it is "Garage", not "Settings". The
+script waits for the window server to list a window of the app with that title, refuses it unless it is below the desktop and neither key nor the app frontmost (the rig's rule for every
+titled window: it is born at the minimum window level and placed with `orderFrontRegardless`), and never brings anything forward. `--probe` does all but the capture and runs only
+while the screen is LOCKED; measured so on 25 Dec 07:54Z: the app's two windows ("Search" 1255 x 805 pt and "Garage" 628 x 676 pt) both at layer -2147483643 (the desktop picture is at
+-2147483623), `key=false active=false` in the rig's lines, the app not frontmost 6 s later (loginwindow, because the screen was locked). **Not proven:** that with the screen
+UNLOCKED opening Settings does not activate the app; the script's guards stop and say so if it does, but only after the fact. The Settings window keeps its own fixed size (628 x 676 pt), not the
+rig's 1280 x 820.
+
+A failed capture is tried again twice, 2 s apart; after the third failure the script prints the app's windows as the window server lists them (id, layer, on-screen flag, bounds,
+title; the target marked), whether a full-screen Space is up, the lock, the frontmost app and the Screen Recording permission, then exits 1. `scripts/shot-mac.sh --self-test` runs that
+code against another app's windows with a capture that fails the first 0, 2 and 3 times (read only, nothing captured).
+
+## Files
+
+`Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments, `InputStallsiOS.swift`: the stall flows), `Tests/Input/Probe/InputProbe.c`,
+`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `symbolicate_stalls.py`, `stall_report.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
+(`project-ios.yml`: target `IterInputTestsiOS`, scheme "Iter iOS Input") are changed separately.
