@@ -139,7 +139,9 @@ public final class MapController: NSObject {
     /// `showsUserLocation` is off in tests, which must not touch Core Location.
     init(session: MapSession, showsUserLocation: Bool = true, cacheLimit: Int = PinBitmapCache.defaultLimit) {
         self.session = session
+        let started = CACurrentMediaTime()
         mapView = MKMapView(frame: .zero)
+        let made = CACurrentMediaTime()
         cache = PinBitmapCache(limit: cacheLimit)
         environment = .default
         super.init()
@@ -147,6 +149,7 @@ public final class MapController: NSObject {
         environment = PinEnvironment.current(of: mapView)
         startObserving()
         sync()
+        LaunchMarks.mark("map-view-created", "init=\(Int(((CACurrentMediaTime() - started) * 1000).rounded())) ms of which MKMapView.init=\(Int(((made - started) * 1000).rounded())) ms")
     }
 
     private func configureMapView(showsUserLocation: Bool) {
