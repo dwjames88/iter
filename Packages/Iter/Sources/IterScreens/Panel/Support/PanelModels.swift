@@ -174,6 +174,11 @@ public final class PanelModels {
     }
 
     /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's), and the Add Stop page's "Add Stop" (DESIGN 2.5). nil for every other level.
+    /// What a card's Share shares: the open card's Apple Maps link (a link: nothing of the place is stored), nil until the card is read. One answer for the panel's bar and for the
+    /// phone's and the iPad's page toolbars.
+    public var shareURL: URL? { find.card.map { PlaceCardView.mapsURL($0) } }
+    public var shareSubject: String { find.card?.name ?? "" }
+
     public func levelTitle(for route: PanelRoute) -> String? {
         switch route {
         case .tripSummary: CostsWords.summary

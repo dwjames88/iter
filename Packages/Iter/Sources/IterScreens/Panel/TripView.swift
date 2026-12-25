@@ -45,6 +45,10 @@ public struct TripView: View {
     private var actions: TripActions? { Self.actions(models: models, tripID: tripID) }
 
     public var body: some View {
+        tripPage.modifier(TripDeleteConfirmation(models: models, tripID: tripID))
+    }
+
+    @ViewBuilder private var tripPage: some View {
         if detent != .small {
             ScrollViewReader { proxy in
                 ScrollView {

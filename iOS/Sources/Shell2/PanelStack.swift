@@ -42,7 +42,7 @@ struct PanelPage: View {
 
     @ViewBuilder private var trailing: some View {
         if isCard {
-            PageBarItems.share
+            PageBarItems.share(models: models)
         } else if case .trip(let id) = route {
             PageBarItems.trip(models: models, trip: id)
         }
@@ -52,11 +52,17 @@ struct PanelPage: View {
 /// The trailing buttons of a pushed page as the system's toolbar draws them, once for the phone's page and the iPad's inspector (the
 /// Panel's own bar draws circles of its own). Group content, so each button stays its own toolbar item.
 enum PageBarItems {
-    @ViewBuilder static var share: some View { Button("Share", systemImage: "square.and.arrow.up") {} }
+    /// A card's Share: the system's share sheet for the open card's Apple Maps link (nothing of the place is stored). Pressable once the card is read.
+    @MainActor @ViewBuilder static func share(models: PanelModels) -> some View {
+        if let url = models.shareURL {
+            ShareLink(item: url, subject: Text(models.shareSubject)) { Label("Share", systemImage: "square.and.arrow.up") }
+        } else {
+            Button("Share", systemImage: "square.and.arrow.up") {}.disabled(true)
+        }
+    }
 
-    /// A trip's Share and More, the menu being the Panel's.
+    /// A trip's More, the menu being the Panel's. There is no Share here until something answers it (the Panel's bar has none either: `panelTripShare`).
     @MainActor @ViewBuilder static func trip(models: PanelModels, trip: UUID) -> some View {
-        share
-        Menu { PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: trip)) } label: { Label("More", systemImage: "ellipsis") }
+        Menu { PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: trip), models: models, trip: trip) } label: { Label("More", systemImage: "ellipsis") }
     }
 }

@@ -356,3 +356,97 @@ extension TripEditActions {
         return true
     }
 }
+
+// MARK: - The trip's More menu (G-A item 5)
+
+/// What the trip's More menu does: Duplicate, Move to Folder and Delete with its confirmation. Rename, Change Dates and Set Start Place are Trip Settings' (G-B), and are not in the
+/// menu where nothing answers them. Each is the library's own edit, one undo step named by the library ("Duplicate Trip", "Move Trips", "Delete Trip").
+@MainActor struct TripMenuActions {
+    let models: PanelModels
+    let tripID: UUID
+
+    enum Words {
+        static var duplicate: String { String(localized: "Duplicate") }
+        static var moveToFolder: String { String(localized: "Move to Folder") }
+        static var delete: String { String(localized: "Delete") }
+        static var noFolder: String { String(localized: "No Folder") }
+        static var deleteTrip: String { String(localized: "Delete Trip") }
+        static func deleteTitle(_ name: String) -> String { String(localized: "Delete “\(name)”?") }
+        static var duplicateStep: String { "Duplicate Trip" }
+        static var moveStep: String { "Move Trips" }
+        static var deleteStep: String { "Delete Trip" }
+    }
+
+    private var library: LibraryModel { models.library }
+
+    /// The folders a trip can be filed in, in the library's order.
+    var folders: [FolderRow] { library.tripFolders }
+    /// The folder the trip is in now; nil for unfiled.
+    var currentFolder: UUID? { library.tripRow(id: tripID)?.folderID }
+    var tripName: String { library.tripRow(id: tripID)?.name ?? "" }
+
+    private func step(_ name: String, _ body: () -> Void) {
+        let manager = library.undoManager
+        manager?.beginUndoGrouping()
+        body()
+        manager?.setActionName(name)
+        manager?.endUndoGrouping()
+    }
+
+    /// A copy of the trip, filed beside it: its id.
+    @discardableResult
+    func duplicate() -> UUID? {
+        guard library.tripRow(id: tripID) != nil else { return nil }
+        var copy: UUID?
+        step(Words.duplicateStep) { copy = library.duplicateTrip(tripID) }
+        return copy
+    }
+
+    /// Files the trip in `folder` (nil: unfiled). False when it is already there or the folder is not one of the library's.
+    @discardableResult
+    func move(toFolder folder: UUID?) -> Bool {
+        guard library.tripRow(id: tripID) != nil, currentFolder != folder, folder.map({ id in folders.contains { $0.id == id } }) ?? true else { return false }
+        step(Words.moveStep) { library.moveTrips([tripID], to: folder) }
+        return true
+    }
+
+    /// The menu's Delete: the panel asks first.
+    func requestDelete() { models.navigator.tripDeleteRequest = tripID }
+
+    /// The confirmation's Delete Trip: the trip closes (the panel is Home, not a page for a trip that is gone), the trip goes with its stops, and the request is answered. One undo
+    /// step, "Delete Trip", that brings the trip back whole. False for a trip that is not in the library.
+    @discardableResult
+    func delete() -> Bool {
+        defer { if models.navigator.tripDeleteRequest == tripID { models.navigator.tripDeleteRequest = nil } }
+        guard library.tripRow(id: tripID) != nil else { return false }
+        if models.navigator.split.trip == tripID { models.navigator.closeTrip() }
+        step(Words.deleteStep) { library.deleteTrip(tripID) }
+        return true
+    }
+
+    /// The confirmation was cancelled: nothing is deleted.
+    func cancelDelete() { if models.navigator.tripDeleteRequest == tripID { models.navigator.tripDeleteRequest = nil } }
+}
+
+/// The confirmation of the More menu's Delete, shown by the trip's own page: the one view every host of the trip draws (the panel's level, and the iPad's inspector root), so it is shown
+/// once and by every host. "Delete “<name>”?" with Delete Trip (destructive) and Cancel, and no message.
+struct TripDeleteConfirmation: ViewModifier {
+    let models: PanelModels
+    let tripID: UUID
+    @Environment(\.locale) private var locale
+
+    /// This trip's Delete was asked for.
+    static func isAsked(request: UUID?, trip: UUID) -> Bool { request != nil && request == trip }
+
+    private var navigator: AppNavigator { models.navigator }
+
+    func body(content: Content) -> some View {
+        let actions = TripMenuActions(models: models, tripID: tripID)
+        content.confirmationDialog(TripMenuActions.Words.deleteTitle(actions.tripName),
+                                   isPresented: Binding(get: { Self.isAsked(request: navigator.tripDeleteRequest, trip: tripID) }, set: { if !$0 { actions.cancelDelete() } }),
+                                   titleVisibility: .visible) {
+            Button(TripMenuActions.Words.deleteTrip, role: .destructive) { actions.delete() }
+            Button(String(localized: "Cancel", locale: locale), role: .cancel) { actions.cancelDelete() }
+        }
+    }
+}

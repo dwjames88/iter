@@ -69,7 +69,7 @@ import IterUI
     @Test func noActionsAndTodaysMoreMenuWithNoStore() async throws {
         let (models, id, _) = try await live()
         #expect(TripView.actions(models: models, tripID: id) == nil, "nothing to wire: the hosts' calls refuse without a store")
-        #expect(PanelTripMenuItems.items(hasTripSettings: false, locale: us).map(\.title) == ["Rename", "Change Dates…", "Set Start Place…", "Duplicate", "Move to Folder", "Delete"])
+        #expect(PanelTripMenuItems.items(hasTripSettings: false, locale: us).map(\.title) == ["Duplicate", "Move to Folder", "Delete"], "Rename, Change Dates and Set Start Place wait for Trip Settings in a live library")
         let p = try await TripScreenFrames.probe(models: models, id, width: 402)
         #expect(p.frame("header.tripSettings") == nil, "no Trip Settings button")
     }

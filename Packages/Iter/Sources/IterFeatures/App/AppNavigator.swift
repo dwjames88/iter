@@ -38,6 +38,9 @@ public final class AppNavigator {
     public var sheet: AppSheet?
     /// A road-trip sheet the new shell should present (`PanelSheet`). Set only through `openVehicleSheet` and `openTripSettings`, which refuse without a costs store.
     public var panelSheet: PanelSheet?
+    /// The trip whose Delete the person asked for from the More menu: the panel shows the confirmation while this is set, and clears it when it is answered. A request, not a sheet,
+    /// because the menu is drawn in three hosts (the panel's bar, the phone's page toolbar and the iPad's inspector toolbar) and the confirmation belongs to the panel they all show.
+    public var tripDeleteRequest: UUID?
     /// The Garage is a tab of the Settings window, not a level of the panel (the Mac: DESIGN 2.14, REVIEW-12 finding 9). Set by the Mac's models; the iPhone and the iPad keep
     /// the Garage level (`PanelRoute.garage`).
     @ObservationIgnored public var garageLivesInSettings = false

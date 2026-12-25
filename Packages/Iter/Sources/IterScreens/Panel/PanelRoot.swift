@@ -146,7 +146,7 @@ public struct PanelRoot: View {
 
     /// Share on a place's or a stop's bar: the system's share sheet for the open card's Apple Maps link (the More menu's Share is the same link).
     private var placeShare: some View {
-        PanelCircleShare(url: models.find.card.map { PlaceCardView.mapsURL($0) }, subject: models.find.card?.name ?? "",
+        PanelCircleShare(url: models.shareURL, subject: models.shareSubject,
                          label: String(localized: "Share", locale: locale, comment: "VoiceOver: share the open place or trip"))
     }
 
@@ -159,7 +159,7 @@ public struct PanelRoot: View {
 
     private var tripMenu: some View {
         PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the trip's More menu")) {
-            PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: screen.openTrip))
+            PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: screen.openTrip), models: models, trip: screen.openTrip)
         }
     }
 }
