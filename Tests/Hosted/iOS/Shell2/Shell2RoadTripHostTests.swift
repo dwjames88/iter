@@ -48,8 +48,10 @@ import IterShell
 
     @Test func theGarageSectionIsOnlyInASettingsWhoseContainerHasAStore() async throws {
         let withStore = try #require(await Settings(try Self.sampleShell()).sections())
-        let without = try #require(await Settings(try Self.liveShell()).sections())
-        #expect(withStore > without, "a store adds the Garage's section(s) to the list; a live container has none and shows none")
+        let live = try Self.liveShell()
+        #expect(live.container.costsStore is LibraryCostsStore, "a live container has the saved store, and so the Garage's sections")
+        let without = try #require(await Settings(IOSShell(container: live.container.replacingCostsStore(with: nil))).sections())
+        #expect(withStore > without, "a store adds the Garage's section(s) to the list; a container with none shows none")
     }
 
     // MARK: Levels of the sheet's stack
