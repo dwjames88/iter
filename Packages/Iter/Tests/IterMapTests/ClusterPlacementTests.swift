@@ -80,7 +80,13 @@ import Testing
                 c.mapView.setRegion(MapKitBridge.region(GeoRegion(center: centre, latitudeDelta: span, longitudeDelta: span)), animated: false)
                 c.cameraMoved()
                 let drawn = frames(c)
-                let pairs = overlaps(c)
+                // A family that has no free place anywhere (2,000 pins on a phone at 0.5 degrees: every gap is narrower than a result's
+                // plate) starts one cluster where it covers something (`PinClusterer.level`); the overlaps of that one cluster are what there
+                // is no room for, and which camera leaves a free gap is luck. Since 25 December every stop of the trip stands at its own
+                // place, so there is one pin more in the way.
+                let lone = drawn.filter { $0.id.hasSuffix(":result") }.map { String($0.id.prefix(24)) }
+                let forced = lone.count == 1 && !drawn.contains { $0.id.hasPrefix("result:") } ? lone : []
+                let pairs = overlaps(c).filter { pair in !forced.contains { pair.contains($0) } }
                 print("map-measure: P7 sample trip, \(Int(size.width))x\(Int(size.height)), span \(span) deg: \(drawn.count) drawn (\(drawn.filter { $0.id.hasPrefix("leg-label") }.count) leg labels, \(drawn.filter { $0.id.hasPrefix("stop") }.count) stops), \(pairs.count) overlapping pairs over 2 pt; longest level \(String(format: "%.1f", c.clustering.statistics.longestMainLevelMilliseconds)) ms (Debug)")
                 #expect(pairs.isEmpty, "\(Int(size.width)) pt wide, span \(span): \(pairs.prefix(6))")
             }

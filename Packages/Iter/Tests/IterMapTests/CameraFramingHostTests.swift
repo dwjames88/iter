@@ -140,6 +140,11 @@ import AppKit
             controller.drawnFrames(requiredOnly: false).filter { include($0.id) }.map(\.frame).reduce(CGRect.null) { $0.union($1) }
         }
 
+        /// `pictures`, as a fit counts them: the ink of each bitmap, not the transparent margins of a selected pin's name block.
+        func inkPictures(_ include: (String) -> Bool = { _ in true }) -> CGRect {
+            controller.drawnInk().filter { include($0.id) }.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        }
+
         func isStop(_ id: String) -> Bool { id.hasPrefix("stop:") || id.hasSuffix(":stop") || id.hasSuffix(":stopOtherDay") }
         func isResult(_ id: String) -> Bool { id.hasPrefix("result:") || id.hasSuffix(":result") }
 

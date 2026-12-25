@@ -9,24 +9,24 @@ struct StopFact: Sendable, Equatable {
     var role: StopPin.Role
 }
 
-/// What a cluster of trip stops covers, and what that means for the route (DESIGN.md 3.3 point 7, as ruled on 24 December: the principles
-/// replace the sentence that every member sits under its capsule, which the clusterer never made true).
+/// What a cluster of trip stops covers, and what that means for the route and the pins (DESIGN.md 3.3 point 7, as ruled on 24 and 25
+/// December: the principles replace the sentence that every member sits under its capsule, which the clusterer never made true).
 ///
-/// The clusterer groups stops whose pictures would collide at the most zoomed-out scale of a bucket, and it measures that against the
-/// WIDEST capsule a cluster can have, so a member can be 130 pt from the seed while the capsule drawn there is 41 or 65 pt wide. Taken as
-/// "the leg's end is under the capsule", that drew a leg's first segment from the seed to the road: 127 pt of line no drive makes.
+/// The clusterer groups the other families by the WIDEST capsule a cluster can have, so a member can be 130 pt from the seed while the
+/// capsule drawn there is 41 or 65 pt wide. For stops that named a stop where it is not: a capsule "1 house" at Great Falls that also named
+/// Logan Pass, 100 pt away. The rule for stops, **truth over tidiness**:
 ///
-/// - **P1.** A leg's end is replaced by a cluster's coordinate only for a stop whose own point is **under** the cluster's picture (inside
-///   its capsule, with a few points for the line's casing, at every scale of the bucket): `ClusterEngine.stopClusters` holds exactly
-///   those stops, so nothing else about the route changes. Another stop keeps its real end.
-/// - **P2.** A stop whose own pin would not lie on another's is a pin of its own, in the family it came from (the day's departure stop in
-///   the active style, `AnnotationFlattener`). `refinedStopGroups` cuts each group the clusterer made down to that: a cluster grows from
-///   its seed by the members whose pins lie on its picture, and capsules that then lie on each other are one. A cut that would put a picture
-///   on something already placed is not made, and the group stays as the clusterer made it.
-/// - **P3.** So a leg is left undrawn only when both its real ends are under the same capsule.
+/// - **a.** A pin or capsule stands within touching distance of EVERY stop it names: a stop is in a capsule only when its own pin would lie
+///   on that capsule.
+/// - **b.** A stop that no capsule covers has a pin of its own at its own place, and lies on another picture if it must.
+/// - **c.** So a drive's line, which ends at its stop's place (or under the capsule that stop is under: P1, `ClusterEngine+Coverage`), ends
+///   at a picture that names that stop.
+/// - **P3.** A leg is left undrawn only when both its real ends are under the same capsule.
 ///
-/// Done inside `level`, where each family is placed, so the families placed after the stops (saved places, results) and the labels keep clear
-/// of the pictures that are really drawn. Membership depends on the zoom bucket and the places only, never on the viewport.
+/// Done inside `level` for each stop family over the whole family (not group by group), at the scale of the bucket where pictures lie
+/// closest, so a stop that is a pin of its own here and a capsule's member there cannot depend on the order the clusterer met them in.
+/// Membership depends on the zoom bucket and the places only, never on the viewport. Pictures that must lie on each other (two pins 23 pt
+/// apart that no capsule may hold) do: the order they are drawn in is fixed by `AnnotationSpec.zPriority`.
 extension PinClusterer {
     static let stopFamilies: Set<String> = ["stop", "stop-dim"]
 
@@ -45,7 +45,12 @@ extension PinClusterer {
         var y: Double
     }
 
-    static func lie(_ a: StopPicture, _ b: StopPicture, scale: Double, tolerance: Double = overlapTolerance) -> Bool {
+    /// Whether two pictures lie on each other, `scale` points per map point. A map that is turned or tilted has no axes to measure along:
+    /// there each picture is the circle through its corners, which holds it however it lies.
+    static func lie(_ a: StopPicture, _ b: StopPicture, scale: Double, tolerance: Double = overlapTolerance, turned: Bool = false) -> Bool {
+        if turned {
+            return hypot((b.x - a.x) * scale, (b.y - a.y) * scale) < a.box.reach + b.box.reach - tolerance
+        }
         let ra = a.box.height / 2, rb = b.box.height / 2
         let la = max(0, (a.box.width - a.box.height) / 2), lb = max(0, (b.box.width - b.box.height) / 2)
         let dx = (b.x - a.x) * scale + (b.box.minX + b.box.maxX) / 2 - (a.box.minX + a.box.maxX) / 2
@@ -73,25 +78,26 @@ extension PinClusterer {
         group.box ?? (group.count > 1 ? capsuleBox(group.members, family: group.family) : singleBox(of: group.family))
     }
 
-    /// The members of one group grouped by what would be drawn (see the type's comment): from the seed a cluster grows by the members whose
-    /// own pins lie on its picture until none does, the next member not taken seeds the next cluster, and clusters whose pictures lie on each
-    /// other are one. At `scale`, the closest the pictures come in the bucket.
-    private func regrouped(_ group: Group, points: [Int: Point], scale: Double) -> [Group] {
-        let family = group.family, order = group.members, single = singleBox(of: family)
-        func at(_ i: Int) -> Point { points[order[i]] ?? Point(x: group.x, y: group.y) }
+    /// The groups of one stop family, made from what is drawn (see the type's comment), `members` in seeding order. From the seed a cluster
+    /// grows by the stops whose own pins lie on its picture until none does; the first stop not taken seeds the next cluster. Clusters whose
+    /// pictures lie on each other are one when that stays true to every stop in it, and otherwise stay two that lie on each other.
+    func stopGroups(of members: [Item], family: String, scale: Double, turned: Bool) -> [Group] {
+        let single = singleBox(of: family)
+        func capsule(_ indexes: [Int]) -> Box { capsuleBox(indexes.map { members[$0].index }, family: family) }
         func drawn(_ indexes: [Int]) -> StopPicture {
-            StopPicture(box: indexes.count > 1 ? capsuleBox(indexes.map { order[$0] }, family: family) : single, x: at(indexes[0]).x, y: at(indexes[0]).y)
+            StopPicture(box: indexes.count > 1 ? capsule(indexes) : single, x: members[indexes[0]].x, y: members[indexes[0]].y)
         }
-        func pin(_ i: Int) -> StopPicture { StopPicture(box: single, x: at(i).x, y: at(i).y) }
-        var left = Array(order.indices), clusters: [[Int]] = []
+        func pin(_ i: Int) -> StopPicture { StopPicture(box: single, x: members[i].x, y: members[i].y) }
+        func lies(_ a: StopPicture, _ b: StopPicture) -> Bool { Self.lie(a, b, scale: scale, turned: turned) }
+        var left = Array(members.indices), clusters: [[Int]] = []
         while let seed = left.first {
             var cluster = [seed]
             left.removeFirst()
             var grew = true
-            while grew {
+            while grew, !left.isEmpty {
                 grew = false
                 let picture = drawn(cluster)
-                for i in left where Self.lie(picture, pin(i), scale: scale) {
+                for i in left where lies(picture, pin(i)) {
                     cluster.append(i)
                     grew = true
                 }
@@ -99,10 +105,14 @@ extension PinClusterer {
             }
             clusters.append(cluster)
         }
+        // Two clusters that lie on each other are one capsule, unless a stop of one would then be named from where its pin does not touch.
         merging: while clusters.count > 1 {
             for a in clusters.indices {
-                for b in clusters.indices where b > a && Self.lie(drawn(clusters[a]), drawn(clusters[b]), scale: scale) {
-                    clusters[a] = (clusters[a] + clusters[b]).sorted()
+                for b in clusters.indices where b > a && lies(drawn(clusters[a]), drawn(clusters[b])) {
+                    let merged = (clusters[a] + clusters[b]).sorted()
+                    let picture = drawn(merged)
+                    guard merged.dropFirst().allSatisfy({ lies(picture, pin($0)) }) else { continue }
+                    clusters[a] = merged
                     clusters.remove(at: b)
                     continue merging
                 }
@@ -110,44 +120,9 @@ extension PinClusterer {
             break
         }
         return clusters.map { indexes in
-            let seed = at(indexes[0])
-            let box = indexes.count > 1 ? capsuleBox(indexes.map { order[$0] }, family: family) : single
-            return Group(family: family, members: indexes.map { order[$0] }, x: seed.x, y: seed.y, box: box)
+            let seed = members[indexes[0]]
+            return Group(family: family, members: indexes.map { members[$0].index }, x: seed.x, y: seed.y,
+                         box: indexes.count > 1 ? capsule(indexes) : single)
         }
-    }
-
-    /// `groups` (one family's, as the clusterer formed them) cut down as described. `placed` are the stop pictures of the families before this
-    /// one; `hitsPlaced` says whether a picture at a point lies on something else already placed that stops must keep clear of (the selected
-    /// pin, the groups of the other families before this one).
-    func refinedStopGroups(_ groups: [Group], points: [Int: Point], scale: Double, placed: [StopPicture], hitsPlaced: (Box, Double, Double) -> Bool) -> [Group] {
-        guard !stopFacts.isEmpty else { return groups }
-        var result = groups.map { g -> [Group] in [g] }
-        func pictures(except skip: Int) -> [StopPicture] {
-            result.enumerated().filter { $0.offset != skip }.flatMap(\.element).map { StopPicture(box: box(of: $0), x: $0.x, y: $0.y) }
-        }
-        for _ in 0..<3 {
-            var changed = false
-            for gi in result.indices {
-                guard result[gi].count == 1, result[gi][0].count > 1 else { continue }
-                let original = result[gi][0]
-                let proposed = regrouped(original, points: points, scale: scale)
-                // The same members: nothing to cut, but the group now knows what it draws (its capsule, not the widest the family can make).
-                if proposed.count == 1, proposed[0].members == original.members {
-                    result[gi] = proposed
-                    continue
-                }
-                let others = pictures(except: gi)
-                let clear = proposed.allSatisfy { g in
-                    let picture = StopPicture(box: box(of: g), x: g.x, y: g.y)
-                    let a = hitsPlaced(picture.box, g.x, g.y), b = others.contains { Self.lie(picture, $0, scale: scale) }, c = placed.contains { Self.lie(picture, $0, scale: scale) }
-                    return !a && !b && !c
-                }
-                guard clear else { continue }
-                result[gi] = proposed
-                changed = true
-            }
-            if !changed { break }
-        }
-        return result.flatMap { $0 }
     }
 }

@@ -1311,6 +1311,56 @@ The tests hold the rule at every zoom for what cannot be blocked (`aDrawnLegIsIt
 **Not proven:** a Mac picture (the screen is locked); the Mac's headless trace at the earlier head showed `clusters [0 | 2]` and five drawn legs (`routes-b-*.log`), not re-run on the final
 head; iOS 27.2, hosted suites and iOS 26.5 package runs (the lead's order); `-IterSampleRoads` in a live container.
 
+## Fix: a pin stands where its stop is (25 December, `fix-map-pins` from `rebuild` 32c3cd89)
+
+**What the owner saw** (candidate 5, iPhone 17 Pro, iOS 26.5, 402 by 874 pt, `-IterSampleRoads YES`): a capsule "bed house" at Great Falls with nothing at
+the lodge (3b, the summary at the small detent); a capsule "1 house" at Great Falls that also named Logan Pass (7, the lodge's card at medium, and 1d,
+Sunday at medium); a capsule "3-5" at Libby with the road running on to Spokane where no pin stood. Measured with the new trace line at the camera that was
+drawn (`build/camera5/red-*.applog`): the lodge named from Great Falls 107 pt away, Spokane from Libby 70 pt (3b); Logan Pass from Great Falls 115 pt,
+Spokane 83 pt (7); Logan Pass 91 pt (1d). (The picture reading said 96, 68, 100 and 73; the lead's pictures and these are the same arrangement.)
+
+**Cause, in two sentences.** It was not a stale camera and not a second grouping path: the grouping at the drawn camera was what was drawn. The
+clusterer grouped stops against the widest capsule a cluster can have (123 pt) and `refinedStopGroups` (24 December) cut a group down to the stops
+whose pins touch its capsule only when no freed pin would lie on a picture already placed; otherwise it kept the group, so a 45 pt capsule named a stop 70 to
+115 pt away. These were the three arrangements the 24 December report listed as "cannot be satisfied"; the engine test that passed exempted exactly them
+(a `blocked` escape) and asserted only from zoom 0 in.
+
+**The rule** (ruled 25 December: truth over tidiness), at the camera actually drawn: (a) every pin or capsule stands within touching distance of every stop
+it names; (b) a stop no capsule covers has its own pin at its own place, lying on another picture if it must; (c) every drive's line ends at a picture that names
+that stop; (d) when two pictures must lie on each other the one on top is fixed: the selected one, then the selected day's stops, then the other days', and within a
+tier the earlier stop.
+
+**What changed**
+- `PinClusterer+Stops.swift`, `stopGroups`: each stop family is grouped over the whole family by what is drawn. From its seed a capsule takes the stops whose own
+  pins would touch it (stadium against circle; circles on a turned or tilted map), the first stop not taken seeds the next, and two capsules that lie on each
+  other merge only when every stop in the merged one still touches it. There is no refusal guard. The old grouping stays for results and saved places.
+- `PinClusterer.familyOrder`: the other days' stops are placed before saved places (a stop is never moved off its place for a saved place).
+- `AnnotationSpec.zOrder`, used by `IterAnnotationView`: 1000 selected; 550 down to 510 the day's stops (a tenth less per stop number, a capsule has its first
+  stop's number); 505 down to 501 the other days' stops; 500 everything else. A saved place never hides a number of the trip (the first fix picture showed
+  Kootenai Falls' pin on the capsule "3-4" and hiding its 3).
+- `PinAudit` (IterMap/Core): one function reads the specs handed to MapKit and the camera drawn and says, for each stop, what names it, how far it stands from
+  it, and whether the stop's own pin would touch it (allowing the zoom bucket's own slack, 19 % of the two radii). The tests and the `pins:` line of
+  `-IterMapCameraTrace` use it; the line prints stop numbers and points only.
+
+**Drawn now** (`build/camera5/final-*.png`, `.applog`): 3b `pins [0,5] capsules [[1,2]: 2 at 24 pt | [3,4]: 4 at 33 pt] away 0`; 7 `pins [0,1,2,5]
+capsules [[3,4]] away 0`; 1d `pins [0,1,2,5] capsules [[3,4]] away 0`. The three arrangements: Sunday's Logan Pass is a dimmed pin at Logan Pass, lying on the lodge's
+(28 pt apart) under it; Saturday's lodge is named by the capsule "1 bed" at Logan Pass, 24 pt from it, under its left end; Sunday's Spokane is a pin of its own at Spokane
+and Saturday's dim Spokane likewise.
+
+**DESIGN rows to amend** (the documents round; the lead's list): 3.3 point 7 and its 24 December reading (P2's clause "unless that pin would lie on another
+picture" is gone: a pin stands at its stop and lies on another picture if it must); the placement order of the families (the day's stops, the other days'
+stops, saved places, results) and the draw order above.
+
+**Item 4, the Mac stop card.** Not reproduced: nine headless runs of the render copy on this tree at 1280 by 820 (`-IterPanel trip -IterOpenStop 2`, the screen
+locked, `build/camera5/mac-04-*.applog`) all frame the trip inside the framing area (316, 68, 460 by 736), the pictures at (356, 367.7, 380 by 136.6), centred at 546
+against the visible map's 560, every stop its own pin, `away 0`. The owner's picture (`04-stop-card-lodge-light-1280x820.png`, candidate 5) has the trip's middle at
+about x = 396, which is the middle of a framing area whose left inset is 16 (no sidebar yet) and whose right is 504. That is a reading of the picture, not a run: a fit
+that ran while the window's sidebar width had not yet reached `MapSession.setInsets` would put it there, and when the width then arrived `framingAreaChanged` with a
+stop selected runs rule 5 (the smallest pan that uncovers the pin, never a new fit), so the trip would stay where the first insets put it. The window publishes the
+insets from `Mac/Sources/Shell2/MainWindow2.swift` (`mapInsets(card:)`, called from the `onChange` at line 93), which is not a file of this branch. Cure, not made: publish
+nothing until the sidebar has its width (`space.safe.leading > 0` while `visibility == .all`), as the first pass's inspector is already waited out by `fit not solvable`.
+Needs a real window with the trace on (`scripts/shot-mac.sh` with `-IterMapCameraTrace YES`, screen unlocked) to prove.
+
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and

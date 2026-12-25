@@ -12,9 +12,9 @@ import Testing
 /// (DESIGN 3.3 point 7): 127 pt of line that is no road. Ruled on 24 December (P1 to P3, `ClusterEngine+Coverage`):
 /// - P1: a leg's end is replaced by a cluster's coordinate only for a stop whose own point is under that cluster's picture;
 /// - P2: a stop that is an end of a drawn leg and is not under a picture has a pin of its own at its own place (the day's departure in the
-///   active style), unless that pin would lie on another picture;
+///   active style), lying on another picture if it must (25 December: truth over tidiness; `PinsStandAtTheirStopsTests`);
 /// - P3: a leg is left undrawn only when both its ends are under the same capsule;
-/// and no two pictures overlap. The camera, stops and roads are the app's (a bent stand-in road with as many points as Apple's).
+/// and no two pictures of one day's tier overlap. The camera, stops and roads are the app's (a bent stand-in road with as many points as Apple's).
 @MainActor
 @Suite struct LegEndsMontanaTests {
     static let tripID = UUID()
@@ -174,11 +174,10 @@ import Testing
     }
 
     @Test func everyEndOfADrawnLegHasAPinOrIsUnderOrBesideTheCapsuleItIsIn() {
-        // From the zoom of the owner's picture in: further out the whole trip is a few dozen points across, capsules of the two days block each
-        // other's release, and a stop can stay in a capsule it is not beside (`PinClusterer+Stops`: a cut that would put a picture on a picture
-        // already placed is not made). `aDrawnLegIsItsOwnRoad...` and `aLegIsUndrawn...` hold at every zoom.
+        // At every zoom, with no exemption: a stop that is in a capsule is beside it (its own pin would touch the capsule, which is why it is in
+        // it), and a stop that is not has a pin of its own, on another picture if it must (25 December: truth over tidiness).
         for day in Self.days {
-            for steps in Self.zooms where steps >= 0 {
+            for steps in Self.zooms {
                 let a = arrange(activeDay: day, steps: steps)
                 for leg in a.layer.legs {
                     guard !RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters).isEmpty else { continue }
@@ -186,18 +185,14 @@ import Testing
                     for stop in [ends.from, ends.to] where a.camera.visible.contains(MKMapPoint(MapKitBridge.coordinate(stop.coordinate))) {
                         let tag = "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets, leg \(leg.id), stop \(stop.number)"
                         if a.handed.contains(where: { $0.id == "stop:\(stop.stopID.uuidString)" }) { continue }   // a pin of its own
-                        // Otherwise it is in a capsule: under it, or beside it, where its own pin would touch the capsule (that is why it is in it).
                         let capsule = a.handed.first { spec in spec.isCluster && (spec.clusterMembers ?? []).contains("stop:\(stop.stopID.uuidString)") }
                         guard let capsule else { Issue.record("\(tag): no pin and in no capsule"); continue }
                         let box = visible(capsule)!
                         let own = ClusterFootprints.box(of: PinContent(kind: .stop(number: stop.number, role: stop.role, otherDay: stop.day != day)), factor: 1)!
                         let p = MKMapPoint(MapKitBridge.coordinate(stop.coordinate)), q = MKMapPoint(MapKitBridge.coordinate(capsule.coordinate))
                         // Beside it: its own pin would touch the capsule (at the bucket's coarse end, where pictures are closest).
-                        let coarse = PinClusterer.scale(ofBucket: a.camera.key.bucket)
-                        if lie(own, p, box, q, scale: coarse) { continue }
-                        // Or it has no room for a pin of its own: that pin would lie on another picture (the other family's pin at the lodge, say).
-                        let blocked = stopPictures(a).contains { other in other.id != capsule.id && lie(own, p, other.box, other.point, scale: coarse) }
-                        #expect(blocked, "\(tag): the line ends \(Int(points(stop.coordinate, capsule.coordinate, a.camera))) pt from the capsule it is in, with no pin of its own and room for one")
+                        #expect(lie(own, p, box, q, scale: PinClusterer.scale(ofBucket: a.camera.key.bucket)),
+                                "\(tag): the line ends \(Int(points(stop.coordinate, capsule.coordinate, a.camera))) pt from the capsule it is in, with no pin of its own")
                     }
                 }
             }
@@ -206,14 +201,25 @@ import Testing
 
     // MARK: No two pictures overlap
 
-    @Test func noTwoStopPicturesOverlapFromThreeBucketsOutAndIn() {
-        // Further out the whole trip is a few dozen points across and two families' capsules cannot keep clear of each other: as before.
+    /// Whether a stop picture is the other days' (dimmed): a pin or a capsule.
+    func isOtherDay(_ spec: AnnotationSpec?) -> Bool {
+        switch spec?.content.kind {
+        case .stop(_, _, let other)?: other
+        case .stopCluster(_, let other)?: other
+        default: false
+        }
+    }
+
+    @Test func noTwoStopPicturesOfOneTierOverlapFromThreeBucketsOutAndIn() {
+        // Further out the whole trip is a few dozen points across and two families' capsules cannot keep clear of each other: as before. The
+        // day's pictures and the other days' lie on each other where a stop's own pin must stand where it is (25 December: truth over tidiness,
+        // the one on top is `AnnotationSpec.zOrder`); two of one tier do not.
         for day in Self.days {
             for steps in Self.zooms where steps >= -3 {
                 let a = arrange(activeDay: day, steps: steps)
                 let pictures = stopPictures(a)
                 for (i, p) in pictures.enumerated() {
-                    for q in pictures[(i + 1)...] {
+                    for q in pictures[(i + 1)...] where isOtherDay(a.handed.first { $0.id == p.id }) == isOtherDay(a.handed.first { $0.id == q.id }) {
                         #expect(!lie(p.box, p.point, q.box, q.point, scale: a.camera.pointsPerMapPoint),
                                 "day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets: \(p.id.suffix(6)) and \(q.id.suffix(6)) overlap")
                     }

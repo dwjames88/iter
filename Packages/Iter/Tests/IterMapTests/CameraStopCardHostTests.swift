@@ -52,7 +52,7 @@ import AppKit
         describe("the trip and its third stop in one turn", h, trip)
         let extent = tripExtentKm(trip), span = spanKm(h)
         #expect(span >= extent && span <= 8 * extent, "the map spans \(Int(span)) km across for a trip \(Int(extent)) km across")
-        let room = h.room.insetBy(dx: -0.75, dy: -0.75), pictures = h.pictures(h.isStop)
+        let room = h.room.insetBy(dx: -0.75, dy: -0.75), pictures = h.inkPictures(h.isStop)
         #expect(!pictures.isNull && room.contains(pictures), "the trip's pictures \(pictures) are inside the room \(h.room)")
     }
 }
