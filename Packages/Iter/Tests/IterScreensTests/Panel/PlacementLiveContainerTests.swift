@@ -82,4 +82,14 @@ import IterUI
         #expect(p.frame("card.actions") != nil, "the card itself is drawn")
         #expect(p.frame("card.thisStop") == nil && p.frame("card.stay") == nil && p.frame("road.kind") == nil && p.frame("stay.total") == nil, "\(p.frames.keys.sorted())")
     }
+
+    /// Editing a stop's times is the library's, so it needs no costs store: the Timing module is on the card of a stop of a live library (G-A item 3).
+    @Test func aStopsCardDrawsTheTimingModuleWithNoStore() async throws {
+        let (models, id, build) = try await live()
+        let stop = try #require(build.stops.first { $0.kind == .lodging })
+        models.openStop(trip: id, stop: stop.id)
+        let p = try await CostsSnapshot.frames(PlaceCardView(models: models, detent: .large, stop: PlaceCardStop(trip: id, stop: stop.id)).environment(\.locale, us), width: 402, height: 4_000)
+        #expect(p.frame("card.timing") != nil && p.frame("timing.fixedArrival") != nil && p.frame("timing.timeAtStop") != nil, "\(p.frames.keys.sorted())")
+        #expect(p.frame("card.thisStop") == nil && p.frame("card.stay") == nil, "and still nothing of the costs")
+    }
 }

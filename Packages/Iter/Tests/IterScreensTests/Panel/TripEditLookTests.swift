@@ -95,4 +95,22 @@ import IterUI
         let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         try (old.split(separator: "\n").filter { !$0.hasPrefix("\(Int(width)) pt") }.joined(separator: "\n") + (old.isEmpty ? "" : "\n") + note).write(to: file, atomically: true, encoding: .utf8)
     }
+
+    /// The Timing module of three stops (a light stop, a lodging fixed to a time, a waypoint with no fixed time) at the phone's width, light and dark, and the light stop at the
+    /// accessibility sizes: the label on one line with its control under it.
+    @Test func theTimingModuleIsDrawnForEachKindOfStop() async throws {
+        let (f, id, model, _) = try await settledCanyon()
+        func card(_ name: String, size: DynamicTypeSize = .large, width: CGFloat = 402) throws -> some View {
+            let s = try #require(model.stops.first { $0.name == name }, "no stop \(name)")
+            return StopDetailsSection(models: f.models, tripID: id, stopID: s.id).padding(.horizontal, PanelMetrics.margin).padding(.vertical, 12)
+                .environment(\.locale, us).environment(\.dynamicTypeSize, size)
+        }
+        for appearance in [SnapshotAppearance.light, .dark] {
+            try await write(card("Delicate Arch"), name: "timing-light-stop-402", size: CGSize(width: 402, height: 330), appearance: appearance)
+            try await write(card("Lodging in Moab"), name: "timing-lodging-402", size: CGSize(width: 402, height: 290), appearance: appearance)
+            try await write(card("Fuel in Hanksville"), name: "timing-waypoint-402", size: CGSize(width: 402, height: 240), appearance: appearance)
+        }
+        try await write(card("Delicate Arch", size: .accessibility3, width: 375), name: "timing-light-stop-ax3-375", size: CGSize(width: 375, height: 760), appearance: .light)
+        try await write(card("Lodging in Moab", size: .accessibility3, width: 375), name: "timing-lodging-ax3-375", size: CGSize(width: 375, height: 700), appearance: .light)
+    }
 }

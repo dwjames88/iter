@@ -144,6 +144,8 @@ public struct PlaceCardView: View {
                         StayModule(model: stay, onMoreFromAppleMaps: {}, totalFocus: $stayTotalFocused).id("card.stay").iterProbe("card.stay")
                     }
                 }
+                // The Timing module (G-A item 3): the stop's own times, after This stop and Stay; it needs no costs store.
+                if let stop { StopDetailsSection(models: models, tripID: stop.trip, stopID: stop.stop).iterProbe("card.timing") }
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
                 WeekModule(conditions: conditions, isNarrow: isNarrow)
