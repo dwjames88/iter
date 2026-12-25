@@ -108,8 +108,9 @@ import IterModel
         let trip = try #require(f.canyonCountry).id
         let build = f.models.buildModel(for: trip)
         f.navigator.showTrip(trip)
+        build.close()   // the trip's build model is open for as long as the trip is (G-A item 0); closed by hand, Summary opens nothing while it is not the level
         f.models.keepBuildOpenForSummary(trip: trip)
-        #expect(!build.isOpen, "the trip's own page opens it; Summary does not, when it is not the level")
+        #expect(!build.isOpen, "Summary does not open it when it is not the level")
     }
 
     @Test func closingTheTripClosesTheModelSummaryKeptOpen() throws {

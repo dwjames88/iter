@@ -28,7 +28,7 @@ import IterUI
         m.build.refreshIfChanged()
         #expect(!m.build.stops.contains { $0.id == libby.id } && m.build.stops.count == count - 1, "Libby is out of the trip")
         #expect(!open(), "the card is gone: back at the trip")
-        #expect(undo.canUndo && undo.undoActionName == "Remove Stop", "one undo step, \(undo.undoActionName)")
+        #expect(undo.canUndo && undo.undoActionName == "Remove from Trip", "one undo step, \(undo.undoActionName)")
 
         undo.undo()
         m.build.refreshIfChanged()

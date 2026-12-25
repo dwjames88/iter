@@ -86,6 +86,8 @@ public struct PanelRoot: View {
             bar(title: models.levelTitle(for: .tripVehicle(id)), trailing: { EmptyView() }) { TripVehicleLevel(models: models, tripID: id) }
         case .tripSummary(let id):
             bar(title: models.levelTitle(for: .tripSummary(id)), trailing: { EmptyView() }) { TripSummaryLevel(models: models, tripID: id) }
+        case .addStop(let trip, let day):
+            bar(title: models.levelTitle(for: .addStop(trip: trip, day: day)), trailing: { EmptyView() }) { AddStopPage(models: models, tripID: trip, day: day, presentation: .page) }
         case .trip(let id):
             // In the inspector the window's toolbar has Share (frame 10), so the bar keeps the trip's More menu alone.
             bar(title: models.barTitle(for: .trip(id), detent: titleDetent), trailing: { if !closesTrip { share }; tripMenu }) {
@@ -163,6 +165,8 @@ public enum PanelScreen: Equatable, Sendable {
     case garage
     case tripVehicle(UUID)
     case tripSummary(UUID)
+    /// The trip's Add Stop page for a day (a level of the trip's stack; the regular layouts use a popover over the Add Stop row instead).
+    case addStop(trip: UUID, day: Int)
 
     public init(root: IterFeatures.PanelRoot, top: PanelRoute?) {
         switch top {
@@ -177,6 +181,7 @@ public enum PanelScreen: Equatable, Sendable {
         case .garage?: self = .garage
         case .tripVehicle(let id)?: self = .tripVehicle(id)
         case .tripSummary(let id)?: self = .tripSummary(id)
+        case .addStop(let trip, let day)?: self = .addStop(trip: trip, day: day)
         }
     }
 }
@@ -194,7 +199,7 @@ extension PanelScreen {
         case .home, .goTray: .none
         case .homeOverGo, .suggestions, .results, .seeAll, .place, .stop: canGoBack ? .back : .none
         // The road-trip levels are pushed over the trip, whose own bar shows Close: they never do (Back returns to the trip or the stop under them).
-        case .garage, .tripVehicle, .tripSummary: canGoBack ? .back : .none
+        case .garage, .tripVehicle, .tripSummary, .addStop: canGoBack ? .back : .none
         }
     }
 }

@@ -115,18 +115,16 @@ import IterUI
         #expect(gone.road == nil && gone.stay == nil, "a stop that is not in the trip has no models")
     }
 
-    // The trip's page closes its build model as it leaves the screen under a pushed level; the card's road section reads the trip's drives (the three distances), so the
-    // card keeps the model open while it is the pushed level (as Summary does, `keepBuildOpenForSummary`).
-    @Test func aStopCardPushedOverTheTripKeepsTheTripsDrivesOpen() async throws {
+    // The card's road section reads the trip's drives (the three distances), which an open build model fetches. The model is the trip's (G-A item 0, `PanelModels.tripOpened`):
+    // it is open for as long as the trip is on the path, so a card pushed over the trip, which covers the trip's page, leaves it open (it used to be the card that kept it open).
+    @Test func aStopCardPushedOverTheTripLeavesTheTripsDrivesOpen() async throws {
         let m = try await TimelineLive.montanaSeeded(day: 1)
         let libby = try stop("Libby", in: m.build)
-        let at = PlaceCardStop(trip: m.id, stop: libby.id)
         m.build.close()
         #expect(!m.build.isOpen)
-        PlaceCardView.keepBuildOpen(models: m.models, stop: at)
-        #expect(!m.build.isOpen, "a card that is not the pushed level opens nothing")
         m.models.navigator.showStop(trip: m.id, stop: libby.id)
-        PlaceCardView.keepBuildOpen(models: m.models, stop: at)
-        #expect(m.build.isOpen, "the pushed card keeps the trip's drives open")
+        #expect(m.build.isOpen, "the trip is open on the path, with the card over it")
+        m.models.navigator.back(from: .stop(trip: m.id, stop: libby.id))
+        #expect(m.build.isOpen, "and still open when the card goes: the trip is")
     }
 }

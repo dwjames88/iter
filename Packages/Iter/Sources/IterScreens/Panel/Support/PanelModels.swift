@@ -61,6 +61,8 @@ public final class PanelModels {
         self.deviceZone = deviceZone
         self.goSnapshot = goSnapshot ?? Self.sampleGo(container.options)
         navigator.tripDidClose = { [weak self] id in self?.tripClosed(id) }
+        navigator.tripDidOpen = { [weak self] id in self?.tripOpened(id) }
+        if let open = navigator.split.trip { tripOpened(open) }
         navigator.hasCostsStore = container.costsStore != nil
         #if os(macOS)
         navigator.garageLivesInSettings = true   // the Mac keeps the Garage in its Settings window (REVIEW-12 finding 9)
@@ -171,12 +173,13 @@ public final class PanelModels {
         navigator.back(from: .tripSummary(trip))
     }
 
-    /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's). nil for every other level.
+    /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's), and the Add Stop page's "Add Stop" (DESIGN 2.5). nil for every other level.
     public func levelTitle(for route: PanelRoute) -> String? {
         switch route {
         case .tripSummary: CostsWords.summary
         case .tripVehicle: CostsWords.vehicleRow
         case .garage: CostsWords.Garage.title
+        case .addStop: String(localized: "Add Stop", locale: locale)
         default: nil
         }
     }
@@ -187,6 +190,13 @@ public final class PanelModels {
     public func keepBuildOpenForSummary(trip: UUID) {
         guard navigator.path.contains(.tripSummary(trip)) else { return }
         buildModel(for: trip).open()
+    }
+
+    /// The trip became the open one: its build model opens, which starts the lookup of every drive's road, and stays open until the trip leaves the path (`tripClosed`). That is
+    /// the trip's, not its page's: the page draws nothing at the small detent and is covered by every level pushed over it, and a trip launched at its vehicle level or with the
+    /// sheet small used to fetch no road at all (every drive dashed and straight).
+    func tripOpened(_ id: UUID) {
+        buildModel(for: id).open()
     }
 
     /// The trip left the path: its cost model closes and is let go, which detaches it from the build model (that holds it weakly). Opening the
