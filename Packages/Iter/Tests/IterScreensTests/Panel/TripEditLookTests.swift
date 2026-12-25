@@ -40,6 +40,10 @@ import IterUI
         let (f, id, model, day) = try await settledCanyon()
         let candidates = model.addStopList(forDay: day).candidates
         #expect(candidates.count >= 2)
+        // The forecasts come after the list opens, and a picture taken before them shows a dash for a score: it waits for them, so the page is judged as a person sees it.
+        model.requestAddStopScores(forDay: day)
+        let scored = await PanelFixture.wait(.seconds(90)) { !AddStopPage.scoresPending(model.addStopList(forDay: day)) }
+        #expect(scored, "every place with a light window has its score before the picture")
         for appearance in [SnapshotAppearance.light, .dark] {
             let page = AddStopPage(models: f.models, tripID: id, day: day, presentation: .page).environment(\.locale, us)
             try await write(page, name: "addstop-page-402", size: CGSize(width: 402, height: 760), appearance: appearance)
