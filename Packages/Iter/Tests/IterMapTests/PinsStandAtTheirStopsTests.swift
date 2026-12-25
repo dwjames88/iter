@@ -170,10 +170,17 @@ import Testing
             let a = arrange(day: state.day, selected: state.selected, camera: camera(state))
             let namings = Dictionary(PinAudit.namings(of: a.layer, handed: a.handed, camera: a.camera).map { ($0.stopID, $0) }, uniquingKeysWith: { first, _ in first })
             for leg in a.layer.legs {
-                guard !RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters).isEmpty, let ends = a.layer.endStops(of: leg) else { continue }
-                for stop in [ends.from, ends.to] {
+                let drawn = RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters)
+                guard !drawn.isEmpty, let ends = a.layer.endStops(of: leg) else { continue }
+                for (stop, own, shown) in [(ends.from, leg.path.first, drawn.first), (ends.to, leg.path.last, drawn.last)] {
                     guard let naming = namings[stop.stopID], naming.inView else { continue }
                     #expect(naming.stands, "\(state.name), drive \(leg.id): its end at stop \(stop.number) is not at a picture that names it: \(words(naming))")
+                    // An end that moved lies at the coordinate of the picture that names its stop, and no other.
+                    if shown != own {
+                        let id = "stop:\(stop.stopID.uuidString)"
+                        let picture = a.handed.first { $0.id == id } ?? a.handed.first { ($0.clusterMembers ?? []).contains(id) }
+                        #expect(picture?.coordinate == shown, "\(state.name), drive \(leg.id): its end at stop \(stop.number) moved to a place that is not where the picture naming that stop stands")
+                    }
                 }
             }
         }
