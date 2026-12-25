@@ -23,6 +23,8 @@ public enum PanelSheet: Hashable, Identifiable, Sendable {
     case vehicle(editing: UUID?, chooseFor: UUID?)
     /// Trip Settings (DESIGN 2.13) for the trip with this id.
     case tripSettings(tripID: UUID)
+    /// The place editor (DESIGN 2.8, Edit Place) for the library place with this id: the place card's More ▸ Edit Place. Needs no costs store.
+    case placeEditor(place: UUID)
     public var id: Self { self }
 }
 
@@ -282,6 +284,11 @@ public final class AppNavigator {
         panelSheet = .tripSettings(tripID: trip)
     }
 
+    /// The place editor for a place of the library, as a sheet (the place card's More menu, Edit Place).
+    public func openPlaceEditor(_ place: UUID) {
+        panelSheet = .placeEditor(place: place)
+    }
+
     /// The vehicle sheet: the form of the Garage vehicle `id`, or the EPA picker when nil.
     public func openVehicleSheet(editing id: UUID?, chooseFor trip: UUID? = nil) {
         guard hasCostsStore else { return }
@@ -373,5 +380,7 @@ public final class AppNavigator {
         // `-IterSheet vehicle`: the trip's vehicle's form, or the picker when it has none. `-IterSheet tripSettings`: over the trip the panel opened.
         if case .vehicle? = launchSheet { openVehicleSheet(editing: tripVehicleID) }
         if case .tripSettings? = launchSheet, let tripID { openTripSettings(trip: tripID) }
+        // `-IterSheet placeEditor`: the editor over the place the panel shows (`-IterPanel place`: the first saved place).
+        if case .placeEditor? = launchSheet, state == .place, let placeID { openPlaceEditor(placeID) }
     }
 }

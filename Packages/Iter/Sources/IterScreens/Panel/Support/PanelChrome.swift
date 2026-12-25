@@ -223,6 +223,25 @@ struct PanelCircleButton: View {
     }
 }
 
+/// The round Share button of a place or a stop: the system's share sheet for the place's Apple Maps page (a link: nothing of the place is stored), drawn as `PanelCircleButton`.
+/// With no card to share yet (the card is read as the level appears) it is the same circle, not pressable.
+struct PanelCircleShare: View {
+    var url: URL?
+    var subject: String
+    var label: String
+
+    var body: some View {
+        if let url {
+            ShareLink(item: url, subject: Text(subject)) { Image(systemName: "square.and.arrow.up") }
+                .buttonStyle(PanelCircleStyle())
+                .accessibilityLabel(label)
+                .iterProbe("bar.share")
+        } else {
+            PanelCircleButton(systemImage: "square.and.arrow.up", label: label).disabled(true).iterProbe("bar.share.disabled")
+        }
+    }
+}
+
 /// A round menu button of the panel, drawn like `PanelCircleButton`. Public so a shell that draws its own field (the iPhone sheet's) shows
 /// the same More circle as the Panel's row.
 public struct PanelCircleMenu<Content: View>: View {

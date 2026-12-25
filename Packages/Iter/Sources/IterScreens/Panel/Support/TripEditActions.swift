@@ -298,3 +298,61 @@ extension TripEditActions {
         return true
     }
 }
+
+// MARK: - A place card's actions (G-A item 4)
+
+/// What the place card's More menu offers and does, as values, so each is run without drawing. Share (the Apple Maps link, nothing stored), Edit Place (the place editor sheet,
+/// for a place of the library), Copy Coordinates, and for a place the person made, Delete Place with a confirmation. Move Pin, Look Around and More from Apple Maps are cut
+/// until phase 3 builds them: a menu item that does nothing is worse than none.
+@MainActor struct PlaceActions {
+    let models: PanelModels
+    let placeID: UUID
+
+    enum MoreItem: Equatable, Sendable { case share, editPlace, copyCoordinates, deletePlace }
+
+    /// The words of the menu and of the Delete confirmation (the lead's rulings of 25 Dec).
+    enum Words {
+        static var share: String { String(localized: "Share") }
+        static var editPlace: String { String(localized: "Edit Place") }
+        static var copyCoordinates: String { String(localized: "Copy Coordinates") }
+        static var deletePlace: String { String(localized: "Delete Place") }
+        static func deleteTitle(_ name: String) -> String { String(localized: "Delete “\(name)”?") }
+        /// "This also removes it from 1 trip.", "…3 trips."; nothing when no trip uses the place.
+        static func deleteMessage(trips: Int, locale: Locale = .current) -> String? {
+            trips > 0 ? String(localized: "This also removes it from \(InflectedCount.trips(trips, locale: locale)).", locale: locale) : nil
+        }
+    }
+
+    /// The menu's items, in order: Share first, Delete Place last. Edit Place is for a place of the library (saved or the person's own), Delete Place for a place the person made
+    /// (the place's origin is "Added by you"), so a catalogue or searched place has the rest and never a Delete.
+    static func moreItems(canEdit: Bool, isOwn: Bool) -> [MoreItem] {
+        [.share] + (canEdit ? [.editPlace] : []) + [.copyCoordinates] + (isOwn ? [.deletePlace] : [])
+    }
+
+    /// The place is one the person made ("Added by you"): the field that decides whether Delete Place is offered.
+    var isOwnSpot: Bool { models.library.place(id: placeID)?.origin == .user }
+
+    /// Whether the editor can be opened over the place: it is a saved or an own place of the library.
+    var canEdit: Bool { models.library.placeEdit(id: placeID) != nil }
+
+    /// The place editor, as a sheet over the panel.
+    func editPlace() { models.navigator.openPlaceEditor(placeID) }
+
+    /// How many trips have a stop at the place: what its deletion also takes the place out of.
+    func tripsUsing() -> Int {
+        models.library.trips.filter { row in models.library.trip(id: row.id)?.stops.contains { $0.place.id == placeID } == true }.count
+    }
+
+    /// Deletes a place the person made, with the stops that used it, as one undo step ("Delete Place") that brings them all back where they were. False, and nothing done, for any
+    /// other place.
+    @discardableResult
+    func deleteOwnSpot() -> Bool {
+        guard isOwnSpot else { return false }
+        let manager = models.library.undoManager
+        manager?.beginUndoGrouping()
+        models.library.deletePlace(placeID)
+        manager?.setActionName(Words.deletePlace)
+        manager?.endUndoGrouping()
+        return true
+    }
+}

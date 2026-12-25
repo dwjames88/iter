@@ -10,17 +10,19 @@ struct NewTripRequest: Identifiable, Equatable {
 }
 
 /// Every sheet the new shell presents over the panel, as one `Identifiable` so a window has one `.sheet(item:)` (a view cannot present two): New Trip
-/// (`AppNavigator.sheet`), and the road-trip sheets, the vehicle sheet and Trip Settings (`AppNavigator.panelSheet`).
+/// (`AppNavigator.sheet`), and the road-trip sheets, the vehicle sheet and Trip Settings, and the place editor (`AppNavigator.panelSheet`).
 enum Shell2SheetRequest: Identifiable, Equatable {
     case newTrip(NewTripRequest)
     case vehicle(editing: UUID?, chooseFor: UUID?)
     case tripSettings(UUID)
+    case placeEditor(UUID)
 
     var id: String {
         switch self {
         case .newTrip(let request): "newTrip-\(request.id)"
         case .vehicle(let editing, let chooseFor): "vehicle-\(editing?.uuidString ?? "-")-\(chooseFor?.uuidString ?? "-")"
         case .tripSettings(let trip): "tripSettings-\(trip.uuidString)"
+        case .placeEditor(let place): "placeEditor-\(place.uuidString)"
         }
     }
 
@@ -30,6 +32,8 @@ enum Shell2SheetRequest: Identifiable, Equatable {
         switch panelSheet {
         case .vehicle(let editing, let chooseFor)?: return .vehicle(editing: editing, chooseFor: chooseFor)
         case .tripSettings(let trip)?: return library.trips.contains { $0.id == trip } ? .tripSettings(trip) : nil
+        // The place editor, for a place that has left the library (deleted from another window while the sheet was up): it closes without asking.
+        case .placeEditor(let place)?: return library.placeEdit(id: place) != nil ? .placeEditor(place) : nil
         case nil: break
         }
         if case .newTrip(let template, let place)? = sheet { return .newTrip(NewTripRequest(templateID: template, firstPlace: place)) }
@@ -74,8 +78,9 @@ public final class Shell2SheetModels {
 }
 
 extension View {
-    /// Presents what the panel asks for through `AppNavigator`: New Trip, which Home's button and the place card's "New Trip…" ask for, and the road-trip
-    /// sheets, the vehicle sheet and Trip Settings. The other requests (Change Dates, the place editor, import) are phase 2's and are not presented.
+    /// Presents what the panel asks for through `AppNavigator`: New Trip, which Home's button and the place card's "New Trip…" ask for, the road-trip
+    /// sheets, the vehicle sheet and Trip Settings, and the place editor (the place card's More ▸ Edit Place). The other requests (Change Dates, import) are
+    /// phase 2's and are not presented.
     /// Apply it to the view that presents sheets in the shell: on the iPhone, inside the panel's own sheet (a view cannot present two), on the iPad and
     /// the Mac, on the split view.
     public func shell2Sheets(_ shell: Shell2) -> some View { modifier(Shell2Sheets(shell: shell)) }
@@ -121,6 +126,13 @@ struct Shell2Sheets: ViewModifier {
             }
             #if os(iOS)
             .presentationDetents([.large])
+            #endif
+        case .placeEditor(let place):
+            let editor = PlaceEditorSheet(library: shell.models.library, placeID: place)
+            #if os(iOS)
+            editor.presentationDetents([.large])
+            #else
+            editor
             #endif
         case .tripSettings(let trip):
             if let model = shell.sheetModels.tripSettingsModel(for: trip) {
