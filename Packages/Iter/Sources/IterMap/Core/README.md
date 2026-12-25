@@ -8,7 +8,8 @@ any file in Core**. Everything below is the contract they build on.
 
 | File | What it is |
 |---|---|
-| `MapController.swift` (+ `+Camera`, `+Delegate`, `+Environment`) | The one `MKMapView` per `MapSession`, its delegate, and `sync()`: diffs the session onto the map. `MapController.shared(for:)` makes it once and returns it ever after |
+| `MapController.swift` (+ `+Camera`, `+Delegate`, `+Environment`) | The one `MKMapView` per `MapSession`, its delegate, and `sync()`: diffs the session onto the map. `MapController.shared(for:)` makes the controller once and returns it ever after; the `MKMapView` is made right after the window's first frame (`attach(_:)`, `loadMapView()`), and `sync()` does nothing until then |
+| `MapHostView.swift`, `LaunchMarks.swift` | The view a window puts where the map goes (a quiet ground until the map is made and put in it), its colours, `AfterNextCommit` (the run-loop turn after the commit that carried the host), and the launch trace (`-IterMapLaunchTrace YES`) |
 | `AnnotationFlattener.swift`, `AnnotationSpec.swift` | Layers + selection → `AnnotationSpec`s (which pin is drawn, which family it clusters with, what it ranks), and the diff by id |
 | `PinClusterer.swift`, `ClusterEngine.swift` | The model-side clusterer (3.3 point 6): `PinClusterer` groups the places of a family whose pictures would collide, at one zoom bucket (pure, off the main thread if need be); `ClusterEngine` hands MapKit the groups near the camera, at most 250, as ordinary specs. MapKit clusters nothing: no view ever has a `clusteringIdentifier` |
 | `Annotations.swift`, `AnnotationViews.swift` | `IterAnnotation` and `IterAnnotationView`, whose `image` is a cached bitmap. A cluster is an annotation like any other (its spec carries the ids of its members) |
@@ -19,8 +20,8 @@ any file in Core**. Everything below is the contract they build on.
 
 ## Extension points for the Mac host, the overlays and the controls
 
-1. **A host is a view around `MapController.shared(for: session).mapView`.** On Mac: an `NSViewRepresentable` named `IterMapView`
-   (the same name as the iOS one, under `#if os(macOS)`) whose `makeNSView` returns that map view and whose `updateNSView` calls
+1. **A host is a `MapHostView` that `MapController.shared(for: session).attach(_:)` puts the map in after the first frame.** On Mac: an `NSViewRepresentable` named `IterMapView`
+   (the same name as the iOS one, under `#if os(macOS)`) whose `makeNSView` returns a `MapHostView` and whose `updateNSView` calls
    `controller.sync()`. Nothing else is needed: the controller observes the session itself. `MapController` is `public`; its
    `mapView`, `sync()` and `onPinMoved` are the host surface. Everything in `PlatformTypes.swift`, `PinEnvironment.swift` and
    `MapController+Environment.swift` already has its AppKit branch (appearance, Increase Contrast and Reduce Motion, the
