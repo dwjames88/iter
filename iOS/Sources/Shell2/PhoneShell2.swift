@@ -109,5 +109,6 @@ struct SheetPanel: View {
         PanelStack(shell: shell, path: Binding(get: { shell.navigator.path }, set: { shell.navigator.path = $0 })) { page, level in
             page.modifier(SheetSearchField(models: shell.models, isShown: PanelScreen(root: shell.navigator.root, top: level) != .goTray))
         }
+        .moreMenuSheets()
     }
 }

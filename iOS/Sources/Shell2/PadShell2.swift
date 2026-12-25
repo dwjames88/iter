@@ -70,6 +70,7 @@ struct PadShell2: View {
 
     private var sidebar: some View {
         PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
+            .moreMenuSheets()
             .environment(\.isOnGlass, true)
             .navigationSplitViewColumnWidth(min: Shell2Layout.sidebar.min, ideal: Shell2Layout.sidebar.ideal, max: Shell2Layout.sidebar.max)
     }

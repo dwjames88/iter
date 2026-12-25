@@ -9,6 +9,8 @@ struct Shell2Root: View {
     /// Made once, when the window first appears: SwiftUI may rebuild this struct often, and a second `Shell2` would run the launch
     /// switches (a search) a second time.
     @State private var shell: Shell2?
+    /// What the More menu beside the search field opens; made with the shell, over its library.
+    @State private var more: MoreMenuPresenter?
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The window's undo manager, which the library registers its edits on: shake to undo and the iPad's ⌘Z reach it.
     @Environment(\.undoManager) private var undoManager
@@ -22,6 +24,7 @@ struct Shell2Root: View {
                 }
             }
             .environment(\.locale, shell.models.container.options.clockLocale)
+            .environment(\.morePresenter, more)
             .onAppear { shell.adoptUndoManager(undoManager) }
             .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager) }
             .task {
@@ -30,7 +33,11 @@ struct Shell2Root: View {
                 #endif
             }
         } else {
-            Color.clear.onAppear { shell = Shell2(container: old.container) }
+            Color.clear.onAppear {
+                let made = Shell2(container: old.container)
+                more = MoreMenuPresenter(library: made.models.library, legacy: old)
+                shell = made
+            }
         }
     }
 }

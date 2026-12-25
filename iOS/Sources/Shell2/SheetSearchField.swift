@@ -14,6 +14,7 @@ struct SheetSearchField: ViewModifier {
     @Bindable private var find: FindModel
     @State private var detentBeforeSearch: PanelDetent?
     @Environment(\.locale) private var locale
+    @Environment(\.morePresenter) private var more
 
     init(models: PanelModels, isShown: Bool) {
         self.models = models
@@ -45,9 +46,10 @@ struct SheetSearchField: ViewModifier {
                                         focusRequest: navigator.searchFocusRequest,
                                         onFocus: focus, onSubmit: submit, onClear: clear, onCancel: cancel)
                             .frame(maxWidth: .infinity)
-                        if !navigator.isSearching {
+                        // The menu is drawn when it has an item to open: each item is there because something opens (More menu sheets).
+                        if !navigator.isSearching, let actions = more?.actions, !actions.isEmpty {
                             PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the More menu beside the search field")) {
-                                PanelMoreMenuItems()
+                                PanelMoreMenuItems(actions: actions)
                             }
                             .padding(.trailing, IterSpace.lg)
                         }
