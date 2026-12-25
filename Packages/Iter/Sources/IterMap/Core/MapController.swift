@@ -78,6 +78,8 @@ public final class MapController: NSObject {
     var overlayProviders: [any MapOverlayProviding] = []
     var annotationProviders: [any MapAnnotationProviding] = []
     private var lastOverlayInput: OverlayInput?
+    /// The last `pins:` trace line, so a hand-over that changes nothing prints nothing.
+    private var lastPinsTrace = ""
 
     // Configuration, insets and camera.
     private var appliedConfiguration: ConfigurationKey?
@@ -316,6 +318,10 @@ public final class MapController: NSObject {
             statistics.annotationsUpdated += changes.updated.count
         }
         specs = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        if CameraTrace.isOn, let trip = session?.layers.trip, let camera = clusterCamera() {
+            let line = PinAudit.trace(of: trip, handed: next, camera: camera, sizeFactor: clustering.sizeFactor)
+            if line != lastPinsTrace { lastPinsTrace = line; CameraTrace.log(line) }
+        }
         // The legs end under the clusters' pictures: when the clusters of stops changed, the route is drawn again.
         if let session, clustering.stopClusters != lastOverlayInput?.stopClusters, !overlayProviders.isEmpty {
             applyOverlays(layers: session.layers, selection: session.selection, mode: session.mode,

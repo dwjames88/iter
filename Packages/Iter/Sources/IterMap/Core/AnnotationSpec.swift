@@ -69,3 +69,9 @@ enum AnnotationDiff {
         return changes
     }
 }
+
+extension AnnotationSpec {
+    /// Where the picture lies among pictures that overlap it (`MKAnnotationViewZPriority`, 0 to 1000): the selected one, and what always
+    /// comes to the front, above everything; the rest at MapKit's default, in the order MapKit is handed them.
+    var zOrder: Float { raisesToFront ? 1000 : 500 }
+}
