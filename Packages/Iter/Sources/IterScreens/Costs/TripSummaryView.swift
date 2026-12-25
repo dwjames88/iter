@@ -12,6 +12,13 @@ import SwiftUI
 struct TripSummaryView: View {
     enum Part: CaseIterable { case vehicleAndPrice, days, byLeg, lodging, foot }
 
+    /// The overview's Fuel box, for the page to scroll to when a day's Add Price asks for it.
+    static let priceAnchor = "trip.overview.price"
+
+    /// Summary is a pushed level (`.level`); the Mac's trip overview is the same figures as the trip's own page (`.overview`): the totals first, each day a row that opens it, then the
+    /// vehicle and price, the lodging, By Leg and the foot (DESIGN 1.4, REVIEW-12 section C).
+    enum Style { case level, overview }
+
     let values: SummaryCostValues
     /// The schedule's facts of each day: a day's pane needs them beside its costs.
     let schedule: [DayScheduleFacts]
@@ -25,6 +32,7 @@ struct TripSummaryView: View {
     let onSelectDay: (Int) -> Void
     /// An unpriced stay's Add Price: the host opens that stop's Stay module with its Total field focused.
     let onAddLodgingPrice: (UUID) -> Void
+    var style: Style = .level
 
     @Environment(\.locale) private var locale
     @State private var byLegOpen: Bool
@@ -36,7 +44,7 @@ struct TripSummaryView: View {
     init(_ values: SummaryCostValues, schedule: [DayScheduleFacts], deviceZone: TimeZone, today: LocalDay, onChooseVehicle: @escaping () -> Void,
          onSetBasis: @escaping (FuelBasis, String?) -> PriceEntryResult, onCommitPrice: @escaping (String) -> PriceEntryResult,
          onUseAverages: @escaping () -> Void, onUseLastPrice: (() -> PriceEntryResult)? = nil, onSelectDay: @escaping (Int) -> Void,
-         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false) {
+         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false, style: Style = .level) {
         self.values = values
         self.schedule = schedule
         self.deviceZone = deviceZone
@@ -48,10 +56,15 @@ struct TripSummaryView: View {
         self.onUseLastPrice = onUseLastPrice
         self.onSelectDay = onSelectDay
         self.onAddLodgingPrice = onAddLodgingPrice
+        self.style = style
         _byLegOpen = State(initialValue: byLegOpen)
     }
 
     var body: some View {
+        if style == .overview { overviewBody } else { levelBody }
+    }
+
+    private var levelBody: some View {
         VStack(alignment: .leading, spacing: IterSpace.lg) {
             ForEach(parts, id: \.self) { part in
                 switch part {
@@ -64,6 +77,48 @@ struct TripSummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: The overview (the Mac's trip page)
+
+    private var overviewBody: some View {
+        VStack(alignment: .leading, spacing: IterSpace.lg) {
+            if !values.days.isEmpty {
+                overviewTitled(String(localized: "Totals", locale: locale, comment: "The Mac trip overview's title over the whole trip's figures")) { IterUI.ModuleCard { totalsPairs } }
+                overviewTitled(CostsWords.daysSection) { overviewDays }
+            }
+            titled(.vehicleAndPrice) { IterUI.ModuleCard { vehicleAndPrice } }.id(Self.priceAnchor)
+            if !values.days.isEmpty, !values.lodging.isEmpty { titled(.lodging) { IterUI.ModuleCard { lodging } } }
+            if !values.days.isEmpty, !values.legs.isEmpty { byLeg }
+            if !values.days.isEmpty, !values.foot.isEmpty { foot }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The whole trip's figures as pairs: Distance, Driving, Fuel, Lodging, Total (the sums of the days below them).
+    var totalsFacts: [FactPairs.Fact] {
+        let t = values.totals
+        return [.init(CostsWords.distance, t.distance), .init(CostsWords.driving, t.driving), .init(CostsWords.fuel, t.fuel),
+                .init(CostsWords.lodging, t.lodging ?? StatRow.unknown), .init(CostsWords.total, t.total ?? StatRow.unknown, caption: t.totalCaption)]
+    }
+
+    private var totalsPairs: some View { FactPairs(totalsFacts, columns: 3).iterProbe("overview.totals") }
+
+    /// Each day as a row that opens it, with a hairline between; the day panes' own figures, none of their eight pairs.
+    private var overviewDays: some View {
+        VStack(spacing: 0) {
+            ForEach(panes, id: \.costs.dayIndex) { pane in
+                OverviewDayRow(values: pane.values(locale: locale), select: pane.onSelectDay ?? {})
+                Divider()
+            }
+        }
+    }
+
+    private func overviewTitled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: IterSpace.sm) {
+            Text(title).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary).accessibilityAddTraits(.isHeader)
+            content()
+        }
     }
 
     // MARK: What a test reads
