@@ -6,7 +6,7 @@ import IterScreens
 import IterShell
 @testable import Iter
 
-/// The sidebar at its ideal width, and the place card docked into it (DESIGN.md 1.4: the free map under 620 pt).
+/// The sidebar at its ideal width, and the place card open in it (DESIGN.md 1.4, REVIEW-12 question 5: a found place's card opens in the sidebar, not over the map).
 ///
 /// What a hosted test cannot see: an offscreen window builds no accessibility tree, and the offscreen renderer draws none of the new
 /// sidebar's content (Home, Results and the card all come out as the search field alone), so whether a docked card's pixels are drawn is
@@ -21,11 +21,11 @@ import IterShell
         #expect(h.sidebarWidth == Window2Layout.sidebar.ideal, "\(size): the sidebar is \(h.sidebarWidth) wide")
     }
 
-    @Test func aDockedCardIsTheSidebarStacksTopLevelAndHoldsItsPlace() async throws {
+    @Test func aCardIsTheSidebarStacksTopLevelAndHoldsItsPlace() async throws {
         let h = try Window2Harness(CGSize(width: 761, height: 600), Shell2Tests.card)
-        #expect(await h.wait { h.sidebarWidth > 0 && Window2Layout.docksCard(freeMapWidth: h.host.bounds.width - h.sidebarWidth) }, "761 less the sidebar is under 620 pt")
-        #expect(await h.wait { h.card == nil }, "the card does not float")
-        guard case .place(let id)? = Window2Layout.stackLevels(of: h.navigator.split.sidebar, docked: true).last else { Issue.record("no docked card level"); return }
+        #expect(await h.wait { h.sidebarWidth > 0 })
+        #expect(!h.navigator.cardsFloat, "the card does not float")
+        guard case .place(let id)? = h.navigator.split.sidebar.last else { Issue.record("no card level"); return }
         #expect(await h.wait { h.shell.models.find.card?.place.id == id }, "the page holds the card's place, so it is not the 'No place selected' state")
         #expect(h.shell.models.find.card?.name.isEmpty == false)
     }

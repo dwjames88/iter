@@ -6,7 +6,7 @@ import IterShell
 
 /// The Mac window of DESIGN.md 1.4 (REVIEW-12 section C): three columns, the hierarchy as the columns. The sidebar is the Library (trips opening to their days, saved places, recents) and holds the
 /// search and a found place's card; the content column is the open trip's own page (its overview, a day, a stop pushed with the system's Back) and is 0 wide while no trip is open; the map is
-/// the detail, and what is over it is the toolbar, the controls and, while the free map is wide enough, the floating place card (step 3 moves it into the sidebar). The shell only composes: the models
+/// the detail, and what is over it is the toolbar and the controls: a found place's card opens in the sidebar, not over the map. The shell only composes: the models
 /// and the map session are `Shell2`'s, the pages are the Panel's, the split view and toolbar are the system's. `-IterShell new` shows it in place of `MainWindow`.
 struct MainWindow2: View {
     let app: AppShell
@@ -15,7 +15,6 @@ struct MainWindow2: View {
     @State private var windowWidth: CGFloat = 0
     /// The free map and the safe area around it. The map is the detail column, beside the content column and not under it, so the system holds only the toolbar in its safe area.
     @State private var space = MapSpace()
-    @State private var cardWidth: CGFloat = 0
     /// This window's undo manager, which the library registers its edits on while this is the key window (section 8, Edit).
     @Environment(\.undoManager) private var undoManager
     @Environment(\.controlActiveState) private var controlActiveState
@@ -34,18 +33,19 @@ struct MainWindow2: View {
 
     var body: some View {
         let shell = box.value
-        let docked = Window2Layout.docksCard(freeMapWidth: space.size.width)
         let tripOpen = shell.navigator.split.trip != nil
         NavigationSplitView(columnVisibility: $visibility) {
-            SidebarPanel(shell: shell, docksCard: docked)
+            SidebarPanel(shell: shell)
                 .navigationSplitViewColumnWidth(min: Window2Layout.sidebar.min, ideal: Window2Layout.sidebar.ideal, max: Window2Layout.sidebar.max)
         } content: {
             // The open trip's column; 0 wide while none is open, so the map has the window (the system keeps the column, it cannot be taken away).
             ContentColumn(shell: shell)
+                .navigationTitle(windowTitle(shell))
+                .navigationSubtitle(windowSubtitle(shell))
                 .navigationSplitViewColumnWidth(min: tripOpen ? Window2Layout.content.min : 0, ideal: tripOpen ? Window2Layout.content.ideal : 0,
                                                 max: tripOpen ? Window2Layout.content.max : 0)
         } detail: {
-            detail(shell, docked: docked)
+            detail(shell)
         }
         .shell2Sheets(shell)
         // What opens the Garage on the Mac is the Settings window's Garage tab (REVIEW-12 finding 9): the navigator asks, this window opens it.
@@ -64,11 +64,10 @@ struct MainWindow2: View {
         }
         // The page the content column's root shows was chosen for one trip: another trip, or none, puts the overview back.
         .onChange(of: shell.navigator.split.trip) { _, trip in shell.column.tripChanged(to: trip) }
-        // A card floats while the free map is wide enough for it; it is then one slot (`AppNavigator.cardsFloat`, R5-M3).
-        .onChange(of: !docked, initial: true) { _, floats in shell.navigator.setCardsFloat(floats) }
-        // With the sidebar hidden, a card that cannot float (the free map is under 620 pt) is pushed in the content column's stack, never in the
-        // hidden sidebar's (R11).
-        .onChange(of: visibility != .all && docked, initial: true) { _, inColumn in shell.navigator.cardsInInspector = inColumn }
+        // A card never floats over the map on the Mac: it is a level of the sidebar's stack (`AppNavigator.cardsFloat`, R5-M3).
+        .onAppear { shell.navigator.setCardsFloat(false) }
+        // With the sidebar hidden (a trip open in a narrow window), a card is pushed in the content column's stack, never in the hidden sidebar's (R11).
+        .onChange(of: visibility != .all, initial: true) { _, inColumn in shell.navigator.cardsInInspector = inColumn }
         .task { await shell.announceReady(app: app) }
         // The library has one undo manager at a time: this window's, from its appearance and whenever it becomes key or its manager changes.
         .onAppear { shell.adoptUndoManager(undoManager) }
@@ -79,28 +78,29 @@ struct MainWindow2: View {
         #endif
     }
 
-    // MARK: Detail: the map, the card over it, and the controls
+    // MARK: Detail: the map and the controls
 
-    private func detail(_ shell: Shell2, docked: Bool) -> some View {
-        let card = Window2Layout.floatingCard(in: shell.navigator.split.sidebar, docked: docked)
+    private func detail(_ shell: Shell2) -> some View {
         let trip = shell.navigator.split.trip
         let name = trip.flatMap { id in shell.models.library.trips.first { $0.id == id }?.name }
-        return ZStack(alignment: .topLeading) {
-            Shell2Map(shell: shell)
-            if let card {
-                PlaceCardHost(shell: shell, placeID: card)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
-                    .padding(Window2Layout.cardInset)
-            }
-        }
+        return Shell2Map(shell: shell)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
-        .onChange(of: mapInsets(card: card), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
-        .navigationTitle(Shell2WindowTitle.text(tripName: name, locale: app.container.options.clockLocale))
-        .navigationSubtitle(subtitle(shell, trip: trip))
+        .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
+        .navigationTitle(windowTitle(shell))
+        .navigationSubtitle(windowSubtitle(shell))
         .toolbar { toolbar(shell, subject: name ?? shell.models.find.card?.name, inTrip: trip != nil) }
     }
+
+    /// The window's title and subtitle (DESIGN 2.10), on the content column and on the map: with three columns the window takes them from the content column (measured: on the map alone the
+    /// window's title was empty, in the hosted tests).
+    private func windowTitle(_ shell: Shell2) -> String {
+        let name = shell.navigator.split.trip.flatMap { id in shell.models.library.trips.first { $0.id == id }?.name }
+        return Shell2WindowTitle.text(tripName: name, locale: app.container.options.clockLocale)
+    }
+
+    private func windowSubtitle(_ shell: Shell2) -> String { subtitle(shell, trip: shell.navigator.split.trip) }
 
     /// The line under the title while a trip is open: "Jun 12–13 · 2 days · 501.0 mi" (the trip's header said it in the old inspector). Empty with none open.
     private func subtitle(_ shell: Shell2, trip: UUID?) -> String {
@@ -111,11 +111,11 @@ struct MainWindow2: View {
     }
 
     /// What the surfaces over the map put on it (3.7), from their real frames: the map is the detail column, so the sidebar and the content column are beside it and not over it; the system holds
-    /// the toolbar in its safe area and the card is measured. Nil until the map has a size and the toolbar has been measured, so the first framing is made in the map that will be seen.
-    private func mapInsets(card: UUID?) -> MapInsets? {
+    /// the toolbar in its safe area and nothing else is over the map. Nil until the map has a size and the toolbar has been measured, so the first framing is made in the map that will be seen.
+    private func mapInsets() -> MapInsets? {
         guard space.size != .zero, space.safe.top > 0 else { return nil }
         let safe = space.safe
-        return MapInsetsPolicy.mac(.init(toolbarHeight: safe.top, sidebarWidth: safe.leading, cardWidth: card == nil ? 0 : cardWidth, inspectorWidth: safe.trailing),
+        return MapInsetsPolicy.mac(.init(toolbarHeight: safe.top, sidebarWidth: safe.leading, cardWidth: 0, inspectorWidth: safe.trailing),
                                    systemSafeArea: MapEdgeInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom, trailing: safe.trailing))
     }
 

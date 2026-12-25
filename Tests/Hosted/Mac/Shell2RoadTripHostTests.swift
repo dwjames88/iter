@@ -7,7 +7,8 @@ import IterModel
 import IterShell
 @testable import Iter
 
-/// The road-trip views' hosts on the Mac (items 2 to 6): Settings' Garage pane, and the trip's Summary and vehicle chooser as levels of the trip's inspector.
+/// The road-trip views' hosts on the Mac (items 2 to 6): Settings' Garage pane, and the trip's Summary and vehicle chooser, which the Mac has no pages for any more (Summary is the overview's, the vehicle row a pop-up): the launch states that
+/// ask for them show the overview.
 /// An offscreen window builds no accessibility tree and SwiftUI draws its text itself, so what a test reads is AppKit's: the table of a list, the scroll view
 /// of a level and its document, the sheets attached to a window, the one map. How a row looks and what a click does are the hand-checks listed in the report.
 @MainActor
@@ -110,16 +111,18 @@ import IterShell
         print("probe[\(panel)] content column scroll views: \(found)")
         #expect(drawn, "\(panel): the content column draws a scroll view with something in it: \(found)")
         #expect(h.views.compactMap { $0 as? MKMapView }.count == 1, "\(panel): one map stays")
-        #expect(h.navigator.split.inspector.count == 1 && h.navigator.split.trip == trip, "\(panel): one level over the open trip")
+        #expect(h.navigator.split.inspector.isEmpty && h.navigator.split.trip == trip, "\(panel): the overview, nothing over it: \(h.navigator.split.inspector)")
+        #expect(h.shell.tripPage == .overview)
+        if panel == "vehicle" { #expect(await h.wait { !h.shell.column.wantsVehicle }, "the overview took the request for the Vehicle row's pop-up") }
     }
 
-    @Test func summaryIsDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("summary") }
+    @Test func summaryIsTheOverviewDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("summary") }
 
-    @Test func theChooserIsDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("vehicle") }
+    @Test func theChooserIsTheOverviewWithItsPopupDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("vehicle") }
 
     @Test func theChooserOnTheMacAsksForTheVehicleSheetNotAPush() async throws {
-        let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", "vehicle"])
-        #expect(!h.shell.models.pushesGaragePages, "the Mac's chooser asks for the sheet (a stack of the content column could push, but the chooser page goes in step 3)")
+        let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", "trip"])
+        #expect(!h.shell.models.pushesGaragePages, "the Mac's Add Vehicle asks for the sheet, not a push")
         let trip = try #require(h.navigator.split.trip)
         h.navigator.openVehicleSheet(editing: nil, chooseFor: trip)
         #expect(await h.wait { h.window.attachedSheet != nil }, "Add Vehicle is a window sheet over the main window")
