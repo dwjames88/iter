@@ -111,6 +111,8 @@ import IterUI
         let p = try await CostsSnapshot.frames(StopDetailsSection(models: f.models, tripID: id, stopID: s.id).padding(16).environment(\.locale, us).environment(\.dynamicTypeSize, size), width: 375, height: 1_600)
         for row in ["timing.lightWindow", "timing.setUp", "timing.timeAtStop"] {
             let label = try #require(p.frame(row + ".label"), "\(row): \(p.names(withPrefix: "timing."))"), control = try #require(p.frame(row + ".control"))
+            // Nothing runs past the card's edge (the card spans 16 to 359 of 375 pt): found on the iPhone at accessibility3, where a menu's value ran out of the card.
+            #expect(control.maxX <= 359.5 && label.maxX <= 359.5, "\(row) at \(size) stays in the card: \(control) \(label)")
             let word = try await CostsSnapshot.frames(Text(row == "timing.lightWindow" ? Words.lightWindow : row == "timing.setUp" ? Words.setUpTime : Words.timeAtStop)
                 .font(IterFont.subheadline).fixedSize().iterProbe("w").environment(\.dynamicTypeSize, size), width: 600, height: 200)
             let oneLine = try #require(word.frame("w")).height
@@ -123,6 +125,27 @@ import IterUI
                 // Time at stop's menu is the widest control: beside the label where both fit the width, under it where they do not (never a squeezed label).
                 #expect(control.minX >= label.maxX || control.minY >= label.maxY - 0.5, "\(row): beside or under the label, never over it: \(control) \(label)")
             }
+        }
+    }
+
+    /// The read-only line under Time at stop stays inside the card too, wrapping rather than running out of it, at the accessibility sizes.
+    @Test func theLineUnderTimeAtStopWrapsInsideTheCardAtTheLargestSizes() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let id = try #require(f.canyonCountry).id
+        let s = try #require(f.models.buildModel(for: id).stops.first { $0.name == "Delicate Arch" })
+        for size in [DynamicTypeSize.accessibility3, .accessibility5] {
+            let p = try await CostsSnapshot.frames(StopDetailsSection(models: f.models, tripID: id, stopID: s.id).padding(16).environment(\.locale, us).environment(\.dynamicTypeSize, size), width: 375, height: 2_400)
+            let note = try #require(p.frame("timing.readOnly"), "\(p.names(withPrefix: "timing."))")
+            #expect(note.maxX <= 359.5, "the line stays in the card at \(size): \(note)")
+            let menu = try #require(p.frame("timing.timeAtStop.control")), window = try #require(p.frame("timing.lightWindow.control"))
+            #expect(menu.maxX <= 359.5 && window.maxX <= 359.5, "both menus stay in the card at \(size)")
+            #if os(iOS)
+            // The window menu's label scales with the text, as every other row's does: it is at least one line of body text at this size (the kit's own picker kept a fixed 15 pt label,
+            // 14 pt high at accessibility3, and this one is 48).
+            let line = try await CostsSnapshot.frames(Text(LightText.name(.goldenEvening)).font(IterFont.body).fixedSize().iterProbe("w").environment(\.dynamicTypeSize, size), width: 600, height: 200)
+            #expect(window.height >= (try #require(line.frame("w"))).height - 0.5, "the window menu scales with the text at \(size): \(window.height)")
+            #endif
         }
     }
 }

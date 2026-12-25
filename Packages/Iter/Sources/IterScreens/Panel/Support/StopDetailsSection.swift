@@ -46,8 +46,21 @@ struct StopDetailsSection: View {
         switch row {
         case .lightWindow:
             line(Words.lightWindow, probe: "timing.lightWindow") {
-                LightWindowPicker(options: t.windows.map { LightWindowPicker.Option(kind: $0.kind, start: $0.start, end: $0.end, score: $0.score) },
-                                  selection: Binding(get: { t.session }, set: { actions.setLightWindow(stopID, to: $0) }), zone: t.zone, locale: locale)
+                // The kit's picker (`LightWindowPicker`) keeps its closed label at a fixed size, which stays small at the accessibility sizes; this is the same menu, the same titles
+                // (each window with its time and score), with a label that scales with the text.
+                Menu {
+                    Picker(Words.lightWindow, selection: Binding(get: { t.session }, set: { actions.setLightWindow(stopID, to: $0) })) {
+                        ForEach(t.windows) { w in
+                            Label(LightWindowPicker.Option(kind: w.kind, start: w.start, end: w.end, score: w.score).title(in: t.zone, locale: locale), systemImage: LightText.symbol(w.kind)).tag(w.kind)
+                        }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                } label: {
+                    Text(LightText.name(t.session)).font(IterFont.body)
+                }
+                .menuIndicator(.visible)
+                .accessibilityLabel(Text(Words.lightWindow))
+                .accessibilityValue(Text(LightText.name(t.session)))
             }
         case .setUp:
             line(Words.setUpTime, probe: "timing.setUp") {
@@ -73,7 +86,7 @@ struct StopDetailsSection: View {
                     Picker(Words.timeAtStop, selection: Binding(get: { t.dwellMinutes }, set: { actions.setDwell(stopID, minutes: $0) })) {
                         ForEach(Self.dwellChoices(for: t), id: \.self) { Text(Self.dwellName(minutes: $0, kind: t.kind, locale: locale)).tag($0) }
                     }
-                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                    .pickerStyle(.menu).labelsHidden()
                 }
                 if let note = Self.readOnlyLine(for: t, locale: locale) {
                     Text(note).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true).iterProbe("timing.readOnly")
@@ -92,7 +105,7 @@ struct StopDetailsSection: View {
             line(Words.arriveBy, probe: "timing.arriveBy") {
                 DatePicker(Words.arriveBy, selection: Binding(get: { Self.date(for: t.fixedArrival ?? t.planArrival ?? LocalTime(hour: 12, minute: 0)) },
                                                               set: { actions.setArrival(stopID, to: Self.localTime(of: $0)) }), displayedComponents: .hourAndMinute)
-                    .labelsHidden().datePickerStyle(.compact).environment(\.timeZone, Self.utc).fixedSize()
+                    .labelsHidden().datePickerStyle(.compact).environment(\.timeZone, Self.utc)
             }
         }
     }
@@ -108,7 +121,7 @@ struct StopDetailsSection: View {
                     HStack(spacing: IterSpace.md) {
                         labelText(label, probe: probe).fixedSize()
                         Spacer(minLength: IterSpace.md)
-                        control().iterProbe(probe + ".control")
+                        control().fixedSize().iterProbe(probe + ".control")
                     }
                     stacked(label, probe: probe, control: control())
                 }
@@ -121,7 +134,8 @@ struct StopDetailsSection: View {
     private func stacked<Control: View>(_ label: String, probe: String, control: Control) -> some View {
         VStack(alignment: .leading, spacing: IterSpace.xs) {
             labelText(label, probe: probe)
-            control.iterProbe(probe + ".control")
+            // Under its label the control has the card's width, so a long value wraps inside the card and never runs past its edge.
+            control.frame(maxWidth: .infinity, alignment: .leading).iterProbe(probe + ".control")
         }
     }
 
