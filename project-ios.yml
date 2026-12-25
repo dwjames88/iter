@@ -102,6 +102,25 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Iter.app/Iter
         BUNDLE_LOADER: $(TEST_HOST)
+  IterInputTestsiOS:
+    # The real-input rig (TESTING-INPUT.md): XCUITest of the iPhone app on a simulator. UI-testing bundle, never hosted in the app.
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/Input/iOS
+      - path: Tests/Input/Shared
+    dependencies:
+      - target: Iter iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dwjames.iter.ios.inputtests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+        ENABLE_HARDENED_RUNTIME: NO
+        TEST_TARGET_NAME: "Iter iOS"
 schemes:
   Iter iOS:
     build:
@@ -114,3 +133,14 @@ schemes:
       config: Debug
       targets:
         - IterAppTests iOS
+  Iter iOS Input:
+    build:
+      targets:
+        Iter iOS: all
+        IterInputTestsiOS: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - IterInputTestsiOS
