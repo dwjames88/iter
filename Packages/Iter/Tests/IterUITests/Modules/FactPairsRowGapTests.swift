@@ -47,6 +47,7 @@ struct FactPairsRowGapTests {
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
         }
+        let ids = ["Leave", "Arrive", "Driving", "Distance", "Stops", "Fuel", "Lodging", "Day total"]
         var wrapped = 0
         for width in [CGFloat(250), 300, 375, 402] {
             let one = try await Measure.frames(card(""), width: width)
@@ -54,12 +55,17 @@ struct FactPairsRowGapTests {
             let value = two.rect("pair.Leave.value")
             guard value.height > one.rect("pair.Leave.value").height * 1.4 else { continue }
             wrapped += 1
-            let gapBelow = two.rect("pair.Stops.label").minY - value.maxY
-            #expect(gapBelow >= Self.rowGap - 0.5, "\(width) pt: in a button the second row starts \(gapBelow) pt under the first row's two-line value (the kit's gap is \(Self.rowGap))")
-            // The columns are the same in both rows: a cell of the second row starts where the first row's cell of its column does.
-            #expect(abs(two.rect("pair.Stops.label").minX - two.rect("pair.Leave.label").minX) < 0.5 && abs(two.rect("pair.Fuel.label").minX - two.rect("pair.Arrive.label").minX) < 0.5
-                    && abs(two.rect("pair.Lodging.label").minX - two.rect("pair.Driving.label").minX) < 0.5 && abs(two.rect("pair.Day total.label").minX - two.rect("pair.Distance.label").minX) < 0.5,
-                    "\(width) pt: the second row's columns do not line up with the first row's")
+            // The pairs take as many columns as their words fill (FactText), so how many there are is read from the frames: the first row is the labels level with the first.
+            let labels = ids.map { two.rect("pair.\($0).label") }
+            let columns = labels.prefix { abs($0.minY - labels[0].minY) < 0.5 }.count
+            #expect(columns >= 2 && columns <= 4, "\(width) pt: \(columns) columns")
+            let firstRowBottom = ids.prefix(columns).map { two.rect("pair.\($0).value").maxY }.max() ?? 0
+            let gapBelow = labels[columns].minY - firstRowBottom
+            #expect(gapBelow >= Self.rowGap - 0.5, "\(width) pt: in a button the second row starts \(gapBelow) pt under the first row's tallest value (the kit's gap is \(Self.rowGap))")
+            // The columns are the same in every row: a cell starts where the cell above it, `columns` before it, does.
+            for k in columns..<ids.count {
+                #expect(abs(labels[k].minX - labels[k - columns].minX) < 0.5, "\(width) pt: \(ids[k]) does not line up under \(ids[k - columns]) (\(columns) columns)")
+            }
         }
         #expect(wrapped > 0, "no width of 250 to 402 pt wrapped the zone: the test measured nothing")
     }

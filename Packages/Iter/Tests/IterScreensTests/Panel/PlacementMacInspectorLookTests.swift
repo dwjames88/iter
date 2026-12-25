@@ -14,14 +14,8 @@ import IterUI
 @MainActor @Suite("Placement: the Mac inspector, drawn offscreen", .serialized) struct PlacementMacInspectorLookTests {
     private let us = TimelineLines.us
 
-    private func inspector<V: View>(_ content: V) -> some View {
-        content
-            .environment(\.locale, us)
-            .environment(\.isOnGlass, true)
-            .environment(\.usesOpaqueSystemFills, true)
-            .environment(\.panelOffersStartTrip, false)
-            .background(IterColor.windowGround)
-    }
+    /// The inspector's surface: the shared place the Mac's host reads (`panelInspectorSurface`), around the page being drawn.
+    private func inspector<V: View>(_ content: V) -> some View { content.environment(\.locale, us).panelInspectorSurface() }
 
     private func folder() throws -> URL {
         var repo = URL(fileURLWithPath: #filePath)
@@ -31,7 +25,7 @@ import IterUI
         return url
     }
 
-    @Test(arguments: [CGFloat(440), 560]) func theTripAndTheStopCardAtTheInspectorsWidths(width: CGFloat) async throws {
+    @Test(arguments: [CGFloat(300), 440, 560]) func theTripAndTheStopCardAtTheInspectorsWidths(width: CGFloat) async throws {
         let out = try folder()
         let m = try await TimelineLive.montanaSeeded(day: 1)
         let lodge = try #require(m.build.stops.first { $0.name == "Lodge at Whitefish Lake" })
@@ -50,6 +44,34 @@ import IterUI
             let cardHeight = min(remove.maxY + 60, 5_800)
             let cardImage = try await Snapshot.image(card.frame(width: width, height: cardHeight, alignment: .topLeading), appearance: appearance, size: CGSize(width: width, height: cardHeight))
             try Snapshot.write(cardImage, to: out.appending(path: "stop-lodge-\(appearance)-\(Int(width)).png"))
+        }
+    }
+
+    /// Montana's second day, the Day pane alone, at the narrowest width a panel is drawn at (300) and the inspector's own (440), as the pictures the pairs' rule is judged by.
+    @Test(arguments: [CGFloat(300), 440]) func theDayPaneAtTheInspectorsWidths(width: CGFloat) async throws {
+        let out = try folder()
+        let m = try await TimelineLive.montanaSeeded(day: 1)
+        let pane = try #require(TripView.dayPane(day: 1, build: m.build, costs: m.costs, deviceZone: PanelFixture.denver, today: m.models.library.today, locale: us))
+        for appearance in [SnapshotAppearance.light, .dark] {
+            let drawn = inspector(pane).padding(.horizontal, PanelMetrics.margin).frame(width: width, alignment: .topLeading)
+            let probe = try await CostsSnapshot.frames(drawn, width: width, height: 1_500)
+            let height = ((probe.frames.values.map(\.maxY).max() ?? 400) + 16).rounded(.up)
+            let image = try await Snapshot.image(drawn.fixedSize(horizontal: false, vertical: true).frame(width: width, height: height, alignment: .topLeading), appearance: appearance,
+                                                 size: CGSize(width: width, height: height))
+            try Snapshot.write(image, to: out.appending(path: "daypane-montana-\(appearance)-\(Int(width)).png"))
+        }
+    }
+
+    /// The Costs bar with no vehicle and an unpriced stay, at 300 and 440 pt.
+    @Test(arguments: [CGFloat(300), 440]) func theNoVehicleBarAtTheInspectorsWidths(width: CGFloat) async throws {
+        let out = try folder()
+        for appearance in [SnapshotAppearance.light, .dark] {
+            let drawn = inspector(CostsPreviewValues.noVehicle.costsBar()).padding(.horizontal, PanelMetrics.margin).frame(width: width, alignment: .topLeading)
+            let probe = try await CostsSnapshot.frames(drawn, width: width, height: 800)
+            let height = ((probe.frames.values.map(\.maxY).max() ?? 300) + 16).rounded(.up)
+            let image = try await Snapshot.image(drawn.fixedSize(horizontal: false, vertical: true).frame(width: width, height: height, alignment: .topLeading), appearance: appearance,
+                                                 size: CGSize(width: width, height: height))
+            try Snapshot.write(image, to: out.appending(path: "bar-novehicle-\(appearance)-\(Int(width)).png"))
         }
     }
 }
