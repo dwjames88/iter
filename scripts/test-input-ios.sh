@@ -48,7 +48,8 @@ input_verdict() {
     f="$(printf '%s' "$exe" | sed -E 's/.*Executed ([0-9]+) tests?, with ([0-9]+) failures?.*/\2/')"
   fi
   suc="$(grep -aEc "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" "$log" || true)"; fail="$(grep -aEc "\*\* TEST (EXECUTE )?FAILED \*\*" "$log" || true)"
-  [ "$rc" -ne 0 ] && why+=("xcodebuild exited with status $rc")
+  if [ "$rc" -eq 124 ]; then why+=("the run overstayed its cap and was ended (status 124: Tests/Input/Tools/capped_run.py)")
+  elif [ "$rc" -ne 0 ]; then why+=("xcodebuild exited with status $rc"); fi
   [ "$fail" -gt 0 ] && why+=("the log says ** TEST FAILED ** (or EXECUTE FAILED)")
   [ "$f" -gt 0 ] && why+=("$f test failures")
   [ -z "$exe" ] && why+=("no \"Executed N tests\" line in the log")
@@ -91,7 +92,7 @@ if [ "$MODE" = build ]; then
   xcodegen generate --quiet || { echo "test-input-ios: FAIL, xcodegen failed"; exit 1; }
   echo "== xcodebuild build-for-testing ($SCHEME, $CONFIG, $UDID) at $(date -u +%H:%M:%SZ)"
   BLOG="$ROOT/build/input/build-ios-$CONFIG.log"; mkdir -p "$ROOT/build/input"
-  xcodebuild build-for-testing -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" -jobs "$JOBS" > "$BLOG" 2>&1
+  python3 -I "$TOOLS/capped_run.py" "${ITER_INPUT_BUILD_TIMEOUT:-840}" -- xcodebuild build-for-testing -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" -jobs "$JOBS" > "$BLOG" 2>&1
   rc=$?
   grep -aE "error:|\*\* TEST BUILD (SUCCEEDED|FAILED) \*\*" "$BLOG" | sort -u | head -30
   echo "build ended $(date -u +%H:%M:%SZ), xcodebuild status $rc, log $BLOG"
@@ -131,7 +132,7 @@ if [ "${ITER_INPUT_RECORD:-0}" = 1 ]; then
   echo "recording started: pid $RECPID at $(python3 -c 'import time; print("%.3f" % time.time())') (epoch seconds)"
 fi
 echo "== xcodebuild test-without-building ($MODE, $UDID) at $(date -u +%H:%M:%SZ); log $LOG"
-timeout "${ITER_INPUT_TIMEOUT:-900}" xcodebuild test-without-building -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" \
+python3 -I "$TOOLS/capped_run.py" "${ITER_INPUT_TIMEOUT:-900}" -- xcodebuild test-without-building -project Iter.xcodeproj -scheme "$SCHEME" "${CONFIG_ARGS[@]}" -destination "$DEST" -derivedDataPath "$DERIVED" \
   -resultBundlePath "$DIR/result.xcresult" "${ONLY[@]}" > "$LOG" 2>&1
 RC=$?
 echo "test run ended $(date -u +%H:%M:%SZ), xcodebuild status $RC"
