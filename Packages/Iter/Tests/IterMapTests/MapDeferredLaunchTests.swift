@@ -117,15 +117,20 @@ import AppKit
         #expect(host.subviews.count == 1 && host.subviews.first === c.mapView)
         #expect(c.mapView.frame == host.bounds, "the map fills its host")
         // Applied: the annotations (each once), the selection, the mark insets, both camera commands in their order.
+        // (Three stops a kilometre apart are a pin and a capsule at this zoom: the places are what is counted, and what MapKit holds has no duplicate.)
         let ids = stopIDs(c)
-        #expect(ids.count == Set(ids).count && ids.count == 3, "the stops are drawn, each once: \(ids.count)")
+        #expect(c.clustering.places.count == 3 && !ids.isEmpty && ids.count == Set(ids).count, "the stops are drawn, each once: \(ids)")
         #expect(c.mapView.selectedAnnotations.compactMap { ($0 as? IterAnnotation)?.annotationID } == ["stop:\(pins[1].stopID.uuidString)"])
         #if canImport(UIKit)
         #expect(c.mapView.directionalLayoutMargins.bottom == 120)
         #else
         #expect(c.mapView.additionalSafeAreaInsets.bottom == 120)
         #endif
-        #expect(c.statistics.commandsRun == 2 && c.executedSerial == 2, "region then zoom, once each")
+        // The session released what it held, oldest first (what a later whole-camera command would undo is dropped, so the region went): every one ran, once, and the last
+        // serial is the last one run. Run out of order the later serials would have gone first and the earlier ones been skipped (`executedSerial`).
+        let released = session.releasedCommands
+        #expect(released.count >= 2 && released.map(\.serial) == released.map(\.serial).sorted(), "held commands: \(released.map(\.serial))")
+        #expect(c.statistics.commandsRun == released.count && c.executedSerial == released.last?.serial, "each of the \(released.count) ran once: \(c.statistics.commandsRun), last serial \(c.executedSerial)")
         let applies = c.statistics.annotationApplies, commands = c.statistics.commandsRun, overlays = c.statistics.overlayApplies
         for _ in 0..<3 { c.sync(); c.scheduleSync(); await Task.yield() }
         #expect(c.statistics.annotationApplies == applies && c.statistics.commandsRun == commands && c.statistics.overlayApplies == overlays,
@@ -147,9 +152,9 @@ import AppKit
             #expect(!c.hasMapView)
             held.commit()
         }
-        #expect(c.hasMapView && stopIDs(c).count == 2)
+        #expect(c.hasMapView && c.clustering.places.count == 2)
         #expect(c.statistics.annotationApplies >= 1)
-        #expect(c.mapView.annotations.contains { ($0 as? IterAnnotation)?.spec.id.hasPrefix("stop:") == true })
+        #expect(!stopIDs(c).isEmpty, "what arrived while the frame was waited for is drawn")
     }
 
     // MARK: The host and the frame

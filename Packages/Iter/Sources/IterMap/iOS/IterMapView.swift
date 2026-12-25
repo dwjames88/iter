@@ -4,11 +4,12 @@ import MapKit
 import SwiftUI
 import UIKit
 
-/// The map of a window on iPhone and iPad: a `UIViewRepresentable` over the one `MKMapView` of a `MapSession` (DESIGN.md 3.1).
+/// The map of a window on iPhone and iPad: a `UIViewRepresentable` over a `MapHostView`, the view in the map's place, which holds the one `MKMapView`
+/// of a `MapSession` once the controller has made it, right after the window's first frame (DESIGN.md 3.1; `MapController.attach(_:)`).
 ///
 /// The shell creates it once per window and never inside a navigation destination, a `TabView` page or a conditional branch. Even
-/// if SwiftUI rebuilds the representable, the session's `MapController` hands back the same `MKMapView`, so a window has one map
-/// for its whole life; the representable only puts it on screen.
+/// if SwiftUI rebuilds the representable, the session's `MapController` moves the same `MKMapView` into the new host, so a window has one map
+/// for its whole life; the representable only puts it on screen. Until the map is made the host shows its quiet ground (`MapGround`).
 ///
 /// It has no state of its own. The controller reads the session, applies diffs, runs camera commands, and writes back the visible
 /// region, the heading and the user's taps. `updateUIView` only nudges it, so nothing here creates a value that changes every
@@ -23,11 +24,13 @@ public struct IterMapView: UIViewRepresentable {
         self.extensions = extensions
     }
 
-    public func makeUIView(context: Context) -> MKMapView {
-        controller().mapView
+    public func makeUIView(context: Context) -> MapHostView {
+        let host = MapHostView(frame: .zero)
+        controller().attach(host)
+        return host
     }
 
-    public func updateUIView(_ mapView: MKMapView, context: Context) {
+    public func updateUIView(_ host: MapHostView, context: Context) {
         controller().sync()
     }
 
@@ -38,6 +41,6 @@ public struct IterMapView: UIViewRepresentable {
     }
 
     /// Nothing to tear down: the map belongs to the session, not to this view.
-    public static func dismantleUIView(_ mapView: MKMapView, coordinator: ()) {}
+    public static func dismantleUIView(_ host: MapHostView, coordinator: ()) {}
 }
 #endif
