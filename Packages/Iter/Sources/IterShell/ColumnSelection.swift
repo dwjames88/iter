@@ -12,6 +12,8 @@ public final class TripColumn {
     public enum Page: Equatable, Sendable { case overview, day }
 
     public private(set) var page = Page.overview
+    /// An Add Price on a day's page has asked the overview for its Fuel box (REVIEW-12: "a drive row's Add Price jumps there"); the overview scrolls to it and says so (`priceShown`).
+    public private(set) var wantsPrice = false
     /// The trip `page` was chosen for.
     public private(set) var trip: UUID?
 
@@ -22,11 +24,20 @@ public final class TripColumn {
         self.trip = trip
     }
 
+    /// Add Price: the trip's overview, with the Fuel box asked for.
+    public func showPrice(of trip: UUID) {
+        show(.overview, of: trip)
+        wantsPrice = true
+    }
+
+    public func priceShown() { wantsPrice = false }
+
     /// The open trip changed to `new` (a different one, or none). A page chosen for another trip is over.
     public func tripChanged(to new: UUID?) {
         guard new != trip else { return }
         trip = new
         page = .overview
+        wantsPrice = false
     }
 }
 
@@ -43,6 +54,12 @@ extension Shell2 {
         guard let trip = navigator.split.trip else { return nil }
         guard tripPage == .day else { return .trip(trip) }
         return .day(trip: trip, day: models.buildModel(for: trip).selectedDay ?? 0)
+    }
+
+    /// A drive row's Add Price, or the day page's: the trip's overview (what the column had pushed over its root goes) with its Fuel box asked for. A trip not open is opened.
+    public func showPrice(trip: UUID) {
+        navigator.showTrip(trip)
+        column.showPrice(of: trip)
     }
 
     /// A choice in the sidebar. A trip opens at its overview, a day opens its trip (if another is open, that one closes: one trip is open at a time) on that day's page, a place opens

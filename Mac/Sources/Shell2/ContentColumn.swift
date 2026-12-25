@@ -20,6 +20,9 @@ struct ContentColumn: View {
                     .navigationDestination(for: PanelRoute.self) { route in pushed(route) }
             }
             .id(trip)   // another trip is another stack
+            .onChange(of: shell.navigator.addPriceRequest) {   // a day's Add Price: the overview, at its Fuel box
+                if let asked = shell.navigator.addPriceTrip { shell.showPrice(trip: asked) }
+            }
             .background(Color(nsColor: .windowBackgroundColor))
             .focusSection()
         } else {
@@ -27,9 +30,16 @@ struct ContentColumn: View {
         }
     }
 
-    /// The trip's overview or the day's page. Step 1: both are the trip's page as the inspector drew it, in this column; the overview and the day page replace them next.
+    /// The trip's overview, or the page of the day chosen in the sidebar (`Shell2.tripPage`). A day row on the overview chooses the day as the sidebar's day row does.
     @ViewBuilder private func rootPage(_ trip: UUID) -> some View {
-        PanelRoot(models: shell.models, level: .trip(trip), showsSearchRow: false, showsBars: false)
+        switch shell.tripPage {
+        case .overview:
+            TripOverviewPage(models: shell.models, tripID: trip, wantsPrice: shell.column.wantsPrice, priceShown: { shell.column.priceShown() }) { day in
+                shell.select(.day(trip: trip, day: day))
+            }
+        case .day:
+            DayPage(models: shell.models, tripID: trip)
+        }
     }
 
     /// A level over the root page: a stop's card, the Add Stop page, and the road-trip levels while they exist. The system draws Back; the Panel's own bar is off.
