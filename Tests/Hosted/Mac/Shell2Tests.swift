@@ -30,8 +30,10 @@ final class Window2Harness {
     private(set) var settingsOpened = 0
 
     /// The app shell and the window's models for the launch switches of a render.
-    static func make(_ switches: [String]) throws -> (AppShell, Shell2) {
-        let container = try AppContainer.live(options: LaunchOptions(arguments: sample + switches), bundleID: Snapshot.renderBundleID, environment: [:])
+    static func make(_ switches: [String], montana: Bool = false) throws -> (AppShell, Shell2) {
+        var arguments = sample + switches
+        if montana, let seed = arguments.firstIndex(of: "-IterSeedTrip") { arguments[seed + 1] = "montana" }   // the Montana Loop, seeded by AppShell, instead of Canyon Country
+        let container = try AppContainer.live(options: LaunchOptions(arguments: arguments), bundleID: Snapshot.renderBundleID, environment: [:])
         let defaults = UserDefaults(suiteName: "iter.shell2.tests.\(UUID().uuidString)")!
         let app = AppShell(container: container, smoke: SmokeSwitches(arguments: []),
                            updates: UpdateController(updater: nil, defaults: defaults, presentsWindow: false))

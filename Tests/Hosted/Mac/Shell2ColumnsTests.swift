@@ -44,7 +44,7 @@ import IterShell
 
     @Test func theColumnsAreTheSidebarTheTripAndTheMap() async throws {
         let h = try Window2Harness(Self.full, ["-IterPanel", "home"])
-        #expect(await h.wait { h.sidebarWidth == Window2Layout.sidebar.ideal }, Self.describe(h))
+        #expect(await h.wait { h.sidebarWidth == Window2Layout.sidebar.ideal }, "\(Self.describe(h))")
         #expect(h.splits.first?.arrangedSubviews.count == 3, "sidebar, content column, map")
         #expect(h.contentWidth == 0, "no trip open: the column is 0 wide and the map has the window beside the sidebar")
         #expect(h.shell.sidebarSelection == nil)
@@ -107,7 +107,7 @@ import IterShell
         #expect(h.shell.tripPage == .day && h.shell.sidebarSelection == .day(trip: trip, day: 1))
         let table = try #require(Self.sidebarTable(h))
         #expect(await h.wait { table.selectedRow > 0 }, "day 2's row is selected from the first frame: row \(table.selectedRow)")
-        #expect(await h.wait { Self.contentIsDrawn(h) }, Self.describe(h))
+        #expect(await h.wait { Self.contentIsDrawn(h) }, "\(Self.describe(h))")
     }
 
     @Test func aTripOpenedAtLaunchOnAStopPushesItOverItsDay() async throws {
@@ -116,8 +116,31 @@ import IterShell
         let trip = try #require(h.navigator.split.trip)
         let stop = try #require(h.shell.models.buildModel(for: trip).stops.dropFirst(2).first).id
         #expect(h.navigator.split.inspector == [.stop(trip: trip, stop: stop)])
-        #expect(await h.wait { Self.contentIsDrawn(h) }, Self.describe(h))
+        #expect(await h.wait { Self.contentIsDrawn(h) }, "\(Self.describe(h))")
         #expect(h.shell.tripPage == .day)
+    }
+
+    /// Evidence for a person to open, not a pixel comparison: the whole window drawn offscreen at 1280x820 with the Montana Loop open on Day 2 and with no trip open, to build/c5/ (untracked).
+    /// The map draws blank offscreen; the sidebar's glass is a flat fill. What the picture is for is the columns: what is in each and where.
+    @Test func theWindowIsDrawnOffscreenWithTheMontanaLoopOnDay2AndWithNoTripOpen() async throws {
+        for (name, switches) in [("columns-montana-day2", ["-IterPanel", "trip", "-IterTripDay", "2"]), ("columns-no-trip", ["-IterPanel", "home"])] {
+            let (app, shell) = try Window2Harness.make(switches, montana: true)
+            let image = try await Snapshot.renderImage(MainWindow2(app: app, shell: shell), appearance: .light, size: Self.full, settle: .seconds(2), chrome: .titled)
+            let data = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            try data.write(to: try Shell2SettingsPictureTests.folder().appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// A day page's Add Price (a drive row's, the day's): the overview, with the stop popped and the Fuel box asked for, which the overview takes once the trip's figures are there.
+    @Test func anAddPriceOnADayPageShowsTheOverviewAtItsFuelBox() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "trip", "-IterTripDay", "2", "-IterOpenStop", "3"])
+        let trip = try #require(h.navigator.split.trip)
+        #expect(await h.wait { Self.contentIsDrawn(h) }, "\(Self.describe(h))")
+        #expect(!h.navigator.split.inspector.isEmpty, "a stop is pushed over the day")
+        h.navigator.addPrice(trip: trip)
+        #expect(await h.wait { h.shell.tripPage == .overview && h.navigator.split.inspector.isEmpty }, "the overview, the stop popped")
+        #expect(await h.wait(30) { !h.shell.column.wantsPrice }, "the overview scrolled to its Fuel box and took the request")
+        #expect(await h.wait { Self.contentIsDrawn(h) }, "\(Self.describe(h))")
     }
 
     @Test func theToolbarHasTripSettingsAndOpeningItShowsTheSheet() async throws {
