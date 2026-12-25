@@ -71,22 +71,37 @@ public struct GarageView: View {
 /// The Garage's sections, for inside any `List` or `Form`: the iOS Settings section, and `GarageView`'s list. One row per vehicle, its name
 /// over its figures, a checkmark on the default; then a labelled Add Vehicle, the EPA credit and the data file's date. With no vehicle,
 /// the empty state in a section of its own. Every word and figure is the model's.
+///
+/// `header` is the heading of the first section, in the list's own heading style: the iPhone's and iPad's Settings pass "Garage", because
+/// their list holds other sections and the vehicle card and Add Vehicle under no heading did not say what they were. The Mac's Garage tab
+/// passes none (`GarageView`): its window already says Garage, and a second title would repeat it.
 public struct GarageSections: View {
     let model: GarageModel
+    var header: String?
     var onAdd: () -> Void
     var onEdit: (UUID) -> Void
 
-    public init(model: GarageModel, onAdd: @escaping () -> Void, onEdit: @escaping (UUID) -> Void) {
+    public init(model: GarageModel, header: String? = nil, onAdd: @escaping () -> Void, onEdit: @escaping (UUID) -> Void) {
         self.model = model
+        self.header = header
         self.onAdd = onAdd
         self.onEdit = onEdit
     }
 
+    /// The first section, with the heading when the host gave one. With none the section has no header at all, not an empty one.
+    @ViewBuilder private func first<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        if let header {
+            Section { content() } header: { Text(header).iterProbe("garage.header") }
+        } else {
+            Section { content() }
+        }
+    }
+
     public var body: some View {
         if model.isEmpty {
-            Section { GarageEmptyState(onAdd: onAdd) }
+            first { GarageEmptyState(onAdd: onAdd) }
         } else {
-            Section {
+            first {
                 ForEach(model.rows) { row in
                     GarageRowView(row: row) { onEdit(row.id) }
                         .tag(row.id)
