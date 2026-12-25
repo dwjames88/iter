@@ -45,6 +45,10 @@ public struct TripView: View {
     private var actions: TripActions? { Self.actions(models: models, tripID: tripID) }
 
     public var body: some View {
+        tripPage.modifier(TripDeleteConfirmation(models: models, tripID: tripID))
+    }
+
+    @ViewBuilder private var tripPage: some View {
         if detent != .small {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -62,10 +66,8 @@ public struct TripView: View {
                     addPrice.scrollTo = { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
                     addPrice.focus = { priceFocused = true }
                 }
-                .onDisappear {
-                    model.close()
-                    models.hidesCosts(for: tripID)
-                }
+                // The build model is the trip's, not the page's: it opens when the trip does and closes when the trip leaves the path (`PanelModels.tripOpened`/`tripClosed`).
+                .onDisappear { models.hidesCosts(for: tripID) }
                 // Add Price is one path: a drive's button, the place card and a Go module all ask the navigator (`addPrice(trip:)`), and the trip screen answers the
                 // request with its own scroll-then-focus.
                 .onChange(of: models.navigator.addPriceRequest) {
@@ -87,15 +89,15 @@ public struct TripView: View {
             } description: {
                 Text("Add a saved place, or search and choose Add to Trip.")
             } actions: {
-                // The empty trip's one way forward: search, then choose Add to Trip on the place's card.
-                Button("Add Stop") { models.navigator.beginSearch() }.buttonStyle(PanelCapsuleStyle())
+                // The empty trip's one way forward is the same Add Stop list as the day's row: a saved place, or Search… and Add to Trip on the place's card.
+                AddStopHost(models: models, tripID: tripID, day: model.selectedDay ?? 0) { open in Button("Add Stop", action: open).buttonStyle(PanelCapsuleStyle()) }
             }
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
             // The Day pane replaces the title (DESIGN 2.5), with the cost half where the trip has a cost model and the schedule's half alone where it has none.
             if let day = dayHeader { dayBlock(day) }
-            timeline(items)
+            DayTimelineView(models: models, tripID: tripID, day: model.selectedDay ?? 0, items: items, openLeave: $openLeave, fuelAt: { fuelValue(forDriveAt: $0) }, onAddPrice: { actions?.addPrice() })
         }
     }
 
@@ -410,126 +412,6 @@ public struct TripView: View {
         return parts.joined(separator: " ")
     }
 
-    // MARK: Timeline
-
-    /// The day's rows, then Add Stop on the spine at its end. A leg's Leave and Drive rows are one element for VoiceOver (DESIGN 4.4).
-    private func timeline(_ items: [TimelineItem]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(items.indices, id: \.self) { i in row(items, i) }
-            AddStopRow(spine: .end)
-        }
-        .timelineColumn()
-        .padding(.top, 4)
-    }
-
-    private func spine(_ i: Int, of count: Int) -> TimelineSpine { i == 0 ? .start : .through }
-
-    @ViewBuilder private func row(_ items: [TimelineItem], _ i: Int) -> some View {
-        let item = items[i], s = spine(i, of: items.count)
-        switch item.kind {
-        case .spare(let free, let leaveBy, let zone): SpareRow(freeAt: free, leaveBy: leaveBy, zone: zone, spine: s)
-        case .leave(let leave):
-            // The sentence speaks the leave and the drive after it (a leave and its drive are one element, DESIGN 4.4); the Drive row is hidden from
-            // VoiceOver where a Leave row goes before it.
-            VStack(spacing: 0) {
-                leaveRow(item.id, leave, spine: s)
-                if openLeave == item.id, presentation == .sheet, let arithmetic = leave.arithmetic {
-                    TimelineDetailRow { LeaveArithmetic(arithmetic).padding(.vertical, 8) }
-                }
-            }
-            .timelineLeg(spoken: leave.spoken)
-        case .drive(let d):
-            // After a stop with no time spent at it there is no Leave row: the drive is its own element and says what it shows.
-            let fuel = fuelValue(forDriveAt: d.index)
-            let hasLines = fuel != nil || !d.lines.isEmpty
-            VStack(spacing: 0) {
-                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: hasLines, spine: s)
-                    .accessibilityHidden(isSpokenByLeave(items, i))
-                    .iterProbe("drive.\(d.index).row")
-                // The lines are a row of their own, outside the leg's spoken element (so the leg's sentence carries no fuel and nothing is read twice): the
-                // leg's fuel first, as DESIGN 4.4 orders them, then the clock the drive enters.
-                if hasLines {
-                    DriveLinesRow(spine: s) {
-                        if let fuel { DriveFuelLines(fuel, onAddPrice: { actions?.addPrice() }).iterProbe("drive.\(d.index).fuel") }
-                        ForEach(d.lines, id: \.self) { DriveLine($0).iterProbe("drive.\(d.index).zone") }
-                    }
-                    .iterProbe("drive.\(d.index).linesRow")
-                }
-            }
-        case .driveLoading: DriveRow(spine: s)
-        case .skipped(let name): SkippedStopRow(name: name, spine: s)
-        case .park(let park, let next, let zone, let hasWalkIn):
-            if let park, let next { ParkRow(park: park, next: next, zone: zone, hasWalkIn: hasWalkIn, spine: s) }
-            else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
-        case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
-        case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
-        case .stop(let stop, let arriveBy): stopRow(stop, arriveBy: arriveBy, spine: s)
-        }
-    }
-
-    /// Leave: the arithmetic opens as a disclosure under the row in the sheet (iPhone) and as a popover in a sidebar or inspector (Mac, iPad).
-    @ViewBuilder private func leaveRow(_ id: String, _ leave: TimelineItem.Leave, spine: TimelineSpine) -> some View {
-        let toggle: (() -> Void)? = leave.arithmetic == nil ? nil : { openLeave = openLeave == id ? nil : id }
-        Group {
-            if let leaveBy = leave.leaveBy {
-                LeaveRow(leaveBy: leaveBy, zone: leave.zone, title: leave.title, detail: leave.detail, paneDay: leave.paneDay, today: leave.today, spine: spine, action: toggle)
-            } else { LeaveRow(time: TimelineTime("–:––"), title: leave.title, detail: leave.detail, spine: spine) }
-        }
-        .popover(isPresented: Binding(get: { openLeave == id && presentation != .sheet }, set: { if !$0 { openLeave = nil } })) {
-            if let arithmetic = leave.arithmetic { LeaveArithmetic(arithmetic).padding(PanelMetrics.margin).frame(minWidth: PanelMetrics.arithmeticPopoverWidth) }
-        }
-    }
-
-    /// The Drive row at `i` is read as part of the Leave row before it (past any skipped stops the leg bridges).
-    private func isSpokenByLeave(_ items: [TimelineItem], _ i: Int) -> Bool {
-        var before = i - 1
-        while before >= 0, case .skipped = items[before].kind { before -= 1 }
-        if before >= 0, case .leave = items[before].kind { return true }
-        return false
-    }
-
-    @ViewBuilder private func stopRow(_ s: BuildStop, arriveBy: Date?, spine: TimelineSpine) -> some View {
-        if s.kind == .light, let start = s.windowStart, let end = s.lightEndsAt {
-            StopRow(window: s.session, start: start, end: end, zone: s.timeZone, number: s.number, name: s.name, chip: chip(s, start: start),
-                    terrainNote: s.terrainNote.map { RowText.terrainNote(minutes: $0.minutes, isMorning: $0.side == .start, locale: locale) },
-                    spine: spine, action: { open(s) })
-        } else {
-            let plate = TripTimeline.plate(s)
-            Button { open(s) } label: {
-                PlaceStopRow(time: placeTime(s, arriveBy: arriveBy), number: plate.number, symbol: plate.symbol, title: s.name,
-                             subtitle: placeLine(s, planned: arriveBy != nil), spine: spine)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// A tap on a stop's row selects the stop (DESIGN 2.5): its place becomes the card and its card is pushed in the stop's stack (the
-    /// sheet, the iPad sidebar, the Mac inspector). The shell's map then selects the plate and reveals it (`Shell2Map`).
-    private func open(_ s: BuildStop) { models.selectStop(trip: tripID, stop: s.id) }
-
-    /// The compact chip of a stop: the stop's own window and score; loading while a forecast is on its way, dashed while it is a quick one.
-    private func chip(_ s: BuildStop, start: Date) -> PlaceRowView.Chip {
-        var state: ScoreChip.State = []
-        if s.score == nil { state.insert(.loading) } else if s.isProvisional { state.insert(.lowConfidence) }
-        return PlaceRowView.Chip(kind: s.session, time: start, zone: s.timeZone, score: s.score, state: state,
-                                 band: s.score.flatMap { PanelMapping.band(LightBand(score: $0)) })
-    }
-
-    /// A lodging or waypoint's lane time: its fixed arrival, or "about" over the estimated one; one that opens a day and is timed backward
-    /// shows its arrive-by like a planned stop, no "about"; a stop without a time has none.
-    private func placeTime(_ s: BuildStop, arriveBy: Date?) -> TimelineTime {
-        TripTimeline.laneTime(s, arriveBy: arriveBy, device: models.deviceZone, locale: locale)
-    }
-
-    private func placeLine(_ s: BuildStop, planned: Bool) -> String? {
-        if s.kind == .light { return s.issues.first?.message(locale: locale) }
-        var parts: [String] = []
-        if s.fixedArrival != nil, let t = s.time { parts.append(String(localized: "by \(TimeText.time(t, in: s.timeZone, locale: locale))", locale: locale)) }
-        else if !planned { parts.append(String(localized: "no fixed time", locale: locale)) }
-        if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
 }
 
 /// A drive's Add Price (DESIGN 4.4): bring the Costs bar into view, then focus Your price on the next turn of the main actor.

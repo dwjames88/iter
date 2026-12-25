@@ -23,6 +23,8 @@ public enum PanelSheet: Hashable, Identifiable, Sendable {
     case vehicle(editing: UUID?, chooseFor: UUID?)
     /// Trip Settings (DESIGN 2.13) for the trip with this id.
     case tripSettings(tripID: UUID)
+    /// The place editor (DESIGN 2.8, Edit Place) for the library place with this id: the place card's More ▸ Edit Place. Needs no costs store.
+    case placeEditor(place: UUID)
     public var id: Self { self }
 }
 
@@ -36,6 +38,9 @@ public final class AppNavigator {
     public var sheet: AppSheet?
     /// A road-trip sheet the new shell should present (`PanelSheet`). Set only through `openVehicleSheet` and `openTripSettings`, which refuse without a costs store.
     public var panelSheet: PanelSheet?
+    /// The trip whose Delete the person asked for from the More menu: the panel shows the confirmation while this is set, and clears it when it is answered. A request, not a sheet,
+    /// because the menu is drawn in three hosts (the panel's bar, the phone's page toolbar and the iPad's inspector toolbar) and the confirmation belongs to the panel they all show.
+    public var tripDeleteRequest: UUID?
     /// The Garage is a tab of the Settings window, not a level of the panel (the Mac: DESIGN 2.14, REVIEW-12 finding 9). Set by the Mac's models; the iPhone and the iPad keep
     /// the Garage level (`PanelRoute.garage`).
     @ObservationIgnored public var garageLivesInSettings = false
@@ -62,14 +67,19 @@ public final class AppNavigator {
     /// The levels pushed over `root`, bottom first. Empty is the root itself. The sheet's `NavigationStack(path:)` and the
     /// Mac and iPad sidebar bind to it; Back removes exactly one level and swiping the sheet never touches it.
     public var path: [PanelRoute] = [] {
-        didSet { announceClosedTrip(oldValue) }
+        didSet { announceTripChange(oldValue) }
     }
     /// Told, on the main actor, with the id of the open trip each time it leaves the path (closed, replaced by another trip, or popped by Back).
     /// The window's models let go of what they held for it.
     @ObservationIgnored public var tripDidClose: (@MainActor (UUID) -> Void)?
-    private func announceClosedTrip(_ old: [PanelRoute]) {
-        guard let was = PanelPathSplit(old).trip, PanelPathSplit(path).trip != was else { return }
-        tripDidClose?(was)
+    /// Told, on the main actor, with the id of a trip each time it becomes the open trip, whatever level or detent then shows (G-A item 0: the trip's roads are fetched
+    /// for as long as the trip is open, not for as long as its page is drawn). The window's models open the trip's build model on it.
+    @ObservationIgnored public var tripDidOpen: (@MainActor (UUID) -> Void)?
+    private func announceTripChange(_ old: [PanelRoute]) {
+        let was = PanelPathSplit(old).trip, now = PanelPathSplit(path).trip
+        guard was != now else { return }
+        if let was { tripDidClose?(was) }
+        if let now { tripDidOpen?(now) }
     }
     /// The iPhone sheet's height. Launch is medium; the methods below move it by the rules of DESIGN.md 1.2, and the user's own
     /// drag writes it directly and is never overridden afterwards (nothing here sets it except on those events).
@@ -253,6 +263,16 @@ public final class AppNavigator {
         if split.path != path { path = split.path }
     }
 
+    /// The trip's Add Stop page for `day` as a level of the trip's stack (the compact layout's pushed list, DESIGN 2.5).
+    public func openAddStop(trip: UUID, day: Int) {
+        if split.trip != trip { bringTrip(trip) }
+        var split = self.split
+        inspectorHidden = false
+        if case .addStop? = split.inspector.last { split.inspector.removeLast() }
+        split.inspector.append(.addStop(trip: trip, day: day))
+        path = split.path
+    }
+
     /// Summary's Add Price on an unpriced stay: that stop's card over the trip, and a request for its Stay module's Total to take focus.
     public func addStayPrice(trip: UUID, stop: UUID) {
         guard hasCostsStore else { return }
@@ -265,6 +285,11 @@ public final class AppNavigator {
     public func openTripSettings(trip: UUID) {
         guard hasCostsStore else { return }
         panelSheet = .tripSettings(tripID: trip)
+    }
+
+    /// The place editor for a place of the library, as a sheet (the place card's More menu, Edit Place).
+    public func openPlaceEditor(_ place: UUID) {
+        panelSheet = .placeEditor(place: place)
     }
 
     /// The vehicle sheet: the form of the Garage vehicle `id`, or the EPA picker when nil.
@@ -358,5 +383,7 @@ public final class AppNavigator {
         // `-IterSheet vehicle`: the trip's vehicle's form, or the picker when it has none. `-IterSheet tripSettings`: over the trip the panel opened.
         if case .vehicle? = launchSheet { openVehicleSheet(editing: tripVehicleID) }
         if case .tripSettings? = launchSheet, let tripID { openTripSettings(trip: tripID) }
+        // `-IterSheet placeEditor`: the editor over the place the panel shows (`-IterPanel place`: the first saved place).
+        if case .placeEditor? = launchSheet, state == .place, let placeID { openPlaceEditor(placeID) }
     }
 }

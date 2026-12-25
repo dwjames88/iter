@@ -25,7 +25,7 @@ public struct PanelPathSplit: Equatable, Sendable {
 
     private func isTripLevel(_ route: PanelRoute) -> Bool {
         switch route {
-        case .trip, .stop, .tripVehicle, .tripSummary: true
+        case .trip, .stop, .tripVehicle, .tripSummary, .addStop: true
         default: false
         }
     }

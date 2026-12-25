@@ -195,6 +195,19 @@ extension MapController {
         }
     }
 
+    /// `drawnFrames`, less each bitmap's transparent margins (a selected pin's name block is 160 pt wide whatever the name's width): the ink,
+    /// which is what a fit centres and holds inside the room (`RenderedPin.inkLeft`).
+    func drawnInk() -> [(id: String, frame: CGRect)] {
+        let view = mapView.bounds
+        return mapView.annotations.compactMap { $0 as? IterAnnotation }.compactMap { a in
+            let pin = renderedPin(for: a.spec.content)
+            let p = mapView.convert(a.coordinate, toPointTo: mapView)
+            let frame = CGRect(x: p.x - pin.inkLeft, y: p.y - pin.anchor.y, width: pin.inkLeft + pin.inkRight, height: pin.image.size.height)
+            let id = a.spec.clusterMembers.map { "cluster:\($0.count):\(a.spec.content.clusterFamilyName)" } ?? a.annotationID
+            return frame.intersects(view) ? (id, frame) : nil
+        }
+    }
+
     /// The views' frames of trip stops and clusters of trip stops: what a leg may end under.
     func stopFrames() -> [CGRect] {
         drawnFrames().filter { $0.id.hasPrefix("stop:") || $0.id.hasSuffix(":stop") || $0.id.hasSuffix(":stopOtherDay") }.map(\.frame)

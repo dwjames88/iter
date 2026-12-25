@@ -42,7 +42,8 @@ enum PanelSnapshot {
         #if os(macOS)
         PanelRoot.macInspector(models: models ?? f.models, level: f.navigator.top ?? .home)
         #else
-        PanelRoot(models: models ?? f.models, presentation: .sidebar, showsBars: true, closesTrip: true)
+        // The iPad's inspector is a column of a regular-width window: its size class is regular however narrow the column (the render's own hosting says compact).
+        PanelRoot(models: models ?? f.models, presentation: .sidebar, showsBars: true, closesTrip: true).environment(\.horizontalSizeClass, .regular)
         #endif
     }
 

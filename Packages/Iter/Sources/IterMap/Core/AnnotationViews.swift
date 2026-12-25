@@ -76,7 +76,7 @@ final class IterAnnotationView: MKAnnotationView {
         // Every property below is a call into MapKit: set only what differs.
         let priority = MKFeatureDisplayPriority(rawValue: Float(spec.priority.rawValue))
         if displayPriority != priority { displayPriority = priority }
-        let z: MKAnnotationViewZPriority = spec.raisesToFront ? .max : .defaultUnselected
+        let z = MKAnnotationViewZPriority(rawValue: spec.zOrder)
         if zPriority != z { zPriority = z }
         if isDraggable != spec.isDraggable { isDraggable = spec.isDraggable }
         if isEnabled != spec.isSelectable { isEnabled = spec.isSelectable }

@@ -70,6 +70,8 @@ public enum PanelRoute: Hashable, Codable, Sendable {
     case tripVehicle(UUID)
     /// The open trip's Summary (DESIGN 2.12, R10-3), a level of the trip's own stack, named by the trip's id. Back, never Close.
     case tripSummary(UUID)
+    /// The open trip's Add Stop page for one day (DESIGN 2.5, Add Stop: the pushed list on the iPhone), a level of the trip's own stack. Back, never Close.
+    case addStop(trip: UUID, day: Int)
 
     /// The pushed levels an old-shell route comes to in the panel. `.find` is Home itself (nothing pushed); folders are rows
     /// in the Library now, so they show their list.

@@ -39,6 +39,7 @@ struct PadShell2: View {
             map
         }
         .shell2Sheets(shell)
+        .shellUndo()   // the Undo toast over the window's foot, and the responder shake and ⌘Z find (ShellUndo.swift)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         // With the sidebar hidden a place card is pushed in the inspector's stack, never in the sidebar's (R11).
         .onChange(of: visibility == .detailOnly, initial: true) { _, hidden in navigator.cardsInInspector = hidden }
@@ -70,6 +71,7 @@ struct PadShell2: View {
 
     private var sidebar: some View {
         PanelStack(shell: shell, path: shell.levels(\.sidebar)) { page, _ in page.modifier(SheetSearchField(models: shell.models, isShown: true)) }
+            .moreMenuSheets()
             .environment(\.isOnGlass, true)
             .navigationSplitViewColumnWidth(min: Shell2Layout.sidebar.min, ideal: Shell2Layout.sidebar.ideal, max: Shell2Layout.sidebar.max)
     }

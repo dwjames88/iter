@@ -32,6 +32,12 @@ struct ShellCommands: Commands {
                 .disabled(window == nil)
             Button("Send Library to iPhone…") { window?.sendLibraryToIPhone() }
                 .disabled(window == nil)
+            if let shell2 {
+                let close = Shell2Commands.closeTrip(for: shell2)
+                Divider()
+                Button("Close Trip") { close?() }
+                    .disabled(close == nil)
+            }
         }
         CommandGroup(after: .pasteboard) {
             Button("Edit Place…") { window?.editPlace(selectedSaved: selectedSavedPlace) }

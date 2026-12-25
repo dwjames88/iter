@@ -129,7 +129,11 @@ struct VehicleFormContent: View {
             if form.canDelete {
                 // Set apart, in a section of its own at the foot.
                 Section {
-                    Button(CostsWords.deleteVehicle, systemImage: "trash", role: .destructive, action: onDelete)
+                    // The system's red on the text, bordered and not filled, last on the form, as Remove from Trip is on a stop's card; the red is
+                    // said outright because a render that is not a live window does not apply the destructive role's.
+                    Button(role: .destructive, action: onDelete) {
+                        Label(CostsWords.deleteVehicle, systemImage: "trash").foregroundStyle(Color.red)
+                    }
                         .labelStyle(.titleAndIcon)
                         .buttonStyle(.bordered)
                         // Content, as Add Vehicle and Reset are: a 44 [28] target on both platforms (`hitTargetPlatform`).

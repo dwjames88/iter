@@ -87,8 +87,8 @@ public final class AppContainer {
     public let regionalPrices: RegionalPrices
     /// The one costs store of this container (DESIGN R14-3; the lead's ruling of 18:09Z): every main window and the Mac's Settings window read this same
     /// object, and the hosts pass it to the models (a model never receives the container). Made once, by the composition, so it cannot be made twice. Only a
-    /// sample container whose library is itself in memory has one; every live container has none until its saved store arrives (TC8, C5), so nothing
-    /// that needs it is reachable there. Undo is each window's: a model is given its window's `UndoManager`, never one kept here.
+    /// sample container whose library is itself in memory has the in-memory one; every other container has the saved one over its own library
+    /// (`LibraryCostsStore`), so a price he types is there at the next launch. Undo is each window's: a model is given its window's `UndoManager`, never one kept here.
     public let costsStore: (any CostsStoring)?
 
     public init(options: LaunchOptions, dataMode: DataMode, now: @escaping @Sendable () -> Date, library: LibraryStore,

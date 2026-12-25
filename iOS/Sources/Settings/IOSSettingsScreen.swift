@@ -24,7 +24,7 @@ struct SettingsRoot: View {
     @Bindable var model: SettingsModel
     var shell: IOSShell?
     var dataMode: DataMode
-    /// The Garage's models, made once for this screen over the container's one store; nil without a store (a live container has none), so no Garage section.
+    /// The Garage's models, made once for this screen over the container's one store; nil without a store (every container the app makes has one), so no Garage section.
     @State private var vehicles: VehicleModels?
     @State private var vehicleRequest: VehicleRequest?
     /// The window's own undo manager: a Garage edit is undone in the window that made it (on the phone, the manager the library has).
@@ -50,7 +50,7 @@ struct SettingsRoot: View {
                 Text("Daylight shades the night side of the globe when the map is zoomed out.")
             }
             if let vehicles, let garage = vehicles.garageModel() {
-                GarageSections(model: garage, onAdd: { vehicleRequest = .add }, onEdit: { vehicleRequest = .edit($0) })
+                GarageSections(model: garage, header: CostsWords.Garage.title, onAdd: { vehicleRequest = .add }, onEdit: { vehicleRequest = .edit($0) })
             }
             Section {
                 NavigationLink("Search") { IOSSearchSettings(model: model) }

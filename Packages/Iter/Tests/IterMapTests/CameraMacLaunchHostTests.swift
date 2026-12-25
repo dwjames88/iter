@@ -6,6 +6,8 @@ import MapKit
 import Testing
 @testable import IterMap
 
+#if os(macOS)   // Mac only: the suite stages the Mac window's first launch pass, "the Mac's stop card at its default window size (1280 by 820)" with the inspector's first width (`macInsets`), so on the iPhone its set-up (a room 40 wide) does not exist.
+
 /// The Mac's stop card at its default window size (1280 by 820): the map showed all of North America with the trip's pins crowded in a corner
 /// (the candidate's `04-stop-card-lodge-1280x820.png`); at 1440 by 900 it was right. The camera trace of the launch (`iter-camera`):
 /// the first measure of the window has the inspector 720 wide (the SwiftUI inspector's first pass), so the framing area is 200 pt across and
@@ -77,3 +79,5 @@ import Testing
         #expect(area.contains(h.pictures(h.isStop)), "every stop is in the framing area \(h.area): \(h.pictures(h.isStop))")
     }
 }
+
+#endif

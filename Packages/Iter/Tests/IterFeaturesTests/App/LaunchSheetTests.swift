@@ -48,4 +48,36 @@ import IterModel
         navigator.apply(.place, placeID: UUID())
         #expect(navigator.sheet == nil)
     }
+
+    // MARK: The place editor (G-A item 4)
+
+    @Test func thePlaceEditorSwitchParsesAndOpensTheEditorOverThePlaceThePanelOpened() {
+        #expect(LaunchOptions(arguments: ["-IterSheet", "placeEditor"]).sheet == .placeEditor)
+        #expect(LaunchOptions(arguments: ["-IterSheet", "PLACEEDITOR"]).sheet == .placeEditor)
+        let navigator = AppNavigator()
+        let place = UUID()
+        #expect(!navigator.hasCostsStore, "the editor needs no costs store")
+        navigator.apply(.place, tripID: UUID(), placeID: place, sheet: .placeEditor)
+        #expect(navigator.panelSheet == .placeEditor(place: place), "\(String(describing: navigator.panelSheet))")
+        #expect(navigator.path == [.place(place)], "the panel is still on the card under the sheet")
+        #expect(navigator.sheet == nil, "and it is the panel's sheet, not New Trip")
+    }
+
+    @Test func thePlaceEditorIsAskedForOnlyOverAPlace() {
+        for state in [PanelState.home, .trip, .results, .suggest, .go] {
+            let navigator = AppNavigator()
+            navigator.apply(state, tripID: UUID(), placeID: UUID(), sheet: .placeEditor)
+            #expect(navigator.panelSheet == nil, "\(state): there is no place on the panel to edit")
+        }
+        let navigator = AppNavigator()
+        navigator.apply(.place, sheet: .placeEditor)
+        #expect(navigator.panelSheet == nil, "a place card with no place")
+    }
+
+    @Test func openPlaceEditorIsTheCardsEditPlace() {
+        let navigator = AppNavigator()
+        let place = UUID()
+        navigator.openPlaceEditor(place)
+        #expect(navigator.panelSheet == .placeEditor(place: place))
+    }
 }

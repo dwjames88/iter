@@ -42,7 +42,7 @@ import IterModel
     @Test func aLiveContainerMakesNoneAndAttachesNothing() throws {
         let container = try AppContainer.live(options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498",
                                                                                    "-IterNow", "2026-12-07T18:20:00-07:00"]),
-                                              bundleID: "com.dwjames.iter.render", environment: [:])
+                                              bundleID: "com.dwjames.iter.render", environment: [:]).replacingCostsStore(with: nil)
         #expect(container.dataMode == .live && container.costsStore == nil)
         let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)
         let trip = try #require(models.library.trips.first)

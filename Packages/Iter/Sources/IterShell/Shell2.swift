@@ -9,6 +9,8 @@ import IterScreens
 public final class Shell2 {
     public let models: PanelModels
     public let session = MapSession()
+    /// Which page the open trip's content column shows at its root (the Mac): its overview, or the day chosen in the sidebar (`select`).
+    public let column = TripColumn()
     /// The models a presented sheet holds, made when it is asked for and dropped when it closes (`shell2Sheets`).
     public private(set) var sheetModels: Shell2SheetModels!
     #if os(macOS)
@@ -54,10 +56,20 @@ public final class Shell2 {
         // `-IterTripDay` and `-IterOpenStop`: the proof switches for the trip's day and a stop's card (1-based, as "Day 2" and a plate read).
         if state == .trip, let tripID = navigator.split.trip {
             let build = models.buildModel(for: tripID)
-            if let day = options.tripDay { build.selectDay(day - 1) }   // a day the trip does not have is ignored by the model
-            if let n = options.openStop, build.stops.indices.contains(n - 1) { models.selectStop(trip: tripID, stop: build.stops[n - 1].id) }
+            if let day = options.tripDay {
+                build.selectDay(day - 1)   // a day the trip does not have is ignored by the model
+                if build.selectedDay == day - 1 { column.show(.day, of: tripID) }   // the day's own page, not the overview
+            }
+            if let n = options.openStop, build.stops.indices.contains(n - 1) {
+                let stop = build.stops[n - 1]
+                if options.tripDay == nil { build.selectStop(stop.id) }   // its day becomes the selected day, unless a day was asked for
+                column.show(.day, of: tripID)   // a stop is pushed over its day's page
+                models.selectStop(trip: tripID, stop: stop.id)
+            }
         }
         navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
+        // The Mac has neither a Summary page nor a vehicle-chooser page: the launch states that ask for them (`-IterPanel summary`, `vehicle`) show the overview, with the Vehicle row's pop-up for the second.
+        columnTopChanged(to: navigator.split.inspector.last)
     }
 
     /// The screen `-IterPanel` asked for has what it draws, so a render or a smoke run can be taken: the results are in (or, with no query,
@@ -69,15 +81,19 @@ public final class Shell2 {
         // ready: the smoke run and the render wait for the screen they were asked for, and fail when it does not come.
         case .results?: models.find.phase == .finished || (models.find.phase == .idle && models.find.text.isEmpty)
         case .place?: models.find.card != nil
-        case .trip?, .tripVehicle?: openTrip?.rows.isEmpty == false
+        case .trip?, .tripVehicle?: openTrip?.rows.isEmpty == false && (column.summaryAsked.map(figuresReady) ?? true)
         // Summary has its figures once the trip's cost model has opened and worked them out, and the trip's drives are in (a Day pane's Driving and
         // Distance read them: a shot taken before them shows dashes). The drives are fetched only by an open build model, which Summary's level opens,
         // so "no lookup pending" counts only once the model is open.
-        case .tripSummary(let id)?:
-            openTrip?.rows.isEmpty == false && openTrip?.isOpen == true && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
+        case .tripSummary(let id)?: figuresReady(id)
         case .garage?: models.garageModel() != nil
         default: true
         }
+    }
+
+    /// The trip's figures are all in: its rows, its drives and its cost model's summary (the overview's Totals and a Day pane's Driving and Distance read them).
+    private func figuresReady(_ id: UUID) -> Bool {
+        openTrip?.rows.isEmpty == false && openTrip?.isOpen == true && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
     }
 
     /// A sheet closed from inside (a vehicle sheet's Add, Save, Cancel or Delete; Trip Settings' Done): the navigator's request and the sheet's drafts go.

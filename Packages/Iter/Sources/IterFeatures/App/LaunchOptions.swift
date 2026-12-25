@@ -29,7 +29,7 @@ import IterModel
 /// | `-IterFindQuery <text>` | The rig's existing query switch, read by the panel for Suggestions and Results (`findQuery`). |
 /// | `-IterTripDay <n>` | The day the trip shows when `-IterPanel trip` opens (`tripDay`), 1-based as "Day 2" reads. A day the trip does not have is ignored. |
 /// | `-IterOpenStop <n>` | The card of the trip's nth stop (`openStop`), 1-based as its plate reads, opened with `-IterPanel trip`. Out of range is ignored. |
-/// | `-IterSheet newTrip\|vehicle\|tripSettings` | Presents a sheet at launch (`sheet`): New Trip, whose first place is the one `-IterPanel place` opened, else none; `vehicle`, the trip's vehicle's form (or the EPA picker when it has none); `tripSettings`, Trip Settings for the trip the panel opened. The last two need the container's costs store and are ignored without one. An unknown value is ignored. |
+/// | `-IterSheet newTrip\|vehicle\|tripSettings\|placeEditor` | Presents a sheet at launch (`sheet`): New Trip, whose first place is the one `-IterPanel place` opened, else none; `vehicle`, the trip's vehicle's form (or the EPA picker when it has none); `tripSettings`, Trip Settings for the trip the panel opened; `placeEditor`, the place editor over the place `-IterPanel place` opened (ignored with any other panel). `vehicle` and `tripSettings` need the container's costs store and are ignored without one. An unknown value is ignored. |
 public struct LaunchOptions: Sendable, Equatable {
     /// `-IterShell`. The old shell is the default for the whole of phase 1.
     public enum ShellChoice: String, Sendable, Equatable, CaseIterable { case old, new }
@@ -134,6 +134,8 @@ public enum LaunchSheet: String, Sendable, Equatable, CaseIterable {
     case vehicle
     /// Trip Settings over the trip. Needs the container's costs store.
     case tripSettings
+    /// The place editor over the place the panel opened (`-IterPanel place`). Needs no costs store.
+    case placeEditor
 
     /// The switch's value, any case; nil for a value this build does not know (the switch is then ignored, as the others are).
     public init?(launchValue: String) {

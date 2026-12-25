@@ -37,6 +37,10 @@ public extension EnvironmentValues {
     /// Whether the trip's header offers Start Trip. The phone and the iPad do (it opens Go); the Mac's inspector does not yet, because nothing on the Mac
     /// starts Go from the trip: no control that does nothing is drawn (the owner decides whether the Mac has Start Trip).
     @Entry var panelOffersStartTrip: Bool = true
+
+    /// What the trip level's Share circle does, which the host supplies: nil (the default) draws no Share on the trip's bar, because nothing answers it yet (a trip's Share is
+    /// Send to iPhone and Export…, the Mac commands' work); a host that supplies the action turns the circle on and touches no layout, as `panelOffersStartTrip` does for Start Trip.
+    @Entry var panelTripShare: (@MainActor (UUID) -> Void)? = nil
 }
 
 /// The panel's own numbers (DESIGN 2): margins 16 on the iPhone and iPad, 12 on the Mac.
@@ -112,6 +116,8 @@ enum PanelMetrics {
     static let arithmeticPopoverWidth: CGFloat = 280
     /// The Why popover's width on the Mac.
     static let whyPopoverWidth: CGFloat = 340
+    /// The Add Stop list as a popover over its row (Mac, iPad): 400 wide (a place's name, its score chip and the check on one line each) and 440 high, about six place rows and the header.
+    static let addStopPopover = CGSize(width: 400, height: 440)
     /// An hour's column in Hour by hour: its padding and the corner of its shade.
     static let hourColumnInset: CGFloat = 6
     static let hourColumnCorner: CGFloat = 8

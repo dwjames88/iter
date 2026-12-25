@@ -2,9 +2,9 @@ import Foundation
 import Observation
 import IterCosts
 
-/// The cost fields in memory: the store of the tests, the previews and the sample container. **It never backs a screen he can reach in
-/// a live container**, where his typed prices would vanish at relaunch: `AppContainer.makeCostsStore()` gives a live container none until
-/// the saved store takes its place.
+/// The cost fields in memory: the store of the tests, the previews and the sample container over an in-memory library. **It never backs a
+/// library he keeps**, where his typed prices would vanish at relaunch: `AppContainer.makeCostsStore()` gives every other container the
+/// saved store (`LibraryCostsStore`).
 ///
 /// One per container, shared by its windows. Undo is the writing window's, by `CostsStoring`'s contract (`CostsUndoMerge.swift`). A write
 /// that changes nothing is not a write: no revision, no undo step. It does not know the library: a stop's or trip's record outlives the stop
@@ -22,13 +22,13 @@ public final class InMemoryCostsStore: CostsStoring {
     public init(now: @escaping @Sendable () -> Date, seed: CostsSeed = .empty) {
         self.now = now
         trips = seed.trips
-        stops = seed.stops.mapValues { Self.kept($0) }
+        stops = seed.stops.mapValues { CostsStoreRules.kept($0) }
         // The Garage's rules hold for any seed: `createdAt` order, exactly one default when there are any, and each grade one its kind takes.
         var garage = seed.vehicles.sorted { $0.createdAt < $1.createdAt }
         let first = garage.firstIndex { $0.isDefault } ?? garage.indices.first
         for index in garage.indices {
             garage[index].isDefault = index == first
-            garage[index].vehicle = Self.kept(garage[index].vehicle)
+            garage[index].vehicle = CostsStoreRules.kept(garage[index].vehicle)
         }
         vehicles = garage
         lastPrices = seed.lastPrices
@@ -51,7 +51,7 @@ public final class InMemoryCostsStore: CostsStoring {
     public func stopCosts(_ stopID: UUID) -> StopCostFields { stops[stopID] ?? .empty }
 
     public func setStopCosts(_ fields: StopCostFields, for stopID: UUID, actionName: String, undoManager: UndoManager?) {
-        let old = stopCosts(stopID), stored = Self.kept(fields)
+        let old = stopCosts(stopID), stored = CostsStoreRules.kept(fields)
         guard stored != old else { return }
         stops[stopID] = stored
         revision += 1
@@ -64,13 +64,13 @@ public final class InMemoryCostsStore: CostsStoring {
         let isDefault = makeDefault || !garage.contains { $0.isDefault && $0.vehicle.id != vehicle.id }
         if isDefault { for index in garage.indices { garage[index].isDefault = false } }
         if let index = garage.firstIndex(where: { $0.vehicle.id == vehicle.id }) {
-            garage[index].vehicle = Self.kept(vehicle)
+            garage[index].vehicle = CostsStoreRules.kept(vehicle)
             garage[index].isDefault = isDefault
             guard garage != vehicles else { return }
             garage[index].updatedAt = now()
         } else {
             let stamp = now()
-            garage.append(GarageVehicle(vehicle: Self.kept(vehicle), isDefault: isDefault, createdAt: stamp, updatedAt: stamp))
+            garage.append(GarageVehicle(vehicle: CostsStoreRules.kept(vehicle), isDefault: isDefault, createdAt: stamp, updatedAt: stamp))
         }
         setVehicles(garage, actionName: actionName, undoManager: undoManager)
     }
@@ -120,7 +120,7 @@ public final class InMemoryCostsStore: CostsStoring {
     private func registerUndo(of write: CostsRecordWrite<StopCostFields>, stop stopID: UUID, _ actionName: String, _ manager: UndoManager?) {
         guard let manager else { return }
         manager.registerUndo(withTarget: self) { [weak manager] store in
-            let current = store.stopCosts(stopID), undone = Self.kept(write.undone(onto: current))
+            let current = store.stopCosts(stopID), undone = CostsStoreRules.kept(write.undone(onto: current))
             guard let manager, undone != current else { return }
             store.stops[stopID] = undone
             store.revision += 1
@@ -129,31 +129,10 @@ public final class InMemoryCostsStore: CostsStoring {
         manager.setActionName(actionName)
     }
 
-    /// A stop's record as it may be stored: a Charge stop holds no typed price. Every write of a stop's record, and every undo and redo of
-    /// one, goes through here, so no writer and no undo across two windows can leave a price on a stop that no price can be typed at.
-    private static func kept(_ fields: StopCostFields) -> StopCostFields {
-        guard fields.role == .charge else { return fields }
-        var kept = fields
-        kept.fuelPrice = nil
-        return kept
-    }
-
-    /// A vehicle as it may be stored: its grade is one its kind takes, else the kind's first (electricity for an electric vehicle). Every
-    /// write of a vehicle, and every undo and redo of one, goes through here, so no Save or undo across two windows leaves a vehicle on a
-    /// grade it cannot be costed at. Only a kind and a grade this build knows are changed.
-    private static func kept(_ vehicle: Vehicle) -> Vehicle {
-        let takes: [Vehicle.FuelGrade] = vehicle.kind == .electric ? [.electricity] : vehicle.kind.fuelGrades
-        guard Vehicle.Kind.allCases.contains(vehicle.kind), Vehicle.FuelGrade.allCases.contains(vehicle.fuelGrade), let first = takes.first,
-              !takes.contains(vehicle.fuelGrade) else { return vehicle }
-        var kept = vehicle
-        kept.fuelGrade = first
-        return kept
-    }
-
     private func registerUndo(of write: CostsGarageWrite, _ actionName: String, _ manager: UndoManager?) {
         guard let manager else { return }
         manager.registerUndo(withTarget: self) { [weak manager] store in
-            let undone = write.undone(onto: store.vehicles, stamp: store.now(), as: { Self.kept($0) })
+            let undone = write.undone(onto: store.vehicles, stamp: store.now(), as: { CostsStoreRules.kept($0) })
             guard let manager, undone != store.vehicles else { return }
             store.vehicles = undone
             store.revision += 1

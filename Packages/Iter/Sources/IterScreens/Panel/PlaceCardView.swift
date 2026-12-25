@@ -38,6 +38,8 @@ public struct PlaceCardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsWhy = false
+    /// The Delete Place confirmation is up (an own spot only).
+    @State private var confirmsDelete = false
     @State private var width: CGFloat = 0
     /// A stop's road section (2a) and, on a lodging, its Stay (2b): made once from the stop's ids, over the window's cost model. nil from Find or Home, and with no costs store.
     @State private var road: StopRoadModel?
@@ -73,13 +75,6 @@ public struct PlaceCardView: View {
         if let stop, navigator.stayPriceStop == stop { focus() }
     }
 
-    /// The road section's three distances read the trip's drives, which an open build model fetches; the trip's page closes it as it leaves the screen under a pushed
-    /// level, so while the card is the pushed level it keeps the model open (as Summary does).
-    static func keepBuildOpen(models: PanelModels, stop: PlaceCardStop) {
-        guard models.navigator.path.contains(.stop(trip: stop.trip, stop: stop.stop)) else { return }
-        models.buildModel(for: stop.trip).open()
-    }
-
     private var find: FindModel { models.find }
     private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
 
@@ -92,9 +87,8 @@ public struct PlaceCardView: View {
             .id(stop?.stop)
             .onAppear {
                 conditions.beginViewing(); models.follow(conditions)
-                if let stop { models.showsCosts(for: stop.trip); Self.keepBuildOpen(models: models, stop: stop) }
+                if let stop { models.showsCosts(for: stop.trip) }
             }
-            .onChange(of: stop.map { models.buildModel(for: $0.trip).isOpen }) { if let stop { Self.keepBuildOpen(models: models, stop: stop) } }
             .onChange(of: find.cardScore?.day) { models.follow(conditions) }
             .onDisappear {
                 conditions.endViewing()
@@ -152,6 +146,8 @@ public struct PlaceCardView: View {
                         StayModule(model: stay, onMoreFromAppleMaps: {}, totalFocus: $stayTotalFocused).id("card.stay").iterProbe("card.stay")
                     }
                 }
+                // The Timing module (G-A item 3): the stop's own times, after This stop and Stay; it needs no costs store.
+                if let stop { StopDetailsSection(models: models, tripID: stop.trip, stopID: stop.stop).iterProbe("card.timing") }
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
                 WeekModule(conditions: conditions, isNarrow: isNarrow)
@@ -219,11 +215,39 @@ public struct PlaceCardView: View {
                        isDone: card.isSaved, doneSystemImage: "bookmark.fill") { find.toggleSaved() }
             ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill") { openURL(Self.directionsURL(card)) }
             ActionTileMenu(String(localized: "More", locale: locale), systemImage: "ellipsis") {
-                ShareLink(item: Self.mapsURL(card), subject: Text(card.name)) { Label(String(localized: "Share", locale: locale), systemImage: "square.and.arrow.up") }
-                Button(String(localized: "Copy Coordinates", locale: locale), systemImage: "doc.on.doc") { Self.copy(Self.coordinatesText(card)) }
-                Button(String(localized: "More from Apple Maps", locale: locale), systemImage: "map") { openURL(Self.mapsURL(card)) }
+                moreMenu(card)
             }
         }
+        .confirmationDialog(PlaceActions.Words.deleteTitle(card.name), isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button(PlaceActions.Words.deletePlace, role: .destructive) { Self.deletePlace(card, stop: stop, models: models) }
+            Button(String(localized: "Cancel", locale: locale), role: .cancel) {}
+        } message: {
+            if let text = PlaceActions.Words.deleteMessage(trips: PlaceActions(models: models, placeID: card.place.id).tripsUsing(), locale: locale) { Text(text) }
+        }
+    }
+
+    /// The More menu (DESIGN 2.4 module 2, G-A item 4): Share, Edit Place, Copy Coordinates and, for a place the person made, Delete Place last in the destructive role. Move Pin, Look
+    /// Around and More from Apple Maps are cut until phase 3 builds them.
+    @ViewBuilder private func moreMenu(_ card: PlaceCard) -> some View {
+        let actions = PlaceActions(models: models, placeID: card.place.id)
+        ForEach(PlaceActions.moreItems(canEdit: actions.canEdit, isOwn: card.isOwn), id: \.self) { item in
+            switch item {
+            case .share:
+                ShareLink(item: Self.mapsURL(card), subject: Text(card.name)) { Label(PlaceActions.Words.share, systemImage: "square.and.arrow.up") }
+            case .editPlace:
+                Button(PlaceActions.Words.editPlace, systemImage: "pencil") { actions.editPlace() }
+            case .copyCoordinates:
+                Button(PlaceActions.Words.copyCoordinates, systemImage: "doc.on.doc") { Self.copy(Self.coordinatesText(card)) }
+            case .deletePlace:
+                Button(PlaceActions.Words.deletePlace, systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            }
+        }
+    }
+
+    /// Deletes the place the person made (the stops that used it go with it, one undo step) and leaves its card.
+    @MainActor static func deletePlace(_ card: PlaceCard, stop: PlaceCardStop?, models: PanelModels) {
+        guard PlaceActions(models: models, placeID: card.place.id).deleteOwnSpot() else { return }
+        models.navigator.back(from: stop.map { .stop(trip: $0.trip, stop: $0.stop) } ?? .place(card.place.id))
     }
 
     /// Apple Maps for the place: its pin, named. Opening a URL writes nothing to disk.
@@ -270,7 +294,7 @@ public struct PlaceCardView: View {
 
     /// Takes the stop out of its trip through the library (one undo step, "Remove Stop", like every other delete), then goes back to the trip.
     @MainActor static func removeFromTrip(_ stop: PlaceCardStop, models: PanelModels) {
-        models.buildModel(for: stop.trip).removeStop(stop.stop)
+        TripEditActions(models: models, tripID: stop.trip).removeFromTrip(stop.stop)
         models.navigator.back(from: .stop(trip: stop.trip, stop: stop.stop))
     }
 

@@ -189,17 +189,18 @@ extension CostsViewTests {
         }
     }
 
-    /// 2.5, frame 15: on a wide row Your price is trailing, beside the source; where the row is too narrow for both, it goes under the
-    /// source's text, starting where that text starts.
-    @Test func yourPriceGoesUnderTheSourceTextWhereTheRowIsTooNarrow() async throws {
+    /// Your price is a line of its own under the gas price line, at every width, its label starting where "Gas price" starts: the two labels
+    /// share one column (the field sat at the trailing edge, away from its label, and was hard to find).
+    @Test func yourPriceHasALineOfItsOwnUnderTheGasPriceInTheLabelColumn() async throws {
         let bar = CostsPreviewValues.montana.costsBar()
-        let wide = try await CostsSnapshot.frames(bar, width: 1000), narrow = try await CostsSnapshot.frames(bar, width: 300)
-        let lineWide = try #require(wide.frame("costs.gasLine")), boxWide = try #require(wide.frame("field.box"))
-        #expect(boxWide.minX > lineWide.maxX && boxWide.minX > 500 && boxWide.minY < lineWide.maxY, "beside, trailing: \(boxWide) \(lineWide)")
-        let lineNarrow = try #require(narrow.frame("costs.gasLine")), boxNarrow = try #require(narrow.frame("field.box"))
-        #expect(boxNarrow.minY >= lineNarrow.maxY - 0.5, "under the source: \(boxNarrow) \(lineNarrow)")
-        let fieldNarrow = try #require(narrow.frame("costs.yourPrice")), sourceNarrow = try #require(narrow.frame("costs.gasSource"))
-        #expect(abs(fieldNarrow.minX - sourceNarrow.minX) < 0.5, "starting where the source's text starts: \(fieldNarrow) \(sourceNarrow)")
+        for width: CGFloat in [1000, 440, 300] {
+            let frames = try await CostsSnapshot.frames(bar, width: width)
+            let gasLabel = try #require(frames.frame("costs.gasLabel"), "\(width)"), line = try #require(frames.frame("costs.gasLine"), "\(width)")
+            let label = try #require(frames.frame("field.label"), "\(width)"), box = try #require(frames.frame("field.box"), "\(width)")
+            #expect(abs(label.minX - gasLabel.minX) < 0.5, "Your price starts where Gas price starts at \(width): \(label) \(gasLabel)")
+            #expect(label.minY >= line.maxY - 0.5, "under the gas price line at \(width): \(label) \(line)")
+            #expect(box.minX > label.maxX, "the box after its label at \(width)")
+        }
     }
 
     /// 4.4: a source wider than its column is drawn as the model's own lines ("EIA Rocky Mountain average," / "week of Jun 7"): one line

@@ -12,7 +12,7 @@ import IterCosts
     static let liveSwitches = ["-IterInMemoryStore", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498", "-IterNow", "2026-12-07T18:20:00-07:00"]
 
     static func live(_ extra: [String] = []) throws -> Shell2 {
-        let container = try AppContainer.live(options: LaunchOptions(arguments: liveSwitches + extra), bundleID: "com.dwjames.iter.render", environment: [:])
+        let container = try AppContainer.live(options: LaunchOptions(arguments: liveSwitches + extra), bundleID: "com.dwjames.iter.render", environment: [:]).replacingCostsStore(with: nil)
         #expect(container.dataMode == .live && container.costsStore == nil)
         return Shell2(container: container)
     }
@@ -51,10 +51,53 @@ import IterCosts
         #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .tripSettings(tripID: trip), library: library) == nil, "it closes the moment its trip is gone")
     }
 
+    // MARK: The place editor (G-A item 4, the place card's Edit Place)
+
+    @Test func thePlaceEditorIsRequestedForAPlaceOfTheLibraryAndClosesWhenItIsGone() throws {
+        let shell = try ShellFixture.shell()
+        let library = shell.models.library
+        let place = try #require(library.homePlaces.first).id
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: place), library: library) == .placeEditor(place))
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: UUID()), library: library) == nil, "no such place: no sheet")
+        library.deletePlace(place)   // deleted in another window while the editor is up
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: place), library: library) == nil, "it closes the moment its place is gone")
+    }
+
+    /// The editor's Cancel, Done and Escape each end in the sheet closing, which clears the navigator's request through the sheet's binding and the host's `closePanelSheet`
+    /// (the same two lines): the request is gone and no draft is left. Done is the library's one edit; a Done with nothing changed, and a Cancel, write nothing.
+    @Test func closingTheEditorClearsTheNavigatorsSheetDoneIsOneStepAndNothingChangedWritesNothing() throws {
+        let shell = try ShellFixture.shell()
+        let library = shell.models.library
+        let undo = UndoManager()   // as the window has it: a group opens when something is registered
+        library.undoManager = undo
+        let place = try #require(library.homePlaces.first).id
+        shell.navigator.openPlaceEditor(place)
+        #expect(shell.navigator.panelSheet == .placeEditor(place: place))
+        shell.closePanelSheet()
+        #expect(shell.navigator.panelSheet == nil, "closed")
+        #expect(!undo.canUndo, "a Cancel wrote nothing")
+        // What Done runs: the edit the form made from the place's own values. Nothing changed: no edit, no undo step.
+        var edit = try #require(library.placeEdit(id: place))
+        #expect(!library.editPlace(id: place, edit), "a Done with nothing changed is no edit")
+        #expect(!undo.canUndo, "and no undo step")
+        // Something changed: one edit, one step.
+        let stepped = UndoManager()
+        stepped.groupsByEvent = false
+        library.undoManager = stepped
+        let name = edit.name
+        edit.name += " (edited)"
+        stepped.beginUndoGrouping()
+        #expect(library.editPlace(id: place, edit))
+        stepped.endUndoGrouping()
+        #expect(stepped.canUndo && stepped.undoActionName == "Edit Place", "\(stepped.undoActionName)")
+        stepped.undo()
+        #expect(library.placeEdit(id: place)?.name == name, "one Undo puts the name back")
+    }
+
     @Test func eachRequestHasItsOwnIdentity() {
         let a = UUID(), b = UUID()
         let ids = [Shell2SheetRequest.vehicle(editing: nil, chooseFor: nil), .vehicle(editing: a, chooseFor: nil), .vehicle(editing: b, chooseFor: nil),
-                   .vehicle(editing: nil, chooseFor: a), .tripSettings(a), .tripSettings(b), .newTrip(NewTripRequest(templateID: nil, firstPlace: nil))].map(\.id)
+                   .vehicle(editing: nil, chooseFor: a), .tripSettings(a), .tripSettings(b), .placeEditor(a), .placeEditor(b), .newTrip(NewTripRequest(templateID: nil, firstPlace: nil))].map(\.id)
         #expect(Set(ids).count == ids.count)
     }
 
@@ -164,15 +207,16 @@ import IterCosts
         #else
         #expect(garage.navigator.path == [.garage] && garage.isContentReady)
         #endif
+        // The Mac has neither the vehicle-chooser page nor the Summary page: the launch states that ask for them show the trip's overview (the first with its Vehicle row's pop-up asked for).
         let vehicle = try ShellFixture.shell(["-IterPanel", "vehicle"])
-        let trip = try #require(vehicle.navigator.split.trip)
-        #expect(vehicle.navigator.split.inspector == [.tripVehicle(trip)])
+        _ = try #require(vehicle.navigator.split.trip)
+        #expect(vehicle.navigator.split.inspector.isEmpty && vehicle.column.wantsVehicle && vehicle.tripPage == .overview)
         let summary = try ShellFixture.shell(["-IterPanel", "summary"])
         let id = try #require(summary.navigator.split.trip)
-        #expect(summary.navigator.split.inspector == [.tripSummary(id)])
+        #expect(summary.navigator.split.inspector.isEmpty && summary.column.summaryAsked == id && summary.tripPage == .overview)
         summary.models.showsCosts(for: id)
-        #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives Summary's Day panes read")
-        summary.models.keepBuildOpenForSummary(trip: id)   // what Summary's level does when it appears
+        #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives the overview's Day rows read")
+        summary.openTrip?.open()   // what the open trip does once its window has it (`PanelModels.tripOpened`)
         // Ready once its figures and the trip's drives are in. The sample router answers after a short real delay, so each counted turn lets 10 ms pass:
         // at most 3,000 turns (thirty seconds), well inside the suite's time limit.
         var turns = 0

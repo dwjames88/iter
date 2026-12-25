@@ -22,6 +22,7 @@ public struct PanelRoot: View {
     var pinned: PanelRoute??
 
     @Environment(\.locale) private var locale
+    @Environment(\.panelTripShare) private var tripShare
 
     public init(models: PanelModels, presentation: PanelPresentation = .platform, showsSearchRow: Bool = true, showsBars: Bool = true,
                 closesTrip: Bool = false) {
@@ -73,11 +74,11 @@ public struct PanelRoot: View {
             searchRow(.more)
             ResultsView(models: models, detent: detent)
         case .place(let id):
-            bar(title: models.barTitle(for: .place(id), detent: titleDetent), trailing: { share }) {
+            bar(title: models.barTitle(for: .place(id), detent: titleDetent), trailing: { placeShare }) {
                 Self.placeCard(for: screen, models: models, detent: detent).onAppear { models.openPlace(id) }
             }
         case .stop(let trip, let stop):
-            bar(title: models.barTitle(for: .stop(trip: trip, stop: stop), detent: titleDetent), trailing: { share }) {
+            bar(title: models.barTitle(for: .stop(trip: trip, stop: stop), detent: titleDetent), trailing: { placeShare }) {
                 Self.placeCard(for: screen, models: models, detent: detent).onAppear { models.openStop(trip: trip, stop: stop) }
             }
         case .garage:
@@ -86,9 +87,11 @@ public struct PanelRoot: View {
             bar(title: models.levelTitle(for: .tripVehicle(id)), trailing: { EmptyView() }) { TripVehicleLevel(models: models, tripID: id) }
         case .tripSummary(let id):
             bar(title: models.levelTitle(for: .tripSummary(id)), trailing: { EmptyView() }) { TripSummaryLevel(models: models, tripID: id) }
+        case .addStop(let trip, let day):
+            bar(title: models.levelTitle(for: .addStop(trip: trip, day: day)), trailing: { EmptyView() }) { AddStopPage(models: models, tripID: trip, day: day, presentation: .page) }
         case .trip(let id):
             // In the inspector the window's toolbar has Share (frame 10), so the bar keeps the trip's More menu alone.
-            bar(title: models.barTitle(for: .trip(id), detent: titleDetent), trailing: { if !closesTrip { share }; tripMenu }) {
+            bar(title: models.barTitle(for: .trip(id), detent: titleDetent), trailing: { if !closesTrip, let tripShare { tripShareButton(trip: id, action: tripShare) }; tripMenu }) {
                 TripView(models: models, tripID: id, detent: detent)
             }
         }
@@ -141,13 +144,22 @@ public struct PanelRoot: View {
         bar(trailing: { EmptyView() }, content: content)
     }
 
-    private var share: some View {
-        PanelCircleButton(systemImage: "square.and.arrow.up", label: String(localized: "Share", locale: locale, comment: "VoiceOver: share the open place or trip"))
+    /// Share on a place's or a stop's bar: the system's share sheet for the open card's Apple Maps link (the More menu's Share is the same link).
+    private var placeShare: some View {
+        PanelCircleShare(url: models.shareURL, subject: models.shareSubject,
+                         label: String(localized: "Share", locale: locale, comment: "VoiceOver: share the open place or trip"))
+    }
+
+    /// Share on the trip's bar, only where the host supplies what it does (`panelTripShare`).
+    private func tripShareButton(trip: UUID, action: @escaping @MainActor (UUID) -> Void) -> some View {
+        PanelCircleButton(systemImage: "square.and.arrow.up", label: String(localized: "Share", locale: locale, comment: "VoiceOver: share the open place or trip"),
+                          action: { action(trip) })
+            .iterProbe("bar.tripShare")
     }
 
     private var tripMenu: some View {
         PanelCircleMenu(systemImage: "ellipsis", label: String(localized: "More", locale: locale, comment: "VoiceOver: the trip's More menu")) {
-            PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: screen.openTrip))
+            PanelTripMenuItems(onTripSettings: PanelTripMenuItems.opener(models: models, trip: screen.openTrip), models: models, trip: screen.openTrip)
         }
     }
 }
@@ -163,6 +175,8 @@ public enum PanelScreen: Equatable, Sendable {
     case garage
     case tripVehicle(UUID)
     case tripSummary(UUID)
+    /// The trip's Add Stop page for a day (a level of the trip's stack; the regular layouts use a popover over the Add Stop row instead).
+    case addStop(trip: UUID, day: Int)
 
     public init(root: IterFeatures.PanelRoot, top: PanelRoute?) {
         switch top {
@@ -177,6 +191,7 @@ public enum PanelScreen: Equatable, Sendable {
         case .garage?: self = .garage
         case .tripVehicle(let id)?: self = .tripVehicle(id)
         case .tripSummary(let id)?: self = .tripSummary(id)
+        case .addStop(let trip, let day)?: self = .addStop(trip: trip, day: day)
         }
     }
 }
@@ -194,7 +209,7 @@ extension PanelScreen {
         case .home, .goTray: .none
         case .homeOverGo, .suggestions, .results, .seeAll, .place, .stop: canGoBack ? .back : .none
         // The road-trip levels are pushed over the trip, whose own bar shows Close: they never do (Back returns to the trip or the stop under them).
-        case .garage, .tripVehicle, .tripSummary: canGoBack ? .back : .none
+        case .garage, .tripVehicle, .tripSummary, .addStop: canGoBack ? .back : .none
         }
     }
 }

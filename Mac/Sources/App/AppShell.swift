@@ -138,7 +138,7 @@ enum MacLaunch {
         gate.start(after: delay) {
             let container: AppContainer
             if let openContainer { container = try await openContainer() }
-            else { container = try await AppContainer.openLive(options: options, bundleID: bundleID, environment: environment) }
+            else { container = try await AppContainer.openLive(options: options, bundleID: bundleID, environment: environment, whenOlderLibrary: gate.olderLibrarySignal) }
             let shell = LaunchResult.makeShell(container, smoke: smoke)
             whenReady(shell)
             return shell
