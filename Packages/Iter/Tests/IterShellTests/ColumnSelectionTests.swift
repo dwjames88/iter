@@ -112,6 +112,55 @@ import IterScreens
         #expect(!shell.column.wantsPrice, "taken once")
     }
 
+    /// The Mac has no vehicle-chooser page. What pushes one (a stop's road section) gets the overview, the stop popped, with the Vehicle row's pop-up asked for; once.
+    @Test func aVehicleChooserPushedOnTheColumnIsAnsweredWithTheOverviewsPopup() throws {
+        let (shell, trip) = try Self.shell(["-IterPanel", "home"])
+        defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test
+        shell.select(.day(trip: trip, day: 1))
+        let stop = try #require(shell.models.buildModel(for: trip).stops.first).id
+        shell.models.selectStop(trip: trip, stop: stop)
+        shell.navigator.openVehicleChooser(trip: trip)
+        shell.columnTopChanged(to: shell.navigator.split.inspector.last)
+        #expect(shell.tripPage == .overview && shell.navigator.split.inspector.isEmpty, "the overview, the pushed levels gone")
+        #expect(shell.column.wantsVehicle && !shell.column.wantsPrice, "the pop-up is asked for, the Fuel box is not")
+        #expect(shell.sidebarSelection == .trip(trip))
+        shell.column.vehicleShown()
+        #expect(!shell.column.wantsVehicle, "taken once")
+        shell.columnTopChanged(to: .stop(trip: trip, stop: stop))
+        #expect(!shell.column.wantsVehicle, "another level asks for nothing")
+        shell.columnTopChanged(to: nil)
+        #expect(!shell.column.wantsVehicle)
+    }
+
+    /// RV2-M1 on the Mac's field: its focus closes a card open in the sidebar (not buried under Suggestions) and touches nothing else.
+    @Test func theSearchFieldsFocusClosesACardOpenInTheSidebarAndOnlyThat() throws {
+        let (shell, trip) = try Self.shell(["-IterPanel", "home"])
+        defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test
+        let place = try #require(shell.models.library.homePlaces.first?.id)
+        shell.navigator.showPlace(place)
+        #expect(shell.navigator.split.sidebar == [.place(place)])
+        shell.closeCardForSearch()
+        shell.navigator.beginSearch()
+        #expect(shell.navigator.split.sidebar == [.suggestions], "the card closed, Suggestions up: \(shell.navigator.split.sidebar)")
+        shell.closeCardForSearch()
+        #expect(shell.navigator.split.sidebar == [.suggestions], "no card on top: nothing happens")
+        shell.navigator.clearSearch()
+        shell.select(.trip(trip))
+        shell.closeCardForSearch()
+        #expect(shell.navigator.split.trip == trip, "an open trip is not a card")
+    }
+
+    /// The Mac has no Summary page and no vehicle-chooser page: the launch states that asked for them (`-IterPanel summary`, `vehicle`) show the overview, with the pop-up asked for in the second.
+    @Test(arguments: ["summary", "vehicle"])
+    func theLaunchStatesForTheSummaryAndTheChooserShowTheOverview(_ state: String) throws {
+        let (shell, trip) = try Self.shell(["-IterPanel", state])
+        defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test
+        #expect(shell.navigator.split.trip == trip && shell.navigator.split.inspector.isEmpty, "\(state): the trip, with no page over its overview: \(shell.navigator.split.inspector)")
+        #expect(shell.tripPage == .overview)
+        #expect(shell.column.wantsVehicle == (state == "vehicle"), "\(state): the pop-up is asked for by the chooser's state alone")
+        #expect(shell.column.summaryAsked == (state == "summary" ? trip : nil))
+    }
+
     @Test func aTripThatClosesPutsTheOverviewBack() throws {
         let (shell, trip) = try Self.shell(["-IterPanel", "home"])
         defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test

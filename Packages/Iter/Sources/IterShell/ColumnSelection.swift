@@ -14,8 +14,12 @@ public final class TripColumn {
     public private(set) var page = Page.overview
     /// An Add Price on a day's page has asked the overview for its Fuel box (REVIEW-12: "a drive row's Add Price jumps there"); the overview scrolls to it and says so (`priceShown`).
     public private(set) var wantsPrice = false
+    /// A stop's road section asked for the vehicle chooser, which the Mac does not have as a page: the overview shows the Vehicle row's pop-up instead (`vehicleShown`).
+    public private(set) var wantsVehicle = false
     /// The trip `page` was chosen for.
     public private(set) var trip: UUID?
+    /// A launch state asked for Summary (`-IterPanel summary`): the overview is shown, and a render waits for its figures.
+    public var summaryAsked: UUID?
 
     public init() {}
 
@@ -32,12 +36,21 @@ public final class TripColumn {
 
     public func priceShown() { wantsPrice = false }
 
+    /// The vehicle chooser asked for: the trip's overview, with the Vehicle row's pop-up asked for.
+    public func showVehicleChooser(of trip: UUID) {
+        show(.overview, of: trip)
+        wantsVehicle = true
+    }
+
+    public func vehicleShown() { wantsVehicle = false }
+
     /// The open trip changed to `new` (a different one, or none). A page chosen for another trip is over.
     public func tripChanged(to new: UUID?) {
         guard new != trip else { return }
         trip = new
         page = .overview
         wantsPrice = false
+        wantsVehicle = false
     }
 }
 
@@ -60,6 +73,30 @@ extension Shell2 {
     public func showPrice(trip: UUID) {
         navigator.showTrip(trip)
         column.showPrice(of: trip)
+    }
+
+    /// The vehicle chooser asked for (a stop's Choose Vehicle pushes `.tripVehicle`, a page the Mac does not have): the overview, what the column had pushed popped, with the Vehicle row's pop-up asked for.
+    public func showVehicleChooser(trip: UUID) {
+        navigator.showTrip(trip)
+        column.showVehicleChooser(of: trip)
+    }
+
+    /// The top of the content column's stack changed. The Mac has no vehicle-chooser page and no Summary page, so what pushes one (a stop's road section; the `-IterPanel vehicle` and `summary` launch states) is answered with the overview, and for the chooser its Vehicle row's pop-up.
+    public func columnTopChanged(to top: PanelRoute?) {
+        switch top {
+        case .tripVehicle(let asked)?: showVehicleChooser(trip: asked)
+        case .tripSummary(let asked)?:   // Summary is the overview's: the same page, with its figures asked for before a shot is taken (`Shell2.isContentReady`)
+            column.summaryAsked = asked
+            select(.trip(asked))
+        default: break
+        }
+    }
+
+    /// The search field took focus with a found place's card open in the sidebar: the card closes (its level is popped, as Back does) instead of sitting under Suggestions, so Return then shows one
+    /// Results page (RV2-M1). Nothing else is touched: with no card on top, it does nothing.
+    public func closeCardForSearch() {
+        guard case .place(let id)? = navigator.split.sidebar.last else { return }
+        navigator.back(from: .place(id))
     }
 
     /// A choice in the sidebar. A trip opens at its overview, a day opens its trip (if another is open, that one closes: one trip is open at a time) on that day's page, a place opens

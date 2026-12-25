@@ -164,15 +164,16 @@ import IterCosts
         #else
         #expect(garage.navigator.path == [.garage] && garage.isContentReady)
         #endif
+        // The Mac has neither the vehicle-chooser page nor the Summary page: the launch states that ask for them show the trip's overview (the first with its Vehicle row's pop-up asked for).
         let vehicle = try ShellFixture.shell(["-IterPanel", "vehicle"])
-        let trip = try #require(vehicle.navigator.split.trip)
-        #expect(vehicle.navigator.split.inspector == [.tripVehicle(trip)])
+        _ = try #require(vehicle.navigator.split.trip)
+        #expect(vehicle.navigator.split.inspector.isEmpty && vehicle.column.wantsVehicle && vehicle.tripPage == .overview)
         let summary = try ShellFixture.shell(["-IterPanel", "summary"])
         let id = try #require(summary.navigator.split.trip)
-        #expect(summary.navigator.split.inspector == [.tripSummary(id)])
+        #expect(summary.navigator.split.inspector.isEmpty && summary.column.summaryAsked == id && summary.tripPage == .overview)
         summary.models.showsCosts(for: id)
-        #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives Summary's Day panes read")
-        summary.models.keepBuildOpenForSummary(trip: id)   // what Summary's level does when it appears
+        #expect(!summary.isContentReady, "not ready while the trip's build model is closed: nothing fetches the drives the overview's Day rows read")
+        summary.openTrip?.open()   // what the open trip does once its window has it (`PanelModels.tripOpened`)
         // Ready once its figures and the trip's drives are in. The sample router answers after a short real delay, so each counted turn lets 10 ms pass:
         // at most 3,000 turns (thirty seconds), well inside the suite's time limit.
         var turns = 0
