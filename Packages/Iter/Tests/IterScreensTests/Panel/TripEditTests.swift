@@ -231,4 +231,15 @@ import IterUI
         #expect(line.height <= 24, "a line of caption text, not a band: \(line.height) pt at \(Int(width)) pt")
         #expect(try await probe(.regular).frame("trip.editLine") == nil, "regular layouts drag by the whole row and have no Edit mode")
     }
+
+    /// The iPad's inspector is a column of a regular-width window: its size class is regular wherever the column is narrow, so no Edit line (and the whole row drags). The
+    /// references of the inspector take their root from `PanelSnapshot.inspectorRoot`, which must say what the host's window says (as the Mac's drawn Start Trip once did not).
+    @Test func theInspectorReferencesRenderTheRegularLayoutOfTheirHost() async throws {
+        let r = try await rig()
+        r.model.selectDay(r.day)
+        let root = PanelSnapshot.inspectorRoot(r.f).environment(\.locale, us)
+        let p = try await CostsSnapshot.frames(root, width: PanelSize.inspector, height: 3_000)
+        #expect(p.frame("header.pair.Dates.value") != nil, "the trip is drawn: \(p.frames.keys.sorted().prefix(8))")
+        #expect(p.frame("trip.editLine") == nil, "the inspector draws no Edit line: its window is regular width")
+    }
 }
