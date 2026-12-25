@@ -4,10 +4,10 @@ import IterScreens
 import IterShell
 import IterUI
 
-/// The sidebar column (DESIGN.md 1.4): the panel's stack over the part of the navigator's path before the open trip, one Panel level per
-/// route. Suggestions and Results replace Home in the same list (2.2), so they are the root page drawn in place; every other level is a
+/// The sidebar column (DESIGN.md 1.4, REVIEW-12 section C): the Library as the system's sidebar list, each trip opening to its days, and the panel's stack over the part of the navigator's path
+/// before the open trip, one Panel level per route. Suggestions and Results replace the Library in the same list (2.2), so they are the root page drawn in place; every other level is a
 /// push. A card is the stack's top level only when it is docked: otherwise it floats over the map (`PlaceCardHost`) and is left out here.
-/// The trip is not the sidebar's: the Library stays on screen with the open trip selected.
+/// The trip is not the sidebar's stack: it is the content column's. The Library stays on screen with the open trip, or its day, selected.
 struct SidebarPanel: View {
     let shell: Shell2
     let docksCard: Bool
@@ -23,9 +23,19 @@ struct SidebarPanel: View {
                        })
     }
 
+    /// The stack's root page: Suggestions or Results when a search is up, else the Library (the Go tray, which the Mac does not run yet, keeps the Panel's own root).
+    @ViewBuilder private var rootPage: some View {
+        let root = PanelStackPath.rootLevel(levels.wrappedValue)
+        if root == nil, models.navigator.root == .home {
+            SidebarLibrary(models: models, selection: Binding(get: { shell.sidebarSelection }, set: { shell.select($0) }))
+        } else {
+            PanelRoot(models: models, level: root, showsSearchRow: false, showsBars: false)
+        }
+    }
+
     var body: some View {
         NavigationStack(path: PanelStackPath.pushed(levels)) {
-            PanelRoot(models: models, level: PanelStackPath.rootLevel(levels.wrappedValue), showsSearchRow: false, showsBars: false)
+            rootPage
                 .modifier(SidebarSearch(shell: shell))
                 .navigationDestination(for: PanelRoute.self) { PanelRoot(models: models, level: $0, showsSearchRow: false, showsBars: true).shell2SidebarPage() }
         }
