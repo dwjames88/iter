@@ -43,11 +43,13 @@ and a log of its steps, as XCTest attachments; the script exports them from the 
 
 `timeout 900 xcrun simctl spawn ... xctest` never ended a run: `timeout` sends TERM once, `simctl spawn` ignores it, and the agent it started inside the simulator is not its child (a
 run seen at 16 minutes under a 15-minute cap). Every run the rig makes now goes through `Tests/Input/Tools/capped_run.py SECONDS [--grace N] [--also-match BUNDLE] -- COMMAND`: it
-starts the command in a session of its own, and at the cap ends only what it can show is its own (the pids of that session, and a process whose command line holds `/Agents/xctest` and
-the bundle's path; never an ancestor of the wrapper), each only after `ps -o command=` shows this worktree's path or `simctl`: TERM, 15 s, KILL. Status 124 means "ended by the cap";
+starts the command in a session of its own, and at the cap ends only what it can show is its own, by two rules, each checked when the process is found and again just before every signal
+(`ps` read afresh for that pid): a member of that session whose command line shows this worktree's path or `simctl`; and the xctest agent a `simctl spawn` started in the simulator, found
+only through `--also-match ABSOLUTE_PATH` (anything not an absolute path is refused, exit 2) and ended only while its command line still holds both `/Agents/xctest` and exactly that path as a
+whole argument (the session rule's "or simctl" allowance does not apply to it). Never an ancestor of the wrapper, never itself: TERM, 15 s, KILL. Status 124 means "ended by the cap";
 the verdicts read 124 as FAIL whatever the log says. `scripts/test-input-ios.sh` (build and test) and `scripts/test-ios-package.sh` use it (`ITER_INPUT_TIMEOUT`,
 `ITER_INPUT_BUILD_TIMEOUT`; `ITER_IOS_PKG_TIMEOUT`, `ITER_IOS_PKG_GRACE`), and the hold scripts wrap the whole script once more. Self-tests, no simulator and no build:
-`python3 -I Tests/Input/Tools/capped_run.py --selftest` and `scripts/test-ios-package.sh --self-test-cap` (a fake runner that ignores TERM, with a detached agent that does too,
+`python3 -I Tests/Input/Tools/capped_run.py --selftest` (27 rows: decoys with a different, an extended or a no-agent path stay alive, an ancestor that spells both strings out is never signalled, relative paths are refused, and a table of command lines for the rule itself) and `scripts/test-ios-package.sh --self-test-cap` (a fake runner that ignores TERM, with a detached agent that does too,
 overstays a 3 s cap: it must be ended with status 124 in about 5 s, nothing of it left, an unrelated process untouched, and the verdict FAIL although the log says "passed"; a runner
 in time must be PASS). With the old timeout-only form the same self-test fails (the run only ended after 96 s, by hand).
 
