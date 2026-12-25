@@ -75,7 +75,7 @@ enum PinAudit {
             let halo = max(0, (framed.height - Double(PinMetrics.stopClusterHeight) * sizeFactor) / 2)
             let seen = PinClusterer.Box(minX: framed.minX + halo, maxX: framed.maxX - halo, minY: framed.minY + halo, maxY: framed.maxY - halo)
             let touches = PinClusterer.lie(PinClusterer.StopPicture(box: own, x: place.x, y: place.y), PinClusterer.StopPicture(box: seen, x: anchor.x, y: anchor.y),
-                                           scale: scale, tolerance: -slack(own, seen))
+                                           scale: scale, tolerance: -slack(own, seen), turned: camera.turned)
             return Naming(number: stop.number, stopID: stop.stopID, picture: .capsule(numbers), offset: hypot(place.x - anchor.x, place.y - anchor.y) * scale,
                           stands: touches, inView: inView)
         }

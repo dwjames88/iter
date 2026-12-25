@@ -71,7 +71,23 @@ enum AnnotationDiff {
 }
 
 extension AnnotationSpec {
-    /// Where the picture lies among pictures that overlap it (`MKAnnotationViewZPriority`, 0 to 1000): the selected one, and what always
-    /// comes to the front, above everything; the rest at MapKit's default, in the order MapKit is handed them.
-    var zOrder: Float { raisesToFront ? 1000 : 500 }
+    /// Where the picture lies among pictures that overlap it (`MKAnnotationViewZPriority`, 0 to 1000; MapKit's own default is 500). Fixed by
+    /// what the picture is, never by the order MapKit was handed it or by where it is on the map, so two pictures that must lie on each other
+    /// (a stop named at its own place beside another's: 25 December, "truth over tidiness") are drawn the same way at every redraw:
+    /// - the selected picture, and what always comes to the front, on top of everything (1000);
+    /// - the open trip's stops of the selected day above its other days' stops, and both above everything else on the map (550 down to 510,
+    ///   and 450 down to 410: a stop's number, a tenth less for each, so the earlier stop is on top; a capsule has its first stop's number);
+    /// - the rest at the default.
+    var zOrder: Float {
+        if raisesToFront { return 1000 }
+        let number: Int, otherDay: Bool
+        switch content.kind {
+        case .stop(let n, _, let other): (number, otherDay) = (n, other)
+        case .stopCluster(let label, let other):
+            number = min(label.numbers.first ?? .max, label.bridges.first ?? .max, label.hasStart ? 0 : .max)
+            otherDay = other
+        default: return 500
+        }
+        return (otherDay ? 450 : 550) - 0.1 * Float(min(max(number == .max ? 0 : number, 0), 400))
+    }
 }

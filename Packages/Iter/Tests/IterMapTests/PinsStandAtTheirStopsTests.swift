@@ -181,19 +181,29 @@ import Testing
 
     // MARK: d: which of two pictures that lie on each other is on top
 
+    /// The draw order of the picture that names a stop: its pin, or the capsule it is in.
+    func zOrder(ofStop number: Int, in a: Arranged) -> Float {
+        let id = "stop:\(a.layer.stops.first { $0.number == number }!.stopID.uuidString)"
+        return (a.handed.first { $0.id == id } ?? a.handed.first { ($0.clusterMembers ?? []).contains(id) })?.zOrder ?? -1
+    }
+
     @Test func theSelectedThenTheDaysStopsThenTheOthersAndWithinATierTheEarlierStopIsOnTop() {
-        let a = arrange(day: 0, selected: 2, camera: camera(Self.states[1], phase: 0))
-        let z = Dictionary(uniqueKeysWithValues: a.handed.filter { $0.id.hasPrefix("stop:") }.map { ($0.id, $0.zOrder) })
-        func order(_ number: Int) -> Float { z["stop:\(a.layer.stops.first { $0.number == number }!.stopID.uuidString)"] ?? -1 }
-        #expect(order(2) == 1000, "the selected stop is on top of everything")
-        #expect(order(1) < order(2) && order(0) < order(2))
-        // The day's stops (0 to 2 on Saturday) lie above the other day's, and earlier above later.
-        let b = arrange(day: 1, selected: nil, camera: camera(Self.states[2], phase: 0))
-        func zb(_ number: Int) -> Float { b.handed.first { $0.id == "stop:\(b.layer.stops.first { $0.number == number }!.stopID.uuidString)" }?.zOrder ?? -1 }
-        // Sunday: stops 3 to 5 are the day's, 0 to 2 the others (the lodge, 2, the day leaves from, is the day's).
-        #expect(zb(3) > zb(4) && zb(4) > zb(5), "within the day's tier the earlier stop is above the later")
-        #expect(zb(5) > zb(1) && zb(5) > zb(0), "the day's stops are above the other day's")
-        #expect(zb(0) > zb(1) || zb(0) == -1, "within the other day's tier the earlier stop is above the later (a capsule has the order of its first stop)")
+        // Saturday, the lodge selected: the selected pin is above every other picture.
+        let saturday = arrange(day: 0, selected: 2, camera: camera(Self.states[1], phase: 0))
+        #expect(zOrder(ofStop: 2, in: saturday) == 1000, "the selected stop is on top of everything")
+        for other in [0, 1, 3, 4, 5] { #expect(zOrder(ofStop: other, in: saturday) < 1000) }
+        // Saturday's stops (0, 1, the lodge) lie above Sunday's (3 to 5), and within a tier the earlier stop is above the later.
+        let day = arrange(day: 0, selected: nil, camera: camera(Self.states[0], phase: 0))
+        // (Two stops of one capsule are one picture, at one place in the order.)
+        #expect(zOrder(ofStop: 0, in: day) > zOrder(ofStop: 1, in: day) && zOrder(ofStop: 1, in: day) >= zOrder(ofStop: 2, in: day),
+                "within the day's tier the earlier stop is above the later")
+        #expect(zOrder(ofStop: 2, in: day) > zOrder(ofStop: 3, in: day), "the day's stops are above the other days'")
+        #expect(zOrder(ofStop: 3, in: day) >= zOrder(ofStop: 4, in: day) && zOrder(ofStop: 4, in: day) >= zOrder(ofStop: 5, in: day)
+                && zOrder(ofStop: 3, in: day) > zOrder(ofStop: 5, in: day), "within the other days' tier the earlier stop is above the later")
+        // Sunday: the lodge, where the day leaves from, is the day's; Logan Pass and Great Falls are the other day's.
+        let sunday = arrange(day: 1, selected: nil, camera: camera(Self.states[2], phase: 0))
+        #expect(zOrder(ofStop: 5, in: sunday) > zOrder(ofStop: 1, in: sunday) && zOrder(ofStop: 2, in: sunday) > zOrder(ofStop: 0, in: sunday))
+        #expect(zOrder(ofStop: 4, in: sunday) > zOrder(ofStop: 5, in: sunday), "within the day's tier the earlier stop is above the later")
     }
 
     @Test func theOrderTwoOverlappingPicturesAreDrawnInIsTheSameAtTheSameCameraInTwoLayouts() {
