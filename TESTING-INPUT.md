@@ -39,6 +39,18 @@ and a log of its steps, as XCTest attachments; the script exports them from the 
 **A pass is the script's last line, read from the log**: `test-input-ios: PASS, N tests`, which needs the run's own "Executed N tests, with 0 failures", no
 `** TEST FAILED **` and an `xcodebuild` status of 0. Never an exit status alone.
 
+### The cap on a run is real (25 Dec 2026, wave 1)
+
+`timeout 900 xcrun simctl spawn ... xctest` never ended a run: `timeout` sends TERM once, `simctl spawn` ignores it, and the agent it started inside the simulator is not its child (a
+run seen at 16 minutes under a 15-minute cap). Every run the rig makes now goes through `Tests/Input/Tools/capped_run.py SECONDS [--grace N] [--also-match BUNDLE] -- COMMAND`: it
+starts the command in a session of its own, and at the cap ends only what it can show is its own (the pids of that session, and a process whose command line holds `/Agents/xctest` and
+the bundle's path; never an ancestor of the wrapper), each only after `ps -o command=` shows this worktree's path or `simctl`: TERM, 15 s, KILL. Status 124 means "ended by the cap";
+the verdicts read 124 as FAIL whatever the log says. `scripts/test-input-ios.sh` (build and test) and `scripts/test-ios-package.sh` use it (`ITER_INPUT_TIMEOUT`,
+`ITER_INPUT_BUILD_TIMEOUT`; `ITER_IOS_PKG_TIMEOUT`, `ITER_IOS_PKG_GRACE`), and the hold scripts wrap the whole script once more. Self-tests, no simulator and no build:
+`python3 -I Tests/Input/Tools/capped_run.py --selftest` and `scripts/test-ios-package.sh --self-test-cap` (a fake runner that ignores TERM, with a detached agent that does too,
+overstays a 3 s cap: it must be ended with status 124 in about 5 s, nothing of it left, an unrelated process untouched, and the verdict FAIL although the log says "passed"; a runner
+in time must be PASS). With the old timeout-only form the same self-test fails (the run only ended after 96 s, by hand).
+
 ### The iOS 27.2 device is an iPhone Duo, not a phone-shaped one
 
 The rig's 27.2 device ("Iter Rebuild") is the only device type the iOS 27.2 runtime here offers: an **iPhone Duo, 466 x 678 pt (1398 x 2034 px), with no top safe-area inset** (no status
@@ -208,6 +220,21 @@ summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibili
   refuses to start (exit 4) while `CGSSessionScreenIsLocked` is set. **It has not been run on the Mac yet**: it was written in wave 0 while the screen was locked.
 * Never the real app: the script reads the bundle id of the app it opens and refuses anything but `com.dwjames.iter.render`; it stops only the pid it started, after
   checking that pid's command line, and passes `-IterSmokeQuitAfter` so an abandoned copy quits on its own.
+
+### Another window of the render copy: `scripts/shot-mac.sh --window-title` (25 Dec 2026, wave 1)
+
+`scripts/shot-mac.sh --window-title Garage out.png -- -IterShell new -IterPanel garage` pictures the Mac **Settings window on its Garage tab** (`-IterPanel garage` is the switch; no
+new one was needed: the navigator asks, `MainWindow2` opens Settings on the tab). The Settings window is titled with its selected tab's name, so it is "Garage", not "Settings". The
+script waits for the window server to list a window of the app with that title, refuses it unless it is below the desktop and neither key nor the app frontmost (the rig's rule for every
+titled window: it is born at the minimum window level and placed with `orderFrontRegardless`), and never brings anything forward. `--probe` does all but the capture and runs only
+while the screen is LOCKED; measured so on 25 Dec 07:54Z: the app's two windows ("Search" 1255 x 805 pt and "Garage" 628 x 676 pt) both at layer -2147483643 (the desktop picture is at
+-2147483623), `key=false active=false` in the rig's lines, the app not frontmost 6 s later (loginwindow, because the screen was locked). **Not proven:** that with the screen
+UNLOCKED opening Settings does not activate the app; the script's guards stop and say so if it does, but only after the fact. The Settings window keeps its own fixed size (628 x 676 pt), not the
+rig's 1280 x 820.
+
+A failed capture is tried again twice, 2 s apart; after the third failure the script prints the app's windows as the window server lists them (id, layer, on-screen flag, bounds,
+title; the target marked), whether a full-screen Space is up, the lock, the frontmost app and the Screen Recording permission, then exits 1. `scripts/shot-mac.sh --self-test` runs that
+code against another app's windows with a capture that fails the first 0, 2 and 3 times (read only, nothing captured).
 
 ## Files
 
