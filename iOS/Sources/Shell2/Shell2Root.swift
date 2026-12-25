@@ -11,8 +11,10 @@ struct Shell2Root: View {
     @State private var shell: Shell2?
     /// What the More menu beside the search field opens; made with the shell, over its library.
     @State private var more: MoreMenuPresenter?
+    /// The Undo toast and the responder shake and ⌘Z reach; made with the shell, over its library.
+    @State private var undo: ShellUndo?
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// The window's undo manager, which the library registers its edits on: shake to undo and the iPad's ⌘Z reach it.
+    /// The window's undo manager, which the library registers its edits on: the toast, a shake and ⌘Z reach it (`ShellUndo`).
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -25,8 +27,9 @@ struct Shell2Root: View {
             }
             .environment(\.locale, shell.models.container.options.clockLocale)
             .environment(\.morePresenter, more)
-            .onAppear { shell.adoptUndoManager(undoManager) }
-            .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager) }
+            .environment(\.shellUndo, undo)
+            .onAppear { shell.adoptUndoManager(undoManager); undo?.hold(undoManager) }
+            .onChange(of: undoManager) { _, manager in shell.adoptUndoManager(manager); undo?.hold(manager) }
             .task {
                 #if DEBUG || ITER_RIG
                 IOSRig.rootAppeared(old)   // the rig's content-ready line (Rig/), read from the old shell's own find and trip
@@ -36,6 +39,7 @@ struct Shell2Root: View {
             Color.clear.onAppear {
                 let made = Shell2(container: old.container)
                 more = MoreMenuPresenter(library: made.models.library, legacy: old)
+                undo = ShellUndo(library: made.models.library)
                 shell = made
             }
         }

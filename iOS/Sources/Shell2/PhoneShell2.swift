@@ -110,5 +110,6 @@ struct SheetPanel: View {
             page.modifier(SheetSearchField(models: shell.models, isShown: PanelScreen(root: shell.navigator.root, top: level) != .goTray))
         }
         .moreMenuSheets()
+        .shellUndo()   // the Undo toast over the sheet's foot, and the responder shake and ⌘Z find (ShellUndo.swift)
     }
 }
