@@ -23,10 +23,35 @@ struct DayTimelineView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The compact layout's Edit mode (DESIGN 4.4: "an Edit mode on iPhone"): stop rows show a grab handle and drag. The regular layouts drag by the whole row.
+    @State private var isEditing = false
 
     private var model: BuildModel { models.buildModel(for: tripID) }
+    private var actions: TripEditActions { TripEditActions(models: models, tripID: tripID) }
+    private var isCompact: Bool { sizeClass == .compact }
+    private var allowsDrag: Bool { !isCompact || isEditing }
+    private var stopCount: Int { items.filter { if case .stop = $0.kind { true } else { false } }.count }
 
-    var body: some View { timeline(items) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isCompact, stopCount >= 2 { editLine }
+            timeline(items)
+        }
+    }
+
+    /// "Edit" / "Done" on a line of its own above the timeline, at caption height: the 44 pt target extends past the text invisibly, so the line costs a line of text.
+    private var editLine: some View {
+        Button(isEditing ? String(localized: "Done", locale: locale) : String(localized: "Edit", locale: locale)) { isEditing.toggle() }
+            .buttonStyle(.borderless)
+            .font(IterFont.caption.weight(.semibold))
+            .padding(.vertical, 14)
+            .contentShape(.rect)
+            .padding(.vertical, -14)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.bottom, 4)
+            .iterProbe("trip.editLine")
+    }
 
     /// The day's rows, then Add Stop on the spine at its end. A leg's Leave and Drive rows are one element for VoiceOver (DESIGN 4.4).
     private func timeline(_ items: [TimelineItem]) -> some View {
@@ -79,7 +104,57 @@ struct DayTimelineView: View {
             else { ParkRow(time: TimelineTime("–:––", weight: .quiet), hasWalkIn: hasWalkIn, spine: s) }
         case .walkIn(let arriveBy, let setUpBy, let zone): WalkInRow(arriveBy: arriveBy, setUpBy: setUpBy, zone: zone, spine: s)
         case .setUp(let setUpBy, let start, let zone): SetUpRow(setUpBy: setUpBy, windowStart: start, zone: zone, spine: s)
-        case .stop(let stop, let arriveBy): stopRow(stop, arriveBy: arriveBy, spine: s)
+        case .stop(let stop, let arriveBy): editable(stopRow(stop, arriveBy: arriveBy, spine: s), stop: stop)
+        }
+    }
+
+    // MARK: Editing a stop in place
+
+    /// A stop's row with its moves: the context menu (right-click, long-press) and VoiceOver's actions, the keys, and the drag and drop. Every move is a
+    /// `TripEditActions` value, one undo step named by the menu's own word.
+    @ViewBuilder private func editable(_ row: some View, stop s: BuildStop) -> some View {
+        let edits = actions.edits(for: s.id)
+        let base = HStack(spacing: 8) {
+            row
+            if isEditing, isCompact { Image(systemName: "line.3.horizontal").foregroundStyle(IterText.secondary).accessibilityHidden(true) }
+        }
+        .contextMenu { menu(edits, stop: s.id) }
+        .accessibilityActions { accessibilityMoves(edits, stop: s.id) }
+        .dropDestination(for: StopDrag.self) { drags, _ in
+            guard let drag = drags.first, drag.trip == tripID else { return false }
+            return actions.move(drag.stop, before: s.id)
+        }
+        .focusable()
+        .onKeyPress(keys: [.upArrow, .downArrow, .delete, .deleteForward]) { press in
+            guard let edit = TripEditActions.edit(forKey: press.key, modifiers: press.modifiers), edits.contains(edit) else { return .ignored }
+            actions.perform(edit, on: s.id)
+            return .handled
+        }
+        if allowsDrag { base.draggable(StopDrag(trip: tripID, stop: s.id)) } else { base }
+    }
+
+    @ViewBuilder private func menu(_ edits: [StopEdit], stop: UUID) -> some View {
+        if edits.contains(.moveUp) { Button(TripEditActions.Words.moveUp, systemImage: "arrow.up") { actions.moveUp(stop) } }
+        if edits.contains(.moveDown) { Button(TripEditActions.Words.moveDown, systemImage: "arrow.down") { actions.moveDown(stop) } }
+        let days = edits.compactMap { edit -> Int? in if case .moveToDay(let d) = edit { d } else { nil } }
+        if !days.isEmpty {
+            Menu(TripEditActions.Words.moveToDay, systemImage: "calendar") {
+                ForEach(days, id: \.self) { day in Button(actions.dayTitle(day, locale: locale) ?? "") { actions.move(stop, toDay: day) } }
+            }
+        }
+        Divider()
+        Button(TripEditActions.Words.remove, systemImage: "minus.circle", role: .destructive) { actions.removeFromTrip(stop) }
+    }
+
+    /// The same moves as VoiceOver's custom actions (DESIGN 9: Move Up, Move Down, Remove), with a Move to Day for each other day.
+    @ViewBuilder private func accessibilityMoves(_ edits: [StopEdit], stop: UUID) -> some View {
+        ForEach(edits, id: \.self) { edit in
+            switch edit {
+            case .moveUp: Button(TripEditActions.Words.moveUp) { actions.moveUp(stop) }
+            case .moveDown: Button(TripEditActions.Words.moveDown) { actions.moveDown(stop) }
+            case .moveToDay(let day): Button("\(TripEditActions.Words.moveToDay) \(actions.dayTitle(day, locale: locale) ?? "")") { actions.move(stop, toDay: day) }
+            case .remove: Button(TripEditActions.Words.remove) { actions.removeFromTrip(stop) }
+            }
         }
     }
 

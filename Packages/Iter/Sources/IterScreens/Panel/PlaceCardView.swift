@@ -262,7 +262,7 @@ public struct PlaceCardView: View {
 
     /// Takes the stop out of its trip through the library (one undo step, "Remove Stop", like every other delete), then goes back to the trip.
     @MainActor static func removeFromTrip(_ stop: PlaceCardStop, models: PanelModels) {
-        models.buildModel(for: stop.trip).removeStop(stop.stop)
+        TripEditActions(models: models, tripID: stop.trip).removeFromTrip(stop.stop)
         models.navigator.back(from: .stop(trip: stop.trip, stop: stop.stop))
     }
 
