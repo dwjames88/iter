@@ -12,7 +12,7 @@ import IterCosts
     static let liveSwitches = ["-IterInMemoryStore", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498", "-IterNow", "2026-12-07T18:20:00-07:00"]
 
     static func live(_ extra: [String] = []) throws -> Shell2 {
-        let container = try AppContainer.live(options: LaunchOptions(arguments: liveSwitches + extra), bundleID: "com.dwjames.iter.render", environment: [:])
+        let container = try AppContainer.live(options: LaunchOptions(arguments: liveSwitches + extra), bundleID: "com.dwjames.iter.render", environment: [:]).replacingCostsStore(with: nil)
         #expect(container.dataMode == .live && container.costsStore == nil)
         return Shell2(container: container)
     }

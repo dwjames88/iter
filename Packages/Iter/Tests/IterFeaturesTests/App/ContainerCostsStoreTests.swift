@@ -1,10 +1,11 @@
 import Foundation
 import Testing
+import IterCosts
 import IterModel
 @testable import IterFeatures
 
 /// The container's one costs store (DESIGN R14-3; the lead's ruling of 18:09Z): a stored `let` the composition sets once, so two windows read the same
-/// object, a live container has none, and nothing that needs the store is reachable there.
+/// object, and every container over a library he keeps has the saved one, so what he types is there at the next launch.
 @MainActor
 @Suite("The container's costs store") struct ContainerCostsStoreTests {
     static let render = "com.dwjames.iter.render"
@@ -33,17 +34,56 @@ import IterModel
         #expect(store.revision == 0, "a new store is empty")
     }
 
-    @Test func aLiveContainerHasNoneSoNothingThatNeedsOneIsReachable() throws {
+    @Test func aContainerOverALibraryHeKeepsHasTheSavedStoreNotTheInMemoryOne() throws {
         let real = try Self.scratch().appending(path: "Real/Iter.store")   // never opened: only where the real folder would be
         let inMemoryLive = try AppContainer.live(options: LaunchOptions(inMemoryStore: true), bundleID: Self.render, environment: [:], realStoreURL: real)
         #expect(inMemoryLive.dataMode == .live)
-        #expect(inMemoryLive.costsStore == nil, "live data, in memory")
+        #expect(inMemoryLive.costsStore is LibraryCostsStore, "live data, in memory")
         let store = try Self.scratch().appending(path: "Library/Iter.store")
         let onDisk = try AppContainer.live(options: LaunchOptions(storePath: store.path), bundleID: Self.render, environment: [:], realStoreURL: real)
-        #expect(onDisk.costsStore == nil, "a library on disk: his typed prices would vanish at relaunch")
+        #expect(onDisk.costsStore is LibraryCostsStore, "a library on disk: what he types is there at the next launch")
         let sampleOnDisk = try AppContainer.live(options: LaunchOptions(storePath: try Self.scratch().appending(path: "Library/Iter.store").path, sampleData: true),
                                                  bundleID: Self.render, environment: [:], realStoreURL: real)
-        #expect(sampleOnDisk.dataMode == .sample && sampleOnDisk.costsStore == nil, "sample data over a library on disk is still a library on disk")
+        #expect(sampleOnDisk.dataMode == .sample && sampleOnDisk.costsStore is LibraryCostsStore,
+                "sample data over a library on disk is still a library on disk")
+        #expect(onDisk.costsStore === onDisk.costsStore && onDisk.costsStore !== inMemoryLive.costsStore, "one per container")
+    }
+
+    /// The point of the saved store: a live container opened twice on the same file gives back what the first one wrote, a price, a vehicle
+    /// and a stay, and two containers never share a store.
+    @Test func aLiveContainerOpenedTwiceOnOneFileGivesBackWhatWasWrittenAndTwoContainersNeverShareAStore() throws {
+        let real = try Self.scratch().appending(path: "Real/Iter.store")
+        let path = try Self.scratch().appending(path: "Library/Iter.store").path
+        let options = LaunchOptions(storePath: path, sampleData: true)
+        let typed = TypedPrice(milli: 3490, setAt: Date(timeIntervalSince1970: 1_800_000_000), grade: .regular)
+        let van = Vehicle(name: "Van", kind: .gas, combinedMPG: 18)
+        let tripID: UUID, stopID: UUID
+        let firstStore: any CostsStoring
+        do {
+            let first = try AppContainer.live(options: options, bundleID: Self.render, environment: [:], realStoreURL: real)
+            let costs = try #require(first.costsStore)
+            firstStore = costs
+            let place = first.library.places.createUserSpot(name: "Lodge", locality: "Whitefish, MT", coordinate: Coordinate(latitude: 48.4, longitude: -114.3),
+                                                           timeZoneIdentifier: "America/Denver", category: .urban)
+            let trip = first.library.trips.create(name: "Test Loop", startDay: LocalDay(year: 2027, month: 6, day: 12), dayCount: 2)
+            let stop = first.library.trips.addStop(place.value(), to: trip, day: 0)
+            tripID = trip.id
+            stopID = stop.id
+            costs.setTripCosts(TripCostFields(gasPrice: typed), for: tripID, actionName: "Change Gas Price")
+            costs.saveVehicle(van, makeDefault: true, actionName: CostsWords.addVehicle)
+            costs.setStopCosts(StopCostFields(role: .lodging, stayNights: 2, stayTotalCents: 31_000, stayConfirmation: "WF-2231"), for: stopID, actionName: "Stay")
+            first.library.flush()
+        }
+        let second = try AppContainer.live(options: options, bundleID: Self.render, environment: [:], realStoreURL: real)
+        let costs = try #require(second.costsStore)
+        #expect(costs !== firstStore, "a new container, a new store")
+        #expect(costs.tripCosts(tripID).gasPrice == typed)
+        #expect(costs.vehicles.map(\.vehicle) == [van] && costs.vehicles.first?.isDefault == true)
+        #expect(costs.stopCosts(stopID) == StopCostFields(role: .lodging, stayNights: 2, stayTotalCents: 31_000, stayConfirmation: "WF-2231"))
+        // Another library on disk knows none of it, and a write in one container is not in the other's store.
+        let other = try AppContainer.live(options: LaunchOptions(storePath: try Self.scratch().appending(path: "Library/Iter.store").path, sampleData: true),
+                                          bundleID: Self.render, environment: [:], realStoreURL: real)
+        #expect(other.costsStore !== costs && other.costsStore?.vehicles.isEmpty == true && other.costsStore?.tripCosts(tripID) == .empty)
     }
 
     @Test func twoContainersHaveTwoStores() throws {

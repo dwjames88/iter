@@ -278,18 +278,18 @@ import IterModel
         #expect(store.costingVehicle(for: drafts[3])?.fuelGrade == .midgrade)
     }
 
-    @Test func onlyASampleContainerOverAnInMemoryLibraryGetsAStore() throws {
+    @Test func aSampleContainerOverAnInMemoryLibraryGetsTheInMemoryStoreAndEveryOtherTheSavedOne() throws {
         let render = "com.dwjames.iter.render"
         // `AppContainer.sample` (so `.test`) and the rig's launches (-IterInMemoryStore YES -IterSampleDataEnabled YES) get one.
         #expect(try AppContainer.test().makeCostsStore() is InMemoryCostsStore)
         let rig = try AppContainer.live(options: LaunchOptions(inMemoryStore: true, sampleData: true), bundleID: render, environment: [:])
         #expect(rig.makeCostsStore() is InMemoryCostsStore)
         // Live data, or sample data without the in-memory switch (the real app given only -IterSampleDataEnabled YES keeps his library):
-        // none.
+        // the saved store, over the container's own library.
         let live = try AppContainer.live(options: LaunchOptions(inMemoryStore: true), bundleID: render, environment: [:])
-        #expect(live.makeCostsStore() == nil)
+        #expect(live.makeCostsStore() is LibraryCostsStore)
         let sampleOnly = try AppContainer.live(options: LaunchOptions(sampleData: true), bundleID: render, environment: [:])
-        #expect(sampleOnly.makeCostsStore() == nil)
+        #expect(sampleOnly.makeCostsStore() is LibraryCostsStore)
     }
 }
 

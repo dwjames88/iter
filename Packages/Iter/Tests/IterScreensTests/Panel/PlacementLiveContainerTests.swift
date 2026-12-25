@@ -20,7 +20,7 @@ import IterUI
     private func live() async throws -> (models: PanelModels, id: UUID, build: BuildModel) {
         let container = try AppContainer.live(options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSeedTrip", "YES", "-IterLocation", "38.5733,-109.5498",
                                                                                    "-IterNow", "2026-12-07T18:20:00-07:00"]),
-                                              bundleID: "com.dwjames.iter.render", environment: [:])
+                                              bundleID: "com.dwjames.iter.render", environment: [:]).replacingCostsStore(with: nil)
         try #require(container.costsStore == nil, "a live container has no costs store: stop here if it has one")
         let sample = try PanelFixture()
         let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)

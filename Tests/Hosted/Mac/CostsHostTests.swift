@@ -4,7 +4,7 @@ import IterFeatures
 @testable import Iter
 
 /// The EPA vehicle catalogue read inside the app (E2's finding; ruling 19): the Mac host is the app's own process with its resource bundles,
-/// so the bundled year files are found where the shipped app keeps them. A sample, in-memory container makes its one costs store (a live container has none: `container.costsStore` is nil outside a sample in-memory container).
+/// so the bundled year files are found where the shipped app keeps them. A sample, in-memory container makes its one in-memory costs store; every other container has the saved one (`LibraryCostsStore`).
 @MainActor
 @Suite("Costs host (Mac)", .serialized) struct CostsHostTests {
     @Test func theCatalogueIsReadInsideTheApp() async throws {
@@ -23,16 +23,16 @@ import IterFeatures
         #expect(picker.trims.first?.detail == "28 city · 39 highway · 32 combined · Regular")
     }
 
-    @Test func theOneStoreIsTheContainersAndALiveContainerHasNone() throws {
+    @Test func theOneStoreIsTheContainersAndALiveContainerHasTheSavedOne() throws {
         let sample = try AppContainer.live(options: LaunchOptions(inMemoryStore: true, sampleData: true), bundleID: Snapshot.renderBundleID, environment: [:])
         let live = try AppContainer.live(options: LaunchOptions(inMemoryStore: true), bundleID: Snapshot.renderBundleID, environment: [:])
         #expect(sample.costsStore != nil && sample.costsStore === sample.costsStore, "two windows read one object")
-        #expect(live.costsStore == nil, "a live container has none, so nothing that needs it is reachable there")
+        #expect(live.costsStore is LibraryCostsStore, "a live container has the saved store over its own library, so what he types is there at the next launch")
     }
 
-    @Test func theHostsOwnLaunchHasNoStoreBecauseItIsLive() async throws {
+    @Test func theHostsOwnLaunchHasTheSavedStoreBecauseItIsLive() async throws {
         await MacLaunch.gate.settled()
         let container = try #require(MacLaunch.gate.ready?.container, "the host's own launch, in memory")
-        #expect(container.dataMode == .live && container.costsStore == nil)
+        #expect(container.dataMode == .live && container.costsStore is LibraryCostsStore)
     }
 }

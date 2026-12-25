@@ -147,7 +147,8 @@ private let fixtureDrives: [(from: Coordinate, to: Coordinate, meters: Double, s
         guard case .refused(let why) = outcome else { Issue.record("expected a refusal, got \(outcome)"); return }
         #expect(why.contains("-IterInMemoryStore"))
         #expect(container.library.trips.all().count == 0, "a file store gets no seed")
-        #expect(container.costsStore == nil, "and no costs store to write the fixture's costs into")
+        #expect(container.costsStore is LibraryCostsStore, "a file store has the saved costs store, which the refused seed never wrote to")
+        #expect(container.costsStore?.vehicles.isEmpty == true)
     }
 
     // MARK: The costs store's half
@@ -220,7 +221,7 @@ private let fixtureDrives: [(from: Coordinate, to: Coordinate, meters: Double, s
     @Test func aContainerWithNoCostsStoreGetsTheTripAloneAndTheOutcomeSaysSo() throws {
         // Live data over an in-memory store: the seed's guard (an in-memory store) holds, and there is no costs store (sample data only).
         let launch = LaunchOptions(arguments: ["Iter", "-IterInMemoryStore", "YES", "-IterSeedTrip", "montana"])
-        let container = try AppContainer.live(options: launch, bundleID: "com.dwjames.iter.render", environment: [:])
+        let container = try AppContainer.live(options: launch, bundleID: "com.dwjames.iter.render", environment: [:]).replacingCostsStore(with: nil)
         #expect(container.costsStore == nil)
         guard case .seeded(let tripID, let costs) = MontanaSample.seedIfRequested(container) else { Issue.record("expected a seeded trip"); return }
         #expect(!costs)

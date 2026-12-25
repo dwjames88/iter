@@ -79,9 +79,10 @@ import IterShell
         #expect(pane.window.sheets.count == 1, "one sheet")
     }
 
-    @Test func theGaragePaneIsOnlyForAContainerThatHasAStore() throws {
+    @Test func theGaragePaneIsForEveryContainerAndNotForOneWithNoStore() throws {
         #expect(SettingsView.showsGarage(for: try Self.sampleContainer()), "a sample in-memory container has the one store")
-        #expect(!SettingsView.showsGarage(for: try Self.liveContainer()), "a live container has none: no Garage pane, nothing to open")
+        #expect(SettingsView.showsGarage(for: try Self.liveContainer()), "a live container has the saved store: the Garage pane shows")
+        #expect(!SettingsView.showsGarage(for: try Self.liveContainer().replacingCostsStore(with: nil)), "a container with no store has no Garage pane")
     }
 
     // MARK: Levels of the trip's inspector

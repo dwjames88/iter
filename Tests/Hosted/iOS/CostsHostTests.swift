@@ -6,7 +6,7 @@ import IterFeatures
 /// The EPA vehicle catalogue read from the app's code (E2's finding; ruling 19). A hosted iOS test runs in the xctest process with the app's
 /// code loaded, not inside the app itself, so this proves the catalogue is found and read from the app's code on the simulator; it does not
 /// read the resource bundle the installed app ships (the Mac suite does: its host is the app's own process). A sample, in-memory container makes
-/// its one costs store (`container.costsStore` is nil outside a sample in-memory container).
+/// its one costs store (`container.costsStore`: the in-memory store for a sample container over memory, the saved one for every other).
 @MainActor
 @Suite("Costs host (iPhone)", .serialized) struct CostsHostTests {
     @Test func theCatalogueIsReadFromTheAppsCode() async throws {
@@ -25,10 +25,10 @@ import IterFeatures
         #expect(picker.trims.first?.detail == "28 city · 39 highway · 32 combined · Regular")
     }
 
-    @Test func theOneStoreIsTheContainersAndALiveContainerHasNone() throws {
+    @Test func theOneStoreIsTheContainersAndALiveContainerHasTheSavedOne() throws {
         let sample = try AppContainer.live(options: LaunchOptions(inMemoryStore: true, sampleData: true), bundleID: "com.dwjames.iter.render", environment: [:])
         let live = try AppContainer.live(options: LaunchOptions(inMemoryStore: true), bundleID: "com.dwjames.iter.render", environment: [:])
         #expect(sample.costsStore != nil && sample.costsStore === sample.costsStore, "two windows read one object")
-        #expect(live.costsStore == nil, "a live container has none, so nothing that needs it is reachable there")
+        #expect(live.costsStore is LibraryCostsStore, "a live container has the saved store over its own library, so what he types is there at the next launch")
     }
 }
