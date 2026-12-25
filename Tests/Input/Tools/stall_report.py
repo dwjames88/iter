@@ -14,6 +14,7 @@ KINDS (by the frames the probe sampled every 50 ms; the first sample of a stall 
   test traffic the main thread was inside UIKit's accessibility machinery or the UI-test's own queries (XCTest, AX): the cost of being driven by XCUITest, not
                of the app. Shown, counted, and kept apart.
   system       no app frame and no test frame on the stack (dyld, the Swift runtime, SwiftUI, UIKit, MapKit alone): where it was is the leaf frames.
+With --blocks-json FILE the per-run block totals are also written as JSON (Tests/Input/Tools/stall_compare.py compares two such files).
 A stall with samples of more than one kind is assigned to `app` when any of its samples is, then `test traffic`, then `system`.
 
 Limits, stated once: a sample is the stack 100 ms (the threshold) into the stall and every 50 ms after; a stall that ends before the first sample has no stack
@@ -260,6 +261,50 @@ def main():
         for (fn, path), n in inc.most_common(5):
             print(f"      {100 * n // len(samples):>3d}%  {fn} ({paths.get(os.path.basename(path), path)}:{line_of[(fn, path)]})")
         print("      leaf: " + "; ".join(f"{100 * n // len(samples)}% {l}" for l, n in leafc.most_common(3)))
+
+    # ---- the two blocks a person feels, per run, and the share of the samples by FILE ----
+    TRIP_STEPS = ("tap-trip", "Day-1-title")
+    CARD_STEPS = ("tap-Logan-Pass-1", "card-1")
+    CARD2_STEPS = ("tap-Logan-Pass-2", "card-2")   # the SECOND card of the stopcard flow: the block that comes back every time a card opens
+    blocks = []
+    for tag, r in sorted(runs.items()):
+        flow, run = tag.rsplit("-run", 1)[0], int(tag.rsplit("-run", 1)[1])
+        mine_ = [x for x in rows if x["tag"] == tag and not x["before_ff"] and x["kind"] != "test traffic"]
+        trip = [x["ms"] for x in mine_ if x["step"] in TRIP_STEPS]
+        card = [x["ms"] for x in mine_ if x["step"] in CARD_STEPS]
+        card2 = [x["ms"] for x in mine_ if x["step"] in CARD2_STEPS]
+        reopen = [x["ms"] for x in mine_ if x["step"] in ("reopen-tap", "reopen-title")]
+        blocks.append(dict(card2_ms=sum(card2), card2_max=max(card2, default=0), flow=flow, run=run, reopen_ms=sum(reopen), reopen_max=max(reopen, default=0), trip_ms=sum(trip), trip_max=max(trip, default=0), card_ms=sum(card), card_max=max(card, default=0),
+                           card_over_250=sum(1 for m in card if m > 250), trip_over_250=sum(1 for m in trip if m > 250), first_frame=r.get("first_frame")))
+    if "--blocks-json" in args:
+        import json
+        json.dump(blocks, open(args[args.index("--blocks-json") + 1], "w"), indent=1)
+    print("\n== the first trip open and the first stop card, per run: stalled ms over the block's steps (app and system stalls over the threshold; test traffic left out)")
+    for b in blocks:
+        if b["flow"] == "reopen":
+            print(f"reopen     run {b['run']}: first trip open {b['trip_ms']:>4d} ms in total (longest single {b['trip_max']:>4d}); the SECOND open {b['reopen_ms']:>4d} ms (longest single {b['reopen_max']:>4d})")
+        elif b["flow"] in ("flow1", "days121", "scrollday2", "stopcard"):
+            print(f"{b['flow']:<10s} run {b['run']}: first trip open {b['trip_ms']:>4d} ms in total, longest single {b['trip_max']:>4d}" + (f"; second card {b['card2_ms']:>4d} ms in total, longest single {b['card2_max']:>4d}" if b["flow"] == "stopcard" else "") + (f"; first card {b['card_ms']:>4d} ms in total, longest single {b['card_max']:>4d}, over 250 ms: {b['card_over_250']}" if b["flow"] == "stopcard" else ""))
+    FILE = re.compile(r"\(([^()]*\.swift):(\d+)\)$")
+    def file_of(label):
+        m = FILE.search(label)
+        return paths.get(os.path.basename(m.group(1)), m.group(1)) if m else None
+    for title, step_set, flows_ in (("the first trip open (steps tap-trip and Day-1-title; every flow)", TRIP_STEPS, None), ("the first stop card (steps tap-Logan-Pass-1 and card-1; stopcard)", CARD_STEPS, ("stopcard",)),
+                                      ("the SECOND stop card (steps tap-Logan-Pass-2 and card-2; stopcard)", CARD2_STEPS, ("stopcard",))):
+        smp = [(k, a) for x in rows if x["step"] in step_set and not x["before_ff"] and (flows_ is None or x["flow"] in flows_) for (k, a, lf) in x["sample_info"] for (k, a) in [(k, a)] if k != "test traffic"]
+        if not smp:
+            continue
+        inc, own = collections.Counter(), collections.Counter()
+        for k, a in smp:
+            fs = [file_of(l) for l in a]
+            fs = [f for f in fs if f]
+            for f in set(fs):
+                inc[f] += 1
+            if fs:
+                own[fs[0]] += 1
+        print(f"\n== share of samples by FILE in {title}: {len(smp)} samples; 'on the stack' = any frame of the file anywhere, 'innermost' = the innermost app frame is in the file")
+        for f, n in inc.most_common(14):
+            print(f"  {100 * n // len(smp):>3d}% on the stack, {100 * own[f] // len(smp):>3d}% innermost  {f}")
 
     print("\n== the same stalls grouped: flow, step, innermost frame (counted over the runs; app and system kinds, test traffic last)")
     grp = collections.defaultdict(list)

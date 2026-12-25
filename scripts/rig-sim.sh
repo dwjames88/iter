@@ -1,5 +1,6 @@
-# The one-device rule for the scripts that boot a simulator (the lane allows exactly ONE device booted at any time). Sourced (never run) by
-# scripts/test-ios.sh and scripts/shot-ios.sh; scripts/test-ios-package.sh has the same guard written inline. No `set` options here.
+# The one-device rule for the scripts that boot a simulator (the lane allows exactly ONE device booted at any time), and the sim.lock rule (RULES-W1 rule I).
+# Sourced (never run) by every script that touches a device: test-ios.sh, test-ios-package.sh, shot-ios.sh, test-input-ios.sh, test-input-launch-ios.sh.
+# Tests/Input/Tools/sim_guard_selftest.sh fails for any script under scripts/ with a device call and no `sim_lock_guard` before it. No `set` options here.
 
 # rig_other_simulators_up UDID: one line "  <name> (<udid>, <state>)" for every simulator other than UDID whose state is not Shutdown,
 # Shutting Down or Creating. Status 1 when the list cannot be read. ITER_SIMCTL_LIST_FILE (a file holding `simctl list devices -j`
@@ -23,4 +24,15 @@ rig_one_device_guard() {
     return 2
   fi
   return 0
+}
+
+# sim_lock_guard: RULES-W1 rule I. No device is created, booted, shut down, installed to, launched on, terminated on, configured or recorded unless
+# ~/Developer/claude/iter-rebuild/sim.lock/owner begins with the lane named in ITER_SIM_LANE (a hold script exports it). Otherwise: one line on stderr, exit 9, nothing touched.
+# A lane that is only the start of the owner's first word does not match (the owner line is "<lane> <pid> <time> ...").
+sim_lock_guard() {
+  local lane="${ITER_SIM_LANE:-}" owner="$HOME/Developer/claude/iter-rebuild/sim.lock/owner" me="${ZSH_ARGZERO:-$0}"
+  if [ -z "$lane" ] || ! head -1 "$owner" 2>/dev/null | grep -q "^$lane "; then
+    echo "$(basename "$me"): refused: sim.lock does not name lane '${lane:-<ITER_SIM_LANE unset>}' (owner: $(head -1 "$owner" 2>/dev/null || echo none)); no device was touched (RULES-W1 rule I)" >&2
+    exit 9
+  fi
 }

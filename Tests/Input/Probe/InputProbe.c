@@ -56,7 +56,7 @@ static void logf_(const char *fmt, ...) {
     if (n > 0) { if (n > (int)sizeof buf - 1) n = (int)sizeof buf - 1; (void)!write(g_log_fd, buf, (size_t)n); }
 }
 
-#define MAX_FRAMES 96
+#define MAX_FRAMES 768   // SwiftUI stacks are deep: at 96 frames 45% of the samples lost their outermost frames (the app's own view bodies); 768 keeps them whole
 #define MAX_SAMPLES 80
 
 static uintptr_t g_pcs[MAX_SAMPLES][MAX_FRAMES];   // one stall's samples, kept in memory until the stall is over
