@@ -57,8 +57,11 @@ geometry is not true of a phone: on the iPhone 17 Pro (iOS 26.5, 402 x 874 pt) t
 2. **Search.** Focus the field, type "Whitefish", Return: Results has a row. Cancel: the keyboard is gone and Home is back.
 3. **Add to Trip, then Remove.** Place card, Add to Trip, Montana Loop, Day 2; open the trip's Day 2: the row is there; open its card and Remove: the row must go.
 
-Flow 3's last step fails on candidate-4 (`80ad3af3`) because Remove does nothing (`PlaceCardView.swift`: `ActionTile("Remove", ...)` has no action). That failure is
-the rig seeing what is dead.
+Flow 3's last step failed on candidate-4 (`80ad3af3`) because Remove did nothing (`ActionTile("Remove", ...)` had no action): the rig seeing what was dead. On `rebuild` 32c3cd89
+(candidate 5) a stop's card ends with a bordered destructive **Remove from Trip** (`PlaceCardView.swift:260`), wired at `:272` to `BuildModel.removeStop` and `navigator.back`. The first
+run on that tip failed at the old control (the card has no Remove tile any more: the picture `flow3r-04-missing-Remove...` shows Saved, Directions, More); the flow now scrolls the
+lazy card to its end, presses Remove from Trip, and reads the day strip fall from "2 stops" to "1 stop" (run `20261225T074451Z-test`: `test-input-ios: PASS, 9 tests`). It is split in
+two tests: `testFlow3_AddToTrip` (Add, Day 2 goes from 3 to 4 stops) and `testFlow3r_RemoveFromTrip` (Remove, on the seeded Logan Pass).
 
 ### What the first runs found (24 Dec 2026, candidate-4 `80ad3af3`, iOS 27.2 simulator)
 
