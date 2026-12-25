@@ -165,7 +165,7 @@ while the system's own start-up work is still running: load average 94 on the Du
 | iPhone 17 Pro, iOS 26.5, **no XCUITest**: first frame | 1241 | 777, 802, 769, 771 | 777 |
 | iPhone Duo, **with XCUITest** (the Release perf flow, 23:50Z): first frame, Montana launch | 7259 | 5015, 4730, 4670, 4743 | 4743 |
 | iPhone Duo, **with XCUITest** (the same flow again, 00:21Z): first frame, Montana launch | 5529 | 5015, 4831, 4900, 4761 | 4900 |
-| iPhone Duo, no XCUITest, the Montana trip open at launch (`-IterPanel trip -IterSheetDetent large`; probe injected, 6 launches) | 1594 | 1524, 1308, 1254, 1246, 1259 | 1259 |
+| iPhone Duo, no XCUITest, the Montana trip open at launch (`-IterPanel trip -IterSheetDetent large`; probe injected; six launches, not five) | 1524 (first of the plain-probe set) | 1308, 1254, 1594, 1246, 1259 | 1283 (median of the six) |
 
 With the probe injected (3 plain Montana launches: 1080, 1041, 1076) the numbers are the same as without it: the probe is not what is slow. With the trip open the first Day view
 costs about 0.2 s more before the first frame.
