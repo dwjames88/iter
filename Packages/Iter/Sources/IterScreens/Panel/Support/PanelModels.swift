@@ -194,14 +194,24 @@ public final class PanelModels {
     /// level calls this when it appears and whenever the model closes.
     public func keepBuildOpenForSummary(trip: UUID) {
         guard navigator.path.contains(.tripSummary(trip)) else { return }
-        buildModel(for: trip).open()
+        openBuild(trip)
     }
 
     /// The trip became the open one: its build model opens, which starts the lookup of every drive's road, and stays open until the trip leaves the path (`tripClosed`). That is
     /// the trip's, not its page's: the page draws nothing at the small detent and is covered by every level pushed over it, and a trip launched at its vehicle level or with the
     /// sheet small used to fetch no road at all (every drive dashed and straight).
     func tripOpened(_ id: UUID) {
-        buildModel(for: id).open()
+        openBuild(id)
+    }
+
+    /// Opens a trip's build model. A model that was closed heard nothing of the library while it was: a trip deleted and brought back by Undo (found by real taps, flow 7i: "Trip
+    /// not found" over a trip that was there) or a copy undone and redone left a model that had last looked when the trip was gone. A model being opened again therefore catches up
+    /// first, which is nothing when the library did not change; the first open of a trip is not touched, so it costs what it did.
+    private func openBuild(_ id: UUID) {
+        let reopening = builds[id] != nil
+        let model = buildModel(for: id)
+        if reopening, !model.isOpen { model.refreshIfChanged() }
+        model.open()
     }
 
     /// The trip left the path: its cost model closes and is let go, which detaches it from the build model (that holds it weakly). Opening the
