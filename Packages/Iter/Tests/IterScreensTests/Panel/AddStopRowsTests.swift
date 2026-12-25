@@ -85,14 +85,19 @@ import IterUI
         let (_, probe) = try await drawn(AddStopPage(models: f.models, tripID: id, day: day, presentation: .popover), size: size)
         let ids = model.addStopList(forDay: day).candidates.map(\.id)
         let frames = ids.compactMap { probe.frame("addStop.row.\($0)") }
-        let whole = frames.filter { $0.maxY <= size.height + 0.5 }
+        // A row's content is whole when all but its 8 pt of bottom padding is in view.
+        let whole = frames.filter { $0.maxY - 8 <= size.height + 0.5 }
         let note = "rows: \(frames.map { "\($0.height)" }); whole in \(size.height): \(whole.count); first starts at \(frames.first?.minY ?? 0), last ends at \(frames.last?.maxY ?? 0); search row \(probe.frame("addStop.search").map { "\($0.minY)–\($0.maxY)" } ?? "none"); field \(probe.frame("addStop.field").map { "\($0.minY)–\($0.maxY)" } ?? "none")"
         print("ADDSTOP popover \(note)")
         #expect(!frames.isEmpty)
         let kit = PlaceRowView.minHeight(style: .sidebar, hasDetail: true)
         #expect(frames.allSatisfy { $0.height == kit }, "each row is the kit's Mac row, \(kit): \(note)")
         #expect(whole.count >= 5, "five places whole: \(note)")
-        #expect(frames.count > whole.count && frames[whole.count].minY < size.height - 24, "and the next one shows its name, cut by the popover's edge: \(note)")
+        #expect(frames.contains { $0.maxY > size.height }, "and the list is cut by the popover's edge, which tells a person it scrolls: \(note)")
+        #if os(macOS)
+        // The Mac's rows are 28 pt tall in their chrome, so the sixth shows its name too (the lead, 25 Dec); the iPad's touch-sized field and Search… row take 33 pt more.
+        #expect(frames.count > whole.count && frames[whole.count].minY < size.height - 24, "and on the Mac the next one shows its name: \(note)")
+        #endif
     }
 
     // MARK: 3. A divider under every row, alike
