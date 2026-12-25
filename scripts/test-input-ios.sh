@@ -8,6 +8,7 @@
 #   scripts/test-input-ios.sh test [CLASS[/TEST]]   test-without-building: InputGuardTests and InputFlowsiOS by default; pictures, trees and logs
 #                                                   exported to build/input/ios/<run>/. One xcodebuild, at most 15 minutes.
 #   scripts/test-input-ios.sh probe                 only the probe dylib (a clang run, seconds; no Xcode build, no simulator)
+#   scripts/test-input-ios.sh stalls [RUNS] [TEST...]  the five stall flows (InputStallsiOS), RUNS each (default 5), probe at ITER_STALL_THRESHOLD_MS (100); prints the stall report
 #   scripts/test-input-ios.sh perf [RUNS]           the performance flow, RUNS (default 5) fresh launches in one xcodebuild, with the probe
 #                                                   injected into the app under test: console file, first-frame lines, main-thread stalls.
 #   scripts/test-input-ios.sh --verdict LOG         judges an xcodebuild test log: prints the verdict line, exits 0 only on PASS.
@@ -62,7 +63,7 @@ input_verdict() {
 if [ "${1:-}" = "--verdict" ]; then input_verdict "${2:?--verdict needs a log path}" "${3:-0}"; exit $?; fi
 
 MODE="${1:-}"; shift || true
-case "$MODE" in build|probe|test|perf) ;; *) echo "usage: $0 build | probe | test [CLASS[/TEST]] | perf [RUNS] | --verdict LOG" >&2; exit 2 ;; esac
+case "$MODE" in build|probe|test|perf|stalls) ;; *) echo "usage: $0 build | probe | test [CLASS[/TEST]] | perf [RUNS] | stalls [RUNS] [testStallsFlow1 ...] | --verdict LOG" >&2; exit 2 ;; esac
 
 # The device: the one scripts/test-ios.sh picks (the rig's own, "Iter Rebuild" on iOS 27.2), refused on the iOS 27.0 runtime.
 UDID="${ITER_IOS_UDID:-$("$ROOT/scripts/test-ios.sh" --print-device | awk '/^udid:/{print $2}')}"
@@ -109,6 +110,13 @@ ONLY=()
 if [ "$MODE" = test ]; then
   if [ $# -gt 0 ]; then for t in "$@"; do ONLY+=(-only-testing:"IterInputTestsiOS/$t"); done
   else ONLY=(-only-testing:IterInputTestsiOS/InputGuardTests -only-testing:IterInputTestsiOS/InputFlowsiOS); fi
+elif [ "$MODE" = stalls ]; then
+  # The five stall flows (Tests/Input/iOS/InputStallsiOS.swift) under the probe at ITER_STALL_THRESHOLD_MS (default 100): N runs each, every step stamped, then the report.
+  RUNS="${1:-5}"; [ $# -gt 0 ] && shift
+  if [ $# -gt 0 ]; then for t in "$@"; do ONLY+=(-only-testing:"IterInputTestsiOS/InputStallsiOS/$t"); done; else ONLY=(-only-testing:IterInputTestsiOS/InputStallsiOS); fi
+  mkdir -p "$DIR/stalls"
+  export TEST_RUNNER_ITER_STALL_RUNS="$RUNS" TEST_RUNNER_ITER_STALL_DIR="$DIR/stalls" TEST_RUNNER_ITER_STALL_THRESHOLD="${ITER_STALL_THRESHOLD_MS:-100}"
+  if [ -f "$PROBE" ]; then export TEST_RUNNER_ITER_PROBE_DYLIB="$PROBE"; else echo "(no probe dylib: the flows run unwatched and there will be no stall report)"; fi
 else
   RUNS="${1:-5}"
   ONLY=(-only-testing:IterInputTestsiOS/InputPerfiOS/testPerformanceFlow)
@@ -158,5 +166,11 @@ if [ "$MODE" = perf ]; then
   echo "== performance"
   python3 "$TOOLS/summarize_perf.py" "$DIR/perf" 2>&1 | sed '/^Main-thread stalls over the threshold/,$d'
   python3 "$TOOLS/analyze_stalls.py" "$DIR/perf" 2>&1
+fi
+if [ "$MODE" = stalls ]; then
+  echo "== stall report"
+  DSYM="$DERIVED/Build/Products/$CONFIG-iphonesimulator/Iter.app.dSYM/Contents/Resources/DWARF/Iter"
+  if [ -f "$DSYM" ]; then python3 -I "$TOOLS/stall_report.py" "$DIR/stalls" --dsym "$DSYM" --repo "$ROOT" --threshold-ms "${ITER_STALL_THRESHOLD_MS:-100}" > "$DIR/stall-report.txt" 2>&1; cut -c1-400 "$DIR/stall-report.txt" | head -150
+  else echo "(no dSYM at $DSYM: no report; the raw files are in $DIR/stalls)"; fi
 fi
 input_verdict "$LOG" "$RC"

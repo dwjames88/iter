@@ -223,6 +223,50 @@ summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibili
 * Never the real app: the script reads the bundle id of the app it opens and refuses anything but `com.dwjames.iter.render`; it stops only the pid it started, after
   checking that pid's command line, and passes `-IterSmokeQuitAfter` so an abandoned copy quits on its own.
 
+### Where the main thread stalls ("froze"), by flow (25 Dec 2026, rebuild 32c3cd89, Release, probe at 100 ms)
+
+`scripts/test-input-ios.sh stalls [RUNS] [testStallsFlow1 ...]` runs the five flows of `Tests/Input/iOS/InputStallsiOS.swift`, RUNS (5) times each, every run from a fresh launch of the Release app with the
+injected probe (`ITER_STALL_THRESHOLD_MS=100`; no app file and no Rig change: the probe is a dylib loaded into this one process by the test). Each step is stamped with the wall clock
+(`steps-<flow>-run<N>.txt`); `Tests/Input/Tools/stall_report.py` puts each stall in its step (`stalls-...` times are the probe's t0-unix plus its own clock), says how long it was, classes it
+(**app**: an app frame is on the sampled stack; **test traffic**: UIKit accessibility or XCUITest's own queries, which the test causes; **system**: no app frame in the 96 frames sampled) and
+names the innermost app frames with file and line from the Release dSYM. The flows: `flow1` (launch, Home, open the trip, 4 s with no input), `days121` (open the trip, Day 2, Day 1),
+`scrollday2` (Day 2, sheet to full height, swipe up through its timeline until two screens in a row are identical), `stopcard` (open the trip, Logan Pass's card, Back, and again) and `search`
+(flow 2: focus, type, Search, Results, clear, Cancel). Raw files, per run: `build/input/ios/<run>/stalls/`; the reports: `iphone265-stalls-combined/stall-report.txt` (iPhone 17 Pro, iOS 26.5; 75 files)
+and `duo-stalls-combined/stall-report.txt` (iPhone Duo, iOS 27.2); each lists every stall over 100 ms.
+
+After the first frame, app and system stalls over 100 ms, five runs of each flow (a "frozen" run is one with a stall over 500 ms, the lead's word for it):
+
+| flow | iPhone 17 Pro (26.5): stalls, longest, runs over 500 ms | iPhone Duo (27.2): stalls, longest, runs over 500 ms | which step |
+|---|---|---|---|
+| flow1 | 9, 433 ms, **0** of 5 | 5, 651 ms, **5** of 5 | opening the trip |
+| days121 | 7, 651 ms, **3** of 5 | 11, 875 ms, **5** of 5 | opening the trip (switching days: 115 ms at most on the phone, 254 ms on the Duo) |
+| scrollday2 | 12, 604 ms, **1** of 5 | 9, 808 ms, **5** of 5 | opening the trip; the sheet to full height 123-238 ms; **no stall over 100 ms in any of the swipes** |
+| stopcard | 37, 702 ms, **1** of 5 | 39, 797 ms, **5** of 5 | the first card (0.45-0.70 s phone, 0.49-0.80 s Duo, every run); opening the trip 0.40-0.43 s phone, 0.52-0.54 s Duo; the second card at most 240 ms |
+| search | 14, 888 ms, **1** of 5 | 19, 1504 ms, **1** of 5 | the first focus of the field (phone 256-292 ms but 888 ms in run 1; Duo 397-429 ms, 1504 ms in run 1); typing, Search, Results, Cancel at most 285 ms |
+
+Whole picture: the main thread is never blocked for 100 ms or more while the app is idle (4 s after opening a trip, 1 s after each step: no stall in any of them) or while a timeline is scrolled (up to 24 swipes
+x 5 runs x 2 devices: none). What blocks it is **the first time in a process that a screen is built**: the trip page (one block per run, 0.40-0.65 s on the phone, median 422 ms; 0.51-0.88 s on the Duo, median 546 ms),
+a stop's card (0.45-0.70 s, 0.49-0.80 s), the keyboard. The second trip open or card in the same process is cheap. Where it goes (innermost app frames, inclusive share of the samples of that step's stalls; no one
+function holds more than about 20%: the block is the whole page being built in one piece):
+* **opening the trip** (`TripView.body` / `content` / `readiness`, `TripView.swift:50-83, 335`): `InflectedCount.stops` (`IterUI/Text/InflectedCount.swift:44`) and `FactText.display` (`IterUI/Modules/FactText.swift:20`,
+  `FactPairs.swift:147, 249`: localised string formatting, ICU), `CostsText.dollars` / `.day` (`IterCosts/Costs/CostsText.swift:321, 342`), `PanelModels.buildModel` and `attachCosts` (`PanelModels.swift:96, 118`),
+  `AppContainer.makeTripCostsModel` (`IterFeatures/Costs/TripCostsModel.swift:670`) and `TripCostsModel.state(at:)` (`:389`), `BuildModel.recompute` (`BuildModel.swift:320, 469`), `TripTimeline.legItems`
+  (`TripTimeline.swift:168`), `FontMeasure.widestTime` (`ScoreChipMetrics.swift:134, 269`), `InlineValueField`/`BesideOrUnder` (`IterScreens/Costs/Kit/InlineValueField.swift:115, 343, 356`). Leaf: SwiftUI's own first-use
+  reflection of the view types (`DynamicPropertyCache.fields(of:)`, 13-32% of those samples).
+* **the first stop card**: `ModulePaddingLayout.sizeThatFits` (`IterUI/Modules/ModuleCard.swift:76`, 20%), `WeekGrid` (`WeekGrid.swift:236, 256, 344`), `TitleLegendLayout` (`WeekGridModule.swift:84, 113`), `FontMeasure.symbolWidth` / `width`
+  (`ScoreChipMetrics.swift:134, 193`), `ThisStopRoadSection.body` (`IterScreens/Costs/ThisStopRoadSection.swift:36`), `LightBar.drawLabels` (`IterUI/Light/LightBar.swift:201, 223`; the Duo's 797 ms), `ConditionsDerivation.freshness` /
+  `PlaceMoment.init` (`ConditionsTypes.swift:310`).
+* **the first focus of the search field**: `HostedSearchBar.updateUIView` (`iOS/Sources/Shell2/SheetSearchField.swift:91`) on the phone; on the Duo's slow run the system loading its text-input library (`_sl_dlopen` from
+  `TextInputUILibrary`, UIKitCore), triggered by our field's first focus: not our code.
+* **before the first frame** (known; the launch step): `MapController.init` (`IterMap/Core/MapController.swift:142`, 0.67-1.19 s on the phone), `GoLaunchHooks.install` (`iOS/Sources/Go/GoLaunchHooks.swift:22`), `IOSLaunch.gate`
+  (`iOS/Sources/App/IterIOSApp.swift:90`), `PhoneShell2.lowest` (`PhoneShell2.swift:24`); and, only under XCUITest, UIKit loading its accessibility bundle (0.35 s on the phone, 2.0-2.3 s on the Duo).
+* **test traffic** (not the app): `XCTAutomationSession attributesForElement` and `AXUIElementCopyMultipleAttributeValues`, 104-285 ms, mostly in the loops that poll for an element (the `find-Logan-Pass` swipes: 36 on the Duo, 27 on the phone).
+
+Limits: a simulator on a loaded Mac (load average 20-60 in these runs), not a phone; the Duo is slower than the phone-shaped device, which is also the one the owner uses; samples are the stack 100 ms into a stall and every 50 ms
+after, so a stall of 100-150 ms has one sample; "system" can hide an app frame beyond the 96 frames the probe keeps; the first frame of each run is under XCUITest, whose accessibility bundle makes launch slower than a plain launch.
+The existing flows 1, 2, 3, 3b and 3r also pass on the iPhone 17 Pro in a Release build (`test-input-ios: PASS, 9 tests`, 25 Dec 09:09Z); the first pass of the new `search` flow there failed at its own mistake (a Cancel
+button before the field was cleared: the picture showed Results with the x in the field and no Cancel; flow 2's order, clear then Cancel, is what the new flow now does).
+
 ### Another window of the render copy: `scripts/shot-mac.sh --window-title` (25 Dec 2026, wave 1)
 
 `scripts/shot-mac.sh --window-title Garage out.png -- -IterShell new -IterPanel garage` pictures the Mac **Settings window on its Garage tab** (`-IterPanel garage` is the switch; no
@@ -240,6 +284,6 @@ code against another app's windows with a capture that fails the first 0, 2 and 
 
 ## Files
 
-`Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments), `Tests/Input/Probe/InputProbe.c`,
-`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `symbolicate_stalls.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
+`Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments, `InputStallsiOS.swift`: the stall flows), `Tests/Input/Probe/InputProbe.c`,
+`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `symbolicate_stalls.py`, `stall_report.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
 (`project-ios.yml`: target `IterInputTestsiOS`, scheme "Iter iOS Input") are changed separately.
