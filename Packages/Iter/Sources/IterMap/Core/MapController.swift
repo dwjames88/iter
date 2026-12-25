@@ -137,7 +137,7 @@ public final class MapController: NSObject {
     }
 
     /// `showsUserLocation` is off in tests, which must not touch Core Location.
-    init(session: MapSession, showsUserLocation: Bool = true, cacheLimit: Int = PinBitmapCache.defaultLimit) {
+    init(session: MapSession, showsUserLocation: Bool = true, cacheLimit: Int = PinBitmapCache.defaultLimit, loadsMapView: Bool = true) {
         self.session = session
         let started = CACurrentMediaTime()
         mapView = MKMapView(frame: .zero)
@@ -170,6 +170,12 @@ public final class MapController: NSObject {
             mapView.register(IterAnnotationView.self, forAnnotationViewWithReuseIdentifier: id)
         }
     }
+
+    // The API of the deferred map (stubs of the old, eager behaviour: the tests that name it are red).
+    public var hasMapView: Bool { true }
+    @discardableResult public func loadMapView() -> MKMapView { mapView }
+    func attach(_ host: MapHostView) { host.show(mapView) }
+    static var afterFirstFrame: (@escaping @MainActor () -> Void) -> Void = { block in block() }
 
     // MARK: Extension points
 
