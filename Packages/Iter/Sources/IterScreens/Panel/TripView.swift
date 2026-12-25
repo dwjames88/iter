@@ -62,10 +62,8 @@ public struct TripView: View {
                     addPrice.scrollTo = { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
                     addPrice.focus = { priceFocused = true }
                 }
-                .onDisappear {
-                    model.close()
-                    models.hidesCosts(for: tripID)
-                }
+                // The build model is the trip's, not the page's: it opens when the trip does and closes when the trip leaves the path (`PanelModels.tripOpened`/`tripClosed`).
+                .onDisappear { models.hidesCosts(for: tripID) }
                 // Add Price is one path: a drive's button, the place card and a Go module all ask the navigator (`addPrice(trip:)`), and the trip screen answers the
                 // request with its own scroll-then-focus.
                 .onChange(of: models.navigator.addPriceRequest) {

@@ -73,13 +73,6 @@ public struct PlaceCardView: View {
         if let stop, navigator.stayPriceStop == stop { focus() }
     }
 
-    /// The road section's three distances read the trip's drives, which an open build model fetches; the trip's page closes it as it leaves the screen under a pushed
-    /// level, so while the card is the pushed level it keeps the model open (as Summary does).
-    static func keepBuildOpen(models: PanelModels, stop: PlaceCardStop) {
-        guard models.navigator.path.contains(.stop(trip: stop.trip, stop: stop.stop)) else { return }
-        models.buildModel(for: stop.trip).open()
-    }
-
     private var find: FindModel { models.find }
     private var isNarrow: Bool { width < PanelMetrics.narrowBelow }
 
@@ -92,9 +85,8 @@ public struct PlaceCardView: View {
             .id(stop?.stop)
             .onAppear {
                 conditions.beginViewing(); models.follow(conditions)
-                if let stop { models.showsCosts(for: stop.trip); Self.keepBuildOpen(models: models, stop: stop) }
+                if let stop { models.showsCosts(for: stop.trip) }
             }
-            .onChange(of: stop.map { models.buildModel(for: $0.trip).isOpen }) { if let stop { Self.keepBuildOpen(models: models, stop: stop) } }
             .onChange(of: find.cardScore?.day) { models.follow(conditions) }
             .onDisappear {
                 conditions.endViewing()

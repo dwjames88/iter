@@ -62,14 +62,19 @@ public final class AppNavigator {
     /// The levels pushed over `root`, bottom first. Empty is the root itself. The sheet's `NavigationStack(path:)` and the
     /// Mac and iPad sidebar bind to it; Back removes exactly one level and swiping the sheet never touches it.
     public var path: [PanelRoute] = [] {
-        didSet { announceClosedTrip(oldValue) }
+        didSet { announceTripChange(oldValue) }
     }
     /// Told, on the main actor, with the id of the open trip each time it leaves the path (closed, replaced by another trip, or popped by Back).
     /// The window's models let go of what they held for it.
     @ObservationIgnored public var tripDidClose: (@MainActor (UUID) -> Void)?
-    private func announceClosedTrip(_ old: [PanelRoute]) {
-        guard let was = PanelPathSplit(old).trip, PanelPathSplit(path).trip != was else { return }
-        tripDidClose?(was)
+    /// Told, on the main actor, with the id of a trip each time it becomes the open trip, whatever level or detent then shows (G-A item 0: the trip's roads are fetched
+    /// for as long as the trip is open, not for as long as its page is drawn). The window's models open the trip's build model on it.
+    @ObservationIgnored public var tripDidOpen: (@MainActor (UUID) -> Void)?
+    private func announceTripChange(_ old: [PanelRoute]) {
+        let was = PanelPathSplit(old).trip, now = PanelPathSplit(path).trip
+        guard was != now else { return }
+        if let was { tripDidClose?(was) }
+        if let now { tripDidOpen?(now) }
     }
     /// The iPhone sheet's height. Launch is medium; the methods below move it by the rules of DESIGN.md 1.2, and the user's own
     /// drag writes it directly and is never overridden afterwards (nothing here sets it except on those events).
