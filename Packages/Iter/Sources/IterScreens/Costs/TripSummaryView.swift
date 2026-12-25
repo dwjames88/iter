@@ -33,6 +33,11 @@ struct TripSummaryView: View {
     /// An unpriced stay's Add Price: the host opens that stop's Stay module with its Total field focused.
     let onAddLodgingPrice: (UUID) -> Void
     var style: Style = .level
+    /// The overview's Totals box: Fuel is a dash because a price is missing, so its caption is Add Price, which the page answers by showing Vehicle and Price (nil: no caption).
+    var onAddFuelPrice: (() -> Void)?
+    /// The overview's Vehicle row opens a pop-up on the card rather than a page (REVIEW-12 question 3): whether it shows, and what it holds. nil: the row calls `onChooseVehicle`.
+    var choosingVehicle: Binding<Bool>?
+    var vehiclePopover: AnyView?
 
     @Environment(\.locale) private var locale
     @State private var byLegOpen: Bool
@@ -44,7 +49,8 @@ struct TripSummaryView: View {
     init(_ values: SummaryCostValues, schedule: [DayScheduleFacts], deviceZone: TimeZone, today: LocalDay, onChooseVehicle: @escaping () -> Void,
          onSetBasis: @escaping (FuelBasis, String?) -> PriceEntryResult, onCommitPrice: @escaping (String) -> PriceEntryResult,
          onUseAverages: @escaping () -> Void, onUseLastPrice: (() -> PriceEntryResult)? = nil, onSelectDay: @escaping (Int) -> Void,
-         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false, style: Style = .level) {
+         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false, style: Style = .level,
+         onAddFuelPrice: (() -> Void)? = nil, choosingVehicle: Binding<Bool>? = nil, vehiclePopover: AnyView? = nil) {
         self.values = values
         self.schedule = schedule
         self.deviceZone = deviceZone
@@ -57,6 +63,9 @@ struct TripSummaryView: View {
         self.onSelectDay = onSelectDay
         self.onAddLodgingPrice = onAddLodgingPrice
         self.style = style
+        self.onAddFuelPrice = onAddFuelPrice
+        self.choosingVehicle = choosingVehicle
+        self.vehiclePopover = vehiclePopover
         _byLegOpen = State(initialValue: byLegOpen)
     }
 
@@ -87,7 +96,9 @@ struct TripSummaryView: View {
                 overviewTitled(String(localized: "Totals", locale: locale, comment: "The Mac trip overview's title over the whole trip's figures")) { IterUI.ModuleCard { totalsPairs } }
                 overviewTitled(CostsWords.daysSection) { overviewDays }
             }
-            titled(.vehicleAndPrice) { IterUI.ModuleCard { vehicleAndPrice } }.id(Self.priceAnchor)
+            titled(.vehicleAndPrice) { IterUI.ModuleCard { vehicleAndPrice } }
+                .popover(isPresented: choosingVehicle ?? .constant(false), arrowEdge: .bottom) { if let vehiclePopover { vehiclePopover } }
+                .id(Self.priceAnchor)
             if !values.days.isEmpty, !values.lodging.isEmpty { titled(.lodging) { IterUI.ModuleCard { lodging } } }
             if !values.days.isEmpty, !values.legs.isEmpty { byLeg }
             if !values.days.isEmpty, !values.foot.isEmpty { foot }
@@ -98,11 +109,19 @@ struct TripSummaryView: View {
     /// The whole trip's figures as pairs: Distance, Driving, Fuel, Lodging, Total (the sums of the days below them).
     var totalsFacts: [FactPairs.Fact] {
         let t = values.totals
-        return [.init(CostsWords.distance, t.distance), .init(CostsWords.driving, t.driving), .init(CostsWords.fuel, t.fuel),
-                .init(CostsWords.lodging, t.lodging ?? StatRow.unknown), .init(CostsWords.total, t.total ?? StatRow.unknown, caption: t.totalCaption)]
+        // The dash under Fuel says why and offers the way out: Add Price (the page, which knows a price is missing and not merely being found, gives the closure).
+        let fuelNeedsPrice = t.fuel == StatRow.unknown && onAddFuelPrice != nil
+        let facts: [FactPairs.Fact] = [
+            FactPairs.Fact(CostsWords.distance, t.distance), FactPairs.Fact(CostsWords.driving, t.driving),
+            FactPairs.Fact(CostsWords.fuel, t.fuel, caption: fuelNeedsPrice ? CostsWords.addPrice : nil, captionIsAction: fuelNeedsPrice),
+            FactPairs.Fact(CostsWords.lodging, t.lodging ?? StatRow.unknown), FactPairs.Fact(CostsWords.total, t.total ?? StatRow.unknown, caption: t.totalCaption),
+        ]
+        return facts
     }
 
-    private var totalsPairs: some View { FactPairs(totalsFacts, columns: 3).iterProbe("overview.totals") }
+    private var totalsPairs: some View {
+        FactPairs(totalsFacts, columns: 3, onCaption: { id in if id == CostsWords.fuel { onAddFuelPrice?() } }).iterProbe("overview.totals")
+    }
 
     /// Each day as a row that opens it, with a hairline between; the day panes' own figures, none of their eight pairs.
     private var overviewDays: some View {
@@ -151,7 +170,7 @@ struct TripSummaryView: View {
     var footLines: [String] { values.foot }
 
     var vehicleAndPrice: SummaryVehicleAndPrice {
-        SummaryVehicleAndPrice(values: values, onChooseVehicle: onChooseVehicle, onSetBasis: onSetBasis, onCommitPrice: onCommitPrice,
+        SummaryVehicleAndPrice(values: values, onChooseVehicle: { if let choosingVehicle { choosingVehicle.wrappedValue = true } else { onChooseVehicle() } }, onSetBasis: onSetBasis, onCommitPrice: onCommitPrice,
                                onUseAverages: onUseAverages, onUseLastPrice: onUseLastPrice)
     }
 

@@ -43,13 +43,7 @@ public struct DayPage: View {
     @ViewBuilder private func content(_ header: BuildHeader) -> some View {
         let day = model.selectedDay ?? 0
         if model.stops.isEmpty {
-            ContentUnavailableView {
-                Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
-            } description: {
-                Text("Add a saved place, or search and choose Add to Trip.")
-            } actions: {
-                AddStopHost(models: models, tripID: tripID, day: day) { open in Button("Add Stop", action: open).buttonStyle(.bordered) }
-            }
+            NoStopsYet(models: models, tripID: tripID, day: day)
         } else {
             let items = TripTimeline.items(day: day, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             if let d = dayHeader { dayBlock(d) }
@@ -85,8 +79,12 @@ public struct DayPage: View {
     /// The Day pane (with its cost half where the trip has a cost model, the schedule's half alone where it has none), then, on a day with a Photo stop, the light bar with the day's Moon.
     @ViewBuilder private func dayBlock(_ d: BuildDayHeader) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let pane = TripView.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale) {
-                pane.environment(\.iterProbePrefix, "day.").iterProbe("trip.dayPane")
+            if let pane = titlelessPane(d) {
+                // The page's title, then the pane under it (its route line first): the pane's own 13 pt title is not drawn, so the day is named once.
+                VStack(alignment: .leading, spacing: 2) {
+                    DayPageTitle(long: Self.longTitle(d, locale: locale), short: pane.values(locale: locale).title, spoken: pane.values(locale: locale).spoken)
+                    pane.environment(\.iterProbePrefix, "day.").iterProbe("trip.dayPane")
+                }
             }
             if TripTimeline.hasPhotoStop(day: d.index, rows: model.rows) {
                 lightBar(d)
@@ -96,6 +94,18 @@ public struct DayPage: View {
                 }
             }
         }
+    }
+
+    /// The Day pane without its own title (`showsTitle`), which the page draws larger above it.
+    private func titlelessPane(_ d: BuildDayHeader) -> DayPane? {
+        guard var pane = TripView.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale) else { return nil }
+        pane.showsTitle = false
+        return pane
+    }
+
+    /// "Day 2 · Wednesday, December 9": the long form of the pane's "Day 2 · Wed, Dec 9".
+    static func longTitle(_ d: BuildDayHeader, locale: Locale) -> String {
+        CostsWords.dayTitle((d.index + 1).formatted(.number.locale(locale)), TimeText.longDay(d.date, locale: locale))
     }
 
     /// The day's light, with its labels from the stops whose windows the bar outlines (the first light stop's sunrise, the last's sunset).
@@ -122,5 +132,47 @@ public struct DayPage: View {
         if let rise = m?.sunrise { parts.append(String(localized: "Sunrise \(TimeText.time(rise, in: d.timeZone, locale: locale)) at \(name(m?.stopID)).", locale: locale)) }
         if let set = e?.sunset { parts.append(String(localized: "Sunset \(TimeText.time(set, in: d.timeZone, locale: locale)) at \(name(e?.stopID)).", locale: locale)) }
         return parts.joined(separator: " ")
+    }
+}
+
+/// The day page's title: "Day 2 · Wednesday, December 9" on one line in the face and size of the overview's trip name (SF Title 1 bold), and "Day 2 · Wed, Dec 9", the pane's own form, where the long
+/// one does not fit. Never wrapped; the short form is the last resort.
+struct DayPageTitle: View {
+    let long: String
+    let short: String
+    /// "Day 2, Sunday, June 13", as the pane's title is read.
+    let spoken: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(long).font(TripOverviewPage.titleFont).lineLimit(1).iterProbe("day.title.long")
+            Text(short).font(TripOverviewPage.titleFont).lineLimit(1).iterProbe("day.title.short")
+        }
+        .foregroundStyle(IterText.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A trip with no stops: the words and the one way forward, the Add Stop list (a saved place, or Search… and Add to Trip on the place's card). The overview shows it under the trip's name
+/// (a trip with no days has none to choose in the sidebar), and a day's page shows it when its last stop was removed.
+struct NoStopsYet: View {
+    let models: PanelModels
+    let tripID: UUID
+    let day: Int
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(String(localized: "No stops yet", locale: locale), systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+        } description: {
+            Text("Add a saved place, or search and choose Add to Trip.")
+        } actions: {
+            AddStopHost(models: models, tripID: tripID, day: day) { open in Button("Add Stop", action: open).buttonStyle(.bordered) }
+        }
+        .iterProbe("trip.empty")
     }
 }

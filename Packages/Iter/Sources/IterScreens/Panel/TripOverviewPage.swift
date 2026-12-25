@@ -16,14 +16,22 @@ public struct TripOverviewPage: View {
     /// An Add Price on a day's page asks for the Fuel box (REVIEW-12: "a drive row's Add Price jumps there"): the page scrolls to it and says it has (`priceShown`), so the request is taken once.
     let wantsPrice: Bool
     let priceShown: () -> Void
+    /// Whatever asked for the old vehicle-chooser page on the Mac (a stop's road section) gets the Vehicle row's pop-up here instead: the page shows it and says it has (`vehicleShown`).
+    let wantsVehicle: Bool
+    let vehicleShown: () -> Void
 
     @Environment(\.locale) private var locale
+    /// The Vehicle row's pop-up (REVIEW-12 question 3, decided): the Garage's vehicles, and Manage Vehicles….
+    @State private var choosingVehicle = false
 
-    public init(models: PanelModels, tripID: UUID, wantsPrice: Bool = false, priceShown: @escaping () -> Void = {}, onSelectDay: @escaping (Int) -> Void) {
+    public init(models: PanelModels, tripID: UUID, wantsPrice: Bool = false, priceShown: @escaping () -> Void = {}, wantsVehicle: Bool = false,
+                vehicleShown: @escaping () -> Void = {}, onSelectDay: @escaping (Int) -> Void) {
         self.models = models
         self.tripID = tripID
         self.wantsPrice = wantsPrice
         self.priceShown = priceShown
+        self.wantsVehicle = wantsVehicle
+        self.vehicleShown = vehicleShown
         self.onSelectDay = onSelectDay
     }
 
@@ -39,36 +47,61 @@ public struct TripOverviewPage: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: IterSpace.lg) {
                     PanelStateNotes(models: models, showsSample: false)
-                    if let header = model.header { content(header) } else { notFound }
+                    if let header = model.header { content(header, proxy) } else { notFound }
                 }
                 .padding(.horizontal, PanelMetrics.margin)
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onAppear { showPriceIfAsked(proxy) }
-            .onChange(of: wantsPrice) { showPriceIfAsked(proxy) }
-            .onChange(of: costs?.summary != nil) { showPriceIfAsked(proxy) }   // the figures arrive after the page: the box is there to scroll to only then
+            .onAppear { answerRequests(proxy) }
+            .onChange(of: wantsPrice) { answerRequests(proxy) }
+            .onChange(of: wantsVehicle) { answerRequests(proxy) }
+            .onChange(of: costs?.summary != nil) { answerRequests(proxy) }   // the figures arrive after the page: the box is there to scroll to only then
         }
         .onAppear { models.showsCosts(for: tripID) }
         .onDisappear { models.hidesCosts(for: tripID) }
     }
 
-    private func showPriceIfAsked(_ proxy: ScrollViewProxy) {
-        guard wantsPrice, costs?.summary != nil else { return }
-        proxy.scrollTo(TripSummaryView.priceAnchor, anchor: .top)
-        priceShown()
+    /// What a day's Add Price or a stop's Choose Vehicle asked of this page: the Vehicle and Price card at the top of the column, or its pop-up, once the figures are there.
+    private func answerRequests(_ proxy: ScrollViewProxy) {
+        guard costs?.summary != nil else { return }
+        if wantsPrice {
+            showPrice(proxy)
+            priceShown()
+        }
+        if wantsVehicle {
+            showPrice(proxy)
+            choosingVehicle = true
+            vehicleShown()
+        }
     }
 
-    @ViewBuilder private func content(_ header: BuildHeader) -> some View {
+    private func showPrice(_ proxy: ScrollViewProxy) { proxy.scrollTo(TripSummaryView.priceAnchor, anchor: .top) }
+
+    /// Fuel reads a dash because a price is missing: the trip's Fuel total is a dash and some drive offers Add Price. (A leg whose regional price is still being found offers none, and a trip with
+    /// no vehicle has no fuel line to price.)
+    static func fuelNeedsPrice(_ costs: TripCostsModel) -> Bool {
+        costs.summary?.totals.fuel == CostsText.unknown && costs.driveFuel.contains { $0.showsAddPrice }
+    }
+
+    /// The Totals box's Add Price under Fuel's dash: the same move as a day's Add Price, to the Vehicle and Price card; nil where Fuel's dash is not a missing price.
+    private func addFuelPrice(_ costs: TripCostsModel, _ proxy: ScrollViewProxy) -> (() -> Void)? {
+        guard Self.fuelNeedsPrice(costs) else { return nil }
+        return { showPrice(proxy) }
+    }
+
+    @ViewBuilder private func content(_ header: BuildHeader, _ proxy: ScrollViewProxy) -> some View {
         Text(header.name).font(Self.titleFont).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader).iterProbe("overview.name")
+        if model.stops.isEmpty { NoStopsYet(models: models, tripID: tripID, day: model.selectedDay ?? 0) }
         if let costs, let summary = costs.summary {
             TripSummaryView(summary, schedule: model.dayFacts, deviceZone: models.deviceZone, today: today,
-                            onChooseVehicle: { models.navigator.openVehicleChooser(trip: tripID) },
+                            onChooseVehicle: { choosingVehicle = true },
                             onSetBasis: { costs.setBasis($0, customText: $1) }, onCommitPrice: { costs.setYourPrice($0) },
                             onUseAverages: { costs.clearYourPrice() }, onUseLastPrice: { costs.useLastPrice() },
                             onSelectDay: onSelectDay, onAddLodgingPrice: { models.navigator.addStayPrice(trip: tripID, stop: $0) },
-                            style: .overview)
+                            style: .overview, onAddFuelPrice: addFuelPrice(costs, proxy), choosingVehicle: $choosingVehicle,
+                            vehiclePopover: AnyView(TripVehiclePopover(models: models, tripID: tripID, costs: costs)))
         } else {
             scheduleOnlyDays(header)
         }
@@ -131,5 +164,39 @@ struct OverviewDayRow: View {
         .accessibilityHint(values.hint)
         .accessibilityAddTraits(.isButton)
         .iterProbe("overview.day.\(values.dayIndex)")
+    }
+}
+
+/// The Vehicle row's pop-up on the overview (REVIEW-12 question 3, decided): the Garage's vehicles as the chooser's own rows with the trip's marked; choosing one sets it for the trip, one undo step
+/// ("Change Vehicle", as the old page did), and closes the pop-up; under a divider, Manage Vehicles…, which opens Settings on its Garage tab. Add and Edit are the Garage's, in Settings.
+struct TripVehiclePopover: View {
+    let models: PanelModels
+    let tripID: UUID
+    let costs: TripCostsModel
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    static let width: CGFloat = 340
+
+    /// The trip's vehicle, written at once: one undo step on the window's manager the cost model holds (`TripVehicleChooser.choose`).
+    static func choose(_ id: UUID, on costs: TripCostsModel) { costs.setVehicle(id) }
+
+    var body: some View {
+        let rows = models.garageModel()?.chooserRows ?? []
+        VStack(spacing: 0) {
+            VehicleChooser(rows: rows, chosen: costs.inputs?.vehicle?.id, onChoose: { Self.choose($0, on: costs) })
+                .frame(height: min(CGFloat(max(rows.count, 1)), 5) * 64 + 40)
+            Divider()
+            Button(String(localized: "Manage Vehicles…", locale: locale, comment: "The Mac vehicle pop-up's last item: opens Settings on the Garage tab")) {
+                dismiss()
+                models.navigator.openGarage()
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, minHeight: IterSize.hitTargetPlatform, alignment: .leading)
+            .padding(.horizontal, IterSpace.md)
+            .iterProbe("vehicle.manage")
+        }
+        .frame(width: Self.width)
     }
 }
