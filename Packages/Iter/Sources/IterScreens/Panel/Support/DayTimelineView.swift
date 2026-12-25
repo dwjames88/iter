@@ -12,6 +12,8 @@ import IterUI
 struct DayTimelineView: View {
     let models: PanelModels
     let tripID: UUID
+    /// The day shown: where Add Stop adds.
+    let day: Int
     let items: [TimelineItem]
     /// The Leave row whose arithmetic is open (the iPhone's disclosure under the row, the popover elsewhere).
     @Binding var openLeave: String?
@@ -30,7 +32,7 @@ struct DayTimelineView: View {
     private func timeline(_ items: [TimelineItem]) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { i in row(items, i) }
-            AddStopRow(spine: .end)
+            AddStopHost(models: models, tripID: tripID, day: day) { open in AddStopRow(spine: .end, action: open) }
         }
         .timelineColumn()
         .padding(.top, 4)

@@ -112,6 +112,8 @@ enum PanelMetrics {
     static let arithmeticPopoverWidth: CGFloat = 280
     /// The Why popover's width on the Mac.
     static let whyPopoverWidth: CGFloat = 340
+    /// The Add Stop list as a popover over its row (Mac, iPad): 360 wide (the old builder's popover, 20 wider than Why) and 420 high, about six place rows and the header.
+    static let addStopPopover = CGSize(width: 360, height: 420)
     /// An hour's column in Hour by hour: its padding and the corner of its shade.
     static let hourColumnInset: CGFloat = 6
     static let hourColumnCorner: CGFloat = 8

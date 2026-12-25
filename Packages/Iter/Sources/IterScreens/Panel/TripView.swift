@@ -85,15 +85,15 @@ public struct TripView: View {
             } description: {
                 Text("Add a saved place, or search and choose Add to Trip.")
             } actions: {
-                // The empty trip's one way forward: search, then choose Add to Trip on the place's card.
-                Button("Add Stop") { models.navigator.beginSearch() }.buttonStyle(PanelCapsuleStyle())
+                // The empty trip's one way forward is the same Add Stop list as the day's row: a saved place, or Search… and Add to Trip on the place's card.
+                AddStopHost(models: models, tripID: tripID, day: model.selectedDay ?? 0) { open in Button("Add Stop", action: open).buttonStyle(PanelCapsuleStyle()) }
             }
         } else {
             let items = TripTimeline.items(day: model.selectedDay ?? 0, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             dayStrip
             // The Day pane replaces the title (DESIGN 2.5), with the cost half where the trip has a cost model and the schedule's half alone where it has none.
             if let day = dayHeader { dayBlock(day) }
-            DayTimelineView(models: models, tripID: tripID, items: items, openLeave: $openLeave, fuelAt: { fuelValue(forDriveAt: $0) }, onAddPrice: { actions?.addPrice() })
+            DayTimelineView(models: models, tripID: tripID, day: model.selectedDay ?? 0, items: items, openLeave: $openLeave, fuelAt: { fuelValue(forDriveAt: $0) }, onAddPrice: { actions?.addPrice() })
         }
     }
 

@@ -258,6 +258,16 @@ public final class AppNavigator {
         if split.path != path { path = split.path }
     }
 
+    /// The trip's Add Stop page for `day` as a level of the trip's stack (the compact layout's pushed list, DESIGN 2.5).
+    public func openAddStop(trip: UUID, day: Int) {
+        if split.trip != trip { bringTrip(trip) }
+        var split = self.split
+        inspectorHidden = false
+        if case .addStop? = split.inspector.last { split.inspector.removeLast() }
+        split.inspector.append(.addStop(trip: trip, day: day))
+        path = split.path
+    }
+
     /// Summary's Add Price on an unpriced stay: that stop's card over the trip, and a request for its Stay module's Total to take focus.
     public func addStayPrice(trip: UUID, stop: UUID) {
         guard hasCostsStore else { return }

@@ -173,12 +173,13 @@ public final class PanelModels {
         navigator.back(from: .tripSummary(trip))
     }
 
-    /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's). nil for every other level.
+    /// The title of a road-trip level's bar: "Summary", "Vehicle" and "Garage" (the words are the Costs lane's), and the Add Stop page's "Add Stop" (DESIGN 2.5). nil for every other level.
     public func levelTitle(for route: PanelRoute) -> String? {
         switch route {
         case .tripSummary: CostsWords.summary
         case .tripVehicle: CostsWords.vehicleRow
         case .garage: CostsWords.Garage.title
+        case .addStop: String(localized: "Add Stop", locale: locale)
         default: nil
         }
     }
