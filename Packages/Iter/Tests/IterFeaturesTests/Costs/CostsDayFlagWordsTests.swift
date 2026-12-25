@@ -77,7 +77,7 @@ import IterModel
         #expect(spoken(measured) == "No fuel stop for 502.8 kilometers, range about 467 kilometers")
         let atLeast = DayPaneFlag.noFuelStop(.atLeast(whole: 1050), range: 1000, unit: .kilometers, refill: .fuel)
         #expect(shown(atLeast).title == "No fuel stop for at least 1,050 km · range about 1,000 km")
-        #expect(spoken(atLeast) == "No fuel stop for at least 1050 kilometers, range about 1000 kilometers")
+        #expect(spoken(atLeast) == "No fuel stop for at least 1,050 kilometers, range about 1,000 kilometers")
         #expect(shown(atLeast, Locale(identifier: "de_DE")).title == "No fuel stop for at least 1.050 km · range about 1.000 km")
     }
 

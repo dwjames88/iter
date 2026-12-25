@@ -21,7 +21,7 @@ enum SampleServices {
             cache: SourceCache(directory: nil, clock: clock), clock: clock, ephemeris: Astronomy(),
             configuration: ConditionsConfiguration(coalescingWindow: .milliseconds(1), fetchesHorizon: true)))
         let providers = SampleDiscovery.providers(now: now)
-        let routing = SampleRouting()
+        let routing = SampleRoadGeometry.routing(arguments: ProcessInfo.processInfo.arguments)   // -IterSampleRoads YES: roads for a show
         let geocoder = SampleDiscovery.SampleGeocoder()
         let search = SampleDiscovery.PlaceSearch(now: now)
         let magnetic = WorldMagneticModelProvider()

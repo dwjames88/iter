@@ -18,6 +18,10 @@ public enum IterFont {
     public static let footnote = make("type/footnote")
     public static let caption = make("type/caption")
     public static let caption2 = make("type/caption2")
+    /// A pair's value (FactPairs): subheadline semibold on iOS, title3 semibold (15) on the Mac.
+    public static let value = make("type/value")
+    /// A pair's label (FactPairs): caption on iOS, subheadline (11) on the Mac.
+    public static let label = make("type/label")
 
     /// A time in the timeline's lane: body, semibold, tabular digits.
     public static let timelineTime = body.weight(.semibold).monospacedDigit()

@@ -126,7 +126,7 @@ public struct HomeView: View {
                 Image(systemName: "map")
             }
         } description: {
-            Text("Plan a trip, search for a place, or touch and hold the map to drop a pin.")
+            Text(HomeEmptyWords.description(touch: HomeEmptyWords.deviceHasTouch, locale: locale))
         } actions: {
             Button { Self.newTrip(navigator) } label: {
                 Label(String(localized: "New Trip", locale: locale), systemImage: "plus").lineLimit(1).fixedSize(horizontal: true, vertical: false)

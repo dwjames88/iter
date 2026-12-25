@@ -13,6 +13,14 @@ final class AppShell {
     let settings: SettingsModel
     let updates: UpdateController
     let smoke: SmokeSwitches
+    /// Which tab the Settings window shows; the Garage's openers set it before asking for the window.
+    let settingsTab = SettingsTabSelection()
+    /// What opens the Settings window. nil in the app (the window's own `openSettings` action is used); a test sets one so no test opens a real Settings window.
+    var settingsOpener: (@MainActor () -> Void)?
+
+    func openSettingsWindow(system: () -> Void) {
+        if let settingsOpener { settingsOpener() } else { system() }
+    }
 
     init(container: AppContainer, smoke: SmokeSwitches = .current, updates: UpdateController = .shared) {
         self.container = container
@@ -96,6 +104,7 @@ enum LaunchResult {
         container.location.start()
         #if DEBUG || ITER_RIG
         PinLoad.seedIfRequested(container)   // -IterSeedPins N (Rig/): in-memory stores only
+        MontanaLoad.seedIfRequested(container)   // -IterSeedTrip montana (Rig/): in-memory stores only
         #endif
         return AppShell(container: container, smoke: smoke)
     }

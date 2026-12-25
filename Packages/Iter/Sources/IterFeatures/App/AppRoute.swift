@@ -63,6 +63,13 @@ public enum PanelRoute: Hashable, Codable, Sendable {
     /// Home's See All lists.
     case allTrips
     case savedPlaces
+    /// The Garage alone (Settings' Garage as a screen): the render switch `-IterPanel garage` and nothing else. No trip control opens it (DESIGN 2.14
+    /// as it stands: a trip reaches its vehicles through the chooser). Only in a container that has a costs store.
+    case garage
+    /// The open trip's vehicle chooser (DESIGN R14-10, R15-8, R18-9), a level of the trip's own stack, named by the trip's id. Back, never Close.
+    case tripVehicle(UUID)
+    /// The open trip's Summary (DESIGN 2.12, R10-3), a level of the trip's own stack, named by the trip's id. Back, never Close.
+    case tripSummary(UUID)
 
     /// The pushed levels an old-shell route comes to in the panel. `.find` is Home itself (nothing pushed); folders are rows
     /// in the Library now, so they show their list.
@@ -77,10 +84,12 @@ public enum PanelRoute: Hashable, Codable, Sendable {
     }
 }
 
-/// The panel's state at launch, `-IterPanel home|suggest|results|place|trip|go`. The navigator turns it into a root, a stack
-/// and a detent (`AppNavigator.apply`); the shells and models fill in what the state shows (the query, the selection).
+/// The panel's state at launch, `-IterPanel home|suggest|results|place|trip|go|garage|vehicle|summary`. The navigator turns it into a root, a stack
+/// and a detent (`AppNavigator.apply`); the shells and models fill in what the state shows (the query, the selection). `garage`, `vehicle` and
+/// `summary` are the road-trip views' render switches (`garage` is Settings' Garage alone; `vehicle` and `summary` are the trip's levels): each
+/// needs the container's costs store and is Home or the plain trip without one.
 public enum PanelState: String, Hashable, Codable, Sendable, CaseIterable {
-    case home, suggest, results, place, trip, go
+    case home, suggest, results, place, trip, go, garage, vehicle, summary
 
     public init?(launchValue: String) { self.init(rawValue: launchValue.lowercased()) }
 }

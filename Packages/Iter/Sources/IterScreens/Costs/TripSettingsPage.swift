@@ -11,10 +11,17 @@ struct TripSettingsPage: View {
     var onOpenStartPlaces: () -> Void
     var onOpenDayStarts: () -> Void
     var onOpenVehicles: () -> Void
+    /// The Fuel range check's "Needs the vehicle's tank size" row: pushes that vehicle's form. nil: the row only says so.
+    var onEditVehicle: ((UUID) -> Void)?
+    /// The Route section (R12-1): only where the host's routing uses its two switches.
+    var showsRoute: Bool
     /// "Drive into a new area" is drawn: stored but not placed until the scheduler acts on it (2.13), so hidden by default.
     var showsDriveIntoNewArea: Bool
     /// A figure is typed and not yet committed: the form holds the swipe while it is.
     @Binding var typing: Bool
+    /// Closes the sheet. The form reads the system's dismiss action ABOVE its navigation stack and gives it here: read inside the stack, on
+    /// the Mac, the action did nothing (found by real input: Cancel and Done never closed the sheet; only a key the system took itself did).
+    var onClose: () -> Void
     @State private var refused: Refusals
     /// What each field has typed and not committed, mirrored by the field (`InlineValueField(…, typed:)`), so Done commits it itself.
     @State private var typed: [Field: String] = [:]
@@ -22,21 +29,24 @@ struct TripSettingsPage: View {
     /// Custom was chosen with no figure: the model's sentence, shown under the Custom field in the prompt's look until a figure is taken.
     @State private var customAsked: String?
     @FocusState private var customFocus: Bool
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.rendersFieldsAsText) private var rendersAsText
 
     /// `onOpenStartPlaces`, `onOpenDayStarts`, `onOpenVehicles`: the three drill-in rows, which push their level on the sheet's stack.
     /// `refused` is for previews and references: the sentences the model gave for entries it refused.
     init(model: TripSettingsModel, onOpenStartPlaces: @escaping () -> Void = {}, onOpenDayStarts: @escaping () -> Void = {},
-         onOpenVehicles: @escaping () -> Void = {}, showsDriveIntoNewArea: Bool = false, typing: Binding<Bool> = .constant(false),
+         onOpenVehicles: @escaping () -> Void = {}, onEditVehicle: ((UUID) -> Void)? = nil, showsRoute: Bool = false,
+         showsDriveIntoNewArea: Bool = false, typing: Binding<Bool> = .constant(false), onClose: @escaping () -> Void = {},
          refused: Refusals = Refusals()) {
         self.model = model
         self.showsDriveIntoNewArea = showsDriveIntoNewArea
         self.onOpenStartPlaces = onOpenStartPlaces
         self.onOpenDayStarts = onOpenDayStarts
         self.onOpenVehicles = onOpenVehicles
+        self.onEditVehicle = onEditVehicle
+        self.showsRoute = showsRoute
         _typing = typing
+        self.onClose = onClose
         _refused = State(initialValue: refused)
     }
 
@@ -76,7 +86,10 @@ struct TripSettingsPage: View {
     @ViewBuilder private func section(_ section: SettingsSection, _ v: TripSettingsValues) -> some View {
         switch section {
         case .trip: tripSection(v)
-        case .eachDay: eachDaySection(v)
+        case .eachDay:
+            eachDaySection(v)
+            // Route sits under Each day (2.13), and only where the host's routing uses its two switches (R12-1).
+            if showsRoute { routeSection(v) }
         case .vehicle: vehicleSection(v)
         case .lodging:
             Section(CostsWords.lodging) { field(v.nightlyBudget, .budget) }
@@ -165,6 +178,7 @@ struct TripSettingsPage: View {
                     Text(note).font(IterFont.footnote).foregroundStyle(IterText.secondary).iterProbe("settings.phevNote")
                 }
             }
+            if let range = v.fuelRange { fuelRangeRows(range) }
             if let grade = v.fuelGrade {
                 if v.fuelGrades.count > 1 {
                     ChoiceRow(title: CostsWords.fuelGrade) {
@@ -192,7 +206,7 @@ struct TripSettingsPage: View {
         let lines = Self.lines(field, asked: customAsked, refusal: refused[keyPath: field.refusal])
         return InlineValueField(value, onCommit: { take(field, $0) }, onUseAverages: onUseAverages, errorMessage: lines.warning,
                                 onUseSuggestion: onUseSuggestion, focus: field == .custom ? $customFocus : nil, guidance: lines.prompt,
-                                typed: $typed[field])
+                                typed: $typed[field], escapeReverts: false)
             .onChange(of: value.text) { refused[keyPath: field.refusal] = nil }
             .onChange(of: value.unit) { refused[keyPath: field.refusal] = nil }
             .environment(\.iterProbePrefix, "settings.\(field.probe).")
@@ -232,16 +246,16 @@ struct TripSettingsPage: View {
         if field == .custom, message == nil { customAsked = nil }
     }
 
-    /// Done commits every figure being typed in this action and writes, or stays with what holds it.
+    /// Done commits every figure being typed in this action, keeps what the model took, and closes. A figure the model refuses is not kept (the
+    /// trip keeps the one it had, which is no price when it had none) and never holds the sheet; Custom chosen with no figure leaves the basis
+    /// as it was. Nothing a person typed may leave the sheet with no way out.
     private func done() {
-        switch Self.done(typed: typed, customAsked: customAsked != nil, model: model) {
-        case .write: close { model.done() }
-        case .refused(let field, let message): refused[keyPath: field.refusal] = message
-        case .heldOnCustom: choose(.custom)
-        }
+        Self.finishDone(typed: typed, customAsked: customAsked != nil, model: model)
+        onClose()
     }
 
-    /// Cancel commits nothing: it closes an untouched draft, else asks.
+    /// Cancel commits nothing and closes, dropping the draft. On the iPhone it asks first when the draft was changed or a figure is typed
+    /// (2.8, R12-6); on the Mac a sheet's Cancel never asks (`cancelAsks`).
     private func cancel() {
         if Self.cancelAsks(hasChanges: model.hasChanges, typing: !typed.isEmpty) {
             confirmingDiscard = true
@@ -252,6 +266,6 @@ struct TripSettingsPage: View {
 
     private func close(_ finish: () -> Void) {
         finish()
-        dismiss()
+        onClose()
     }
 }

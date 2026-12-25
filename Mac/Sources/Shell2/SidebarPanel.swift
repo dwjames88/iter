@@ -27,7 +27,7 @@ struct SidebarPanel: View {
         NavigationStack(path: PanelStackPath.pushed(levels)) {
             PanelRoot(models: models, level: PanelStackPath.rootLevel(levels.wrappedValue), showsSearchRow: false, showsBars: false)
                 .modifier(SidebarSearch(shell: shell))
-                .navigationDestination(for: PanelRoute.self) { PanelRoot(models: models, level: $0, showsSearchRow: false, showsBars: true) }
+                .navigationDestination(for: PanelRoute.self) { PanelRoot(models: models, level: $0, showsSearchRow: false, showsBars: true).shell2SidebarPage() }
         }
         .environment(\.isOnGlass, true)
         .focusSection()
@@ -64,6 +64,10 @@ struct SidebarSearch: ViewModifier {
             .onChange(of: find.text) { old, new in
                 if new.isEmpty, !old.isEmpty { navigator.clearSearchField(find) }
             }
-            .onChange(of: navigator.searchFocusRequest) { focused = true }
+            // ⌘F and the Search button: the field takes focus (the user's own, so launch's settling never takes it back).
+            .onChange(of: navigator.searchFocusRequest) {
+                shell.searchFocus?.focusField()
+                focused = true
+            }
     }
 }

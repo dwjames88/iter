@@ -7,7 +7,7 @@ import IterModel
 
 /// Each fixture store, written by the OLD module, opened by the new one and compared with what the old code read back.
 @Suite struct FixtureMigrationTests {
-    /// Reads the whole V5 store and compares it with `expected.json` (the field-by-field checks live in
+    /// Reads the whole migrated store and compares it with `expected.json` (the field-by-field checks live in
     /// `StoreComparison`, shared with the real-store dry run).
     func assertMatches(_ container: ModelContainer, _ expected: ExpectedStore) throws {
         let context = ModelContext(container)
@@ -25,13 +25,14 @@ import IterModel
         }
     }
 
-    func assertCarriesV5Metadata(_ url: URL) throws {
+    /// The version the current code writes (V6).
+    func assertCarriesCurrentMetadata(_ url: URL) throws {
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url, options: nil)
-        let model = try #require(NSManagedObjectModel.makeManagedObjectModel(for: IterSchemaV5.models))
+        let model = try #require(NSManagedObjectModel.makeManagedObjectModel(for: StoreSchemaVersion.current.models))
         let hashes = try #require(metadata[NSStoreModelVersionHashesKey] as? [String: Data])
         #expect(hashes == model.entityVersionHashesByName)
-        #expect(metadata[NSStoreModelVersionIdentifiersKey] as? [String] == ["5.0.0"])
-        #expect(try StoreSchemaDetector.detect(storeURL: url) == .v5)
+        #expect(metadata[NSStoreModelVersionIdentifiersKey] as? [String] == [StoreSchemaVersion.current.versionString])
+        #expect(try StoreSchemaDetector.detect(storeURL: url) == .current)
     }
 
     /// The pure migration: `makeContainer(url:)` alone, with no opener around it.
@@ -50,7 +51,7 @@ import IterModel
             // Idempotent.
             #expect(try FolderFlatten.flattenFolders(in: ModelContext(container)) == 0)
         }
-        try assertCarriesV5Metadata(url)
+        try assertCarriesCurrentMetadata(url)
     }
 
     @Test(arguments: ExpectedStore.fixtureNames)
@@ -66,7 +67,7 @@ import IterModel
             #expect(outcome.backupFolder != nil)
             try assertMatches(outcome.container, expected)
         }
-        try assertCarriesV5Metadata(url)
+        try assertCarriesCurrentMetadata(url)
     }
 
     @Test(arguments: [("v1", StoreSchemaVersion.v1), ("v2", .v2), ("v3", .v3), ("v4-realistic", .v4)])

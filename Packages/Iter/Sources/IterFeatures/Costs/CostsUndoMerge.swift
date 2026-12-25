@@ -118,7 +118,8 @@ struct CostsGarageWrite {
     static let trip: [CostsFieldMerge<TripCostFields>] = [
         .value(\.vehicleID), .value(\.fuelBasis), .value(\.customMPG), .value(\.fuelGrade), .value(\.gasPrice), .value(\.electricityPriceMilli),
         .value(\.dayStartMinutes), .keyed(\.dayStartOverrides), .value(\.drivingLimitMinutes), .value(\.latestArrivalMinutes),
-        .value(\.transferTimingDefault), .value(\.nightlyBudgetCents),
+        .value(\.transferTimingDefault), .value(\.nightlyBudgetCents), .value(\.fuelReservePercent), .value(\.avoidTolls),
+        .value(\.avoidHighways),
     ]
     static let stop: [CostsFieldMerge<StopCostFields>] = [
         .value(\.role), .value(\.isSkipped), .value(\.stayNights), .value(\.stayTotalCents), .value(\.stayURL), .value(\.stayConfirmation),

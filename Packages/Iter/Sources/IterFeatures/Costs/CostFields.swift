@@ -61,11 +61,19 @@ public struct TripCostFields: Hashable, Sendable {
     /// back only; nothing schedules by it yet.
     public var transferTimingDefault: TransferTiming?
     public var nightlyBudgetCents: Int?
+    /// The fuel range check's reserve (DESIGN 2.13, 6.7) as stored: set in steps of 5 from 0 to 50; any whole
+    /// percent from 0 to 50 is checked and shown as it is; nil, or a figure outside 0 to 50, is off (`FuelRangeCheck.reserve(stored:)`, the
+    /// one parse), the figure kept until he changes it. 0 is a real reserve.
+    public var fuelReservePercent: Int?
+    /// Avoid tolls and Avoid highways (R12-1): stored and shown only; no route is planned with them yet.
+    public var avoidTolls: Bool
+    public var avoidHighways: Bool
 
     public init(vehicleID: UUID? = nil, fuelBasis: FuelBasis? = nil, customMPG: Double? = nil, fuelGrade: Vehicle.FuelGrade? = nil,
                 gasPrice: TypedPrice? = nil, electricityPriceMilli: Int? = nil, dayStartMinutes: Int? = nil,
                 dayStartOverrides: [Int: Int] = [:], drivingLimitMinutes: Int? = nil, latestArrivalMinutes: Int? = nil,
-                transferTimingDefault: TransferTiming? = nil, nightlyBudgetCents: Int? = nil) {
+                transferTimingDefault: TransferTiming? = nil, nightlyBudgetCents: Int? = nil, fuelReservePercent: Int? = nil,
+                avoidTolls: Bool = false, avoidHighways: Bool = false) {
         self.vehicleID = vehicleID
         self.fuelBasis = fuelBasis
         self.customMPG = customMPG
@@ -78,6 +86,9 @@ public struct TripCostFields: Hashable, Sendable {
         self.latestArrivalMinutes = latestArrivalMinutes
         self.transferTimingDefault = transferTimingDefault
         self.nightlyBudgetCents = nightlyBudgetCents
+        self.fuelReservePercent = fuelReservePercent
+        self.avoidTolls = avoidTolls
+        self.avoidHighways = avoidHighways
     }
 
     public static let empty = TripCostFields()
@@ -290,4 +301,16 @@ public struct CostsSeed: Equatable, Sendable {
     }
 
     public static let empty = CostsSeed()
+}
+
+extension TripCostFields {
+    /// The economy basis these fields cost at (2.12, 2.13): Combined when none is set, Custom with its figure. The one reading of the two
+    /// stored fields, for the cost model's inputs and the fuel range check's row alike.
+    public var mpgBasis: FuelSettings.MPGBasis {
+        switch fuelBasis ?? .combined {
+        case .combined: .combined
+        case .highway: .highway
+        case .custom: .custom(customMPG)
+        }
+    }
 }

@@ -34,4 +34,17 @@ import Testing
         f.navigator.apply(.trip, detent: .large, tripID: opened.id)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-roadday", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
+
+    /// The same Sunday through the app's own Montana seed, with its costs (the Camry, the lodge's night, Kootenai Falls' Skip): the bar with its figures, the Day pane's
+    /// Fuel and Day total, the drive into Sandpoint with its fuel line over "Enters PDT (−1 h)" (DESIGN 2.5 acceptance 11). The reference is `k5-trip-roadday-costs`.
+    @Test func k5TripRoadDayWithCosts() async throws {
+        let m = try await TimelineLive.montanaSeeded(day: 1)
+        let drive = try #require(TripTimeline.items(day: 1, rows: m.build.rows, locale: TimelineLines.us).compactMap { item -> TimelineItem.Drive? in
+            if case .drive(let d) = item.kind, d.index == 3 { d } else { nil }
+        }.first)
+        #expect(drive.lines.map(TimelineLines.plain) == ["Enters PDT (\u{2212}1 h)"])
+        m.models.navigator.apply(.trip, detent: .large, tripID: m.id)
+        let root = PanelRoot(models: m.models, presentation: PanelSize.presentation, showsBars: true, closesTrip: false)
+        try await PanelSnapshot.assertMatches(root, name: "k5-trip-roadday-costs", size: CGSize(width: PanelSize.widths[0], height: 1700))
+    }
 }

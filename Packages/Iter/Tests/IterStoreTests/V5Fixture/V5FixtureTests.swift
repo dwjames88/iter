@@ -64,7 +64,7 @@ struct V5FixtureTests {
         }
     }
 
-    @Test func theStoreOpensThroughStoreOpenerWithNoBackupAndEveryRecordIsAsExpected() throws {
+    @Test func theStoreOpensThroughStoreOpenerWithABackupAndEveryRecordIsAsExpected() throws {
         try V5Committed.unchanged {
             let expected = try Self.loadDump("expected.json")
             let dir = try Self.copyOfCommittedStore("opener")
@@ -77,11 +77,12 @@ struct V5FixtureTests {
             let opener = StoreOpener(storeURL: url, backupsDirectory: backups, clock: { openedAt }, scratchDirectory: scratch)
             let outcome = try opener.open()
 
-            // It is current (V5): no backup, no recovery, the same file.
-            #expect(outcome.backupFolder == nil)
+            // Older than this build: backed up first (the backup's contents are `V5FixtureUpgradeTests`'), no recovery, the same file.
+            let backup = StoreBackup.folderName(for: openedAt, prefix: "pre-v6-")
+            #expect(outcome.backupFolder?.lastPathComponent == backup)
             #expect(outcome.recovered == nil)
             #expect(outcome.activeURL == url)
-            #expect(!FileManager.default.fileExists(atPath: backups.path), "no backups folder was made")
+            #expect(TestSupport.names(in: backups) == [backup], "one backup folder")
             #expect(TestSupport.names(in: scratch).isEmpty, "the detection copy is gone")
             #expect(!TestSupport.names(in: dir).contains { $0.hasPrefix("store-manifest") || $0.contains("recovered") })
 

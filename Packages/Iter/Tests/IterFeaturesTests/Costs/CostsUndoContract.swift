@@ -632,7 +632,8 @@ struct CostsUndoContract {
         let tripBefore = store.tripCosts(tripID), lodgeBefore = store.stopCosts(lodge)
         let trip = TripCostFields(vehicleID: camry.id, fuelBasis: .custom, customMPG: 27.5, fuelGrade: .premium, gasPrice: price(3199),
                                   electricityPriceMilli: 160, dayStartMinutes: 420, dayStartOverrides: [1: 360], drivingLimitMinutes: 600,
-                                  latestArrivalMinutes: 1_200, transferTimingDefault: .eveningBefore, nightlyBudgetCents: 20_000)
+                                  latestArrivalMinutes: 1_200, transferTimingDefault: .eveningBefore, nightlyBudgetCents: 20_000,
+                                  fuelReservePercent: 17, avoidTolls: true, avoidHighways: true)
         let stay = StopCostFields(role: .lodging, isSkipped: true, stayNights: 2, stayTotalCents: 27_900, stayURL: "https://example.com/stay",
                                   stayConfirmation: "ABC123", stayNotes: "Late check-in", stayMapItemID: "I1234", fuelPrice: price(3199))
         costsStep(windowA) {

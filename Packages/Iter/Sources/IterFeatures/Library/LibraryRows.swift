@@ -67,6 +67,12 @@ public struct ImportSummary: Equatable, Sendable {
     public var tripsRemoved: Int
     public var placesAdded: Int
     public var foldersAdded: Int
+    /// Trips and stops whose `costs` in the file this build could not read: each was read as having none. Counts only.
+    public var tripsWithUnreadableCosts = 0
+    public var stopsWithUnreadableCosts = 0
+    /// Of those, the ones already here, which kept their own costs. A trip added as new, or a copy, had none to keep.
+    public var tripsThatKeptTheirCosts = 0
+    public var stopsThatKeptTheirCosts = 0
 
     /// Nothing changed (the file was already in the library).
     public var isEmpty: Bool {

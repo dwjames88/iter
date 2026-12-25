@@ -1,4 +1,9 @@
 import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import IterFeatures
 import IterModel
 import IterUI
@@ -10,21 +15,69 @@ import IterUI
 ///
 /// **Detents.** At small the card is one line under the bar: the compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h". Medium and
 /// large show the whole card; the sheet decides how much is on screen.
+/// The stop a place card was opened from: the trip it belongs to and the stop's own id, so what the stop adds to the card (its road, its stay) can be
+/// made from them. A card opened from Find or Home has none.
+public struct PlaceCardStop: Equatable, Sendable {
+    public var trip: UUID
+    public var stop: UUID
+
+    public init(trip: UUID, stop: UUID) {
+        self.trip = trip
+        self.stop = stop
+    }
+}
+
 public struct PlaceCardView: View {
     let models: PanelModels
     var detent: PanelDetent = .large
-    /// Opened from a trip's stop: the first tile reads Remove, and the trip says which.
-    var isStop = false
+    /// Opened from a trip's stop: the card ends with Remove from Trip, and the trip says which. nil: a place opened from Find or Home.
+    let stop: PlaceCardStop?
+    var isStop: Bool { stop != nil }
 
     @Environment(\.locale) private var locale
+    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsWhy = false
     @State private var width: CGFloat = 0
+    /// A stop's road section (2a) and, on a lodging, its Stay (2b): made once from the stop's ids, over the window's cost model. nil from Find or Home, and with no costs store.
+    @State private var road: StopRoadModel?
+    @State private var stay: StayModel?
+    @FocusState private var priceHereFocused: Bool
+    @FocusState private var stayTotalFocused: Bool
 
-    public init(models: PanelModels, detent: PanelDetent = .large, isStop: Bool = false) {
+    public init(models: PanelModels, detent: PanelDetent = .large, stop: PlaceCardStop? = nil) {
         self.models = models
         self.detent = detent
-        self.isStop = isStop
+        self.stop = stop
+        if let stop {
+            let made = Self.makeRoadModels(models: models, trip: stop.trip, stop: stop.stop)
+            _road = State(initialValue: made.road)
+            _stay = State(initialValue: Self.isLodging(models: models, stop: stop) ? made.stay : nil)
+        }
+    }
+
+    /// Whether the card's stop is a lodging, which adds Stay after This stop (DESIGN 2.4).
+    static func isLodging(models: PanelModels, stop: PlaceCardStop) -> Bool {
+        models.buildModel(for: stop.trip).stops.first { $0.id == stop.stop }?.kind == .lodging
+    }
+
+    /// The stop's road section and Stay models, made from the card's stop ids over the window's cost model; nil for a stop that is not in the trip, and with no cost model.
+    static func makeRoadModels(models: PanelModels, trip: UUID, stop: UUID) -> (road: StopRoadModel?, stay: StayModel?) {
+        guard let store = models.container.costsStore, let costs = models.costsModel(for: trip) else { return (nil, nil) }
+        return (models.container.makeStopRoadModel(tripID: trip, stopID: stop, store: store, costs: costs, undoManager: models.undoManager),
+                models.container.makeStayModel(tripID: trip, stopID: stop, store: store, costs: costs, undoManager: models.undoManager))
+    }
+
+    /// What the card does when Summary's Add Price on an unpriced stay asks (`navigator.addStayPrice`): this stop's Stay Total takes focus.
+    static func answerStayPriceRequest(for stop: UUID?, navigator: AppNavigator, focus: () -> Void) {
+        if let stop, navigator.stayPriceStop == stop { focus() }
+    }
+
+    /// The road section's three distances read the trip's drives, which an open build model fetches; the trip's page closes it as it leaves the screen under a pushed
+    /// level, so while the card is the pushed level it keeps the model open (as Summary does).
+    static func keepBuildOpen(models: PanelModels, stop: PlaceCardStop) {
+        guard models.navigator.path.contains(.stop(trip: stop.trip, stop: stop.stop)) else { return }
+        models.buildModel(for: stop.trip).open()
     }
 
     private var find: FindModel { models.find }
@@ -36,9 +89,17 @@ public struct PlaceCardView: View {
             Group {
                 if detent == .small { smallLine(card, conditions) } else { full(card, conditions) }
             }
-            .onAppear { conditions.beginViewing(); models.follow(conditions) }
+            .id(stop?.stop)
+            .onAppear {
+                conditions.beginViewing(); models.follow(conditions)
+                if let stop { models.showsCosts(for: stop.trip); Self.keepBuildOpen(models: models, stop: stop) }
+            }
+            .onChange(of: stop.map { models.buildModel(for: $0.trip).isOpen }) { if let stop { Self.keepBuildOpen(models: models, stop: stop) } }
             .onChange(of: find.cardScore?.day) { models.follow(conditions) }
-            .onDisappear { conditions.endViewing() }
+            .onDisappear {
+                conditions.endViewing()
+                if let stop { models.hidesCosts(for: stop.trip) }
+            }
         } else {
             ContentUnavailableView(String(localized: "No place selected", locale: locale), systemImage: "mappin.slash")
         }
@@ -63,11 +124,34 @@ public struct PlaceCardView: View {
     // MARK: Full
 
     private func full(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
+        ScrollViewReader { proxy in
+            fullContent(card, conditions)
+                .onChange(of: models.navigator.stayPriceRequest) {
+                    Self.answerStayPriceRequest(for: stop?.stop, navigator: models.navigator) {
+                        withAnimation { proxy.scrollTo("card.stay", anchor: .top) }
+                        stayTotalFocused = true
+                    }
+                }
+        }
+    }
+
+    private func fullContent(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PanelMetrics.margin) {
                 PanelStateNotes(models: models, showsSample: false)
                 header(card, conditions)
-                actions(card)
+                actions(card).iterProbe("card.actions")
+                // 2a, This stop, and on a lodging 2b, Stay: after the actions (DESIGN 2.4). Nothing here with no costs store or from Find.
+                if let stop, let road {
+                    IterUI.ModuleCard(title: CostsWords.thisStop) {
+                        ThisStopRoadSection(model: road, onChooseVehicle: { models.navigator.openVehicleChooser(trip: stop.trip) }, priceFocus: $priceHereFocused)
+                    }
+                    .iterProbe("card.thisStop")
+                    if let stay {
+                        // More from Apple Maps is a row of the module drawn only for a stay that has a map item; none has before phase 3.
+                        StayModule(model: stay, onMoreFromAppleMaps: {}, totalFocus: $stayTotalFocused).id("card.stay").iterProbe("card.stay")
+                    }
+                }
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
                 WeekModule(conditions: conditions, isNarrow: isNarrow)
@@ -78,6 +162,8 @@ public struct PlaceCardView: View {
                 WorthKnowingModule(card: card, score: find.cardScore, conditions: conditions, readout: find.spots.readout(for: card.coordinate, elevationMeters: card.place.elevationMeters))
                 WhyPlaceModule(card: card)
                 SourcesModule(conditions: conditions, now: models.now)
+                // A stop's card ends with the one destructive action, in the system's red and not filled (HIG Buttons).
+                if let stop { removeFromTripRow(stop) }
             }
             .padding(.horizontal, PanelMetrics.margin)
             .padding(.bottom, 24)
@@ -128,24 +214,64 @@ public struct PlaceCardView: View {
 
     private func actions(_ card: PlaceCard) -> some View {
         ActionTileRow {
-            if isStop {
-                ActionTile(String(localized: "Remove", locale: locale), systemImage: "minus.circle", emphasis: .prominent)
-            } else {
-                addToTrip(card)
-            }
+            if !isStop { addToTrip(card) }
             ActionTile(card.isSaved ? String(localized: "Saved", locale: locale) : String(localized: "Save", locale: locale), systemImage: "bookmark",
                        isDone: card.isSaved, doneSystemImage: "bookmark.fill") { find.toggleSaved() }
-            ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill")
+            ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill") { openURL(Self.directionsURL(card)) }
             ActionTileMenu(String(localized: "More", locale: locale), systemImage: "ellipsis") {
-                Button(String(localized: "Share", locale: locale), systemImage: "square.and.arrow.up") {}
-                Button(String(localized: "Edit", locale: locale), systemImage: "pencil") {}
-                Button(String(localized: "Move Pin", locale: locale), systemImage: "mappin.and.ellipse") {}
-                Button(String(localized: "Look Around", locale: locale), systemImage: "binoculars") {}
-                Button(String(localized: "Copy Coordinates", locale: locale), systemImage: "doc.on.doc") {}
-                Button(String(localized: "More from Apple Maps", locale: locale), systemImage: "map") {}
-                Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+                ShareLink(item: Self.mapsURL(card), subject: Text(card.name)) { Label(String(localized: "Share", locale: locale), systemImage: "square.and.arrow.up") }
+                Button(String(localized: "Copy Coordinates", locale: locale), systemImage: "doc.on.doc") { Self.copy(Self.coordinatesText(card)) }
+                Button(String(localized: "More from Apple Maps", locale: locale), systemImage: "map") { openURL(Self.mapsURL(card)) }
             }
         }
+    }
+
+    /// Apple Maps for the place: its pin, named. Opening a URL writes nothing to disk.
+    static func mapsURL(_ card: PlaceCard) -> URL {
+        var c = URLComponents(string: "https://maps.apple.com/")!
+        c.queryItems = [URLQueryItem(name: "ll", value: coordinatesText(card)), URLQueryItem(name: "q", value: card.name)]
+        return c.url!
+    }
+
+    /// Apple Maps' directions to the place by car, from where the user is.
+    static func directionsURL(_ card: PlaceCard) -> URL {
+        var c = URLComponents(string: "https://maps.apple.com/")!
+        c.queryItems = [URLQueryItem(name: "daddr", value: coordinatesText(card)), URLQueryItem(name: "dirflg", value: "d")]
+        return c.url!
+    }
+
+    /// "47.1234,-113.5678": what a coordinates URL and the clipboard take.
+    static func coordinatesText(_ card: PlaceCard) -> String {
+        "\(String(format: "%.5f", card.coordinate.latitude)),\(String(format: "%.5f", card.coordinate.longitude))"
+    }
+
+    static func copy(_ text: String) {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #elseif canImport(UIKit)
+        UIPasteboard.general.string = text
+        #endif
+    }
+
+    // MARK: Remove from Trip (a stop's card)
+
+    /// The stop's one destructive action, last on the card: the system's red, bordered and not filled, and it does it.
+    private func removeFromTripRow(_ stop: PlaceCardStop) -> some View {
+        Button(role: .destructive) { Self.removeFromTrip(stop, models: models) } label: {
+            Label(String(localized: "Remove from Trip", locale: locale), systemImage: "minus.circle")
+                .frame(maxWidth: .infinity, minHeight: PanelMetrics.target)
+                .foregroundStyle(Color.red)   // the system's red, said outright: a render that is not a live window does not apply the destructive role's
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .iterProbe("card.removeFromTrip")
+    }
+
+    /// Takes the stop out of its trip through the library (one undo step, "Remove Stop", like every other delete), then goes back to the trip.
+    @MainActor static func removeFromTrip(_ stop: PlaceCardStop, models: PanelModels) {
+        models.buildModel(for: stop.trip).removeStop(stop.stop)
+        models.navigator.back(from: .stop(trip: stop.trip, stop: stop.stop))
     }
 
     /// The one prominent tile: a menu of trips, each with its days, then New Trip… (the kit's menu tile is never prominent).

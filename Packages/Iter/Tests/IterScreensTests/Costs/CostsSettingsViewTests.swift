@@ -68,8 +68,22 @@ extension CostsViewTests {
         #expect(LocalDay(binding.wrappedValue, in: SettingsClock.utc) == day)
     }
 
+    private var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     /// 2.8 and R12-6: Cancel commits nothing; it closes an untouched draft and asks about a changed one or a figure typed.
     @Test func cancelAsksWhenChangedOrTyped() {
+        #if os(macOS)
+        // The Mac's Cancel never asks: it closes and discards, whatever was changed or typed (the trap of REVIEW-12 finding 11).
+        #expect(!Page.cancelAsks(hasChanges: false, typing: false))
+        #expect(!Page.cancelAsks(hasChanges: true, typing: false))
+        #expect(!Page.cancelAsks(hasChanges: false, typing: true))
+        #else
         #expect(!Page.cancelAsks(hasChanges: false, typing: false))
         #expect(Page.cancelAsks(hasChanges: true, typing: false))
         #expect(Page.cancelAsks(hasChanges: false, typing: true), "typed, not committed: Cancel asks and commits nothing")
@@ -77,6 +91,7 @@ extension CostsViewTests {
         #expect(!Page.cancelAsks(hasChanges: model.hasChanges, typing: false), "untouched: Cancel closes")
         model.setDrivingLimit(.noLimit)
         #expect(Page.cancelAsks(hasChanges: model.hasChanges, typing: false), "changed: Cancel asks")
+        #endif
     }
 
     /// Done commits what the fields mirror as typed in its own action, then writes, whatever the order of focus and Return.
@@ -119,7 +134,7 @@ extension CostsViewTests {
 
         // Empty, then Cancel: Cancel commits nothing and asks; the draft is still Custom 27.5, as shown.
         let cancel = CostsSettingsSample.premium().settings()
-        #expect(Page.cancelAsks(hasChanges: cancel.hasChanges, typing: true))
+        #expect(Page.cancelAsks(hasChanges: cancel.hasChanges, typing: true) == !isMac, "asks on the iPhone only; either way it commits nothing")
         #expect(cancel.values.basis == .custom && cancel.values.customEconomy.text != nil)
 
         // Empty, then Tab away, then Done: the field's own commit, not Done's, so nothing holds; the segment reads Combined before Done.

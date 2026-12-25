@@ -71,9 +71,8 @@ enum CostsFormat {
         let skipped = schedule.skipped > 0 ? CostsWords.skipped(schedule.skipped.formatted(.number.locale(locale))) : nil
         let ends = [schedule.routeFrom, schedule.routeTo].compactMap { $0 }
 
-        // The day's flags in DESIGN 2.5's order, exactly as the one call returns them; the fuel range warnings join there once the
-        // check gives them.
-        let flags = DayPaneFlag.forDay(schedule, costs, fuelRange: []).map {
+        // The day's flags in DESIGN 2.5's order, exactly as the one call returns them, the fuel range warnings among them.
+        let flags = DayPaneFlag.forDay(schedule, costs, fuelRange: costs.fuelRangeFlags).map {
             flag($0, deviceZone: deviceZone, paneDay: schedule.date, today: today, locale: locale)
         }
 

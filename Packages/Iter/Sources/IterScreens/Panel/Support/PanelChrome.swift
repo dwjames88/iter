@@ -132,15 +132,45 @@ public struct PanelMoreMenuItems: View {
 public struct PanelTripMenuItems: View {
     @Environment(\.locale) private var locale
 
-    public init() {}
+    /// One item of the menu: the words, the symbol, whether it destroys, and what it is (the three Trip Settings absorbs, Trip Settings itself, the rest).
+    struct Item: Equatable {
+        enum Kind: Equatable { case tripSettings, rename, changeDates, setStartPlace, duplicate, moveToFolder, delete }
+        var kind: Kind
+        var title: String
+        var symbol: String
+        var isDestructive = false
+    }
+
+    /// Opens Trip Settings. Where Trip Settings cannot open (no costs store: every live library today) this is nil and the menu keeps today's items, so Rename,
+    /// Change Dates and Set Start Place, which Trip Settings absorbs, stay reachable there; with it the menu holds only Trip Settings…, Duplicate, Move to
+    /// Folder and Delete (DESIGN 2.5 Bar, 2.13).
+    let onTripSettings: (() -> Void)?
+
+    public init(onTripSettings: (() -> Void)? = nil) { self.onTripSettings = onTripSettings }
+
+    /// What every caller of the menu passes as `onTripSettings` (PanelRoot's bar, the iPhone page's and the iPad inspector's toolbars): the navigator's `openTripSettings` for the open trip, or nil where there is no trip or no costs store. The one place that decides.
+    @MainActor public static func opener(models: PanelModels, trip: UUID?) -> (() -> Void)? {
+        guard let trip, models.navigator.hasCostsStore else { return nil }
+        return { models.navigator.openTripSettings(trip: trip) }
+    }
+
+    /// The items the menu draws, in order; the test reads the same list.
+    static func items(hasTripSettings: Bool, locale: Locale) -> [Item] {
+        let rest = [Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
+                    Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
+                    Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
+        if hasTripSettings {
+            return [Item(kind: .tripSettings, title: String(localized: "Trip Settings…", locale: locale, comment: "The trip's More menu: opens Trip Settings"), symbol: "slider.horizontal.3")] + rest
+        }
+        return [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
+         Item(kind: .changeDates, title: String(localized: "Change Dates…", locale: locale), symbol: "calendar"),
+         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse")] + rest
+    }
 
     public var body: some View {
-        Button(String(localized: "Rename", locale: locale), systemImage: "pencil") {}
-        Button(String(localized: "Change Dates…", locale: locale), systemImage: "calendar") {}
-        Button(String(localized: "Set Start Place…", locale: locale), systemImage: "mappin.and.ellipse") {}
-        Button(String(localized: "Duplicate", locale: locale), systemImage: "plus.square.on.square") {}
-        Button(String(localized: "Move to Folder", locale: locale), systemImage: "folder") {}
-        Button(String(localized: "Delete", locale: locale), systemImage: "trash", role: .destructive) {}
+        ForEach(Self.items(hasTripSettings: onTripSettings != nil, locale: locale), id: \.title) { item in
+            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { if item.kind == .tripSettings { onTripSettings?() } }
+        }
     }
 }
 
@@ -414,4 +444,9 @@ extension View {
     /// Lets a small control (a text button, the field's clear button) be tapped over `PanelMetrics.target`, without taking any room: the
     /// drawing stays where it is and its tappable area reaches `hitSlop` past it on every side.
     func panelHitArea() -> some View { contentShape(.rect.inset(by: -PanelMetrics.hitSlop)) }
+}
+
+extension PanelScreen {
+    /// The trip whose page this is; nil for every other screen (only a trip's page has the More menu).
+    var openTrip: UUID? { if case .trip(let id) = self { id } else { nil } }
 }

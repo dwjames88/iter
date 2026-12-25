@@ -32,7 +32,7 @@ final class CostsSettingsHarness {
         var seed = montana.seed
         edit(&seed, montana)
         let library = LibraryStore(container: try IterStoreSchema.makeInMemoryContainer(), clock: { now })
-        library.importMerging(ITERFileV2.trip(montana.trip, exportedAt: now))
+        library.importMerging(ITERFileV2.trip(montana.trip, exportedAt: now, form: .complete))
         let store = InMemoryCostsStore(now: { typedAt }, seed: seed)
         let costs = TripCostsModel(tripID: montana.trip.id, store: store, regional: regional ?? .seeded([montana.seededAverage]),
                                    now: { now }, timeZone: TimeZone(identifier: "America/Denver")!, locale: locale,

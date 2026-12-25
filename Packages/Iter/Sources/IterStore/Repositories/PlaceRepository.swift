@@ -235,8 +235,11 @@ public struct PlaceRepository {
 
     // MARK: Provenance
 
+    /// A list that reads as the stored one is no change: the stored string, a spelling this build would not write included, stays.
     public func setSources(_ place: PlaceRecord, to sources: [SourceID]) {
-        let raw = sources.map(\.rawValue).joined(separator: ",")
+        let raw = RawColumn.kept(sources, over: place.sourcesRaw, reading: { $0.split(separator: ",").map { SourceID(String($0)) } }) {
+            $0.map(\.rawValue).joined(separator: ",")
+        }
         guard place.sourcesRaw != raw else { return }
         editProvenance(place) { $0.sourcesRaw = raw }
     }
@@ -247,9 +250,10 @@ public struct PlaceRepository {
         editProvenance(place) { $0.citationsJSON = json }
     }
 
-    /// How well the place is established; nil = not recorded. `discoveredAt` is set with it when given.
+    /// How well the place is established; nil = not recorded. `discoveredAt` is set with it when given. A value that reads as the stored
+    /// one is no change: a stored value this build does not know stays.
     public func setVerification(_ place: PlaceRecord, to verification: Verification?, discoveredAt: Date? = nil) {
-        let raw = verification?.rawValue ?? ""
+        let raw = RawColumn.kept(verification, over: place.verificationRaw, reading: { Verification(rawValue: $0) }) { $0?.rawValue ?? "" }
         guard place.verificationRaw != raw || (discoveredAt != nil && place.discoveredAt != discoveredAt) else { return }
         editProvenance(place) {
             $0.verificationRaw = raw

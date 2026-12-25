@@ -12,6 +12,34 @@ import UIKit
 import AppKit
 #endif
 
+/// A count of claims on a switch that is cleared when the last claim goes: the host tests' unanimated camera
+/// (`PlatformAccessibility.reduceMotionOverride`, a process-wide switch). Every host and every test that wants it claims it. A test that
+/// suspends while its host is open (the resize tests `await`) shares the process with other suites' hosts, which are made and closed in the
+/// gaps, and a switch cleared by the first of them to close left the rest of the test animated (the candidate's whole-bundle failures,
+/// `HostMotionPinTests`). The sink is a parameter so the clearing can be tested on a counter of its own.
+@MainActor final class MotionClaims {
+    private(set) var count = 0
+    private let sink: (Bool?) -> Void
+
+    init(sink: @escaping (Bool?) -> Void) { self.sink = sink }
+
+    func hold() {
+        count += 1
+        sink(true)
+    }
+
+    func release() {
+        count = max(0, count - 1)
+        if count == 0 { sink(nil) }
+    }
+}
+
+@MainActor enum MotionPin {
+    static let shared = MotionClaims { PlatformAccessibility.reduceMotionOverride = $0 }
+    static func hold() { shared.hold() }
+    static func release() { shared.release() }
+}
+
 /// The camera on a real `MKMapView` in a window (never shown): where a fit lands, and what moves the camera afterwards.
 ///
 /// A map in a window measures its camera in `MapController.visibleArea`, the view less its safe area or layout margins, which is what
@@ -35,9 +63,11 @@ import AppKit
         #endif
 
         /// `systemSafeArea` is the phone's own (the status bar and the home indicator), which a test window does not have.
-        init(size: CGSize, insets: MapInsets, systemSafeArea: MapEdgeInsets = .zero) {
+        /// `declaresInsets` false leaves the session without its insets, as an app's is until its shell has measured the surfaces over the
+        /// map: the map has a size and a camera, and no command can run yet.
+        init(size: CGSize, insets: MapInsets, systemSafeArea: MapEdgeInsets = .zero, declaresInsets: Bool = true) {
             self.size = size
-            PlatformAccessibility.reduceMotionOverride = true
+            MotionPin.hold()
             controller = MapController(session: session, showsUserLocation: false)
             for e in IterMapStandard.extensions() { controller.install(e) }
             #if canImport(UIKit)
@@ -55,14 +85,18 @@ import AppKit
             controller.mapView.frame = CGRect(origin: .zero, size: size)
             #endif
             session.framingSettleInterval = .zero
-            setInsets(insets)
+            if declaresInsets { setInsets(insets) }
             controller.sizeChanged()
             spin(0.2)
         }
 
+        private var isClosed = false
+
         func close() {
+            guard !isClosed else { return }
+            isClosed = true
             controller.tearDown()
-            PlatformAccessibility.reduceMotionOverride = nil
+            MotionPin.release()
         }
 
         func spin(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
@@ -537,8 +571,8 @@ import AppKit
     // MARK: F6
 
     @Test func aTripFitSentBeforeTheFirstLayoutFramesEveryStopsPictureAfterIt() {
-        PlatformAccessibility.reduceMotionOverride = true
-        defer { PlatformAccessibility.reduceMotionOverride = nil }
+        MotionPin.hold()
+        defer { MotionPin.release() }
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
         defer { c.tearDown() }
@@ -556,8 +590,8 @@ import AppKit
     }
 
     @Test func aSecondCommandSentMeanwhileReplacesTheFirstAndRunsOnce() {
-        PlatformAccessibility.reduceMotionOverride = true
-        defer { PlatformAccessibility.reduceMotionOverride = nil }
+        MotionPin.hold()
+        defer { MotionPin.release() }
         let session = MapSession()
         let c = MapController(session: session, showsUserLocation: false)
         defer { c.tearDown() }

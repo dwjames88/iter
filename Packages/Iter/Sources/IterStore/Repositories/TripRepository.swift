@@ -76,7 +76,9 @@ public struct TripRepository {
             let displaced = ordered.filter { $0.dayIndex > last }
             trip.startDay = startDay
             trip.dayCount = count
-            trip.transferTimings = trip.transferTimings.filter { $0.key < count }
+            // The days past the new last day leave the stored strings themselves; every other entry stays as stored.
+            trip.transferTimingsRaw = RawColumn.trimmed(trip.transferTimingsRaw, toDays: count)
+            trip.dayStartOverridesRaw = RawColumn.trimmed(trip.dayStartOverridesRaw, toDays: count)
             if !displaced.isEmpty {
                 let kept = ordered.filter { $0.dayIndex == last }
                 for stop in displaced { stop.dayIndex = last }
@@ -96,6 +98,8 @@ public struct TripRepository {
             copy.transferTimingsRaw = trip.transferTimingsRaw
             copy.startPlaceID = trip.startPlaceID
             copy.timeZonePolicyRaw = trip.timeZonePolicyRaw
+            copy.costs = trip.costs
+            copy.dayStartOverridesRaw = trip.dayStartOverridesRaw
             for stop in trip.orderedStops {
                 let new = StopRecord()
                 store.context.insert(new)
@@ -110,6 +114,7 @@ public struct TripRepository {
                 new.dwellMinutes = stop.dwellMinutes
                 new.fixedArrivalISO = stop.fixedArrivalISO
                 new.kindRaw = stop.kindRaw
+                new.costs = stop.costs
             }
             // Filed with the original, right after it.
             copy.folder = trip.folder
@@ -155,13 +160,14 @@ public struct TripRepository {
         }
     }
 
-    /// Chooses when the transfer into `day` (a day after the first) happens. Morning is the default.
+    /// Chooses when the transfer into `day` (a day after the first) happens. A choice equal to the trip's default (Morning Of
+    /// unless he chose otherwise) is not stored for the day; one that differs is.
     public func setTransferTiming(_ trip: TripRecord, intoDay day: Int, to timing: TransferTiming) {
         guard day > 0, day < trip.dayCount, trip.transferTiming(intoDay: day) != timing else { return }
         store.perform(.setTransferTiming) {
             store.touch(trip)
             var timings = trip.transferTimings
-            timings[day] = timing == .morning ? nil : timing
+            timings[day] = timing == trip.transferTimingDefault ? nil : timing
             trip.transferTimings = timings
             trip.updatedAt = store.clock()
         }

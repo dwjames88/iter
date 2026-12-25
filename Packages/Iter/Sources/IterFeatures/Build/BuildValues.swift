@@ -780,15 +780,19 @@ public struct BuildWaypoint: Equatable, Sendable, Identifiable {
 
 /// One drawn drive: its road path thinned for drawing.
 public struct BuildMapLeg: Equatable, Sendable, Identifiable {
+    /// The stop it leaves from (the start place's id for the first drive); nil when no earlier stop is at the drive's first point.
+    public var fromStopID: UUID?
     public var toStopID: UUID
     /// The day of the stop it arrives at.
     public var day: Int
     public var path: [Coordinate]
-    /// A straight line, drawn dashed.
+    /// True when the segment is drawn straight and dashed, whether or not its time is routed: an estimate, or a drive whose router gave
+    /// no road (fewer than three points). Not the drive's own flag (`Leg.isEstimate`), which captions and costs read.
     public var isEstimate: Bool
     public var id: UUID { toStopID }
 
-    public init(toStopID: UUID, day: Int, path: [Coordinate], isEstimate: Bool) {
+    public init(toStopID: UUID, day: Int, path: [Coordinate], isEstimate: Bool, fromStopID: UUID? = nil) {
+        self.fromStopID = fromStopID
         self.toStopID = toStopID
         self.day = day
         self.path = path

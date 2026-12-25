@@ -558,15 +558,22 @@ public final class LibraryModel {
             return ImportSummary(formatVersion: 1, asCopy: true, tripsAdded: added.count, tripsUpdated: 0, tripsRemoved: 0,
                                  placesAdded: 0, foldersAdded: 0)
         case .v2(let v2):
+            // Counted before the import: only a trip or stop already here keeps its own costs.
+            let unreadable = v2.unreadableCosts
+            let keptTrips = asCopy ? 0 : unreadable.tripIDs.filter { store.trips.trip(id: $0) != nil }.count
+            let keptStops = asCopy ? 0 : unreadable.stopIDs.filter { store.costs.stop($0) != nil }.count
             if asCopy {
                 let before = Set(store.trips.all().map(\.id))
                 let added = act { store.importAsCopy(file) }
                 return ImportSummary(formatVersion: 2, asCopy: true, tripsAdded: added.filter { !before.contains($0.id) }.count,
-                                     tripsUpdated: 0, tripsRemoved: 0, placesAdded: 0, foldersAdded: 0)
+                                     tripsUpdated: 0, tripsRemoved: 0, placesAdded: 0, foldersAdded: 0,
+                                     tripsWithUnreadableCosts: unreadable.trips, stopsWithUnreadableCosts: unreadable.stops)
             }
             let plan = act { store.importMerging(v2) }
             return ImportSummary(formatVersion: 2, asCopy: false, tripsAdded: plan.trips.inserts.count, tripsUpdated: plan.trips.updates.count,
-                                 tripsRemoved: plan.trips.deletes.count, placesAdded: plan.places.inserts.count, foldersAdded: plan.folders.inserts.count)
+                                 tripsRemoved: plan.trips.deletes.count, placesAdded: plan.places.inserts.count, foldersAdded: plan.folders.inserts.count,
+                                 tripsWithUnreadableCosts: unreadable.trips, stopsWithUnreadableCosts: unreadable.stops,
+                                 tripsThatKeptTheirCosts: keptTrips, stopsThatKeptTheirCosts: keptStops)
         }
     }
 
@@ -575,9 +582,9 @@ public final class LibraryModel {
         ExportedLibrary(data: try store.exportLibrary().encoded(), suggestedFileName: "Iter Library.iter")
     }
 
-    /// One trip as a v2 `.iter` file named after the trip.
-    public func exportTrip(_ id: UUID) throws -> ExportedLibrary? {
-        guard let file = store.exportV2(tripID: id), let trip = store.trips.value(id: id) else { return nil }
+    /// One trip as a v2 `.iter` file named after the trip, in the form the caller names: `.complete` only for his own devices.
+    public func exportTrip(_ id: UUID, form: ITERFileV2.TripForm) throws -> ExportedLibrary? {
+        guard let file = store.exportV2(tripID: id, form: form), let trip = store.trips.value(id: id) else { return nil }
         return ExportedLibrary(data: try file.encoded(), suggestedFileName: ITERFileInfo.suggestedFileName(forTripNamed: trip.name))
     }
 }

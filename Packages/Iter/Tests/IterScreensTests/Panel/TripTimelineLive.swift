@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Testing
 import IterConditions
 import IterModel
 import IterSources
@@ -28,7 +29,7 @@ import IterSources
         }
     }
 
-    /// Montana in the fixture's library (Kootenai Falls skipped, with a costs store so the trip has its 8:00 AM start), opened as the shells open a trip,
+    /// Montana in the fixture's library (Kootenai Falls skipped in the container\'s costs store, so the trip has its 8:00 AM start), opened as the shells open a trip,
     /// on `day` (0-based; the second by default).
     static func montana(_ f: PanelFixture, day: Int = 1) async -> (id: UUID, model: BuildModel)? {
         let library = f.container.library
@@ -53,14 +54,15 @@ import IterSources
         }
         let model = BuildModel(tripID: record.id, library: library, conditions: StoreConditions(f.container.conditions), packs: f.container.conditionsService,
                                routing: MontanaRouter(known: known), now: f.container.now, legStore: nil, isSampleData: true)
-        let store = InMemoryCostsStore(now: { PanelFixture.clock })
-        guard let kootenai = library.trips.value(id: record.id)?.stops.first(where: { $0.place.name == "Kootenai Falls" })?.id else { return nil }
+        // The window attaches the container's one costs store when it hands the model out (`PanelModels.buildModel`), so the skip is written in that store.
+        guard let store = f.container.costsStore,
+              let kootenai = library.trips.value(id: record.id)?.stops.first(where: { $0.place.name == "Kootenai Falls" })?.id else { return nil }
+        f.models.builds[record.id] = model
+        _ = f.models.buildModel(for: record.id)
         var fields = store.stopCosts(kootenai)
         fields.isSkipped = true
         store.setStopCosts(fields, for: kootenai, actionName: "Skip Stop", undoManager: nil)
-        model.attachCosts(store: store)
         model.selectDay(day)
-        f.models.builds[record.id] = model
         model.open()
         // Every drive answered: a counted budget of turns of the main actor, not a clock.
         var turns = 0
@@ -68,4 +70,25 @@ import IterSources
         return model.isLoadingDrives ? nil : (record.id, model)
     }
 
+    /// Montana through the app's own seed (`-IterSeedTrip montana`): a sample, in-memory container with the trip, the Camry as the default vehicle, the lodge's night and
+    /// Kootenai Falls' Skip, and the sample router answering its five drives; opened on `day` (0-based) with every drive answered, in a window's own models.
+    static func montanaSeeded(day: Int = 1) async throws -> (models: PanelModels, id: UUID, build: BuildModel, costs: TripCostsModel) {
+        let container = try AppContainer.live(
+            options: LaunchOptions(arguments: ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterSeedTrip", "montana", "-IterLocation", "47.50024,-111.30081",
+                                               "-IterNow", "2027-06-12T07:30:00-06:00"]),
+            bundleID: "com.dwjames.iter.render", environment: [:])
+        guard case .seeded(let id, let withCosts) = MontanaSample.seedIfRequested(container), withCosts else {
+            Issue.record("the Montana seed did not write the trip and its costs")
+            throw CancellationError()
+        }
+        let models = PanelModels(container: container, navigator: AppNavigator(), deviceZone: PanelFixture.denver)
+        let build = models.buildModel(for: id)
+        build.selectDay(day)
+        build.open()
+        var turns = 0
+        while (build.rows.isEmpty || build.isLoadingDrives) && turns < 400_000 { await Task.yield(); turns += 1 }
+        #expect(!build.rows.isEmpty && !build.isLoadingDrives, "the five drives are answered")
+        let costs = try #require(models.costsModel(for: id))
+        return (models, id, build, costs)
+    }
 }

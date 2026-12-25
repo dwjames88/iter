@@ -85,8 +85,9 @@ public final class MapSession {
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     /// Commands sent before the map could run them, the latest of each reason.
     @ObservationIgnored private var held: [CameraReason: CameraCommand] = [:]
-    /// The map has settled on a camera of its own or a command's since it could run commands (not the layout's first settle).
-    @ObservationIgnored private var hasSettledSinceReady = false
+    /// The newest command serial the map has settled on (`CameraChange.commandSerial`). A fit with a higher serial has not been run, or has
+    /// moved nothing: it is still on its way, whatever else the map has settled on meanwhile (its own layout, a resize).
+    @ObservationIgnored private var lastSettledSerial = 0
     @ObservationIgnored private var insetsDeclared = false
     @ObservationIgnored private var goLastFrame: (at: Date, you: Coordinate)?
 
@@ -151,8 +152,8 @@ public final class MapSession {
         // it must not end Go's following or the framing a held command is about to set, and it is not the camera a framing leaves.
         let isFirstLayout = lastCameraChange == nil && change.byUser
         lastCameraChange = change
+        if let serial = change.commandSerial { lastSettledSerial = max(lastSettledSerial, serial) }
         if isMapReady && !isFirstLayout {
-            hasSettledSinceReady = true
             if change.byUser {
                 isFollowingGo = false
                 framed = nil
@@ -215,11 +216,11 @@ public final class MapSession {
     }
 
     /// A framing that will show `coordinate` is held (asked for before the map could run it) or on its way (issued, and the map has not
-    /// settled since it became ready, so the session's camera is still the one the map started on, not the one the framing leaves). A pan to reveal the coordinate now would be worked out on the old
+    /// settled on its serial yet, so the session's camera is still the one the map started on, not the one the framing leaves). A pan to reveal the coordinate now would be worked out on the old
     /// camera and run in the framing's place; the framing runs as the insets arrive, or is applied again to the new area once that holds
     /// still, and frames the selected stop with it.
-    private func framingIsComing(showing coordinate: Coordinate) -> Bool {
-        let onItsWay = hasSettledSinceReady ? nil : command.flatMap { $0.isFit ? $0 : nil }
+    func framingIsComing(showing coordinate: Coordinate) -> Bool {
+        let onItsWay = command.flatMap { $0.isFit && $0.serial > lastSettledSerial ? $0 : nil }
         return (Array(held.values) + (onItsWay.map { [$0] } ?? [])).contains {
             if case .fit(let fit) = $0.action { fit.coordinates.contains(coordinate) } else { false }
         }

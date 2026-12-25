@@ -9,10 +9,17 @@ import IterScreens
 public final class Shell2 {
     public let models: PanelModels
     public let session = MapSession()
+    /// The models a presented sheet holds, made when it is asked for and dropped when it closes (`shell2Sheets`).
+    public private(set) var sheetModels: Shell2SheetModels!
+    #if os(macOS)
+    /// The Mac window's search focus rules, set by the window when it has its views (`shell2SearchFocus`). nil until then and on the other platforms.
+    public var searchFocus: SearchFocusCoordinator?
+    #endif
     public var navigator: AppNavigator { models.navigator }
 
     public init(container: AppContainer) {
-        models = PanelModels(container: container, navigator: AppNavigator())
+        models = PanelModels(container: container, navigator: AppNavigator(), locale: container.options.clockLocale)
+        sheetModels = Shell2SheetModels(models: models)
         applyLaunch(container.options)
     }
 
@@ -20,7 +27,10 @@ public final class Shell2 {
     /// follows the key window; R14-3: an edit is undone in the window that made it). The store has one manager at a time, so a window calls
     /// this when it appears, when its manager changes and when it becomes key. A nil never replaces a manager that is there.
     public func adoptUndoManager(_ manager: UndoManager?) {
-        guard let manager, models.library.undoManager !== manager else { return }
+        guard let manager else { return }
+        models.undoManager = manager   // this window's own, for its cost models: never the key window's
+        sheetModels.adopt(undoManager: manager)
+        guard models.library.undoManager !== manager else { return }
         models.library.undoManager = manager
     }
 
@@ -38,9 +48,15 @@ public final class Shell2 {
         #else
         let detent = options.sheetDetent
         #endif
-        navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil,
-                        tripID: library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id,
-                        placeID: library.homePlaces.first?.id, sheet: options.sheet)
+        let tripID = library.trips.first { $0.name == SampleLibrary.tripName }?.id ?? library.trips.first?.id
+        navigator.apply(state, detent: detent, hasQuery: options.findQuery != nil, tripID: tripID, placeID: library.homePlaces.first?.id,
+                        sheet: options.sheet, tripVehicleID: tripID.flatMap { models.container.costsStore?.costingVehicle(forTrip: $0)?.id })
+        // `-IterTripDay` and `-IterOpenStop`: the proof switches for the trip's day and a stop's card (1-based, as "Day 2" and a plate read).
+        if state == .trip, let tripID = navigator.split.trip {
+            let build = models.buildModel(for: tripID)
+            if let day = options.tripDay { build.selectDay(day - 1) }   // a day the trip does not have is ignored by the model
+            if let n = options.openStop, build.stops.indices.contains(n - 1) { models.selectStop(trip: tripID, stop: build.stops[n - 1].id) }
+        }
         navigator.inspectorHidden = options.inspector == false   // `-IterInspector NO`: the trip is open and its inspector starts hidden
     }
 
@@ -53,9 +69,28 @@ public final class Shell2 {
         // ready: the smoke run and the render wait for the screen they were asked for, and fail when it does not come.
         case .results?: models.find.phase == .finished || (models.find.phase == .idle && models.find.text.isEmpty)
         case .place?: models.find.card != nil
-        case .trip?: openTrip?.rows.isEmpty == false
+        case .trip?, .tripVehicle?: openTrip?.rows.isEmpty == false
+        // Summary has its figures once the trip's cost model has opened and worked them out, and the trip's drives are in (a Day pane's Driving and
+        // Distance read them: a shot taken before them shows dashes). The drives are fetched only by an open build model, which Summary's level opens,
+        // so "no lookup pending" counts only once the model is open.
+        case .tripSummary(let id)?:
+            openTrip?.rows.isEmpty == false && openTrip?.isOpen == true && openTrip?.isLoadingDrives == false && models.costsModel(for: id)?.summary != nil
+        case .garage?: models.garageModel() != nil
         default: true
         }
+    }
+
+    /// A sheet closed from inside (a vehicle sheet's Add, Save, Cancel or Delete; Trip Settings' Done): the navigator's request and the sheet's drafts go.
+    public func closePanelSheet() {
+        navigator.panelSheet = nil
+        sheetModels.reset()
+    }
+
+    /// Trip Settings' Current Location row (DESIGN R12-7): the device's fix saved as a library place that holds his coordinates and no geocoder name
+    /// (1.7: nothing from Apple Maps), and its id; nil when there is no fix. The name is the row's own words.
+    public func saveCurrentLocationAsPlace() async -> UUID? {
+        guard let here = models.container.location.current else { return nil }
+        return models.library.createPlace(name: CostsWords.currentLocation, coordinate: here, timeZoneIdentifier: models.deviceZone.identifier)
     }
 
     /// The open trip's model: the one trip on the panel's path (`PanelPathSplit.trip`), so the map, the title and the inspector agree.

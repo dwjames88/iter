@@ -146,12 +146,17 @@ extension CostsViewTests {
     @Test func theDayLineIsMadeFromItsDayAndIsNight() throws {
         let english = Locale(identifier: "en_US"), today = ConditionsFixtures.today, tomorrow = today.adding(days: 1)
         var seen: Set<LightWindowKind> = []
+        // The model's clock is the one the derivation is handed (the week's next window is read on it).
+        let clock = MovingClock(ConditionsFixtures.now)
         func check(_ model: ConditionsModel, at now: Date, _ name: String) throws {
+            clock.now = now
             let light = NextLightValues(conditions: model, now: now, locale: english, isNarrow: false, isSample: false)
             let window = try #require(light.window, "\(name)")
             seen.insert(window.kind)
             let word = TimeText.dayWord(window.day, today: light.today, isNight: window.isNight, locale: english)
-            #expect(window.day == model.selectedDay && window.isNight == (window.kind == .night), "\(name): \(window.kind)")
+            // With nothing chosen on today and every window of today over, module 3 is about the week's next window, on tomorrow.
+            let nextDay = model.selectedWindow == nil && model.selectedDay == light.today && model.timeline.windows.allSatisfy { $0.span.end <= now }
+            #expect(window.day == (nextDay ? model.selectedDay.adding(days: 1) : model.selectedDay) && window.isNight == (window.kind == .night), "\(name): \(window.kind)")
             #expect(window.dayLine.hasPrefix(word + ","), "\(name): \(window.dayLine)")
             let expected = window.day == tomorrow ? "tomorrow" : window.kind == .night ? "tonight" : "today"
             #expect(word == expected, "\(name): \(window.kind) is \(word)")
@@ -161,7 +166,7 @@ extension CostsViewTests {
             var options = ConditionsFixtures.Options()
             options.outOfCoverage = outOfCoverage
             for day in [today, tomorrow] { feed.set(.ready(ConditionsFixtures.report(day: day, options: options)), day: day) }
-            let model = ConditionsModel(place: ConditionsFixtures.place, feed: feed, now: { ConditionsFixtures.now })
+            let model = ConditionsModel(place: ConditionsFixtures.place, feed: feed, now: { clock.now })
             // The model applies what the feed holds within `start()` and `select` (`track` → `apply`, `dayChanged` → `apply`), so each
             // state is read straight after the call, with no wait.
             model.start()

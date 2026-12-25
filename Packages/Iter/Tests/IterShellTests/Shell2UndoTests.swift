@@ -83,4 +83,22 @@ import IterModel
         shell.adoptUndoManager(nil)   // a window not in a window yet, or one whose manager is gone
         #expect(shell.models.library.undoManager === manager, "nil never replaces a manager that is there")
     }
+
+    @Test func aWindowsCostModelsKeepThatWindowsManagerWhateverWindowIsKey() throws {
+        let container = try AppContainer.live(options: ShellFixture.options(), bundleID: "com.dwjames.iter.render", environment: [:])
+        let a = Shell2(container: container), b = Shell2(container: container)
+        let managerA = Self.manager(), managerB = Self.manager()
+        let tripID = try #require(a.models.library.trips.first?.id)
+        let costsA = try #require(a.models.costsModel(for: tripID))
+        a.adoptUndoManager(managerA)
+        b.adoptUndoManager(managerB)   // B is key now: the library holds B's manager
+        #expect(a.models.library.undoManager === managerB)
+        #expect(costsA.undoManager === managerA, "A's cost model still undoes in A")
+        let costsB = try #require(b.models.costsModel(for: tripID))
+        #expect(costsB.undoManager === managerB)
+        a.adoptUndoManager(managerA)   // A becomes key again
+        #expect(costsA.undoManager === managerA && costsB.undoManager === managerB)
+        a.adoptUndoManager(nil)
+        #expect(costsA.undoManager === managerA, "a nil never replaces it")
+    }
 }

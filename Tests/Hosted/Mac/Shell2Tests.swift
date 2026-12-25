@@ -23,8 +23,11 @@ final class Window2Harness {
                          "-IterNow", "2026-12-07T18:20:00-07:00", "-IterShell", "new"]
 
     let shell: Shell2
+    let app: AppShell
     let window: NSWindow
     var navigator: AppNavigator { shell.navigator }
+    /// How many times the window asked for the Settings window (the app's own opener is replaced, so no test opens a real one).
+    private(set) var settingsOpened = 0
 
     /// The app shell and the window's models for the launch switches of a render.
     static func make(_ switches: [String]) throws -> (AppShell, Shell2) {
@@ -38,12 +41,14 @@ final class Window2Harness {
     init(_ size: CGSize = CGSize(width: 1280, height: 820), _ switches: [String] = []) throws {
         let (app, shell) = try Self.make(switches)
         self.shell = shell
+        self.app = app
         window = HiddenWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true
         window.hasShadow = false
         window.toolbarStyle = .unified
+        app.settingsOpener = { [weak self] in self?.settingsOpened += 1 }
         window.contentView = NSHostingView(rootView: MainWindow2(app: app, shell: shell))
         window.setFrame(NSRect(x: -30_000, y: -30_000, width: size.width, height: size.height), display: false)
         window.orderBack(nil)
@@ -336,7 +341,7 @@ final class Window2Harness {
         #expect(await find.wait { find.toolbarLabels.contains("Add") })
         #expect(find.toolbarLabels.filter { $0 != "·" } == ["Hide Sidebar", "Add", "Share…", "Show Trip Inspector"], "the sidebar button, then Add, Share and the inspector's")
         #expect(find.toolbarLabels.suffix(5) == ["Add", "·", "Share…", "·", "Show Trip Inspector"], "three groups, a fixed space between each")
-        #expect(find.window.title == "Find")
+        #expect(find.window.title == "Search", "DESIGN 2.10: the title is the context, \"Search\" with no trip open; 0.1 retires the stage name \"Find\"")
         let trip = try Window2Harness(Self.full, ["-IterPanel", "trip"])
         #expect(await trip.wait { trip.toolbarLabels.contains("Hide Trip Inspector") })
         #expect(trip.toolbarLabels.suffix(5) == ["Add", "·", "Share", "·", "Hide Trip Inspector"], "in a trip Share is a menu")

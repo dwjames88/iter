@@ -19,9 +19,17 @@ public enum CostsText {
     /// A figure that is unknown: never a partial sum and never 0 (U+2013).
     public static let unknown = "–"
 
+    /// What VoiceOver says for a figure shown as `unknown`: the kit's word for a missing value (IterUI's `CloudBars`, "no data"), so the
+    /// trip speaks as the rest of the app does. Its one home, for every module that speaks a figure.
+    public static let unknownSpoken = "no data"
+
     /// A Fuel or Charge stop that does not refill the trip's vehicle (`RefillKind.of`). Read by a stop's road section and by the
     /// find-stops confirmation, shown and spoken as it is.
     public static let notARefill = "Does not count as a refill for this trip's vehicle"
+
+    /// The note that a figure rests on a straight-line drive: under a Day pane's flags (alone, or before "fuel range not checked") and
+    /// first among an Add confirmation's notes when any of its figures says "about". Shown and spoken as it is.
+    public static let drivesEstimated = "Drives estimated"
 
     /// "175.0 mi" or "281.6 km": always the tenth inside a trip. Made from the leaves of `LegCosts`, `DayCosts` or `TripTotals`, never
     /// from meters, which would round a second time.
@@ -31,9 +39,25 @@ public enum CostsText {
 
     /// A whole distance, "290 mi", "1,050 km", "0 mi": the unit as the tenths form writes it, the figure with the locale's grouping (only
     /// between groups of three digits). For a figure that is whole by its nature, the fuel range check's range ("range about 290 mi")
-    /// and a stretch given as a lower bound ("at least 312 mi"); inside a trip a distance keeps its tenth (RP21).
+    /// and a stretch given as a lower bound ("at least 312 mi"); inside a trip a distance keeps its tenth.
     public static func distance(whole: Int, unit: DistanceUnit, locale: Locale = .current) -> String {
         "\(whole.formatted(.number.locale(locale))) \(unit == .miles ? "mi" : "km")"
+    }
+
+    /// A distance inside a trip in words, as VoiceOver reads the figure the screen shows: "175.0 miles", "1,050.3 miles", "0.4 miles",
+    /// "281.6 kilometers". The tenth is always said, as the screen always shows it, and the unit is always plural. Spoken figures are
+    /// English, as every spoken word of ours is (`drivingTotalSpoken` too): the figure is grouped the English way in every region, so
+    /// an English sentence never carries a "1.050,3".
+    public static func distanceSpoken(tenths: Int, unit: DistanceUnit) -> String {
+        let sign = tenths < 0 ? "-" : "", magnitude = tenths.magnitude
+        return "\(sign)\(spokenGroups(magnitude / 10)).\(magnitude % 10) \(unit == .miles ? "miles" : "kilometers")"
+    }
+
+    /// `distance(whole:)` in words: "290 miles", "1 mile", "1,050 miles", "0 miles", "1 kilometer". English, as
+    /// `distanceSpoken(tenths:unit:)`.
+    public static func distanceSpoken(whole: Int, unit: DistanceUnit) -> String {
+        let word = unit == .miles ? (whole == 1 ? "mile" : "miles") : (whole == 1 ? "kilometer" : "kilometers")
+        return "\(whole < 0 ? "-" : "")\(spokenGroups(whole.magnitude)) \(word)"
     }
 
     /// "5.5 gal" or "43.8 kWh"; unknown without a vehicle (no unit).
@@ -242,7 +266,7 @@ public enum CostsText {
         "\(days) · \(Self.nights(nights))"
     }
 
-    /// A sum of driving time, a day's or a trip's (DESIGN 6.1 Driving total, R13-1): hours and minutes at any size, never days, since a
+    /// A sum of driving time, a day's or a trip's (DESIGN 6.1 Driving total): hours and minutes at any size, never days, since a
     /// driving total is not elapsed time. "38 min", "2 h", "10 h 17 min", "52 h 10 min"; "–" for nil (a drive still loading). Below 48 h
     /// it reads as the house's short duration does (IterUI's `TimeText.shortDuration`): a number and its unit are joined by a no-break
     /// space, so a line never ends on the number (DESIGN 4.4). A countdown keeps 6.1's own form and does not come here. "h" and "min"
@@ -255,7 +279,7 @@ public enum CostsText {
         return hours == 0 ? m : rest == 0 ? h : "\(h) \(m)"
     }
 
-    /// `drivingTotal` in words (DESIGN 9, R13-1): "52 hours 10 minutes", "1 hour", "7 minutes", "0 minutes".
+    /// `drivingTotal` in words (DESIGN 9): "52 hours 10 minutes", "1 hour", "7 minutes", "0 minutes".
     public static func drivingTotalSpoken(minutes: Int) -> String {
         let total = max(0, minutes), hours = total / 60, rest = total % 60
         return [hours > 0 ? "\(hours) \(hours == 1 ? "hour" : "hours")" : nil,
@@ -269,6 +293,17 @@ public enum CostsText {
 
     private static func distance(tenths: Int?, unit: DistanceUnit, locale: Locale) -> String {
         tenths.map { "\(scaled($0, places: 1, locale)) \(unit == .miles ? "mi" : "km")" } ?? unknown
+    }
+
+    /// Digits in groups of three with a comma between, the English way: 1050 is "1,050". Integers only, no formatter and no region.
+    private static func spokenGroups(_ value: UInt) -> String {
+        let digits = Array(String(value))
+        var out = ""
+        for (index, digit) in digits.enumerated() {
+            if index > 0, (digits.count - index) % 3 == 0 { out.append(",") }
+            out.append(digit)
+        }
+        return out
     }
 
     /// An economy figure from its hundredths, with `places` decimals; "–" for one the arithmetic would call unknown.

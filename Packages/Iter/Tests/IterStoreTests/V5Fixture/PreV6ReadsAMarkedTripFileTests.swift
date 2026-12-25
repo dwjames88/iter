@@ -9,13 +9,11 @@ import IterModel
 ///
 /// `Fixtures/documents/v6-shaped/shared-trip-with-withheld-marker.iter` is written by hand in that form: `kind` "trip", one
 /// trip with five stops that each carry a `costs` object WITHOUT `stayURL`, `stayConfirmation` and `stayNotes`, and
-/// `"withheld": ["stop.costs.stayURL", "stop.costs.stayConfirmation", "stop.costs.stayNotes"]`. Today's decoder knows neither
-/// the marker nor `costs`, so what these tests pin is: the file reads without error and to exactly what it is without both; it
-/// imports (as a copy, and as a merge) like the marker-free, costs-free file; a `withheld` of any shape never fails the read;
-/// and what today's code exports carries no `withheld` key.
-///
-/// The last one is TODAY'S behaviour, not a wish: a file that goes through a pre-V6 build and out again has lost both the
-/// marker and the costs. A V6 build changes this (it keeps and writes both); the tests that say so must then change with it.
+/// `"withheld": ["stop.costs.stayURL", "stop.costs.stayConfirmation", "stop.costs.stayNotes"]`. A build before V6 knew neither
+/// the marker nor `costs`: it read the file as if both were absent, and wrote neither back out. A V6 build reads both, so what these
+/// tests pin is: the file reads without error, to the marker and every `costs` object as written, and without both to the plain
+/// file; it imports (as a copy, and as a merge) like the plain file but for the costs it brings; a `withheld` of any shape never
+/// fails the read; and what a V6 build exports from it carries its costs, and the marker in a shared file only.
 ///
 /// This file is self-contained on purpose: its helpers are private, so a change to another test file cannot break it.
 @MainActor
@@ -76,6 +74,38 @@ struct PreV6ReadsAMarkedTripFileTests {
         var out = root
         out["withheld"] = value
         return out
+    }
+
+    /// The trips without the `costs` of each trip and each stop: what the same file without them decodes to.
+    private static func costless(_ trips: [Trip]) -> [Trip] {
+        trips.map { trip in
+            var trip = trip
+            trip.costs = nil
+            trip.stops = trip.stops.map { stop in
+                var stop = stop
+                stop.costs = nil
+                return stop
+            }
+            return trip
+        }
+    }
+
+    /// Every trip's and stop's `costs` object, by id, as JSON.
+    private static func costsByID(_ root: [String: Any]) throws -> [String: NSDictionary] {
+        var out: [String: NSDictionary] = [:]
+        for trip in try #require(root["trips"] as? [[String: Any]]) {
+            out["trip " + (try #require(trip["id"] as? String))] = trip["costs"] as? NSDictionary
+            for stop in (trip["stops"] as? [[String: Any]]) ?? [] {
+                out["stop " + (try #require(stop["id"] as? String))] = stop["costs"] as? NSDictionary
+            }
+        }
+        return out
+    }
+
+    /// The same file as `baseline` (the plain one) but for its marker and its `costs`.
+    private static func sameApartFromMarkerAndCosts(_ file: ITERFileV2, _ baseline: ITERFileV2) -> Bool {
+        costless(file.trips) == baseline.trips && file.places == baseline.places && file.folders == baseline.folders
+            && file.tombstones == baseline.tombstones && file.kind == baseline.kind && file.exportedAt == baseline.exportedAt
     }
 
     private struct TempStore {
@@ -167,15 +197,20 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(file.places.count == 4)
     }
 
-    @Test func itDecodesToExactlyWhatItIsWithoutTheMarkerAndTheCosts() throws {
+    @Test func itDecodesToWhatItIsWithTheMarkerAndEveryCostsObject() throws {
         let root = try Self.object(Self.data())
         let plain = try Self.plain(root)
         #expect(Self.allKeys(root).isSuperset(of: ["withheld", "costs"]), "the original has both, so the comparison is not vacuous")
         #expect(Self.allKeys(plain).isDisjoint(with: ["withheld", "costs"]))
         let with = try ITERFileV2.decode(Self.serialized(root))
         let without = try ITERFileV2.decode(Self.serialized(plain))
-        #expect(with == without)
-        // Field by field, so a failure names the field.
+        #expect(with.withheld == Self.withheldNames && without.withheld == nil, "the marker as written")
+        #expect(with.unreadableCosts.trips == 0 && with.unreadableCosts.stops == 0, "every costs object is one this build reads")
+        // Every costs object, key for key and value for value, as the document has it.
+        let costs = try Self.costsByID(root)
+        #expect(costs.count == 1 + with.trips.flatMap(\.stops).count, "the trip's and every stop's")
+        #expect(try Self.costsByID(Self.object(with.encoded())) == costs)
+        // Without the marker and the costs, it is the plain file. Field by field, so a failure names the field.
         #expect(with.formatVersion == without.formatVersion)
         #expect(with.kind == without.kind)
         #expect(with.exportedAt == without.exportedAt)
@@ -185,13 +220,11 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(with.trips.map(\.dayCount) == without.trips.map(\.dayCount))
         #expect(with.trips.map(\.notes) == without.trips.map(\.notes))
         #expect(with.trips.map(\.transferTimings) == without.trips.map(\.transferTimings))
-        #expect(with.trips.map(\.stops) == without.trips.map(\.stops), "every stop, every field, place included")
-        #expect(with.trips == without.trips)
+        #expect(Self.costless(with.trips).map(\.stops) == without.trips.map(\.stops), "every stop, every field, place included")
+        #expect(Self.costless(with.trips) == without.trips)
         #expect(with.places == without.places)
         #expect(with.folders == without.folders)
         #expect(with.tombstones == without.tombstones)
-        // Nothing of either is held anywhere: re-encoding gives the same bytes.
-        #expect(try with.encoded() == without.encoded())
         // The comparison can fail: one changed field in the plain document is seen.
         var changed = plain
         var trips = try #require(plain["trips"] as? [[String: Any]])
@@ -234,7 +267,7 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(Self.shapes(other.store) != shapesWithout)
     }
 
-    @Test func mergedIntoAStoreItEndsLikeThePlainMergeAndKeepsEveryId() throws {
+    @Test func mergedIntoAStoreItEndsLikeThePlainMergeWithItsCostsAndKeepsEveryId() throws {
         let raw = try Self.data()
         let withFile = try ITERFileV2.decode(raw)
         let plainFile = try ITERFileV2.decode(Self.serialized(Self.plain(Self.object(raw))))
@@ -248,12 +281,15 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(plan.trips.inserts.count == 1 && plainPlan.trips.inserts.count == 1)
         #expect(Set(with.store.trips.values().map(\.id)) == Set(withFile.trips.map(\.id)), "a merge keeps the file's ids")
         let snapshotWith = with.store.librarySnapshot(), snapshotWithout = without.store.librarySnapshot()
-        // Compared by id, never by bytes: the store hands records back in no promised order.
-        #expect(Self.byID(snapshotWith.trips, \.id) == Self.byID(snapshotWithout.trips, \.id))
+        // Compared by id, never by bytes: the store hands records back in no promised order. The costs apart, it is the plain merge.
+        #expect(Self.byID(Self.costless(snapshotWith.trips), \.id) == Self.byID(Self.costless(snapshotWithout.trips), \.id))
         #expect(Self.byID(snapshotWith.places, \.id) == Self.byID(snapshotWithout.places, \.id))
         #expect(Self.byID(snapshotWith.folders, \.id) == Self.byID(snapshotWithout.folders, \.id))
         #expect(Self.byID(snapshotWith.tombstones, \.id) == Self.byID(snapshotWithout.tombstones, \.id))
         #expect(snapshotWith.trips.first?.stops.map(\.id) == withFile.trips.first?.stops.map(\.id), "stop ids and order as in the file")
+        // And the costs are the file's, the trip's and each stop's.
+        #expect(snapshotWith.trips.first?.costs == withFile.trips.first?.costs)
+        #expect(snapshotWith.trips.first?.stops.map(\.costs) == withFile.trips.first?.stops.map(\.costs))
         // The comparison can fail: merge a plain file with a changed note and the trips differ.
         var changed = try Self.plain(Self.object(raw))
         var trips = try #require(changed["trips"] as? [[String: Any]])
@@ -266,34 +302,40 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(Self.byID(other.store.librarySnapshot().trips, \.id) != Self.byID(snapshotWithout.trips, \.id))
     }
 
-    // MARK: A withheld marker of any shape is ignored
+    // MARK: A withheld marker of any shape never fails the read
 
-    @Test func aWithheldValueOfAnyJSONTypeNeverFailsTheReadAndChangesNothing() throws {
+    @Test func aWithheldValueOfAnyJSONTypeNeverFailsTheReadAndChangesOnlyTheMarker() throws {
         let root = try Self.object(Self.data())
         let baseline = try ITERFileV2.decode(Self.serialized(Self.plain(root)))
         let innerCosts: [String: Any] = ["stayURL": true, "unknownKey": [1, 2, 3]]
         let nested: [String: Any] = ["stop": ["costs": innerCosts]]
         let mixed: [Any] = ["stop.costs.stayURL", 3, NSNull(), ["x": 1], [1, 2]]
-        let shapes: [(String, Any)] = [
-            ("a string", "stop.costs.stayURL"),
-            ("a number", 7), ("a fraction", 2.5), ("true", true), ("null", NSNull()),
-            ("an empty list", [Any]()),
-            ("an object", nested), ("an empty object", [String: Any]()),
-            ("a list holding a non-string", mixed),
-            ("a list of numbers", [1, 2, 3]),
-            ("a name no build knows", ["stop.costs.noSuchField", "trip.costs.alsoUnknown", "", "stop.costs."]),
-            ("the right names twice and an unknown one", Self.withheldNames + Self.withheldNames + ["stop.costs.stayVoucher"]),
-            ("a list inside a list", [Self.withheldNames]),
+        let unknownNames = ["stop.costs.noSuchField", "trip.costs.alsoUnknown", "", "stop.costs."]
+        let twice = Self.withheldNames + Self.withheldNames + ["stop.costs.stayVoucher"]
+        // What the marker reads as: a list of names as written; null as no marker; anything else as the three booking names, so
+        // a marker this build cannot read never lets an absent booking field replace one this device holds.
+        let shapes: [(String, Any, [String]?)] = [
+            ("a string", "stop.costs.stayURL", Self.withheldNames),
+            ("a number", 7, Self.withheldNames), ("a fraction", 2.5, Self.withheldNames), ("true", true, Self.withheldNames),
+            ("null", NSNull(), nil),
+            ("an empty list", [Any](), []),
+            ("an object", nested, Self.withheldNames), ("an empty object", [String: Any](), Self.withheldNames),
+            ("a list holding a non-string", mixed, Self.withheldNames),
+            ("a list of numbers", [1, 2, 3], Self.withheldNames),
+            ("a name no build knows", unknownNames, unknownNames),
+            ("the right names twice and an unknown one", twice, twice),
+            ("a list inside a list", [Self.withheldNames], Self.withheldNames),
         ]
-        for (label, value) in shapes {
+        for (label, value, marker) in shapes {
             let file = try ITERFileV2.decode(Self.serialized(Self.withWithheld(value, in: Self.plain(root))))
-            #expect(file == baseline, "withheld = \(label)")
+            #expect(file.withheld == marker, "withheld = \(label)")
+            #expect(Self.sameApartFromMarkerAndCosts(file, baseline), "withheld = \(label)")
             // And with the costs objects still in the file.
             let full = try ITERFileV2.decode(Self.serialized(Self.withWithheld(value, in: root)))
-            #expect(full == baseline, "withheld = \(label), costs kept")
+            #expect(full.withheld == marker && Self.sameApartFromMarkerAndCosts(full, baseline), "withheld = \(label), costs kept")
             let read = try ITERFile.read(Self.serialized(Self.withWithheld(value, in: root)))
             guard case .v2(let viaDispatch) = read else { Issue.record("withheld = \(label): not a v2 file"); continue }
-            #expect(viaDispatch == baseline, "withheld = \(label), through ITERFile.read")
+            #expect(viaDispatch == full, "withheld = \(label), through ITERFile.read")
         }
         // The harness can see a failure: a file that is broken elsewhere does throw, so "does not throw" above means something.
         var broken = root
@@ -301,8 +343,8 @@ struct PreV6ReadsAMarkedTripFileTests {
         #expect(throws: ITERFileError.self) { try ITERFileV2.decode(Self.serialized(broken)) }
     }
 
-    @Test func aMarkerSitsOnlyInTheDocumentsOwnKeyAndAMisplacedOneIsIgnoredToo() throws {
-        // `withheld` inside a trip, inside a stop, inside costs: no build before V6 looks there either.
+    @Test func aMarkerIsReadOnlyFromTheDocumentsOwnKeyAndAMisplacedOneIsIgnored() throws {
+        // `withheld` inside a trip, inside a stop, inside costs: a V6 build reads only the document's own key.
         let root = try Self.object(Self.data())
         let baseline = try ITERFileV2.decode(Self.serialized(Self.plain(root)))
         var moved = try Self.plain(root)
@@ -313,44 +355,48 @@ struct PreV6ReadsAMarkedTripFileTests {
         for s in stops.indices { stops[s]["withheld"] = Self.withheldNames; stops[s]["costs"] = ["withheld": Self.withheldNames] }
         trips[0]["stops"] = stops
         moved["trips"] = trips
-        #expect(try ITERFileV2.decode(Self.serialized(moved)) == baseline)
+        let file = try ITERFileV2.decode(Self.serialized(moved))
+        #expect(file.withheld == Self.withheldNames, "the document's own marker is read")
+        #expect(Self.sameApartFromMarkerAndCosts(file, baseline), "a marker in a trip or a stop changes nothing")
+        // A stop's `costs` holding only a marker is not a costs object this build reads: none, and counted.
+        #expect(file.trips.first?.stops.allSatisfy { $0.costs == nil } == true)
+        #expect(file.unreadableCosts.stops == stops.count && file.unreadableCosts.trips == 0)
     }
 
-    // MARK: What today's code writes back out
+    // MARK: What a V6 build writes back out
 
-    /// TODAY'S BEHAVIOUR, pinned as a fact and not as a wish: a build without V6 keeps neither the `withheld` marker nor any
-    /// `costs`, so a shared file that is imported and exported again (a trip, or the whole library) has neither key, and
-    /// none of the 17 trip or 11 stop cost keys. A V6 build changes this; this test must then change with it.
-    @Test func whatTodaysCodeExportsFromItCarriesNoWithheldKeyAndNoCosts() throws {
+    /// A V6 build keeps the costs it read and writes them back, every object as the document has it; the booking text was never in
+    /// the file, so no form carries it; and the `withheld` marker is written in a shared trip file only. A build before V6 wrote
+    /// neither the marker nor any `costs`.
+    @Test func whatAV6BuildExportsFromItCarriesItsCostsAndTheMarkerOnlyInASharedFile() throws {
         let raw = try Self.data()
-        let rootKeys = Self.allKeys(try Self.object(raw))
-        #expect(rootKeys.contains("withheld") && rootKeys.contains("costs"), "the input has both, so their absence below means something")
+        let documentCosts = try Self.costsByID(Self.object(raw))
         let file = try ITERFileV2.decode(raw)
+        #expect(documentCosts.count == 1 + (file.trips.first?.stops.count ?? 0), "the trip's and every stop's, so the comparison means something")
         let temp = try Self.makeStore()
         defer { temp.remove() }
         temp.store.importMerging(file)
         temp.store.flush()
         let tripID = try #require(file.trips.first?.id)
-        let costKeys = Self.tripKeys.union(Self.otherStopKeys).union(Self.bookingKeys)
-        let exports: [(String, Data)] = [
-            ("one trip", try #require(temp.store.exportV2(tripID: tripID)).encoded()),
-            ("the library", try temp.store.exportLibrary().encoded()),
+        let exports: [(String, Data, Bool)] = [
+            ("one trip, shared", try #require(temp.store.exportV2(tripID: tripID, form: .shared)).encoded(), true),
+            ("one trip, complete", try #require(temp.store.exportV2(tripID: tripID, form: .complete)).encoded(), false),
+            ("the library", try temp.store.exportLibrary().encoded(), false),
         ]
-        for (label, bytes) in exports {
-            let keys = Self.allKeys(try JSONSerialization.jsonObject(with: bytes))
-            #expect(!keys.contains("withheld"), "\(label): no withheld key")
-            #expect(!keys.contains("costs"), "\(label): no costs key")
-            #expect(keys.isDisjoint(with: costKeys), "\(label): no cost key survives: \(keys.intersection(costKeys).sorted())")
-            let text = String(decoding: bytes, as: UTF8.self)
-            #expect(!text.contains("stop.costs"), "\(label): not even the marker's names")
+        for (label, bytes, shared) in exports {
+            let root = try Self.object(bytes)
+            #expect(root["withheld"] as? [String] == (shared ? Self.withheldNames : nil), "\(label): the marker")
+            #expect(try Self.costsByID(root) == documentCosts, "\(label): every costs object as the document has it")
+            #expect(Self.allKeys(root).isDisjoint(with: Self.bookingKeys), "\(label): no booking text")
         }
-        // Imported as a copy and exported: the same.
+        // Imported as a copy and exported shared: the marker, and the same costs objects under the copy's new ids.
         let copy = try Self.makeStore()
         defer { copy.remove() }
         let copied = copy.store.importAsCopy(.v2(file))
         copy.store.flush()
         let copiedID = try #require(copied.first?.id)
-        let copyKeys = Self.allKeys(try JSONSerialization.jsonObject(with: try #require(copy.store.exportV2(tripID: copiedID)).encoded()))
-        #expect(!copyKeys.contains("withheld") && !copyKeys.contains("costs"))
+        let copyRoot = try Self.object(try #require(copy.store.exportV2(tripID: copiedID, form: .shared)).encoded())
+        #expect(copyRoot["withheld"] as? [String] == Self.withheldNames)
+        #expect(try Set(Self.costsByID(copyRoot).values) == Set(documentCosts.values))
     }
 }

@@ -18,8 +18,7 @@ struct TripInspector: View {
     let tripID: UUID
 
     var body: some View {
-        PanelRoot(models: shell.models, level: shell.navigator.split.inspector.last ?? .trip(tripID), showsSearchRow: false, showsBars: true, closesTrip: true)
-            .environment(\.isOnGlass, true)
+        PanelRoot.macInspector(models: shell.models, level: shell.navigator.split.inspector.last ?? .trip(tripID))
             .focusSection()
     }
 }

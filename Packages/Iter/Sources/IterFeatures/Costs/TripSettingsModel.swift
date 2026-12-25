@@ -106,7 +106,11 @@ public final class TripSettingsModel {
             nightlyBudget: nightlyBudgetField(draft),
             unitsText: DistanceUnit(locale: locale) == .miles ? CostsWords.miles : CostsWords.kilometers,
             timeFormatText: Self.isTwelveHour(locale) ? CostsWords.twelveHour : CostsWords.twentyFourHour,
-            timeZonesNote: CostsWords.timeZonesNote)
+            timeZonesNote: CostsWords.timeZonesNote,
+            avoidTolls: draft.fields.avoidTolls,
+            avoidHighways: draft.fields.avoidHighways,
+            fuelRange: vehicle.map { FuelRangeRowValue.row(reservePercent: draft.fields.fuelReservePercent, vehicle: $0, mpgBasis: draft.fields.mpgBasis,
+                                                           locale: locale) })
     }
 
     // MARK: Trip
@@ -259,6 +263,28 @@ public final class TripSettingsModel {
         draft.fields.electricityPriceMilli = milli
     }
 
+    /// The Fuel range check (2.13, 6.7): on at 15% (`FuelRangeRowValue.firstReserve`), off with no reserve. The state already shown changes
+    /// nothing; a stored figure outside 0 to 50 shows off (`FuelRangeCheck.reserve(stored:)`) and stays stored until this writes.
+    public func setFuelRangeCheck(_ on: Bool) {
+        guard on != (FuelRangeCheck.reserve(stored: draft.fields.fuelReservePercent) != nil) else { return }
+        draft.fields.fuelReservePercent = on ? FuelRangeRowValue.firstReserve : nil
+    }
+
+    /// A press of the Reserve stepper while the check is on: to the nearest step above or below the reserve as stored (17% → 20% or 15%);
+    /// nothing past an end.
+    public func stepFuelReserve(up: Bool) {
+        guard let percent = FuelRangeCheck.reserve(stored: draft.fields.fuelReservePercent),
+              let next = FuelRangeRowValue.step(from: percent, up: up) else { return }
+        draft.fields.fuelReservePercent = next
+    }
+
+    // MARK: Route (R12-1)
+
+    /// Stored and shown only: no route is planned with them yet, so the page shows them only where its host says the routing uses them.
+    public func setAvoidTolls(_ on: Bool) { draft.fields.avoidTolls = on }
+
+    public func setAvoidHighways(_ on: Bool) { draft.fields.avoidHighways = on }
+
     // MARK: Lodging
 
     /// Empty clears the budget; $0.00 is no budget too (`CostsText.overBudget` reads 0 as none). Text `MoneyInput` refuses keeps the old
@@ -392,6 +418,9 @@ public final class TripSettingsModel {
         take(\.fields.latestArrivalMinutes)
         take(\.fields.transferTimingDefault)
         take(\.fields.nightlyBudgetCents)
+        take(\.fields.fuelReservePercent)
+        take(\.fields.avoidTolls)
+        take(\.fields.avoidHighways)
         // A vehicle chosen here brings its own grade (2.13: changing the vehicle clears the trip's own grade), even over a grade another
         // window set while the sheet was open.
         if edited.fields.vehicleID != opened.fields.vehicleID { result.fields.fuelGrade = edited.fields.fuelGrade }

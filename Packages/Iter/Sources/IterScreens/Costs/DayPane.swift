@@ -26,20 +26,30 @@ struct DayPane: View {
     /// The device's today: a date in another year carries its year (6.1 Date).
     let today: LocalDay
     var onSelectDay: (() -> Void)?
+    /// With no costs store (a live container) the pane is the schedule's half alone: the route line, Leave, Arrive, Driving, Distance, Stops and the schedule's flags,
+    /// with no Fuel, Lodging or Day total pair (no dash stands for one) and no Gas price line. `costs` then carries the day's driving and distance only.
+    let showsCosts: Bool
 
     @Environment(\.locale) private var locale
 
-    init(_ schedule: DayScheduleFacts, _ costs: DayCostValues, deviceZone: TimeZone, today: LocalDay, onSelectDay: (() -> Void)? = nil) {
+    init(_ schedule: DayScheduleFacts, _ costs: DayCostValues, deviceZone: TimeZone, today: LocalDay, onSelectDay: (() -> Void)? = nil, showsCosts: Bool = true) {
         self.schedule = schedule
         self.costs = costs
         self.deviceZone = deviceZone
         self.today = today
         self.onSelectDay = onSelectDay
+        self.showsCosts = showsCosts
     }
 
     /// What the pane draws in `locale`'s clock.
     func values(locale: Locale) -> DayPaneValues {
-        CostsFormat.dayPane(schedule, costs, deviceZone: deviceZone, today: today, locale: locale)
+        var values = CostsFormat.dayPane(schedule, costs, deviceZone: deviceZone, today: today, locale: locale)
+        if !showsCosts {
+            let costLabels: Set<String> = [costs.fuel.label, costs.lodging.label, costs.dayTotal.label]
+            values.facts.removeAll { costLabels.contains($0.label) }
+            values.gasLine = nil
+        }
+        return values
     }
 
     var body: some View {
@@ -81,7 +91,7 @@ struct DayPane: View {
                     Text(route).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            FactPairs(pane.facts, columns: 4)
+            FactPairs(pane.facts, columns: 4, inAButton: opens)
             if let gasLine = pane.gasLine { GasPriceLine(gasLine) }
             if !pane.flags.isEmpty {
                 VStack(alignment: .leading, spacing: IterSpace.xs) {

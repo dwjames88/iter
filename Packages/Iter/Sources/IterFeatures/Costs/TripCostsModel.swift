@@ -359,11 +359,7 @@ public final class TripCostsModel {
         } else {
             tripPrice = fields.gasPrice.map { (milli: $0.milli, grade: $0.grade, setAt: $0.setAt) }
         }
-        let mpgBasis: FuelSettings.MPGBasis = switch fields.fuelBasis ?? .combined {
-        case .combined: .combined
-        case .highway: .highway
-        case .custom: .custom(fields.customMPG)
-        }
+        let mpgBasis = fields.mpgBasis
         let regionalNow = regionalFigures(for: vehicle)
         return TripCostInputs(
             layout: basis.layout, trip: basis.trip, vehicle: vehicle, mpgBasis: mpgBasis, legStates: basis.legStarts.map { state(at: $0) },
@@ -541,6 +537,7 @@ struct TripCostsFrame {
     var days: [DayCostValues] {
         // A Day pane has a gas line only when the trip's priced legs have more than one source (2.5, R7-2).
         let severalSources = FuelPriceResolver.groups(of: prices).count > 1
+        let fuelRange = self.fuelRange
         return (0..<basis.trip.dayCount).map { index in
             let day = costs.days[index], own = legs(onDay: index)
             let minutes = basis.driving.perDay.indices.contains(index) ? basis.driving.perDay[index] : nil
@@ -553,7 +550,8 @@ struct TripCostsFrame {
                 gasLine: severalSources ? gasLine(own.map { prices[$0] }, opensSummary: false) : nil,
                 noPlaceToStay: inputs.daysWithoutStay.contains(index), drivesEstimated: own.contains { drives[$0].isEstimate },
                 drivingMinutes: minutes, driving: CostsText.drivingTotal(minutes: minutes, locale: locale),
-                drivingSpoken: CostsWords.spokenDuration(minutes: minutes))
+                drivingSpoken: CostsWords.spokenDuration(minutes: minutes),
+                fuelRangeFlags: Self.fuelRangeFlags(fuelRange, inputs: inputs, onDay: index))
         }
     }
 

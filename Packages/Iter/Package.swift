@@ -106,7 +106,7 @@ let package = Package(
         .testTarget(name: "IterUITests", dependencies: ["IterUI"], swiftSettings: strict),
         .testTarget(name: "IterFeaturesTests", dependencies: ["IterFeatures"], swiftSettings: strict),
         .testTarget(name: "IterMapTests", dependencies: ["IterMap", "IterFeatures", "IterUI", "IterModel"], swiftSettings: strict),
-        .testTarget(name: "IterShellTests", dependencies: ["IterShell", "IterFeatures", "IterScreens", "IterModel"], swiftSettings: strict),
+        .testTarget(name: "IterShellTests", dependencies: ["IterShell", "IterFeatures", "IterScreens", "IterModel", "IterCosts"], swiftSettings: strict),
         .testTarget(name: "IterScreensTests", dependencies: ["IterScreens", "IterFeatures", "IterGo", "IterGoActivity", "IterModel", "IterUI"], swiftSettings: strict),
 
         // Vehicles and the EPA fuel-economy lookup (Garage/), and fuel, lodging and trip cost arithmetic in display units (Costs/), ported
@@ -114,5 +114,13 @@ let package = Package(
         // (Costs/TripCostInputs.swift, Costs/ThreeDistances.swift).
         .target(name: "IterCosts", dependencies: ["IterModel", "IterPlan"], exclude: ["README.md"], resources: [.copy("Resources/EPA"), .copy("Resources/Regions")], swiftSettings: strict),
         .testTarget(name: "IterCostsTests", dependencies: ["IterCosts", "IterModel", "IterPlan"], resources: [.copy("Fixtures")], swiftSettings: strict),
+
+        // Trip helpers that run on the device: the corridor search's pure core (Along/) and the sentence reader (Sentence/). Pure
+        // values against protocols: no network, no store, no UI; models reach it from IterFeatures. IterSources is for the corridor
+        // search's road-category protocol; no file of the two cores imports it yet.
+        .target(name: "IterTripAI", dependencies: ["IterModel", "IterPlan", "IterAI", "IterDiscovery", "IterSources", "IterCosts"],
+                swiftSettings: strict),
+        .testTarget(name: "IterTripAITests", dependencies: ["IterTripAI", "IterModel", "IterPlan", "IterAI", "IterDiscovery", "IterCosts"],
+                    swiftSettings: strict),
     ]
 )

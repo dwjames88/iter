@@ -43,7 +43,7 @@ struct PinPalette: Equatable {
         ink = token("text/primary", "#1E0F0A", "#FFF4E8")
         casing = token("map/casing", "#FFFFFF", "#150C0A")
         plate = token("map/plate", "#FFFDF9", "#1F1512")
-        accent = hc ? token("accent/emphasisHC", "#8A2607", "#FFA883") : token("accent/emphasis", "#B5360F", "#FF8A5C")
+        accent = hc ? token("accent/emphasisHC", "#0040DD", "#409CFF") : token("accent/emphasis", "#0088FF", "#0091FF")
         inactive = hc ? token("map/pinInactiveHC", "#5E4E45", "#B9A99E") : token("map/pinInactive", "#857369", "#8F7D73")
         onAccent = token("accent/onAccent", "#FFFFFF", "#150C0A")
         warning = token("status/warning", "#7A3EB8", "#C79BFF")
