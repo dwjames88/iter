@@ -6,8 +6,7 @@ import IterFeatures
 import IterShell
 @testable import Iter
 
-/// The docked place card (the shell pass's N1): in a 761 × 600 window the free map is under 620 pt and the card docks as the sidebar stack's
-/// top level; it was seen drawn empty. An offscreen window builds no accessibility tree and SwiftUI draws text itself, so the facts a test can read
+/// The place card in the sidebar (the shell pass's N1): it is the sidebar stack's top level at every width (it opened over the map once, and in a 761 × 600 window docked here); it was seen drawn empty. An offscreen window builds no accessibility tree and SwiftUI draws text itself, so the facts a test can read
 /// are AppKit's: the scroll views of the sidebar column, how tall each one is on screen and how tall what it scrolls is. A scroll view with a
 /// content and no height of its own is a card with nothing shown. The probe prints the sidebar column's AppKit tree for the docked card, for a
 /// card that docks after the window was wide, for one pushed after launch, and for Home (read the log); the tests pin the one fact that
@@ -69,16 +68,16 @@ import IterShell
         #expect(drawn, "the docked card's scroll view has a content and a height to show it on: it is drawn, not empty")
     }
 
-    @Test func aCardThatDocksAfterTheWindowWasWideIsDrawn() async throws {
+    @Test func aCardIsStillDrawnAfterTheWindowIsNarrowed() async throws {
         let h = try Window2Harness(CGSize(width: 1440, height: 900), ["-IterPanel", "place"])
         #expect(await h.wait { h.sidebarWidth > 0 })
         #expect(await h.wait { h.shell.models.find.card != nil })
         _ = await h.wait { Self.isDrawn(Self.sidebarFacts(h)) }
         Self.dump("floating 1440x900", Self.sidebarFacts(h))
         h.window.setContentSize(CGSize(width: 761, height: 600))
-        let drawn = await h.wait { Window2Layout.docksCard(freeMapWidth: h.host.bounds.width - h.sidebarWidth) && Self.cardIsDrawn(Self.sidebarFacts(h)) }
+        let drawn = await h.wait { abs(h.host.bounds.width - 761) < 1 && Self.cardIsDrawn(Self.sidebarFacts(h)) }
         Self.dump("docked after narrowing to 761x600", Self.sidebarFacts(h))
-        #expect(drawn, "narrowing the window docks the card, and the docked card is drawn")
+        #expect(drawn, "narrowing the window leaves the card in the sidebar, drawn")
     }
 
     @Test func aCardPushedAfterLaunchIntoTheNarrowWindowIsDrawn() async throws {

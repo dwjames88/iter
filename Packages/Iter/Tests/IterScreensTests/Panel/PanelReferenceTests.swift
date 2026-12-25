@@ -8,8 +8,8 @@ import IterModel
 @testable import IterScreens
 
 /// The six key screens (K1 to K6) in the panel, drawn from the sample at the fixed clock and compared with their references in
-/// `Design/snapshots/redesign/screens/`. On a phone (the iOS run) each is drawn at 402 and 375 pt; on the Mac, in the sidebar column, the
-/// inspector and the floating card. Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
+/// `Design/snapshots/redesign/screens/`. On a phone (the iOS run) each is drawn at 402 and 375 pt; on the Mac, in the sidebar column and its card
+/// (the trip's own pages are `ColumnReferenceTests`). Light is the default; dark, the 24-hour clock and AX3 are drawn where they change something.
 /// A glass sheet and a map do not draw offscreen: the canvas holds the panel's content, the way the shell's surface would carry it.
 @MainActor @Suite(.serialized) struct PanelReferenceTests {
     private func root(_ f: PanelFixture, _ presentation: PanelPresentation = PanelSize.presentation, showsBars: Bool = true, closesTrip: Bool = false) -> some View {
@@ -246,6 +246,9 @@ import IterModel
 
     // MARK: K5 Trip (wireframes 06, 10, 11)
 
+    // The Mac's pictures of the trip are the content column's pages at 380 pt (`ColumnReferenceTests`, `TripTimelineReferenceTests`: `m3-*-380`); these are the phone's and the iPad's.
+    #if os(iOS)
+
     @Test func k5TripThursday() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
@@ -338,6 +341,8 @@ import IterModel
         f.navigator.apply(.trip, detent: .large, tripID: f.canyonCountry?.id)
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-drives-loading", size: CGSize(width: PanelSize.widths[0], height: 1500))
     }
+
+    #endif
 
     // MARK: K6 Go (wireframes 07 and 08)
 

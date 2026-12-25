@@ -35,4 +35,18 @@ import IterFeatures
     @Test func theTripShareMenuHasSendAndExportInOrder() {
         #expect(Shell2Commands.tripShare.map(\.title) == ["Send to iPhone…", "Export…"])
     }
+
+    /// File ▸ Close Trip: disabled with no trip open; with one open it does what the sidebar's triangle does and closes it.
+    @Test func closeTripIsDisabledWithNoTripOpenAndClosesTheOpenOne() throws {
+        let shell = try ShellFixture.shell(["-IterPanel", "home"])
+        defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test
+        #expect(Shell2Commands.closeTrip(for: shell) == nil, "no trip open: the menu item is disabled")
+        let trip = try #require(shell.models.library.trips.first).id
+        shell.select(.trip(trip))
+        #expect(shell.navigator.split.trip == trip)
+        let close = try #require(Shell2Commands.closeTrip(for: shell), "a trip is open: the menu item is enabled")
+        close()
+        #expect(shell.navigator.split.trip == nil, "the trip is closed")
+        #expect(Shell2Commands.closeTrip(for: shell) == nil, "and the item is disabled again")
+    }
 }

@@ -7,8 +7,7 @@ import IterUI
 
 #if os(macOS)
 // The lead's finding of 24 Dec, 21:35Z: `k5-trip-inspector-440-*` drew a blue Start Trip that the Mac window hides, because the offscreen render did not set what the Mac's host
-// sets (`panelOffersStartTrip`, the opaque fills, the window's own ground). The host (`TripInspector`) and the references now read ONE place, `PanelRoot.macInspector`; these tests
-// hold the references' render to what the host shows, and the host to that one place.
+// sets (`panelOffersStartTrip`, the opaque fills, the window's own ground). The Mac window has no trip inspector now (the trip is the content column's), so no host reads `PanelRoot.macInspector`; these tests keep the offscreen render of that page what a host would show.
 
 @MainActor @Suite("Placement: the Mac inspector's references draw what its host draws", .serialized) struct PlacementInspectorSurfaceTests {
     private func canyon() async throws -> PanelFixture {
@@ -35,17 +34,6 @@ import IterUI
         let pixels = try #require(Pixels(image))
         let corner = pixels.rgba(Int(size.width * Snapshot.defaultScale) - 4, Int(size.height * Snapshot.defaultScale) - 4)
         #expect(!(corner.r >= 250 && corner.g <= 8 && corner.b >= 250), "what is behind the inspector shows through its page: \(corner)")
-    }
-
-    /// The host reads the shared place and sets nothing of its own: a second copy of those environment values is how the two drifted.
-    @Test func theHostSetsNothingItself() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<6 { url = url.deletingLastPathComponent() }   // the file, Panel, IterScreensTests, Tests, Iter, Packages: the repository
-        let host = try String(contentsOf: url.appending(path: "Mac/Sources/Shell2/TripInspector.swift"), encoding: .utf8)
-        #expect(host.contains("PanelRoot.macInspector("), "TripInspector does not draw the shared page")
-        for key in ["isOnGlass", "usesOpaqueSystemFills", "panelOffersStartTrip"] {
-            #expect(!host.contains(".environment(\\.\(key)"), "TripInspector sets \(key) itself: it belongs in `PanelRoot.macInspector`")
-        }
     }
 }
 #endif

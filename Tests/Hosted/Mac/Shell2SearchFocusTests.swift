@@ -102,15 +102,14 @@ import IterShell
         #expect(!Self.isEditing(h), "a click on the map ends editing, as in Apple's Maps")
     }
 
-    @Test func aClickOnTheTripInspectorEndsEditingToo() async throws {
+    @Test func aClickOnTheContentColumnEndsEditingToo() async throws {
         let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", "trip"])
         let field = try await Self.ready(h)
-        #expect(await h.wait { h.inspectorWidth > 0 })
+        #expect(await h.wait { h.contentWidth > 0 })
         h.window.makeFirstResponder(field)
         await Self.turns()
-        let inspectorLeft = h.host.bounds.width - h.inspectorWidth
-        await Self.click(h, at: CGPoint(x: inspectorLeft + 8, y: h.host.bounds.height - 8))
-        #expect(!Self.isEditing(h), "a click outside the field and its results, in the inspector's blank corner")
+        await Self.click(h, at: CGPoint(x: h.sidebarWidth + 24, y: h.host.bounds.height - 8))
+        #expect(!Self.isEditing(h), "a click outside the field and its results, in the content column's lower corner")
     }
 
     @Test func aClickBackInTheFieldAfterLeavingItFocusesItAgain() async throws {

@@ -29,6 +29,7 @@ struct DayPane: View {
     /// With no costs store (a live container) the pane is the schedule's half alone: the route line, Leave, Arrive, Driving, Distance, Stops and the schedule's flags,
     /// with no Fuel, Lodging or Day total pair (no dash stands for one) and no Gas price line. `costs` then carries the day's driving and distance only.
     let showsCosts: Bool
+    var showsTitle = true
 
     @Environment(\.locale) private var locale
 
@@ -84,7 +85,7 @@ struct DayPane: View {
                             .accessibilityHidden(true)
                             .iterProbe("dayPane.chevron")
                     }
-                } else {
+                } else if showsTitle {
                     title(pane)
                 }
                 if let route = pane.route {
