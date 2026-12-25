@@ -117,8 +117,11 @@ import IterUI
             #expect(label.height <= oneLine + 0.5, "\(row) at \(size) is one line: \(label.height) against \(oneLine)")
             if size.isAccessibilitySize {
                 #expect(control.minY >= label.maxY - 0.5, "\(row): the control is under the label: \(control) \(label)")
-            } else {
+            } else if row != "timing.timeAtStop" {
                 #expect(control.minX >= label.maxX && control.minY < label.maxY, "\(row): the control is beside the label: \(control) \(label)")
+            } else {
+                // Time at stop's menu is the widest control: beside the label where both fit the width, under it where they do not (never a squeezed label).
+                #expect(control.minX >= label.maxX || control.minY >= label.maxY - 0.5, "\(row): beside or under the label, never over it: \(control) \(label)")
             }
         }
     }

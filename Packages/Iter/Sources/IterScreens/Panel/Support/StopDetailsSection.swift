@@ -97,24 +97,32 @@ struct StopDetailsSection: View {
         }
     }
 
-    /// A label beside its control, and from the accessibility sizes the label on its own line with the control under it, so the control never squeezes the word (DESIGN 9).
+    /// A label beside its control where both fit on the one line, and the label on its own line with the control under it where they do not and from the accessibility sizes, so the
+    /// control never squeezes the word and the word is never broken or shortened (DESIGN 9). The label is one whole line either way.
     @ViewBuilder private func line<Control: View>(_ label: String, probe: String, @ViewBuilder control: () -> Control) -> some View {
         Group {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: IterSpace.xs) {
-                    labelText(label, probe: probe)
-                    control().iterProbe(probe + ".control")
-                }
+                stacked(label, probe: probe, control: control())
             } else {
-                HStack(spacing: IterSpace.md) {
-                    labelText(label, probe: probe)
-                    Spacer(minLength: IterSpace.md)
-                    control().iterProbe(probe + ".control")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: IterSpace.md) {
+                        labelText(label, probe: probe).fixedSize()
+                        Spacer(minLength: IterSpace.md)
+                        control().iterProbe(probe + ".control")
+                    }
+                    stacked(label, probe: probe, control: control())
                 }
             }
         }
         .frame(minHeight: IterSize.hitTargetPlatform)
         .iterProbe(probe)
+    }
+
+    private func stacked<Control: View>(_ label: String, probe: String, control: Control) -> some View {
+        VStack(alignment: .leading, spacing: IterSpace.xs) {
+            labelText(label, probe: probe)
+            control.iterProbe(probe + ".control")
+        }
     }
 
     private func labelText(_ label: String, probe: String) -> some View {
