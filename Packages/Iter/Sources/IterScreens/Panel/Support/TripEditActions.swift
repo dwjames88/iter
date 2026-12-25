@@ -180,11 +180,121 @@ extension TripEditActions {
 
     /// One undo step named by the menu's own word: the move is the library's edit, wrapped in a group of its own that carries the name, so it is one step whether the window's
     /// manager groups by event or not, and whether the edit changes one day or two.
-    private func step(_ name: String, _ body: () -> Void) {
+    fileprivate func step(_ name: String, _ body: () -> Void) {
         let manager = models.library.undoManager
         manager?.beginUndoGrouping()
         body()
         manager?.setActionName(name)
         manager?.endUndoGrouping()
+    }
+}
+
+// MARK: - A stop's timing (G-A item 3)
+
+/// What the Timing module reads of a stop, as plain values.
+struct StopTiming: Equatable {
+    var kind: StopKind
+    var zone: TimeZone
+    /// Every window the sun makes there that day, and the chosen one.
+    var windows: [BuildWindowOption]
+    var session: LightWindowKind
+    var setUpMinutes: Int
+    /// 0 is "until the window ends" for a light stop, "no set time" for a waypoint and "overnight" for a lodging.
+    var dwellMinutes: Int
+    var fixedArrival: LocalTime?
+    /// The time the plan itself gives the stop (to the minute, in the stop's own zone): where "Arrive by" starts when the switch goes on.
+    var planArrival: LocalTime?
+    /// A light stop's window end, and for the other kinds when you are free to leave: the read-only line under Time at stop.
+    var windowEnd: Date?
+    var leaveAt: Date?
+}
+
+extension TripEditActions {
+    /// The words of the Timing module (G-A item 3; the lead's ruling of 25 Dec): the title, the row labels in sentence case, and the undo steps' names, which are the library's own.
+    enum TimingWords {
+        static var title: String { String(localized: "Timing") }
+        static var lightWindow: String { String(localized: "Light window") }
+        static var setUpTime: String { String(localized: "Set-up time") }
+        static var timeAtStop: String { String(localized: "Time at stop") }
+        static var fixedArrival: String { String(localized: "Fixed arrival") }
+        static var arriveBy: String { String(localized: "Arrive by") }
+        static var untilWindowEnds: String { String(localized: "Until the window ends") }
+        static var noSetTime: String { String(localized: "No set time") }
+        static var overnight: String { String(localized: "Overnight") }
+        static func windowEnds(at time: String) -> String { String(localized: "Window ends at \(time)") }
+        static func leaveAt(_ time: String) -> String { String(localized: "Leave at \(time)") }
+        static var changeLightWindow: String { "Change Light Window" }
+        static var changeSetUpTime: String { "Change Set-Up Time" }
+        static var changeTimeAtStop: String { "Change Time at Stop" }
+        static var changeArrivalTime: String { "Change Arrival Time" }
+    }
+
+    /// The set-up stepper: 0 to 120 minutes in fives.
+    static let setUpMinutes = 0...120
+    static let setUpStep = 5
+    /// The Time at stop menu's durations, in minutes: 15 min to 3 h.
+    static let dwellMinutes = [15, 30, 45, 60, 90, 120, 180]
+
+    private func stopValue(_ id: UUID) -> BuildStop? { model.stops.first { $0.id == id } }
+
+    /// What the Timing module shows of a stop; nil for a stop that is not in the trip.
+    func timing(for stop: UUID) -> StopTiming? {
+        guard let s = stopValue(stop) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = s.timeZone
+        let plan = (s.arriveAbout ?? s.time).map { date -> LocalTime in
+            let parts = calendar.dateComponents([.hour, .minute], from: date)
+            return LocalTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
+        }
+        return StopTiming(kind: s.kind, zone: s.timeZone, windows: s.kind == .light ? s.options : [], session: s.session, setUpMinutes: s.setUpBufferMinutes, dwellMinutes: s.dwellMinutes,
+                          fixedArrival: s.fixedArrival, planArrival: plan, windowEnd: s.kind == .light ? s.windowEnd : nil, leaveAt: s.kind == .light ? nil : s.shootUntil)
+    }
+
+    /// How long you stay: 0 is the stop's own default (the window's end, no set time, overnight). One step, "Change Time at Stop".
+    @discardableResult
+    func setDwell(_ stop: UUID, minutes: Int) -> Bool {
+        guard let s = stopValue(stop), s.dwellMinutes != max(0, minutes) else { return false }
+        step(TimingWords.changeTimeAtStop) { model.setDwell(stop, minutes: max(0, minutes)) }
+        return true
+    }
+
+    /// Minutes of set-up before the window, a light stop's, kept to the stepper's range. One step, "Change Set-Up Time".
+    @discardableResult
+    func setSetUp(_ stop: UUID, minutes: Int) -> Bool {
+        let clamped = min(max(minutes, Self.setUpMinutes.lowerBound), Self.setUpMinutes.upperBound)
+        guard let s = stopValue(stop), s.kind == .light, s.setUpBufferMinutes != clamped else { return false }
+        step(TimingWords.changeSetUpTime) { model.setBuffer(stop, minutes: clamped) }
+        return true
+    }
+
+    /// Another of the day's windows at a light stop. One step, "Change Light Window".
+    @discardableResult
+    func setLightWindow(_ stop: UUID, to session: LightWindowKind) -> Bool {
+        guard let s = stopValue(stop), s.kind == .light, s.session != session, s.options.contains(where: { $0.kind == session }) else { return false }
+        step(TimingWords.changeLightWindow) { model.setSession(stop, to: session) }
+        return true
+    }
+
+    /// A waypoint or lodging fixed to this time. One step, "Change Arrival Time".
+    @discardableResult
+    func setArrival(_ stop: UUID, to time: LocalTime) -> Bool {
+        guard let s = stopValue(stop), s.kind != .light, s.fixedArrival != time else { return false }
+        step(TimingWords.changeArrivalTime) { model.setFixedArrival(stop, to: time) }
+        return true
+    }
+
+    /// The Fixed arrival switch on: the stop is fixed at the time the plan gives it now.
+    @discardableResult
+    func fixArrival(_ stop: UUID) -> Bool {
+        guard let s = stopValue(stop), s.fixedArrival == nil, let plan = timing(for: stop)?.planArrival else { return false }
+        return setArrival(s.id, to: plan)
+    }
+
+    /// The switch off: the plan times the stop again. One step, "Change Arrival Time".
+    @discardableResult
+    func freeArrival(_ stop: UUID) -> Bool {
+        guard let s = stopValue(stop), s.kind != .light, s.fixedArrival != nil else { return false }
+        step(TimingWords.changeArrivalTime) { model.setFixedArrival(stop, to: nil) }
+        return true
     }
 }
