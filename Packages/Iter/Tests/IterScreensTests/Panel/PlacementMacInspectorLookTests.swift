@@ -61,5 +61,18 @@ import IterUI
             try Snapshot.write(image, to: out.appending(path: "daypane-montana-\(appearance)-\(Int(width)).png"))
         }
     }
+
+    /// The Costs bar with no vehicle and an unpriced stay, at 300 and 440 pt.
+    @Test(arguments: [CGFloat(300), 440]) func theNoVehicleBarAtTheInspectorsWidths(width: CGFloat) async throws {
+        let out = try folder()
+        for appearance in [SnapshotAppearance.light, .dark] {
+            let drawn = inspector(CostsPreviewValues.noVehicle.costsBar()).padding(.horizontal, PanelMetrics.margin).frame(width: width, alignment: .topLeading)
+            let probe = try await CostsSnapshot.frames(drawn, width: width, height: 800)
+            let height = ((probe.frames.values.map(\.maxY).max() ?? 300) + 16).rounded(.up)
+            let image = try await Snapshot.image(drawn.fixedSize(horizontal: false, vertical: true).frame(width: width, height: height, alignment: .topLeading), appearance: appearance,
+                                                 size: CGSize(width: width, height: height))
+            try Snapshot.write(image, to: out.appending(path: "bar-novehicle-\(appearance)-\(Int(width)).png"))
+        }
+    }
 }
 #endif

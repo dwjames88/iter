@@ -165,8 +165,10 @@ extension CostsViewTests {
     #if os(macOS)
     // MARK: Widths that depend on the Mac's type sizes
 
-    /// 2.5: "where that does not fit its column, the zone moves under the time". At the inspector "12:18 PM PDT" is one line; in a column
-    /// too narrow for it the zone wraps under a whole "12:18 PM", and "8:00 AM" beside it is untouched.
+    /// 2.5: "where that does not fit its column, the zone moves under the time". With the Mac's 15 pt values a quarter of the inspector's 416 pt pane does not hold
+    /// "12:18 PM PDT" either (the lead's ruling of 23:23Z, 24 Dec: a zone may sit on its own line under the time at ANY width, the inspector included): at both widths the
+    /// zone is under a whole "12:18 PM", the row is as tall as its tallest cell, and "8:00 AM" beside it is untouched. A label is never clipped ("Arrive about" is whole at
+    /// the narrow one), and a time and its AM or PM never part.
     @Test func theZoneGoesUnderTheTimeWhereTheColumnIsTooNarrow() async throws {
         let pane = CostsPreviewValues.montana.pane(1).environment(\.locale, CostsPreviewValues.locale)
         // The reference's pane: its image width less the panel's margin on each side.
@@ -174,12 +176,17 @@ extension CostsViewTests {
         let wide = try await CostsSnapshot.frames(pane, width: 416), narrow = try await CostsSnapshot.frames(pane, width: narrowWidth)
         let arriveWide = try #require(wide.frame("pair.Arrive about.value")), leaveWide = try #require(wide.frame("pair.Leave.value"))
         let arriveNarrow = try #require(narrow.frame("pair.Arrive about.value")), leaveNarrow = try #require(narrow.frame("pair.Leave.value"))
-        #expect(abs(arriveWide.height - leaveWide.height) < 0.5, "one line at the inspector: \(arriveWide) against \(leaveWide)")
+        #expect(arriveWide.height > leaveWide.height * 1.5, "at the inspector's 416 pt the zone is under the time on the Mac's type: \(arriveWide) against \(leaveWide)")
         #expect(arriveNarrow.height > leaveNarrow.height * 1.5, "the zone under the time: \(arriveNarrow) against \(leaveNarrow)")
         #expect(abs(leaveNarrow.height - leaveWide.height) < 0.5, "\"8:00 AM\" stays one line")
-        let label = try #require(narrow.frame("pair.Arrive about.label"))
-        let intrinsic = try await costsOneLineWidth(of: "Arrive about", font: IterFont.caption)
-        #expect(label.width >= intrinsic - 0.5, "\"Arrive about\" is whole at \(narrowWidth): \(label.width) wide, \(intrinsic) on one line")
+        // The zone is the only thing that drops: two lines, the time whole on the first (its AM or PM never parts from it).
+        let oneLine = leaveWide.height
+        #expect(abs(arriveWide.height - 2 * oneLine) < 3 && abs(arriveNarrow.height - 2 * oneLine) < 3, "two lines, not three: \(arriveWide.height), \(arriveNarrow.height) against one of \(oneLine)")
+        for (name, frames) in [("416", wide), ("\(Int(narrowWidth))", narrow)] {
+            let label = try #require(frames.frame("pair.Arrive about.label"))
+            let intrinsic = try await costsOneLineWidth(of: "Arrive about", font: IterFont.label)
+            #expect(label.width >= intrinsic - 0.5, "\"Arrive about\" is whole at \(name): \(label.width) wide, \(intrinsic) on one line")
+        }
     }
 
     /// 2.5, frame 15: on a wide row Your price is trailing, beside the source; where the row is too narrow for both, it goes under the

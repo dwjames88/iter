@@ -215,7 +215,7 @@ public struct FactPairs: View {
 
     private func captionLine(_ text: String, for factID: Fact.ID) -> some View {
         Text(FactText.display(text)).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true)
-            .iterProbe("pair.\(factID).captionLine")
+            .iterProbe("pairCaption.\(factID)")
     }
 
     private func captionButton(_ fact: Fact, _ title: String) -> some View {
