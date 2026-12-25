@@ -70,11 +70,11 @@ struct CostsBar: View {
         }
     }
 
-    /// The source and, trailing, Your price, on their first baselines; where the row is too narrow for both, the field goes under the
-    /// source's text, or under the whole line where it does not fit from there (2.5, frame 15). One field, whatever the width. An
-    /// electric vehicle has no gas line: Your price, per kWh, alone.
+    /// The gas price line, and under it Your price on a line of its own, its label starting where "Gas price" starts: the two labels share
+    /// one column, so the field he types in is found where the price is read (it sat at the row's trailing edge, away from the label it
+    /// belongs to, and was hard to find). One field, whatever the width. An electric vehicle has no gas line: Your price, per kWh, alone.
     private var priceLine: some View {
-        BesideOrUnder(spacing: IterSpace.lg, trailing: true, vertical: .firstTextBaseline, under: .costsSource) {
+        VStack(alignment: .leading, spacing: IterSpace.xs) {
             if let gasLine = values.gasLine { GasPriceLine(gasLine, onOpenSummary: onOpenSummary).iterProbe("costs.gasLine") }
             if let field = priceField {
                 field.transformEnvironment(\.iterShowsFocusRing) { $0 = $0 || drawsPriceFocused }.iterProbe("costs.yourPrice")
