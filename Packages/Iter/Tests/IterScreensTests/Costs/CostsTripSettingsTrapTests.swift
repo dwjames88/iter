@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import IterFeatures
+import IterUI
 @testable import IterScreens
 
 /// The rules behind "I can't get out of this screen" (REVIEW-12 finding 11), as values a test can run. They are not the proof: no offscreen
@@ -72,9 +73,24 @@ extension CostsViewTests {
         #expect(asked.values.basis != .custom && !asked.hasChanges, "Custom chosen with no figure: the basis stays as it was")
     }
 
-    /// The Mac sheet is a fixed height that fits the smallest window the app allows (761 by 600), so it scrolls inside itself and never takes the
-    /// height of the window it is shown over.
-    @Test func theMacSheetFitsTheSmallestWindow() {
-        #expect(TripSettingsForm.macHeight <= 560 && TripSettingsForm.macHeight >= 480)
+    /// The Mac sheet's room, measured in a real window (Accessibility reads of the render copy at 761x600, 1280x820 and 1440x900, see
+    /// `tcsm/measure.py`): the system draws Cancel and Done in a bar of its own under the form's frame, 65 pt, and clamps a sheet to the window's
+    /// content height less 40. The sheet is the form's frame plus that bar, so a frame of 560 made a 625-tall sheet that overhung the smallest
+    /// window (761 by 600) by 25 pt and cut Cancel and Done off.
+    private static let systemSheetBar: CGFloat = 65
+    private static let systemSheetMargin: CGFloat = 40
+
+    /// The tallest the sheet can be, bar included, fits the smallest window the app allows, and is the "560 tall" of a settings sheet.
+    @Test func theMacSheetFitsTheSmallestWindowWithItsBar() {
+        let room = IterSize.windowMinHeight - Self.systemSheetMargin
+        #expect(TripSettingsForm.macHeight + Self.systemSheetBar <= room, "frame \(TripSettingsForm.macHeight) + bar > room \(room)")
+        #expect(TripSettingsForm.macHeight + Self.systemSheetBar <= 560)
+    }
+
+    /// The frame is a range, not one height: the system can shrink a range to the window it is over and a fixed height cannot, so the form
+    /// scrolls inside a shorter sheet and Cancel and Done stay in view.
+    @Test func theMacSheetCanShrinkToAShortWindow() {
+        #expect(TripSettingsForm.macMinHeight < TripSettingsForm.macHeight)
+        #expect(TripSettingsForm.macMinHeight + Self.systemSheetBar <= IterSize.windowMinHeight - Self.systemSheetMargin)
     }
 }

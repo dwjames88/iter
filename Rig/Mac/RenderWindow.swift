@@ -14,6 +14,7 @@ import ObjectiveC
 ///
 /// It prints one line when the window is placed, which the script reads to find the window:
 /// `iter-rig: window id=<CGWindowID> pid=<pid> level=<n> frame=<x,y,w,h>`.
+/// A sheet is never placed or resized (see `isAppWindow`), so with a sheet open the app has printed exactly one such line: the main window's.
 ///
 /// Launch it with `open -g -n` and NOT hidden (`-j`): MapKit never loads its tiles in a map view that was created while the
 /// app was hidden (measured: an unhide afterwards, a re-order or a resize does not recover it). Menus, popovers and open
@@ -105,8 +106,12 @@ enum RenderWindow {
         method_setImplementation(method, imp_implementationWithBlock(block))
     }
 
+    /// A window the rig places and sizes: a titled, non-panel window that is not a sheet. A sheet (and any document-modal window) is the SYSTEM's to
+    /// place over its parent and to size from its content; the rig sizing it to the window's size and origin drew every sheet window-sized with its
+    /// content at the trailing edge, so no `shot-mac.sh` picture of a Mac sheet showed what a visible window shows. One placement per app window.
     private static func isAppWindow(_ window: NSWindow) -> Bool {
         window.styleMask.contains(.titled) && !(window is NSPanel) && window.contentView != nil
+            && !(window.isSheet || window.sheetParent != nil || window.styleMask.contains(.docModalWindow))
     }
 
     private static func place(_ window: NSWindow, size: NSSize) {
