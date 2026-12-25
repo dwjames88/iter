@@ -64,24 +64,23 @@ import IterShell
 
     // MARK: Close, Back and hide on the trip
 
-    @Test func closeOnTheTripsPageClosesTheTripTheInspectorAndTheMapsRoute() async throws {
+    @Test func closingTheTripClosesTheContentColumnAndTheMapsRoute() async throws {
         let h = try Window2Harness(Shell2Tests.full, ["-IterPanel", "trip"])
-        #expect(await h.wait { h.shell.openTrip?.rows.isEmpty == false && h.inspectorWidth > 0 })
+        #expect(await h.wait { h.shell.openTrip?.rows.isEmpty == false && h.contentWidth > 0 })
         #expect(await h.wait { h.shell.session.layers.trip != nil }, "the trip is on the map")
-        h.navigator.closeTrip()   // what the trip page's Close button runs (`PanelBar`; the leading edge is `PanelBarLeadingTests`)
+        h.navigator.closeTrip()   // what the sidebar's triangle on the open trip, and the Trip menu's Close Trip, run
         #expect(await h.wait { h.navigator.split.trip == nil && h.shell.openTrip == nil }, "the trip leaves the path")
-        #expect(await h.wait { h.shell.session.layers.trip == nil }, "and the map")
+        #expect(await h.wait { h.contentWidth == 0 }, "the column goes")
+        #expect(await h.wait { h.shell.session.layers.trip == nil }, "and the map's route")
     }
 
-    @Test func hidingTheInspectorLeavesTheTripOpenAndOpeningTheTripAgainShowsIt() async throws {
+    @Test func choosingTheOpenTripAgainBringsItsOverviewBack() async throws {
         let h = try Window2Harness(Shell2Tests.full, ["-IterPanel", "trip"])
         let trip = try #require(h.navigator.split.trip)
-        #expect(await h.wait { h.inspectorWidth > 0 })
-        h.navigator.inspectorHidden = true
-        #expect(await h.wait { h.toolbarLabels.contains("Show Trip Inspector") }, "the toolbar offers to show it: \(h.toolbarLabels)")
-        #expect(h.navigator.split.trip == trip && h.shell.openTrip != nil, "the trip is still open on the path")
-        #expect(h.shell.session.layers.trip != nil, "and on the map")
-        h.navigator.showTrip(trip)
-        #expect(!h.navigator.inspectorHidden, "opening the open trip again shows the inspector")
+        #expect(await h.wait { h.contentWidth > 0 })
+        h.shell.select(.day(trip: trip, day: 1))
+        #expect(h.shell.tripPage == .day)
+        h.shell.select(.trip(trip))
+        #expect(h.shell.tripPage == .overview && h.navigator.split.trip == trip, "the trip row is the trip's overview, and the trip stays open")
     }
 }

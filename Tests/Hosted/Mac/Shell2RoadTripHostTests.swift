@@ -84,19 +84,19 @@ import IterShell
         #expect(!SettingsView.showsGarage(for: try Self.liveContainer()), "a live container has none: no Garage pane, nothing to open")
     }
 
-    // MARK: Levels of the trip's inspector
+    // MARK: Levels of the trip's content column
 
-    /// What the inspector column draws: the scroll views at its right-hand side, each with the height of its frame and of what it scrolls. Printed on a failure.
-    private static func inspectorScrollViews(_ h: Window2Harness) -> [(frame: CGRect, document: CGFloat)] {
-        let left = h.host.bounds.width - h.inspectorWidth
+    /// What the content column draws: the scroll views between the sidebar and the map, each with the height of its frame and of what it scrolls. Printed on a failure.
+    private static func contentScrollViews(_ h: Window2Harness) -> [(frame: CGRect, document: CGFloat)] {
+        let right = h.detailFrame.minX, left = h.sidebarWidth + 100
         return h.views.compactMap { view -> (CGRect, CGFloat)? in
             guard let scroll = view as? NSScrollView, let doc = scroll.documentView else { return nil }
             let frame = h.frame(of: scroll)
-            return frame.minX >= left - 1 ? (frame, doc.frame.height) : nil
+            return frame.maxX > left && frame.maxX <= right + 1 ? (frame, doc.frame.height) : nil
         }
     }
 
-    private static func drawsInTheInspector(_ panel: String) async throws {
+    private static func drawsInTheContentColumn(_ panel: String) async throws {
         let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", panel])
         let trip = try #require(h.navigator.split.trip)
         let store = try #require(h.shell.models.container.costsStore)
@@ -104,22 +104,22 @@ import IterShell
             store.saveVehicle(garage.vehicle, makeDefault: index == 0, actionName: "Add Vehicle", undoManager: nil)   // so the chooser has rows and Summary a vehicle
         }
         #expect(h.shell.models.costsModel(for: trip) != nil, "\(panel): the trip has its cost model")
-        #expect(await h.wait { h.inspectorWidth > 0 }, "\(panel): the inspector opened")
-        let drawn = await h.wait { inspectorScrollViews(h).contains { $0.frame.height > 100 && $0.document > 100 } }
-        let found = inspectorScrollViews(h).map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height)) document \(Int($0.document))" }
-        print("probe[\(panel)] inspector scroll views: \(found)")
-        #expect(drawn, "\(panel): the inspector draws a scroll view with something in it: \(found)")
+        #expect(await h.wait { h.contentWidth > 0 }, "\(panel): the content column opened")
+        let drawn = await h.wait { contentScrollViews(h).contains { $0.frame.height > 100 && $0.document > 100 } }
+        let found = contentScrollViews(h).map { "\(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height)) document \(Int($0.document))" }
+        print("probe[\(panel)] content column scroll views: \(found)")
+        #expect(drawn, "\(panel): the content column draws a scroll view with something in it: \(found)")
         #expect(h.views.compactMap { $0 as? MKMapView }.count == 1, "\(panel): one map stays")
         #expect(h.navigator.split.inspector.count == 1 && h.navigator.split.trip == trip, "\(panel): one level over the open trip")
     }
 
-    @Test func summaryIsDrawnInTheInspectorWithTheOneMap() async throws { try await Self.drawsInTheInspector("summary") }
+    @Test func summaryIsDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("summary") }
 
-    @Test func theChooserIsDrawnInTheInspectorWithTheOneMap() async throws { try await Self.drawsInTheInspector("vehicle") }
+    @Test func theChooserIsDrawnInTheContentColumnWithTheOneMap() async throws { try await Self.drawsInTheContentColumn("vehicle") }
 
     @Test func theChooserOnTheMacAsksForTheVehicleSheetNotAPush() async throws {
         let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", "vehicle"])
-        #expect(!h.shell.models.pushesGaragePages, "the Mac's inspector is not a stack")
+        #expect(!h.shell.models.pushesGaragePages, "the Mac's chooser asks for the sheet (a stack of the content column could push, but the chooser page goes in step 3)")
         let trip = try #require(h.navigator.split.trip)
         h.navigator.openVehicleSheet(editing: nil, chooseFor: trip)
         #expect(await h.wait { h.window.attachedSheet != nil }, "Add Vehicle is a window sheet over the main window")

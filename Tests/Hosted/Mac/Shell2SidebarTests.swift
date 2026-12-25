@@ -16,9 +16,9 @@ import IterShell
     @Test(arguments: [CGSize(width: 761, height: 600), CGSize(width: 960, height: 640), CGSize(width: 1280, height: 820)])
     func theSidebarIsAtItsIdealWidthWhereTheWindowHasRoom(_ size: CGSize) async throws {
         let h = try Window2Harness(size, ["-IterPanel", "home"])
-        #expect(Window2Layout.sidebar.ideal == 300, "DESIGN 1.4: 280 / 300 / 360")
+        #expect(Window2Layout.sidebar.ideal == 260, "DESIGN 1.4, REVIEW-12 section C: 240 / 260 / 320")
         #expect(await h.wait { h.sidebarWidth > 0 })
-        #expect(h.sidebarWidth == 300, "\(size): the sidebar is \(h.sidebarWidth) wide")
+        #expect(h.sidebarWidth == Window2Layout.sidebar.ideal, "\(size): the sidebar is \(h.sidebarWidth) wide")
     }
 
     @Test func aDockedCardIsTheSidebarStacksTopLevelAndHoldsItsPlace() async throws {
