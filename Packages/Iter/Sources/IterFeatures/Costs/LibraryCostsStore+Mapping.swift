@@ -69,7 +69,9 @@ extension LibraryCostsStore {
         if fields.stayURL != old.stayURL { s.stayURL = fields.stayURL }
         if fields.stayConfirmation != old.stayConfirmation { s.stayConfirmation = fields.stayConfirmation }
         if fields.stayNotes != old.stayNotes { s.stayNotes = fields.stayNotes }
-        if fields.stayMapItemID != old.stayMapItemID { s.stayMapItemID = fields.stayMapItemID }
+        if fields.stayMapItemID != old.stayMapItemID {
+            s.stayMapItemID = fields.stayMapItemID
+        }
         if fields.fuelPrice != old.fuelPrice {
             s.fuelPriceMilli = fields.fuelPrice?.milli
             s.fuelPriceSetAt = fields.fuelPrice?.setAt
