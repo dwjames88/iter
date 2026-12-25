@@ -10,8 +10,8 @@ import XCTest
 /// The day strip reads "Sat 12, 2 stops, today" and the Day pane "Day 1, Saturday, June 12"; the stop rows are below the half-height sheet and are LAZY:
 /// they exist only once the sheet is dragged up and scrolled to them.
 ///
-/// Expected today (candidate-4, 80ad3af3): flows 1 and 2 pass; flow 3 fails at its last step, because the place card's Remove does nothing
-/// (PlaceCardView.swift: `ActionTile("Remove", ...)` has no action). That failure is the rig seeing what is dead; it is not a rig fault.
+/// History: on candidate-4 (80ad3af3) flows 1 and 2 passed and flow 3's last step failed, because the place card's Remove did nothing (`ActionTile("Remove", ...)` had no
+/// action): the rig seeing what was dead. On rebuild 32c3cd89 the card ends with "Remove from Trip" (PlaceCardView.swift removeFromTripRow), which is wired.
 @MainActor
 final class InputFlowsiOS: XCTestCase {
     static let bundleID = "com.dwjames.iter.ios"
@@ -281,17 +281,27 @@ final class InputFlowsiOS: XCTestCase {
         ev.shot("day-\(day)-\(stop.replacingOccurrences(of: " ", with: "-"))")
         guard expect(row, "the stop \"\(stop)\" in Day \(day)'s timeline") else { return }
         row.tap()
-        let remove = app.buttons["Remove"]
-        guard expect(remove, "Remove on \(stop)'s card") else { return }
+        // The stop's card ends with "Remove from Trip" (PlaceCardView.swift removeFromTripRow): a bordered destructive button below the card's modules, so the
+        // sheet is scrolled to it. (Until 25 Dec the card had a "Remove" tile in its action row that did nothing; this flow looked for that.)
+        let remove = app.buttons.matching(NSPredicate(format: "label == %@", "Remove from Trip")).firstMatch
         ev.shot("stop-card")
+        // The card is lazy like the timeline: the button is not in the tree until the sheet has been scrolled to it, so scroll first and look after.
+        let reached = scrollSheet(until: remove, maxSwipes: 14)
+        ev.shot("stop-card-bottom")
+        guard expect(remove, "Remove from Trip on \(stop)'s card, after scrolling to the card's end"), reached else { XCTFail("Remove from Trip is not reachable on \(stop)'s card"); return }
         remove.tap()
-        Thread.sleep(forTimeInterval: 1.0)
+        Thread.sleep(forTimeInterval: 1.5)
         ev.shot("after-remove")
         ev.hierarchy("after-remove")
-        for name in ["BackButton", "Back"] where app.buttons[name].exists && app.buttons[name].isHittable { app.buttons[name].tap(); Thread.sleep(forTimeInterval: 0.8); break }
+        // Remove goes back to the trip by itself (PlaceCardView.removeFromTrip: navigator.back). Only if the day strip is not showing is Back pressed.
+        if dayStrip().isEmpty {
+            ev.note("the day strip is not showing after Remove: pressing Back once")
+            for name in ["BackButton", "Back"] where app.buttons[name].exists && app.buttons[name].isHittable { app.buttons[name].tap(); Thread.sleep(forTimeInterval: 0.8); break }
+        }
         ev.shot("trip-after-remove")
         let after = stopCount(day)
-        XCTAssertEqual(after, before - 1, "Remove took \(stop) out of Day \(day): the strip must say \(before - 1) stops (it says \(after.map(String.init) ?? "?"); Remove does nothing)")
+        XCTAssertEqual(after, before - 1, "Remove from Trip took \(stop) out of Day \(day): the strip must say \(before - 1) stops (it says \(after.map(String.init) ?? "?"))")
+        XCTAssertFalse(stopRow(stop).exists && stopRow(stop).isHittable, "\(stop) is gone from Day \(day)'s timeline")
     }
 
     /// Flow 3, first half: the card's Add to Trip puts the place into Day 2 (the strip counts it and the timeline shows it). Remove is `testFlow3r`.
@@ -312,8 +322,9 @@ final class InputFlowsiOS: XCTestCase {
         ev.finish()
     }
 
-    /// Flow 3, second half: a stop's card has a Remove tile; pressing it must take the stop out of its day. Done on the seeded Logan Pass (Day 1, 2 stops) in a
-    /// launch of its own, so it is short. EXPECTED TO FAIL today: the card's Remove has no action (PlaceCardView.swift `ActionTile("Remove", ...)`).
+    /// Flow 3, second half: a stop's card ends with Remove from Trip; pressing it must take the stop out of its day and return to the trip. Done on the seeded
+    /// Logan Pass (Day 1, 2 stops) in a launch of its own, so it is short. (On 80ad3af3 this failed: the card's Remove tile had no action. Remove from Trip is wired
+    /// on 32c3cd89: PlaceCardView.removeFromTrip calls BuildModel.removeStop and goes back.)
     func testFlow3r_RemoveFromTrip() throws {
         continueAfterFailure = true
         try start("flow3r", .montana)
