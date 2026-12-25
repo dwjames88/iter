@@ -91,6 +91,8 @@ struct PinClusterer: Sendable, Equatable {
         var members: [Int]
         var x: Double
         var y: Double
+        /// What the group draws, where the clusterer knows it (a stop cluster cut down by `refinedStopGroups`); nil: the family's footprint.
+        var box: Box? = nil
         var seed: Int { members[0] }
         var count: Int { members.count }
     }
@@ -121,6 +123,9 @@ struct PinClusterer: Sendable, Equatable {
     /// a capsule up to 120 wide): the footprint decides which places group and keeps groups apart, this keeps labels and what is
     /// placed after from standing off a lone stop by the width of a capsule it is not drawn as.
     let singles: [String: Footprint]
+    /// What a stop's capsule label is made of, by item index: with it the stop families are cut down to what is drawn (`refinedStopGroups`).
+    let stopFacts: [Int: StopFact]
+    let sizeFactor: Double
     /// The union of the footprints: how far from its seed a member of a group can be, in points at the scale of a bucket.
     let largest: Box
     /// Nothing to place: no item clusters and no label slides.
@@ -134,7 +139,8 @@ struct PinClusterer: Sendable, Equatable {
     /// before it (`placeLabel`); the results come after the labels and keep clear of those too. So nothing is ever absorbed into a
     /// group for a label's sake: the label moves.
     init(items: [Item], footprints: [String: Footprint], familyOrder: [String] = ["stop", "saved", "stop-dim", "result"],
-         denseFamilies: Set<String> = ["result", "saved"], obstacles: [Obstacle] = [], labels: [Label] = [], singles: [String: Footprint] = [:]) {
+         denseFamilies: Set<String> = ["result", "saved"], obstacles: [Obstacle] = [], labels: [Label] = [], singles: [String: Footprint] = [:],
+         stopFacts: [Int: StopFact] = [:], sizeFactor: Double = 1) {
         self.items = items
         self.footprints = footprints
         self.familyOrder = familyOrder
@@ -142,6 +148,8 @@ struct PinClusterer: Sendable, Equatable {
         self.obstacles = obstacles
         self.labels = labels
         self.singles = singles
+        self.stopFacts = stopFacts
+        self.sizeFactor = sizeFactor
         largest = footprints.values.reduce(Box(minX: -22, maxX: 22, minY: -22, maxY: 22)) { $0.union($1) }
     }
 
@@ -251,12 +259,16 @@ struct PinClusterer: Sendable, Equatable {
         let ch = turned ? cw : largest.height / scale
         var placed = ObstacleGrid(cw: cw, ch: ch)
         var prior = ObstacleGrid(cw: cw, ch: ch)
+        // What the stop families keep clear of, apart from each other: the selected pin and the groups of the other families placed before.
+        // The stop pictures themselves are kept in `stopPictures` and compared as circles and stadiums (`refinedStopGroups`).
+        var priorNotStops = ObstacleGrid(cw: cw, ch: ch)
+        var stopPictures: [StopPicture] = []
         // What a label keeps clear of: everything that is drawn and does not yield to it, and the labels placed before it.
         var solid = ObstacleGrid(cw: cw, ch: ch)
         for o in obstacles {
             let r = rect(o.x, o.y, o.box, scale: scale, turned: turned)
             placed.insert(r)
-            if o.keepsEveryFamilyClear { prior.insert(r) }
+            if o.keepsEveryFamilyClear { prior.insert(r); priorNotStops.insert(r) }
             if !o.yieldsToLabels { solid.insert(r) }
         }
         var placements: [Placement] = []
@@ -326,11 +338,23 @@ struct PinClusterer: Sendable, Equatable {
                     familyGroups[best].members.append(item.index)
                 }
             }
+            if !turned, Self.stopFamilies.contains(family), !stopFacts.isEmpty, familyGroups.contains(where: { $0.count > 1 }) {
+                var points: [Int: Point] = [:]
+                for item in members { points[item.index] = Point(x: item.x, y: item.y) }
+                familyGroups = refinedStopGroups(familyGroups, points: points, scale: scale, placed: stopPictures) { box, x, y in
+                    priorNotStops.hits(rect(x, y, box, scale: scale, turned: false))
+                }
+            }
             for g in familyGroups {
-                let r = rect(g.x, g.y, g.count == 1 ? singles[family] ?? f : f, scale: scale, turned: turned)
+                let r = rect(g.x, g.y, g.box ?? (g.count == 1 ? singles[family] ?? f : f), scale: scale, turned: turned)
                 placed.insert(r)
                 prior.insert(r)
                 solid.insert(r)
+                if Self.stopFamilies.contains(family) {
+                    stopPictures.append(StopPicture(box: g.box ?? (g.count == 1 ? singles[family] ?? f : f), x: g.x, y: g.y))
+                } else {
+                    priorNotStops.insert(r)
+                }
             }
             groups.append(contentsOf: familyGroups)
         }

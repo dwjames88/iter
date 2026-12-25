@@ -174,8 +174,11 @@ import Testing
     }
 
     @Test func everyEndOfADrawnLegHasAPinOrIsUnderOrBesideTheCapsuleItIsIn() {
+        // From the zoom of the owner's picture in: further out the whole trip is a few dozen points across, capsules of the two days block each
+        // other's release, and a stop can stay in a capsule it is not beside (`PinClusterer+Stops`: a cut that would put a picture on a picture
+        // already placed is not made). `aDrawnLegIsItsOwnRoad...` and `aLegIsUndrawn...` hold at every zoom.
         for day in Self.days {
-            for steps in Self.zooms {
+            for steps in Self.zooms where steps >= 0 {
                 let a = arrange(activeDay: day, steps: steps)
                 for leg in a.layer.legs {
                     guard !RouteOverlayProvider.path(of: leg, in: a.layer, clusters: a.engine.stopClusters).isEmpty else { continue }
@@ -249,50 +252,5 @@ import Testing
         let handed = engine.handOver(Camera.camera())
         #expect(handed.filter(\.isCluster).count == 1 && handed.filter { $0.id.hasPrefix("stop:") }.isEmpty)
         #expect(engine.stopClusters[one.stopID] != nil && engine.stopClusters[one.stopID] == engine.stopClusters[two.stopID], "both are under the capsule")
-    }
-
-    /// What is drawn, printed, for reading an arrangement. (`Camera.specsNumber`: the stop number a spec draws.)
-    @Test func printTheArrangements() {
-        for (day, steps) in [(1, 0), (1, -3), (1, 3), (0, 0), (0, -3), (nil, -3)] as [(Int?, Int)] {
-            let a = arrange(activeDay: day, steps: steps)
-            let number = Dictionary(uniqueKeysWithValues: pins.map { ($0.stopID, $0.number) })
-            print("arrangement: day \(day.map { String($0 + 1) } ?? "all"), \(steps) buckets")
-            for spec in a.handed where spec.id.hasPrefix("stop:") || spec.id.hasPrefix("cluster:") {
-                switch spec.content.kind {
-                case .stop(let n, _, let otherDay): print("arrangement:   pin \(n)\(otherDay ? " dim" : "")")
-                case .stopCluster(let label, let otherDay): print("arrangement:   capsule \"\(label.text)\" \(label.symbols) \(Int(label.capsuleWidth)) pt\(otherDay ? " dim" : "") members \((spec.clusterMembers ?? []).count) at stop \(pins.first { $0.coordinate == spec.coordinate }?.number ?? -1)")
-                default: break
-                }
-            }
-            let key = a.camera.key
-            let raw = a.engine.clusterer.level(bucket: key.bucket, turned: false)
-            let refined = a.engine.refined(raw).level
-            func members(_ g: PinClusterer.Group) -> String { "[" + g.members.map { "\(Camera.specsNumber(a.engine.places[$0]))" }.joined(separator: ",") + "]" }
-            print("arrangement:   singles stop \(a.engine.clusterer.singles["stop"].map { "\($0.width) x \($0.height)" } ?? "-"), dim \(a.engine.clusterer.singles["stop-dim"].map { "\($0.width) x \($0.height)" } ?? "-"), footprint \(a.engine.clusterer.footprints["stop"].map { "\($0.width) x \($0.height)" } ?? "-")")
-            let coarse = PinClusterer.scale(ofBucket: key.bucket)
-            for g in raw.groups where g.count > 1 && (g.family == "stop" || g.family == "stop-dim") {
-                if steps == 0, g.family == "stop" {
-                    let mem = g.members
-                    for (i, x) in mem.enumerated() { for y in mem.dropFirst(i + 1) {
-                        let p = a.engine.point(of: x), q = a.engine.point(of: y)
-                        print("arrangement:     coarse distance \(Camera.specsNumber(a.engine.places[x]))-\(Camera.specsNumber(a.engine.places[y])): dx \(Int((q.x - p.x) * coarse)) dy \(Int((q.y - p.y) * coarse))")
-                    } }
-                    for k in 2...mem.count { let b = a.engine.capsule(Array(mem.prefix(k)), family: "stop"); print("arrangement:     capsule of first \(k): x \(b.minX)...\(b.maxX) y \(b.minY)...\(b.maxY)") }
-                    let one = a.engine.single(of: "stop"); print("arrangement:     single x \(one.minX)...\(one.maxX) y \(one.minY)...\(one.maxY)")
-                }
-                let proposed = a.engine.regrouped(g, scale: coarse)
-                print("arrangement:   proposed for \(g.family)\(members(g)): \(proposed.map { members($0) }.joined(separator: " ")) at coarse scale \(coarse)")
-                for p in proposed {
-                    let d = a.engine.picture(of: p)
-                    for other in refined.groups where other.members != g.members && !proposed.contains(where: { $0.members == other.members }) {
-                        let o = a.engine.picture(of: other)
-                        if a.engine.overlap(d, o, scale: coarse) { print("arrangement:     proposed \(members(p)) overlaps \(other.family)\(members(other)) (box \(o.box.width) x \(o.box.height))") }
-                    }
-                }
-            }
-            print("arrangement:   raw groups \(raw.groups.map { "\($0.family)\(members($0))" }.joined(separator: " ")) refined \(refined.groups.map { "\($0.family)\(members($0))" }.joined(separator: " "))")
-            print("arrangement:   under capsules: \(a.engine.stopClusters.map { "\(number[$0.key] ?? -1)" }.sorted().joined(separator: ","))")
-            for (p, q) in zip(pins, pins.dropFirst()) { print("arrangement:   stops \(p.number) and \(q.number) are \(Int(points(p.coordinate, q.coordinate, a.camera))) pt apart") }
-        }
     }
 }

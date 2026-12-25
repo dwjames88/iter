@@ -115,8 +115,12 @@ final class ClusterEngine {
         }
         statistics.places = specs.count
         self.sizeFactor = sizeFactor
+        var stopFacts: [Int: StopFact] = [:]
+        for item in items where PinClusterer.stopFamilies.contains(item.family) {
+            if case .stop(let number, let role, _) = specs[item.index].content.kind { stopFacts[item.index] = StopFact(number: number, role: role) }
+        }
         let next = PinClusterer(items: items, footprints: ClusterFootprints.all(factor: sizeFactor), obstacles: obstacles, labels: labels,
-                                singles: ClusterFootprints.singles(factor: sizeFactor))
+                                singles: ClusterFootprints.singles(factor: sizeFactor), stopFacts: stopFacts, sizeFactor: sizeFactor)
         guard next != clusterer else { return }
         clusterer = next
         generation += 1
@@ -301,10 +305,9 @@ final class ClusterEngine {
 
     /// Keeps the levels near the camera's, in the camera's mode; a zoom far away, or a turn, works them out again.
     @discardableResult
-    private func store(_ raw: PinClusterer.Level) -> PinClusterer.Level {
-        let (level, under) = refined(raw)
+    private func store(_ level: PinClusterer.Level) -> PinClusterer.Level {
         levels[level.key] = level
-        underByLevel[level.key] = under
+        underByLevel[level.key] = underCapsules(of: level)
         if levels.count > 9, let wanted {
             for key in levels.keys where key.turned != wanted.turned || abs(key.bucket - wanted.bucket) > 4 {
                 levels[key] = nil
