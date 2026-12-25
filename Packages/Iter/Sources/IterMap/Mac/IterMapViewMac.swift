@@ -4,12 +4,11 @@ import IterFeatures
 import MapKit
 import SwiftUI
 
-/// The map of a window on the Mac: an `NSViewRepresentable` over a `MapHostView`, the view in the map's place, which holds the one `MKMapView` of a
-/// `MapSession` once the controller has made it, right after the window's first frame (DESIGN.md 3.1; `MapController.attach(_:)`).
+/// The map of a window on the Mac: an `NSViewRepresentable` over the one `MKMapView` of a `MapSession` (DESIGN.md 3.1).
 ///
 /// The shell creates it once per window, under the toolbar, the sidebar and the inspector (`.ignoresSafeArea()`), and never inside
-/// a navigation destination or a conditional branch. Even if SwiftUI rebuilds the representable, the session's `MapController` moves the same
-/// `MKMapView` into the new host, so a window has one map for its whole life; the representable only puts it on screen.
+/// a navigation destination or a conditional branch. Even if SwiftUI rebuilds the representable, the session's `MapController` hands
+/// back the same `MKMapView`, so a window has one map for its whole life; the representable only puts it on screen.
 ///
 /// **Safe areas (3.7).** The map always fills the window. The shell sets `session.setInsets(_:)` from the surfaces over it (see
 /// `MacMapInsets` and `mapSurface(_:)`), and the controller applies `mark` as the map's `additionalSafeAreaInsets`, which is where
@@ -28,13 +27,11 @@ public struct IterMapView: NSViewRepresentable {
         self.extensions = extensions
     }
 
-    public func makeNSView(context: Context) -> MapHostView {
-        let host = MapHostView(frame: .zero)
-        controller().attach(host)
-        return host
+    public func makeNSView(context: Context) -> MKMapView {
+        controller().mapView
     }
 
-    public func updateNSView(_ host: MapHostView, context: Context) {
+    public func updateNSView(_ mapView: MKMapView, context: Context) {
         controller().sync()
     }
 
@@ -45,6 +42,6 @@ public struct IterMapView: NSViewRepresentable {
     }
 
     /// Nothing to tear down: the map belongs to the session, not to this view.
-    public static func dismantleNSView(_ host: MapHostView, coordinator: ()) {}
+    public static func dismantleNSView(_ mapView: MKMapView, coordinator: ()) {}
 }
 #endif

@@ -57,20 +57,8 @@ public struct MapStatistics: Equatable, Sendable {
 /// The platform hosts (`IterMap/iOS`, `IterMap/Mac`) are thin: they put `mapView` in a view and call `sync()`.
 @MainActor
 public final class MapController: NSObject {
-    /// The map view, once it exists. A window's map is made right after its first frame (`attach(_:)`), because making an `MKMapView` takes 0.65 to
-    /// 0.99 s of the main thread (Release, iPhone 17 Pro, 25 December) and a window that makes it while it is built shows nothing for that long.
-    private var loadedMapView: MKMapView?
-    /// Whether the map view exists yet. Nothing that is asked of the controller before it does (`sync()`, an extension, a camera command in the
-    /// session) makes it; the session holds what it holds, and `loadMapView()` applies it, once.
-    public var hasMapView: Bool { loadedMapView != nil }
-    /// The window's one `MKMapView`. Asking for it makes it if it is not there yet (the tests and the rig's handle ask this way; a window's host
-    /// does not: it calls `attach(_:)`, which waits for the first frame).
-    public var mapView: MKMapView { loadedMapView ?? loadMapView() }
+    public let mapView: MKMapView
     public private(set) weak var session: MapSession?
-    private let showsUserLocation: Bool
-    /// The view a window put in the map's place: where the map goes when it is made.
-    private weak var host: MapHostView?
-    private var loadScheduled = false
 
     let cache: PinBitmapCache
     private(set) var environment: PinEnvironment
@@ -144,58 +132,23 @@ public final class MapController: NSObject {
     /// life (DESIGN.md 3.7 acceptance 1).
     public static func shared(for session: MapSession) -> MapController {
         if let existing = session.hostStorage as? MapController { return existing }
-        let controller = MapController(session: session, loadsMapView: false)
+        let controller = MapController(session: session)
         session.hostStorage = controller
         MapDebugRegistry.current = controller
         return controller
     }
 
-    /// `showsUserLocation` is off in tests, which must not touch Core Location. `loadsMapView: false` makes a controller with no map view
-    /// yet (`MapController.shared(for:)` does): the map is made by `loadMapView()`, which `attach(_:)` calls after the first frame.
-    init(session: MapSession, showsUserLocation: Bool = true, cacheLimit: Int = PinBitmapCache.defaultLimit, loadsMapView: Bool = true) {
+    /// `showsUserLocation` is off in tests, which must not touch Core Location.
+    init(session: MapSession, showsUserLocation: Bool = true, cacheLimit: Int = PinBitmapCache.defaultLimit) {
         self.session = session
-        self.showsUserLocation = showsUserLocation
+        mapView = MKMapView(frame: .zero)
         cache = PinBitmapCache(limit: cacheLimit)
         environment = .default
         super.init()
-        if loadsMapView { loadMapView() }
-    }
-
-    /// Makes the map view if it does not exist: sized as its host (when it has one), configured, watched, and brought up to date with everything the
-    /// session holds. Applying is a diff against nothing applied yet, so what was asked of the controller meanwhile happens once and in the order
-    /// the session keeps it in (camera commands by serial).
-    @discardableResult
-    public func loadMapView() -> MKMapView {
-        if let loadedMapView { return loadedMapView }
-        let started = CACurrentMediaTime()
-        let map = MKMapView(frame: host?.bounds ?? .zero)
-        let made = CACurrentMediaTime()
-        loadedMapView = map
         configureMapView(showsUserLocation: showsUserLocation)
-        environment = PinEnvironment.current(of: map)
+        environment = PinEnvironment.current(of: mapView)
         startObserving()
-        host?.show(map)
         sync()
-        LaunchMarks.mark("map-view-created", "took=\(Int(((CACurrentMediaTime() - started) * 1000).rounded())) ms of which MKMapView.init=\(Int(((made - started) * 1000).rounded())) ms")
-        return map
-    }
-
-    /// What `attach(_:)` waits for: a block run after the first frame is committed. The app's is `AfterNextCommit.run`; a test holds the block.
-    static var afterFirstFrame: (@escaping @MainActor () -> Void) -> Void = { AfterNextCommit.run($0) }
-
-    /// A window put its host view where the map goes. The map goes in it at once if it exists (a rebuilt host gets the same map); otherwise it is made
-    /// after the first frame, once however many hosts SwiftUI makes meanwhile, and the host shows its ground until then.
-    func attach(_ host: MapHostView) {
-        self.host = host
-        if let map = loadedMapView {
-            host.show(map)
-            LaunchMarks.mark("map-host-attached", "map=1")
-            return
-        }
-        LaunchMarks.mark("map-host-attached", "map=0 window=\(host.window == nil ? 0 : 1)")
-        guard !loadScheduled else { return }
-        loadScheduled = true
-        Self.afterFirstFrame { [weak self] in self?.loadMapView() }
     }
 
     private func configureMapView(showsUserLocation: Bool) {
@@ -245,7 +198,7 @@ public final class MapController: NSObject {
     /// input with what it last applied and does nothing when it is the same. The hosts call it from their update pass; the
     /// controller also calls it itself whenever something the session holds changes.
     public func sync() {
-        guard let session, loadedMapView != nil else { return }
+        guard let session else { return }
         // One observation at a time: calling `sync()` from every update pass of a host must not pile up registrations.
         if observationArmed {
             apply(session)

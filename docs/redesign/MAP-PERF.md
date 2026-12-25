@@ -1361,61 +1361,6 @@ insets from `Mac/Sources/Shell2/MainWindow2.swift` (`mapInsets(card:)`, called f
 nothing until the sidebar has its width (`space.safe.leading > 0` while `visibility == .all`), as the first pass's inspector is already waited out by `fit not solvable`.
 Needs a real window with the trace on (`scripts/shot-mac.sh` with `-IterMapCameraTrace YES`, screen unlocked) to prove.
 
-## Launch: the map is made after the first frame (25 December, `perf-map-launch` from `rebuild` c90c5ea6)
-
-**The brief's premise did not hold; the change is smaller than it said, and still the right one.** The rig's stall report put 0.65 to 0.99 s of the main thread
-in `MapController.init` before the first frame. Measured inside the app (a mark each side of `MKMapView(frame:)` and of the whole of `init`, Release, iPhone
-17 Pro on iOS 26.5, six launches, with and without the stall probe): `MapController.init` takes **56 to 62 ms** (109 to 111 ms on the first launch after a boot),
-of which `MKMapView.init(frame:)` is **51 to 58 ms**. I did not find where the larger figure comes from (the probe's own sampling and the first launch after a boot
-are the candidates; I did not test them). So deferring the map takes about 60 ms off the pre-first-frame path directly; the first frame moved by about twice
-that, 119 ms, because the map's first layout and the first `sync()` (annotations, pin bitmaps, overlays, insets) leave the first commit with it.
-
-**What changed.** `MapController.shared(for:)` makes a controller that has no `MKMapView` (`hasMapView`); `sync()` and everything else a window asks of it do
-nothing to the map until it exists (the session holds what it holds: camera commands wait for a map size and insets, as they always did). A window's
-`IterMapView` (iPhone, iPad and Mac) is a `MapHostView`, a view that paints a quiet ground; `MapController.attach(_:)` waits for the next Core Animation commit
-after the host is attached (a run-loop observer after CA's own, then one turn on the main queue: `AfterNextCommit`), and then `loadMapView()` makes the map,
-puts it in the host (filling it, resizing with it), and `sync()`s: a diff against nothing applied, so annotations, selection, mark insets, overlays and the
-held camera commands (by serial, oldest first) are applied once each. A rebuilt host gets the same map at once. Asking for `mapView` itself still makes it (the
-tests and the rig's `MapDebugHandle` do): `MapDebugHandle.mapView` polled by the rig's `MapProbe` before the first frame would make it early; only the rig's own switches do that.
-`-IterMapLaunchTrace YES` prints `map-host-attached`, `map-view-created` (and its cost), `map-loaded`, `map-rendered` in the rig's `iter-launch:` format.
-
-**The ground.** Light: the cream MapKit itself shows before its tiles, **(249, 245, 237)**, read off the rig's recording of a launch (so the map arriving is the grid
-and the tiles, not a change of colour). Dark: **(28, 28, 30)**, the system's `secondarySystemBackground`; **MapKit's own dark ground was not measured**, this is the
-quiet dark grey the system uses, neither black nor white. Seen in the recording of the final build (`build/input/ios/20261225T120658Z-launch-launchrec1/rec-montana-run2-sheet.png`): the
-Home Screen, the system's zoom of a white card (its own, before the app draws), the cream ground, the cream ground with the sheet and the map's buttons, the grid, the terrain.
-
-**Numbers** (`scripts/test-input-launch-ios.sh`'s own measurement, plain `simctl launch` of the Release app, its console in a file, the Montana switches; my copy of
-the script alternates the two builds on ONE boot of the device, ABBA, six launches each, the first of the session being the baseline's: `build/input/ios/20261225T114604Z-ab-abplain1`).
-Milliseconds since the kernel started the process, medians, with the range in brackets:
-
-| | before (`5c9e011f`, marks only) | after (`bc324516`) | change |
-|---|---|---|---|
-| window appeared | 562 (531 to 789) | 491 (466 to 509) | -71 |
-| **first frame** | **829** (793 to 1298) | **710** (685 to 729) | **-119** |
-| `MKMapView` made | 532, before the first frame | 779, 69 ms after it | |
-| first frame to map made | -292 | +69 | |
-| tiles loaded | 879 | 856 | -23 |
-| **map drawn** (`mapViewDidFinishRenderingMap`) | **1068** | **985** | **-83** |
-| first frame to map drawn | 229 | 280 | +51 |
-| `MapController.init` / the map's making (with `sync()`) | 58 to 62 (109 on the first launch) | 66 to 73, 70 to 82 with the probe (in one piece, after the first frame) | |
-| `MKMapView.init(frame:)` | 51 to 58 (51 to 75 with the probe) | 50 to 65 | |
-
-With the stall probe from the first moment (`early`, threshold 100 ms, `.../20261225T115435Z-ab-abearly1`): first frame 812 before, 714 after; **no main-thread stall of 100 ms
-or more after the first frame in either build**. The longest block after the first frame is therefore the map's making, 66 to 82 ms in one piece (measured in the app; it is
-under the probe's threshold). **That is the honest answer to "does the block just move": it moves, 60 to 80 ms, to the turn after the first frame, as one piece. It is not
-spread, and none of it can leave the main thread: `MKMapView.init` is 50 ms of UIKit view creation and MapKit's first setup, and a UIKit view is made on the main thread.**
-What a person gains is the first frame 119 ms sooner and the map drawn 83 ms sooner; what they lose is nothing: the map is drawn after 1.07 s before and 0.99 s after.
-
-**What is still before the first frame** (probe stack samples of four `early` launches of the final build, symbolicated with the Release dSYM; 14 samples of 50 ms): the app's own
-top frame is `HostedSearchBar.makeUIView` (`SheetSearchField.swift:77`, calling `-[_UISearchBarVisualProviderIOS setSearchBarStyle:]`), 2 of 14 samples (about 100 ms in 2 of 4
-launches); the rest is SwiftUI's first evaluation (`swift_getGenericMetadata`, AttributeGraph, `FixFontPathsForSimulator`, Core Graphics and Core UI work for the first images),
-and `EnvironmentValues.iterProbePrefix.getter` once. `MapController.init` and `PinBitmapCache.render` are no longer on the path: pins are drawn in `sync()`, after the map exists.
-`HostedSearchBar` is in the files of the panel's owner; it is the next line to look at, not part of this change.
-
-**Not proven.** The Mac: package tests pass, and six headless launches of the render copy (screen locked, no picture) show `map-host-attached` 297 to 348 ms (1110 on the first launch), first frame 433 to 873 ms,
-the map made 46 to 76 ms after it, the first camera and the fit unchanged (`build/camera6/mac-*.applog`); I took no picture of the Mac. The first frame of the first Mac launch of the session was 1569 ms
-(the machine was busy). **The dark appearance was not looked at.** iOS 27.2 was not measured (the numbers are the iPhone 17 Pro on 26.5).
-
 ## Not verified: needs a logged-in Mac
 
 The Mac's console session ended at 11:17 PST on 20 December: `last console` shows it, `/dev/console` belongs to root, and

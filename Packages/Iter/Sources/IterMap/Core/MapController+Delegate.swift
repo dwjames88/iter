@@ -19,16 +19,6 @@ extension MapController: MKMapViewDelegate {
         return pinView
     }
 
-    // MARK: Tiles
-
-    public func mapViewDidFinishLoadingMap(_ mapView: MKMapView) {
-        LaunchMarks.mark("map-loaded")
-    }
-
-    public func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
-        LaunchMarks.mark("map-rendered", "fully=\(fullyRendered ? 1 : 0)")
-    }
-
     // MARK: Selection
 
     public func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
