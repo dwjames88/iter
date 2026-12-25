@@ -200,6 +200,8 @@ import Testing
         #expect(zOrder(ofStop: 2, in: day) > zOrder(ofStop: 3, in: day), "the day's stops are above the other days'")
         #expect(zOrder(ofStop: 3, in: day) >= zOrder(ofStop: 4, in: day) && zOrder(ofStop: 4, in: day) >= zOrder(ofStop: 5, in: day)
                 && zOrder(ofStop: 3, in: day) > zOrder(ofStop: 5, in: day), "within the other days' tier the earlier stop is above the later")
+        // Every stop's picture is above a saved place (500): Kootenai Falls' pin never hides a number of the trip.
+        for number in 0...5 { #expect(zOrder(ofStop: number, in: day) > 500, "stop \(number) is drawn above a saved place") }
         // Sunday: the lodge, where the day leaves from, is the day's; Logan Pass and Great Falls are the other day's.
         let sunday = arrange(day: 1, selected: nil, camera: camera(Self.states[2], phase: 0))
         #expect(zOrder(ofStop: 5, in: sunday) > zOrder(ofStop: 1, in: sunday) && zOrder(ofStop: 2, in: sunday) > zOrder(ofStop: 0, in: sunday))
