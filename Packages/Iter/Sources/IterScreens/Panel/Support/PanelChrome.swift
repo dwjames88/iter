@@ -113,18 +113,58 @@ struct PanelSearchRow: View {
     }
 }
 
+/// What each item of the More menu beside the search field does. The shell that draws the field hands these in; an item with no action is not in the
+/// menu, so nothing in it is dead (REVIEW-12 finding 7).
+public struct PanelMoreActions {
+    public var settings: (() -> Void)?
+    public var sourcesAndCredits: (() -> Void)?
+    public var scoreLegend: (() -> Void)?
+    public var importTrips: (() -> Void)?
+
+    public init(settings: (() -> Void)? = nil, sourcesAndCredits: (() -> Void)? = nil, scoreLegend: (() -> Void)? = nil, importTrips: (() -> Void)? = nil) {
+        self.settings = settings
+        self.sourcesAndCredits = sourcesAndCredits
+        self.scoreLegend = scoreLegend
+        self.importTrips = importTrips
+    }
+
+    public var isEmpty: Bool { settings == nil && sourcesAndCredits == nil && scoreLegend == nil && importTrips == nil }
+}
+
 /// The items of the More menu beside the search field. Public so a shell that draws its own field (the iPhone sheet's navigation bar) shows
 /// the same menu.
 public struct PanelMoreMenuItems: View {
     @Environment(\.locale) private var locale
 
-    public init() {}
+    /// One item of the menu: the words, the symbol, what it is, and what it does.
+    struct Item {
+        enum Kind: Equatable { case settings, sourcesAndCredits, scoreLegend, importTrips }
+        var kind: Kind
+        var title: String
+        var symbol: String
+        var action: () -> Void
+    }
+
+    let actions: PanelMoreActions
+
+    public init(actions: PanelMoreActions = PanelMoreActions()) { self.actions = actions }
+
+    /// The items the menu draws, in order: those with an action. The test reads the same list.
+    static func items(actions: PanelMoreActions, locale: Locale) -> [Item] {
+        var items: [Item] = []
+        if let action = actions.settings { items.append(Item(kind: .settings, title: String(localized: "Settings", locale: locale), symbol: "gearshape", action: action)) }
+        if let action = actions.sourcesAndCredits {
+            items.append(Item(kind: .sourcesAndCredits, title: String(localized: "Sources & Credits", locale: locale), symbol: "list.bullet.rectangle", action: action))
+        }
+        if let action = actions.scoreLegend { items.append(Item(kind: .scoreLegend, title: String(localized: "Score Legend", locale: locale), symbol: "chart.bar", action: action)) }
+        if let action = actions.importTrips { items.append(Item(kind: .importTrips, title: String(localized: "Import…", locale: locale), symbol: "square.and.arrow.down", action: action)) }
+        return items
+    }
 
     public var body: some View {
-        Button(String(localized: "Settings", locale: locale), systemImage: "gearshape") {}
-        Button(String(localized: "Sources & Credits", locale: locale), systemImage: "list.bullet.rectangle") {}
-        Button(String(localized: "Score Legend", locale: locale), systemImage: "chart.bar") {}
-        Button(String(localized: "Import…", locale: locale), systemImage: "square.and.arrow.down") {}
+        ForEach(Self.items(actions: actions, locale: locale), id: \.title) { item in
+            Button(item.title, systemImage: item.symbol, action: item.action)
+        }
     }
 }
 
