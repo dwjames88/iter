@@ -28,10 +28,14 @@ public struct BuildAddCandidate: Equatable, Sendable, Identifiable {
 /// The list the popover shows and the name of what it is measured from.
 public struct BuildAddStopList: Equatable, Sendable {
     public var anchorName: String?
+    /// The place the distances are measured from, when it is a place of the library: it is in `candidates` too if it is saved, and a list does not
+    /// state a distance from a place to itself.
+    public var anchorPlaceID: UUID?
     public var candidates: [BuildAddCandidate]
 
-    public init(anchorName: String? = nil, candidates: [BuildAddCandidate] = []) {
+    public init(anchorName: String? = nil, anchorPlaceID: UUID? = nil, candidates: [BuildAddCandidate] = []) {
         self.anchorName = anchorName
+        self.anchorPlaceID = anchorPlaceID
         self.candidates = candidates
     }
 }
@@ -57,7 +61,7 @@ extension BuildModel {
             if let a = $0.distanceMeters, let b = $1.distanceMeters, a != b { return a < b }
             return $0.place.name.localizedStandardCompare($1.place.name) == .orderedAscending
         }
-        return BuildAddStopList(anchorName: anchorPlace?.name, candidates: list)
+        return BuildAddStopList(anchorName: anchorPlace?.name, anchorPlaceID: anchorPlace?.id, candidates: list)
     }
 
     /// Asks Conditions for the nearest saved places on `day`, so the popover's scores arrive (call when it opens).

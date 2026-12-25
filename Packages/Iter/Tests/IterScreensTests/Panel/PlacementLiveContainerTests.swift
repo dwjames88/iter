@@ -69,7 +69,7 @@ import IterUI
     @Test func noActionsAndTodaysMoreMenuWithNoStore() async throws {
         let (models, id, _) = try await live()
         #expect(TripView.actions(models: models, tripID: id) == nil, "nothing to wire: the hosts' calls refuse without a store")
-        #expect(PanelTripMenuItems.items(hasTripSettings: false, locale: us).map(\.title) == ["Rename", "Change Dates…", "Set Start Place…", "Duplicate", "Move to Folder", "Delete"])
+        #expect(PanelTripMenuItems.items(hasTripSettings: false, locale: us).map(\.title) == ["Duplicate", "Move to Folder", "Delete"], "Rename, Change Dates and Set Start Place wait for Trip Settings in a live library")
         let p = try await TripScreenFrames.probe(models: models, id, width: 402)
         #expect(p.frame("header.tripSettings") == nil, "no Trip Settings button")
     }
@@ -81,5 +81,15 @@ import IterUI
         let p = try await CostsSnapshot.frames(PlaceCardView(models: models, detent: .large, stop: PlaceCardStop(trip: id, stop: stop.id)).environment(\.locale, us), width: 402, height: 4_000)
         #expect(p.frame("card.actions") != nil, "the card itself is drawn")
         #expect(p.frame("card.thisStop") == nil && p.frame("card.stay") == nil && p.frame("road.kind") == nil && p.frame("stay.total") == nil, "\(p.frames.keys.sorted())")
+    }
+
+    /// Editing a stop's times is the library's, so it needs no costs store: the Timing module is on the card of a stop of a live library (G-A item 3).
+    @Test func aStopsCardDrawsTheTimingModuleWithNoStore() async throws {
+        let (models, id, build) = try await live()
+        let stop = try #require(build.stops.first { $0.kind == .lodging })
+        models.openStop(trip: id, stop: stop.id)
+        let p = try await CostsSnapshot.frames(PlaceCardView(models: models, detent: .large, stop: PlaceCardStop(trip: id, stop: stop.id)).environment(\.locale, us), width: 402, height: 4_000)
+        #expect(p.frame("card.timing") != nil && p.frame("timing.fixedArrival") != nil && p.frame("timing.timeAtStop") != nil, "\(p.frames.keys.sorted())")
+        #expect(p.frame("card.thisStop") == nil && p.frame("card.stay") == nil, "and still nothing of the costs")
     }
 }

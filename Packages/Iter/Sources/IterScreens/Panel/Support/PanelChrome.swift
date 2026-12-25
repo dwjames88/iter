@@ -172,21 +172,28 @@ public struct PanelMoreMenuItems: View {
 public struct PanelTripMenuItems: View {
     @Environment(\.locale) private var locale
 
-    /// One item of the menu: the words, the symbol, whether it destroys, and what it is (the three Trip Settings absorbs, Trip Settings itself, the rest).
+    /// One item of the menu: the words, the symbol, whether it destroys, and what it is (Trip Settings, the rest).
     struct Item: Equatable {
-        enum Kind: Equatable { case tripSettings, rename, changeDates, setStartPlace, duplicate, moveToFolder, delete }
+        enum Kind: Equatable { case tripSettings, duplicate, moveToFolder, delete }
         var kind: Kind
         var title: String
         var symbol: String
         var isDestructive = false
     }
 
-    /// Opens Trip Settings. Where Trip Settings cannot open (no costs store: every live library today) this is nil and the menu keeps today's items, so Rename,
-    /// Change Dates and Set Start Place, which Trip Settings absorbs, stay reachable there; with it the menu holds only Trip Settings…, Duplicate, Move to
-    /// Folder and Delete (DESIGN 2.5 Bar, 2.13).
+    /// Opens Trip Settings. Where Trip Settings cannot open (no costs store: every live library today) this is nil, and the menu holds Duplicate, Move to Folder and Delete: Rename,
+    /// Change Dates and Set Start Place, which Trip Settings absorbs, are not offered where nothing answers them (G-B brings them back through Trip Settings). With it the menu holds
+    /// Trip Settings…, Duplicate, Move to Folder and Delete (DESIGN 2.5 Bar, 2.13).
     let onTripSettings: (() -> Void)?
+    /// The window's models and the trip the menu is for: what Duplicate, Move to Folder and Delete act on. A menu made with neither draws only what needs none (Trip Settings).
+    let models: PanelModels?
+    let trip: UUID?
 
-    public init(onTripSettings: (() -> Void)? = nil) { self.onTripSettings = onTripSettings }
+    public init(onTripSettings: (() -> Void)? = nil, models: PanelModels? = nil, trip: UUID? = nil) {
+        self.onTripSettings = onTripSettings
+        self.models = models
+        self.trip = trip
+    }
 
     /// What every caller of the menu passes as `onTripSettings` (PanelRoot's bar, the iPhone page's and the iPad inspector's toolbars): the navigator's `openTripSettings` for the open trip, or nil where there is no trip or no costs store. The one place that decides.
     @MainActor public static func opener(models: PanelModels, trip: UUID?) -> (() -> Void)? {
@@ -199,18 +206,39 @@ public struct PanelTripMenuItems: View {
         let rest = [Item(kind: .duplicate, title: String(localized: "Duplicate", locale: locale), symbol: "plus.square.on.square"),
                     Item(kind: .moveToFolder, title: String(localized: "Move to Folder", locale: locale), symbol: "folder"),
                     Item(kind: .delete, title: String(localized: "Delete", locale: locale), symbol: "trash", isDestructive: true)]
-        if hasTripSettings {
-            return [Item(kind: .tripSettings, title: String(localized: "Trip Settings…", locale: locale, comment: "The trip's More menu: opens Trip Settings"), symbol: "slider.horizontal.3")] + rest
-        }
-        return [Item(kind: .rename, title: String(localized: "Rename", locale: locale), symbol: "pencil"),
-         Item(kind: .changeDates, title: String(localized: "Change Dates…", locale: locale), symbol: "calendar"),
-         Item(kind: .setStartPlace, title: String(localized: "Set Start Place…", locale: locale), symbol: "mappin.and.ellipse")] + rest
+        guard hasTripSettings else { return rest }
+        return [Item(kind: .tripSettings, title: String(localized: "Trip Settings…", locale: locale, comment: "The trip's More menu: opens Trip Settings"), symbol: "slider.horizontal.3")] + rest
+    }
+
+    private var actions: TripMenuActions? {
+        guard let models, let trip else { return nil }
+        return TripMenuActions(models: models, tripID: trip)
     }
 
     public var body: some View {
         ForEach(Self.items(hasTripSettings: onTripSettings != nil, locale: locale), id: \.title) { item in
-            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { if item.kind == .tripSettings { onTripSettings?() } }
+            switch item.kind {
+            case .tripSettings:
+                Button(item.title, systemImage: item.symbol) { onTripSettings?() }
+            case .duplicate:
+                if let actions { Button(item.title, systemImage: item.symbol) { actions.duplicate() } }
+            case .moveToFolder:
+                if let actions { moveToFolder(item, actions) }
+            case .delete:
+                if let actions { Button(item.title, systemImage: item.symbol, role: .destructive) { actions.requestDelete() } }
+            }
         }
+    }
+
+    /// The folders by name under "No Folder", a check on the trip's own.
+    @ViewBuilder private func moveToFolder(_ item: Item, _ actions: TripMenuActions) -> some View {
+        let current = actions.currentFolder
+        Menu {
+            Button { actions.move(toFolder: nil) } label: { Label(TripMenuActions.Words.noFolder, systemImage: current == nil ? "checkmark" : "") }
+            ForEach(actions.folders) { folder in
+                Button { actions.move(toFolder: folder.id) } label: { Label(folder.name, systemImage: current == folder.id ? "checkmark" : "") }
+            }
+        } label: { Label(item.title, systemImage: item.symbol) }
     }
 }
 
@@ -260,6 +288,25 @@ struct PanelCircleButton: View {
         Button(action: action) { Image(systemName: systemImage) }
             .buttonStyle(PanelCircleStyle())
             .accessibilityLabel(label)
+    }
+}
+
+/// The round Share button of a place or a stop: the system's share sheet for the place's Apple Maps page (a link: nothing of the place is stored), drawn as `PanelCircleButton`.
+/// With no card to share yet (the card is read as the level appears) it is the same circle, not pressable.
+struct PanelCircleShare: View {
+    var url: URL?
+    var subject: String
+    var label: String
+
+    var body: some View {
+        if let url {
+            ShareLink(item: url, subject: Text(subject)) { Image(systemName: "square.and.arrow.up") }
+                .buttonStyle(PanelCircleStyle())
+                .accessibilityLabel(label)
+                .iterProbe("bar.share")
+        } else {
+            PanelCircleButton(systemImage: "square.and.arrow.up", label: label).disabled(true).iterProbe("bar.share.disabled")
+        }
     }
 }
 

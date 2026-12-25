@@ -51,10 +51,53 @@ import IterCosts
         #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .tripSettings(tripID: trip), library: library) == nil, "it closes the moment its trip is gone")
     }
 
+    // MARK: The place editor (G-A item 4, the place card's Edit Place)
+
+    @Test func thePlaceEditorIsRequestedForAPlaceOfTheLibraryAndClosesWhenItIsGone() throws {
+        let shell = try ShellFixture.shell()
+        let library = shell.models.library
+        let place = try #require(library.homePlaces.first).id
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: place), library: library) == .placeEditor(place))
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: UUID()), library: library) == nil, "no such place: no sheet")
+        library.deletePlace(place)   // deleted in another window while the editor is up
+        #expect(Shell2SheetRequest.make(sheet: nil, panelSheet: .placeEditor(place: place), library: library) == nil, "it closes the moment its place is gone")
+    }
+
+    /// The editor's Cancel, Done and Escape each end in the sheet closing, which clears the navigator's request through the sheet's binding and the host's `closePanelSheet`
+    /// (the same two lines): the request is gone and no draft is left. Done is the library's one edit; a Done with nothing changed, and a Cancel, write nothing.
+    @Test func closingTheEditorClearsTheNavigatorsSheetDoneIsOneStepAndNothingChangedWritesNothing() throws {
+        let shell = try ShellFixture.shell()
+        let library = shell.models.library
+        let undo = UndoManager()   // as the window has it: a group opens when something is registered
+        library.undoManager = undo
+        let place = try #require(library.homePlaces.first).id
+        shell.navigator.openPlaceEditor(place)
+        #expect(shell.navigator.panelSheet == .placeEditor(place: place))
+        shell.closePanelSheet()
+        #expect(shell.navigator.panelSheet == nil, "closed")
+        #expect(!undo.canUndo, "a Cancel wrote nothing")
+        // What Done runs: the edit the form made from the place's own values. Nothing changed: no edit, no undo step.
+        var edit = try #require(library.placeEdit(id: place))
+        #expect(!library.editPlace(id: place, edit), "a Done with nothing changed is no edit")
+        #expect(!undo.canUndo, "and no undo step")
+        // Something changed: one edit, one step.
+        let stepped = UndoManager()
+        stepped.groupsByEvent = false
+        library.undoManager = stepped
+        let name = edit.name
+        edit.name += " (edited)"
+        stepped.beginUndoGrouping()
+        #expect(library.editPlace(id: place, edit))
+        stepped.endUndoGrouping()
+        #expect(stepped.canUndo && stepped.undoActionName == "Edit Place", "\(stepped.undoActionName)")
+        stepped.undo()
+        #expect(library.placeEdit(id: place)?.name == name, "one Undo puts the name back")
+    }
+
     @Test func eachRequestHasItsOwnIdentity() {
         let a = UUID(), b = UUID()
         let ids = [Shell2SheetRequest.vehicle(editing: nil, chooseFor: nil), .vehicle(editing: a, chooseFor: nil), .vehicle(editing: b, chooseFor: nil),
-                   .vehicle(editing: nil, chooseFor: a), .tripSettings(a), .tripSettings(b), .newTrip(NewTripRequest(templateID: nil, firstPlace: nil))].map(\.id)
+                   .vehicle(editing: nil, chooseFor: a), .tripSettings(a), .tripSettings(b), .placeEditor(a), .placeEditor(b), .newTrip(NewTripRequest(templateID: nil, firstPlace: nil))].map(\.id)
         #expect(Set(ids).count == ids.count)
     }
 

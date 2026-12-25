@@ -81,10 +81,10 @@ import IterUI
         #expect(items.first?.symbol == "slider.horizontal.3")
     }
 
-    @Test func whereTripSettingsCannotOpenMoreKeepsTodaysSix() {
-        // Trip Settings absorbs Rename, Change Dates and Set Start Place; with no costs store they stay reachable.
+    @Test func whereTripSettingsCannotOpenMoreHoldsTheThreeThatWork() {
+        // Trip Settings absorbs Rename, Change Dates and Set Start Place; with no costs store nothing answers them, so they are not offered (G-A item 5: no dead item).
         let items = PanelTripMenuItems.items(hasTripSettings: false, locale: us)
-        #expect(items.map(\.title) == ["Rename", "Change Dates…", "Set Start Place…", "Duplicate", "Move to Folder", "Delete"], "\(items.map(\.title))")
+        #expect(items.map(\.title) == ["Duplicate", "Move to Folder", "Delete"], "\(items.map(\.title))")
         #expect(items.allSatisfy { $0.kind != .tripSettings })
     }
 

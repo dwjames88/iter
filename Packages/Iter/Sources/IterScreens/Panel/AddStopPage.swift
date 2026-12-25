@@ -40,20 +40,18 @@ struct AddStopPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if presentation == .popover {
-                Text("Add Stop").font(IterFont.headline).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, PanelMetrics.margin).padding(.top, 14).padding(.bottom, 8)
-            }
-            filterField
+            filterField.wholePoints()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    searchRow
-                    RowDivider()
-                    PanelSectionHeader(title: String(localized: "Saved Places", locale: locale)).padding(.top, 12)
-                    if let anchor = list.anchorName, !list.candidates.isEmpty {
-                        Text("Nearest to \(anchor) first").font(IterFont.footnote).foregroundStyle(IterText.secondary)
-                            .padding(.horizontal, PanelMetrics.margin).padding(.bottom, 4)
+                    searchRow.wholePoints().overlay(alignment: .bottom) { divider(afterPlaceRow: false).frame(height: 1, alignment: .top) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        PanelSectionHeader(title: String(localized: "Saved Places", locale: locale)).padding(.top, presentation == .popover ? 4 : 12)
+                        if let anchor = list.anchorName, !list.candidates.isEmpty {
+                            Text("Nearest to \(anchor) first").font(IterFont.footnote).foregroundStyle(IterText.secondary)
+                                .padding(.horizontal, PanelMetrics.margin).padding(.bottom, presentation == .popover ? 0 : 4)
+                        }
                     }
+                    .wholePoints()
                     content
                 }
             }
@@ -63,12 +61,25 @@ struct AddStopPage: View {
             refresh()
         }
         .onChange(of: query) { refresh() }
-        // The forecasts arrive a moment after the list opens: the scores fill in.
+        // The forecasts arrive after the list opens: the scores fill in as they do, and the watching stops when none is left to come.
         .task {
-            for _ in 0..<5 {
+            for _ in 0..<30 {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 refresh()
+                if !Self.scoresPending(list) { return }
             }
+        }
+    }
+
+    /// The hairline under a row, drawn over the row's own last point (the line is its top half) so that it does not add to the row's height and starts on a whole point, where a line
+    /// half a point high is drawn: a render that snaps to whole points loses it at half a point (seen, 25 Dec: the line under every other row). After a place row it starts at the text (the page's circle), in the
+    /// popover, whose rows have no circle, at the margin.
+    @ViewBuilder private func divider(afterPlaceRow: Bool, id: UUID? = nil) -> some View {
+        if presentation == .popover {
+            Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).padding(.horizontal, PanelMetrics.margin).accessibilityHidden(true)
+                .iterProbe(id.map { "addStop.divider.\($0)" } ?? "addStop.divider.search")
+        } else {
+            RowDivider(afterPlaceRow: afterPlaceRow).iterProbe(id.map { "addStop.divider.\($0)" } ?? "addStop.divider.search")
         }
     }
 
@@ -76,7 +87,8 @@ struct AddStopPage: View {
         TextField(text: $query, prompt: Text("Search Saved Places")) { Text("Search Saved Places") }
             .textFieldStyle(.roundedBorder)
             .padding(.horizontal, PanelMetrics.margin)
-            .padding(.vertical, 8)
+            // The popover is 440 pt for a list of 64 pt rows: its field and header sit closer, so the sixth place begins in view and the list reads as one that scrolls.
+            .padding(.top, presentation == .popover ? 6 : 8).padding(.bottom, presentation == .popover ? 2 : 8)
             .iterProbe("addStop.field")
     }
 
@@ -108,16 +120,22 @@ struct AddStopPage: View {
             ContentUnavailableView.search(text: query).iterProbe("addStop.noMatches")
         case nil:
             ForEach(list.candidates) { candidate in
-                row(candidate)
-                RowDivider(afterPlaceRow: true)
+                row(candidate).wholePoints().overlay(alignment: .bottom) { divider(afterPlaceRow: true, id: candidate.id).frame(height: 1, alignment: .top) }
             }
         }
     }
 
+    /// A place whose light window has no score yet: its forecast has not come.
+    static func scoresPending(_ list: BuildAddStopList) -> Bool { list.candidates.contains { $0.window != nil && $0.window?.score == nil } }
+
+    /// The kit's row for the page: the phone's. For the popover it is the Mac's (DESIGN's bracketed sizes), on the iPad as on the Mac.
+    static func rowStyle(for presentation: AddStopPresentation) -> PlaceRowView.Style { presentation == .popover ? .sidebar : .phone }
+
     private func row(_ c: BuildAddCandidate) -> some View {
         HStack(spacing: 0) {
-            PlaceRowView(name: c.place.name, detail: detail(c).map { PlaceRowView.Detail($0) }, symbol: CategorySymbol.symbol(c.place.category), chip: chip(c),
-                         style: .phone, action: { add(c) })
+            PlaceRowView(name: c.place.name, detail: Self.detailText(for: c, anchorPlaceID: list.anchorPlaceID, locale: locale).map { PlaceRowView.Detail($0) },
+                         symbol: CategorySymbol.symbol(c.place.category), chip: chip(c), style: Self.rowStyle(for: presentation), action: { add(c) })
+                .environment(\.iterProbePrefix, "addStop.row.\(c.id).")
             // A slot of its own on every row, so the chips line up whether or not the place is already on the day.
             Image(systemName: "checkmark").font(IterFont.subheadline.weight(.semibold)).foregroundStyle(IterText.secondary).opacity(c.isOnDay ? 1 : 0)
                 .frame(width: 20).accessibilityHidden(true)
@@ -128,10 +146,11 @@ struct AddStopPage: View {
         .iterProbe("addStop.row.\(c.id)")
     }
 
-    private func detail(_ c: BuildAddCandidate) -> String? {
+    /// The row's second line: the distance from where the list is measured, then the locality. The distance leads, so where the line is cut it is the
+    /// locality that loses its end, never the figure the list is ordered by. The place the list is measured from has no distance from itself.
+    static func detailText(for c: BuildAddCandidate, anchorPlaceID: UUID?, locale: Locale) -> String? {
         let place = c.place
-        guard let meters = c.distanceMeters else { return place.locality.isEmpty ? nil : place.locality }
-        // The distance first: where the line is cut it is the locality that loses its end, not the figure the list is ordered by.
+        guard let meters = c.distanceMeters, place.id != anchorPlaceID else { return place.locality.isEmpty ? nil : place.locality }
         let distance = TimeText.distance(meters: meters, locale: locale)
         return place.locality.isEmpty ? distance : "\(distance) · \(place.locality)"
     }
@@ -169,8 +188,31 @@ struct AddStopHost<Content: View>: View {
             if TripEditActions(models: models, tripID: tripID).beginAddStop(day: day, sizeClass: sizeClass) == .popover { showsPopover = true }
         }
         .popover(isPresented: $showsPopover) {
+            // No title of its own (DESIGN 2.5 starts at the filter field); VoiceOver still names it.
             AddStopPage(models: models, tripID: tripID, day: day, presentation: .popover)
                 .frame(width: PanelMetrics.addStopPopover.width, height: PanelMetrics.addStopPopover.height)
+                .accessibilityElement(children: .contain).accessibilityLabel(Text("Add Stop"))
         }
     }
+}
+
+// MARK: - Whole points
+
+/// A block of the list that is a whole number of points high. The rows' own heights come from text and chips and so end in fractions; a hairline drawn at the foot of each lands
+/// between two pixels for some rows and on one for others, and the line is there under one row and gone under the next. With every block whole, every divider sits at the same
+/// place in a pixel, so it is drawn alike under every row.
+private struct WholePoints: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        return CGSize(width: size.width, height: size.height.rounded(.up))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+private extension View {
+    func wholePoints() -> some View { WholePoints { self } }
 }
