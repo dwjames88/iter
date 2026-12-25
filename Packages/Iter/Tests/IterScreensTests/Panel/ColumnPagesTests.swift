@@ -150,6 +150,7 @@ import IterUI
 
     // MARK: The Vehicle row's pop-up
 
+    #if os(macOS)   // Mac only: `TripVehiclePopover` is presented only by the Mac's content column (Mac/Sources/Shell2/ContentColumn.swift); if an iPad surface ever presents it, this guard comes off and the pop-up must meet the touch size.
     /// The pop-up holds the Garage's vehicles as the chooser's rows with the trip's marked, then a divider and Manage Vehicles… under them.
     @Test func theVehiclePopupHoldsTheGaragesVehiclesTheTripsMarkedAndManageVehicles() async throws {
         let (f, id) = try await settledTrip()
@@ -164,6 +165,7 @@ import IterUI
         #expect(manage.minY >= last.maxY, "Manage Vehicles… under the last row: \(manage) \(last)")
         #expect(manage.height >= IterSize.hitTargetPlatform, "a target of the platform's size")
     }
+    #endif
 
     /// A choice in the pop-up is the standalone chooser's: the trip's vehicle written at once, one undo step ("Change Vehicle", the grade cleared with it), one Undo puts it back.
     @Test func choosingInTheVehiclePopupIsOneUndoStep() throws {
