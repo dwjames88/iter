@@ -1,9 +1,9 @@
 import Foundation
 import IterCosts
 
-/// The cost fields of DESIGN 1.7, read and written by the cost models. Until the saved store takes its place the conformer is
-/// `InMemoryCostsStore`; the saved store (`LibraryCostsStore`, over `LibraryStore` and `Preferences`) then becomes what
-/// `AppContainer.makeCostsStore()` returns. Nothing else changes.
+/// The cost fields of DESIGN 1.7, read and written by the cost models. Two conformers: `InMemoryCostsStore` (the tests, the previews, the
+/// sample container over an in-memory library) and `LibraryCostsStore` (over `LibraryStore` and `Preferences`), which every other
+/// container has (`AppContainer.makeCostsStore()`).
 ///
 /// One store per container, shared by its windows; undo belongs to the window. So the store holds no undo manager: each undoable write
 /// takes the caller's window's, registers its inverse there under `actionName`, and the redo goes on the same manager; nil writes and

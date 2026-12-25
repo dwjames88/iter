@@ -27,6 +27,10 @@ public struct StoreOpener: Sendable {
     public var scratchDirectory: URL
     /// Encodes a trip as an `.iter` v1 file (injectable so a test can make the export fail).
     public var exportTrip: @Sendable (Trip, Date) throws -> Data
+    /// Called once per `open()`, on the thread that runs it, with the version found, the moment the opener has found a library older than
+    /// this build's and before it rehearses, backs up or upgrades anything (DESIGN 2.11, R19-12: "Updating Your Library"). Not called for a
+    /// current library or for none, and not again for the same library's next open, which finds it current.
+    public var olderLibraryFound: (@Sendable (StoreSchemaVersion) -> Void)?
 
     public init(storeURL: URL, backupsDirectory: URL,
                 clock: @escaping @Sendable () -> Date = { Date() },
@@ -35,7 +39,8 @@ public struct StoreOpener: Sendable {
                 scratchDirectory: URL = FileManager.default.temporaryDirectory,
                 exportTrip: @escaping @Sendable (Trip, Date) throws -> Data = { trip, date in
                     try ITERFileV1(trip: trip, exportedAt: date).encoded()
-                }) {
+                },
+                olderLibraryFound: (@Sendable (StoreSchemaVersion) -> Void)? = nil) {
         self.storeURL = storeURL
         self.backupsDirectory = backupsDirectory
         self.clock = clock
@@ -43,6 +48,7 @@ public struct StoreOpener: Sendable {
         self.containers = containers
         self.scratchDirectory = scratchDirectory
         self.exportTrip = exportTrip
+        self.olderLibraryFound = olderLibraryFound
     }
 
     private var directory: URL { storeURL.deletingLastPathComponent() }
@@ -55,6 +61,7 @@ public struct StoreOpener: Sendable {
             let active = directory.appending(path: manifest.activeFileName)
             if files.fileExists(at: active) {
                 let found = try detect(active)
+                if found < .current { olderLibraryFound?(found) }
                 let backup = found < .current ? try backUp(active, found: found) : nil
                 let container: ModelContainer
                 do { container = try containers.openCurrent(active) } catch { throw StoreOpenError.openFailed(error) }
@@ -85,6 +92,7 @@ public struct StoreOpener: Sendable {
         }
 
         // 4. Older: the old app's store is opened on a copy first, then backed up before anything opens it.
+        olderLibraryFound?(found)
         if found < .v5 { try rehearse(storeURL) }
         let backupFolder = try backUp(storeURL, found: found)
 

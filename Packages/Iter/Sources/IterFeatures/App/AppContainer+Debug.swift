@@ -34,6 +34,22 @@ extension AppContainer {
         library.flush()
     }
 
+    /// A copy of this container over the same library, services and preferences, with another costs store (nil: none). For tests that need a
+    /// container without one, which no composition makes any more. The copy shares the library, so it is for reading and for the
+    /// original's own scratch store; it is not a second window. In-memory and scratch stores only, like the rest of this file.
+    /// - Throws: `DebugActionError.refusedOnRealStore` for the real store.
+    public func replacingCostsStore(with costsStore: (any CostsStoring)?) throws -> AppContainer {
+        guard !storeIsReal else { throw DebugActionError.refusedOnRealStore }
+        let copy = AppContainer(options: options, dataMode: dataMode, now: now, library: library, store: store, conditionsService: conditionsService,
+                                conditions: conditions, discovery: discovery, placeSearch: placeSearch, geocoder: geocoder, routing: routing,
+                                streetLevel: streetLevel, magnetic: magnetic, gridReference: gridReference, location: location,
+                                keyVault: keyVault, preferences: preferences, sources: sources, regionalPrices: regionalPrices,
+                                costsStore: costsStore)
+        copy.discoveryFactory = discoveryFactory
+        copy.recoveryNoticeWriter = recoveryNoticeWriter
+        return copy
+    }
+
     /// Adds the sample library (Canyon Country and friends). In-memory and scratch stores only.
     @discardableResult
     public func seedSampleTrip() throws -> SampleLibrary.Seeded {

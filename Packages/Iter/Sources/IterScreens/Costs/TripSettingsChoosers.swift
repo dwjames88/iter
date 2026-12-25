@@ -15,6 +15,7 @@ struct StartPlaceChooser: View {
     let useCurrentLocation: (@MainActor () async -> UUID?)?
     let searchStartPlace: (@MainActor () async -> UUID?)?
     @State private var finding: Finding?
+    @State private var filter = ""
     @Environment(\.dismiss) private var dismiss
 
     init(places: [TripSettingsValues.Folder], chosen: UUID?, onChoose: @escaping (UUID?) -> Void,
@@ -26,10 +27,26 @@ struct StartPlaceChooser: View {
         self.searchStartPlace = searchStartPlace
     }
 
+    /// The rows the filter leaves: every row, None first, with no words typed; with words, only the places whose name holds them, the way the
+    /// system matches (case and accents aside), and no None row. Pure, so it is not the view's main actor's.
+    nonisolated static func visible(_ places: [TripSettingsValues.Folder], filter: String) -> [TripSettingsValues.Folder] {
+        let words = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return places }
+        return places.filter { $0.id != nil && $0.name.localizedStandardContains(words) }
+    }
+
     var body: some View {
+        let shown = Self.visible(places, filter: filter)
         Form {
+            if places.contains(where: { $0.id != nil }) {
+                Section {
+                    TextField(CostsWords.filterStartPlaces, text: $filter)
+                        .autocorrectionDisabled()
+                        .iterProbe("chooser.filter")
+                }
+            }
             Section {
-                ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, place in
                     Button {
                         onChoose(place.id)
                         dismiss()
@@ -38,6 +55,7 @@ struct StartPlaceChooser: View {
                     .environment(\.iterProbePrefix, "chooser.row.\(index).")
                     .iterProbe("chooser.row.\(index)")
                 }
+                if shown.isEmpty { ContentUnavailableView.search(text: filter).iterProbe("chooser.noMatches") }
             }
             if useCurrentLocation != nil || searchStartPlace != nil {
                 Section {
