@@ -25,6 +25,7 @@ struct IOSLaunchRoot: View {
         switch gate.phase {
         case .starting: LaunchGround()
         case .opening: LaunchStatePage()
+        case .updating: LaunchStatePage.updating()
         case .ready(let shell):
             if shell.container.options.shell == .new {
                 Shell2Root(old: shell)   // -IterShell new (phase 1; the switch goes in phase 2)
@@ -119,7 +120,8 @@ enum IOSLaunch {
             else {
                 let launchOptions = Self.options()
                 container = try await AppContainer.openLive(options: launchOptions, bundleID: Bundle.main.bundleIdentifier,
-                                                            environment: ProcessInfo.processInfo.environment, now: Self.clock(launchOptions))
+                                                            environment: ProcessInfo.processInfo.environment, now: Self.clock(launchOptions),
+                                                            whenOlderLibrary: gate.olderLibrarySignal)
             }
             return makeShell(container)
         }

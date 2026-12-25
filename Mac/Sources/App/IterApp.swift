@@ -88,6 +88,7 @@ struct LaunchRoot<Content: View>: View {
         switch gate.phase {
         case .starting: LaunchGround()
         case .opening: LaunchStatePage().frame(width: width)
+        case .updating: LaunchStatePage.updating().frame(width: width)
         case .ready(let shell): content(shell)
         case .failed(let error): StoreFailureView(failure: StoreFailure(error: error)).frame(width: width)
         }

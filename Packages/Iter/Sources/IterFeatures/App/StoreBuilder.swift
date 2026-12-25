@@ -49,10 +49,11 @@ enum StoreBuilder {
 
     /// `openStore` on a background thread. The caller's actor is free while it runs. Every error is the one `openStore` throws.
     static func openOffMain(placement: StorePlacement, isRealStore: Bool, bundleID: String?, backupsDirectory: URL?,
-                            containers: StoreContainerFactory, clock: @escaping @Sendable () -> Date) async throws -> Opened {
+                            containers: StoreContainerFactory, clock: @escaping @Sendable () -> Date,
+                            olderLibraryFound: (@Sendable (StoreSchemaVersion) -> Void)? = nil) async throws -> Opened {
         try await Task.detached(priority: .userInitiated) {
             try StoreBuilder.openStore(placement: placement, isRealStore: isRealStore, bundleID: bundleID, backupsDirectory: backupsDirectory,
-                                       containers: containers, clock: clock)
+                                       containers: containers, clock: clock, olderLibraryFound: olderLibraryFound)
         }.value
     }
 
@@ -65,14 +66,16 @@ enum StoreBuilder {
 
     /// Every disk step, none of the main actor's state. Safe on any thread: it touches only its arguments and the files they name.
     nonisolated static func openStore(placement: StorePlacement, isRealStore: Bool, bundleID: String?, backupsDirectory: URL?,
-                                      containers: StoreContainerFactory, clock: @escaping @Sendable () -> Date) throws -> Opened {
+                                      containers: StoreContainerFactory, clock: @escaping @Sendable () -> Date,
+                                      olderLibraryFound: (@Sendable (StoreSchemaVersion) -> Void)? = nil) throws -> Opened {
         switch placement {
         case .inMemory:
             return Opened(container: try IterStoreSchema.makeInMemoryContainer(), status: StoreStatus(placement: placement), opener: nil)
         case .file(let url):
             if isRealStore { try migrateSandbox(bundleID: bundleID) }
             let backups = backupsDirectory ?? url.deletingLastPathComponent().appending(path: "Backups", directoryHint: .isDirectory)
-            let opener = StoreOpener(storeURL: url, backupsDirectory: backups, clock: clock, containers: containers)
+            let opener = StoreOpener(storeURL: url, backupsDirectory: backups, clock: clock, containers: containers,
+                                     olderLibraryFound: olderLibraryFound)
             let outcome: StoreOpenOutcome
             do { outcome = try opener.open() } catch { throw AppContainerError.storeOpenFailed(error) }
             let status = StoreStatus(placement: placement, activeURL: outcome.activeURL, recovered: outcome.recovered,

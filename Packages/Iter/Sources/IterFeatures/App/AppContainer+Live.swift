@@ -75,11 +75,15 @@ extension AppContainer {
     /// copy, the schema read, the backup, the open), so the caller's actor stays free while a big or an old library opens. Only the
     /// disk half runs on the background thread; the `LibraryStore` and everything after it are made here, on the main actor.
     /// Throws what `live` throws.
+    ///
+    /// `whenOlderLibrary` is the launch gate's signal (`LaunchGate.olderLibrarySignal`): called once, from the thread that opens the store,
+    /// when the opener has found a library older than this build's, before it backs up or upgrades anything.
     public static func openLive(options: LaunchOptions, bundleID: String?, environment: [String: String],
                                 realStoreURL: URL = AppContainer.defaultRealStoreURL, appVersion: String? = nil,
-                                now: (@Sendable () -> Date)? = nil) async throws -> AppContainer {
+                                now: (@Sendable () -> Date)? = nil, whenOlderLibrary: (@Sendable () -> Void)? = nil) async throws -> AppContainer {
         try await openComposed(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL,
-                               appVersion: appVersion, now: now, preferences: nil, containers: .live, warmOutlines: warmStateOutlines)
+                               appVersion: appVersion, now: now, preferences: nil, containers: .live, warmOutlines: warmStateOutlines,
+                               whenOlderLibrary: whenOlderLibrary)
     }
 
     /// `openLive(...)` with what a test must be able to set: the factory the store opener builds containers with (a test holds or fails
@@ -87,10 +91,13 @@ extension AppContainer {
     static func openComposed(options: LaunchOptions, bundleID: String?, environment: [String: String], realStoreURL: URL,
                              appVersion: String?, now: (@Sendable () -> Date)?, preferences chosen: Preferences?,
                              containers: StoreContainerFactory,
-                             warmOutlines: @escaping @Sendable () throws -> Void) async throws -> AppContainer {
+                             warmOutlines: @escaping @Sendable () throws -> Void,
+                             whenOlderLibrary: (@Sendable () -> Void)? = nil) async throws -> AppContainer {
         let plan = try StorePlan(options: options, bundleID: bundleID, environment: environment, realStoreURL: realStoreURL, now: now)
+        let older: (@Sendable (StoreSchemaVersion) -> Void)? = whenOlderLibrary.map { signal in { @Sendable (_: StoreSchemaVersion) in signal() } }
         let opened = try await StoreBuilder.openOffMain(placement: plan.placement, isRealStore: plan.isRealStore, bundleID: bundleID,
-                                                        backupsDirectory: plan.backupsDirectory, containers: containers, clock: plan.now)
+                                                        backupsDirectory: plan.backupsDirectory, containers: containers, clock: plan.now,
+                                                        olderLibraryFound: older)
         return compose(plan: plan, built: StoreBuilder.finish(opened, clock: plan.now), options: options, appVersion: appVersion,
                        preferences: chosen, warmOutlines: warmOutlines)
     }

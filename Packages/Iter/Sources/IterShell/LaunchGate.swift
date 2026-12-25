@@ -7,25 +7,27 @@ import Observation
 /// - `starting`: the open began less than the delay ago. The window shows its ground and nothing else, so an ordinary launch never
 ///   flashes the Opening page.
 /// - `opening`: the open has taken longer than the delay. The window shows "Opening Your Library" (`LaunchStatePage`).
+/// - `updating`: the opener found a library older than this build's, so the open will back it up and upgrade it. The window shows "Updating
+///   Your Library" and the backup sentence at once, with no delay, until the open ends. It replaces `starting` and `opening`; nothing
+///   brings either back.
 /// - `ready`: the open produced the shell. The only state in which a map, a library view or a command that needs the store exists.
 /// - `failed`: the open threw. The host shows its store failure view for any error, never the empty library.
 ///
 /// The gate holds no store. `open` is the host's: it runs the disk half of the open off the main thread (`AppContainer.openLive`) and
 /// makes the shell on the main actor, so while it is suspended the main actor is free and a held or slow open never blocks the window.
-/// "Updating Your Library" is a follow-on: it needs the opener's older-library signal (`// FOLLOW-ON` in `Phase`).
+/// The host hands `olderLibrarySignal` to `AppContainer.openLive(whenOlderLibrary:)`, which calls it from the opening thread.
 @MainActor @Observable
 public final class LaunchGate<Ready> {
     public enum Phase {
         case starting
         case opening
-        // FOLLOW-ON: Updating state, needs StoreOpener's older-library signal (R19-12): a case `updating` here, set from that signal
-        // with no delay, shown with "Updating Your Library" and the backup sentence.
+        case updating
         case ready(Ready)
         case failed(any Error)
     }
 
     /// Which phase, without its payload (for tests and for views that only branch).
-    public enum Kind: Equatable, Sendable { case starting, opening, ready, failed }
+    public enum Kind: Equatable, Sendable { case starting, opening, updating, ready, failed }
 
     public private(set) var phase: Phase = .starting
 
@@ -33,6 +35,7 @@ public final class LaunchGate<Ready> {
         switch phase {
         case .starting: .starting
         case .opening: .opening
+        case .updating: .updating
         case .ready: .ready
         case .failed: .failed
         }
@@ -77,7 +80,7 @@ public final class LaunchGate<Ready> {
     public var isSettled: Bool {
         switch phase {
         case .ready, .failed: true
-        case .starting, .opening: false
+        case .starting, .opening, .updating: false
         }
     }
 
@@ -90,6 +93,21 @@ public final class LaunchGate<Ready> {
 
     /// Returns when the open has ended (ready or failed). For tests and for a caller that must act on the shell.
     public func settled() async { await openTask?.value }
+
+    /// The opener found a library older than this build's: from now until the open ends the window shows "Updating Your Library", with no
+    /// delay. A signal after the open ended (the shell or the failure is up) changes nothing.
+    public func olderLibraryFound() {
+        switch phase {
+        case .starting, .opening: phase = .updating
+        case .updating, .ready, .failed: break
+        }
+    }
+
+    /// What the host passes to the open as the opener's older-library signal. It may be called from any thread: it hops to the main actor,
+    /// where `olderLibraryFound()` is the one place the phase changes.
+    public var olderLibrarySignal: @Sendable () -> Void {
+        { [weak self] in Task { @MainActor in self?.olderLibraryFound() } }
+    }
 
     private func delayPassed() {
         guard case .starting = phase else { return }   // the open already ended: never the page after the shell or the failure
