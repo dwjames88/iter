@@ -21,6 +21,13 @@ drives the running app by real input and keeps the pictures a person then opens.
 * The rig never opens `~/Library/Application Support/Iter`, never launches the real app, never changes a system or simulator setting, never kills a process by
   name (it stops only the pid it started, after checking the command line).
 * One simulator at a time, under `sim.lock` (the lane's rule): the script exits 2 if another device is up. It never opens Simulator.app.
+* **A device is touched only under a `sim.lock` that names this lane** (RULES-W1 rule I, 25 Dec 12:39Z, after a `simctl shutdown all` ran under another worker's hold). `sim_lock_guard`, defined once in `scripts/rig-sim.sh`,
+  exits 9 with one line unless `ITER_SIM_LANE` is set and `~/Developer/claude/iter-rebuild/sim.lock/owner` begins with it (a lane that is only the start of the owner's first word is refused). Every script under `scripts/` that makes a
+  device call sources `rig-sim.sh` and calls it before that call: `shot-ios.sh` (once, before every mode, `--cleanup` and `--shutdown` included), `test-ios.sh` (before the `simctl create` and again before the boot; `--print-device`,
+  `--verdict` and `--self-test-cap` need no lock), `test-ios-package.sh`, `test-input-ios.sh`, `test-input-launch-ios.sh`. A hold script exports `ITER_SIM_LANE=<lane>` and starts as
+  `take.sh <lane> 540 sim && { nohup bash <script> > <log> 2>&1 & disown; }`, so a "still waiting" (status 3) starts nothing. `Tests/Input/Tools/sim_guard_selftest.py` walks every file under `scripts/` (a device call is any `simctl`
+  verb but `list`, `help` and `bootstatus`) and fails for one with a device call and no guard before it; it has red fixtures, re-reads every real script with its guard deleted, and runs the function under bash and zsh with a made-up `HOME`
+  (no lock, another lane's, no lane, the lane's own, a prefix of the lane: 9 9 9 0 9). It is a text check, not a flow analysis (it does not know blocks), so a script with modes puts one guard at top level before them all.
 
 ## iPhone: `scripts/test-input-ios.sh`
 
@@ -76,6 +83,12 @@ Flow 3's last step failed on candidate-4 (`80ad3af3`) because Remove did nothing
 run on that tip failed at the old control (the card has no Remove tile any more: the picture `flow3r-04-missing-Remove...` shows Saved, Directions, More); the flow now scrolls the
 lazy card to its end, presses Remove from Trip, and reads the day strip fall from "2 stops" to "1 stop" (run `20261225T074451Z-test`: `test-input-ios: PASS, 9 tests`). It is split in
 two tests: `testFlow3_AddToTrip` (Add, Day 2 goes from 3 to 4 stops) and `testFlow3r_RemoveFromTrip` (Remove, on the seeded Logan Pass).
+
+### Known gaps the iPhone flows mark as expected failures (25 Dec 2026; `Tests/Input/iOS/InputTripEditiOS.swift`, iPhone 17 Pro on iOS 26.5, Release)
+
+Flows 4 and 5 (add, reorder, Move to Day, Remove from Trip, the Undo toast and the shake), 6a to 6c (the More menu) and 7a to 7k (the second trip-editing hand-in) are plain tests, except the two gaps marked with `XCTExpectFailure` (three assertions), so the suite's own line can be green and honest:
+* **No route for Command-Z after Delete Trip** (`testFlow7i`, strict: it fails the day Command-Z works, to remove the mark): the key changed nothing in 8 s; the toast and a shake undo it (`testFlow7j` is plain and passes). Evidence: `build/input/ios/20261225T184111Z-test` (7i: "undo of Delete Trip by command-Z: changed nothing"; 7j: the shake alert reads "Undo Delete Trip"). With the follow-up `e3df0362` (not on this tree) it worked after 1.6 s (`20261225T205330Z-test`).
+* **The first Command-Z after a menu is often lost; cause unknown** (`testFlow5b` after a long-press Move to Day, and the Command-Z expectation of `testFlow7k` after More, Duplicate, Back; both non-strict, since they pass some of the time): 5b passed 1 of 5 iterations (`20261225T202626Z-test`), and 1 of 2 single runs (`20261225T181835Z-test` failed, `20261225T184111Z-test` passed); 7k missed once with the toast on screen and worked once (`20261225T210303Z-test`, `20261225T211053Z-test`). At each miss: no keyboard, alert, popover or sheet; a second press 3 s later worked. Evidence outside the repository: `~/Developer/claude/iter-rebuild/logs-input-rig/evidence-23/` (pictures and trees of the misses) and `flowsN-23-a.out`.
 
 ### What the first runs found (24 Dec 2026, candidate-4 `80ad3af3`, iOS 27.2 simulator)
 
@@ -228,7 +241,7 @@ summary line ("test-input-mac: flow2 PASS 7/7 checks") and keeps the accessibili
 `scripts/test-input-ios.sh stalls [RUNS] [testStallsFlow1 ...]` runs the five flows of `Tests/Input/iOS/InputStallsiOS.swift`, RUNS (5) times each, every run from a fresh launch of the Release app with the
 injected probe (`ITER_STALL_THRESHOLD_MS=100`; no app file and no Rig change: the probe is a dylib loaded into this one process by the test). Each step is stamped with the wall clock
 (`steps-<flow>-run<N>.txt`); `Tests/Input/Tools/stall_report.py` puts each stall in its step (`stalls-...` times are the probe's t0-unix plus its own clock), says how long it was, classes it
-(**app**: an app frame is on the sampled stack; **test traffic**: UIKit accessibility or XCUITest's own queries, which the test causes; **system**: no app frame in the 96 frames sampled) and
+(**app**: an app frame is on the sampled stack; **test traffic**: UIKit accessibility or XCUITest's own queries, which the test causes; **system**: no app frame on the stack) and
 names the innermost app frames with file and line from the Release dSYM. The flows: `flow1` (launch, Home, open the trip, 4 s with no input), `days121` (open the trip, Day 2, Day 1),
 `scrollday2` (Day 2, sheet to full height, swipe up through its timeline until two screens in a row are identical), `stopcard` (open the trip, Logan Pass's card, Back, and again) and `search`
 (flow 2: focus, type, Search, Results, clear, Cancel). Raw files, per run: `build/input/ios/<run>/stalls/`; the reports: `iphone265-stalls-combined/stall-report.txt` (iPhone 17 Pro, iOS 26.5)
@@ -263,9 +276,78 @@ function holds more than about 20%: the block is the whole page being built in o
 * **test traffic** (not the app): `XCTAutomationSession attributesForElement` and `AXUIElementCopyMultipleAttributeValues`, 104-285 ms, mostly in the loops that poll for an element (the `stopcard` flow's `find-Logan-Pass` step: 36 test-traffic stalls over its five runs on the Duo, 27 on the phone).
 
 Limits: a simulator on a Mac that was not quiet (other workers' builds and tests ran in the lane's package slots; the load average was not recorded in these runs), not a phone; the Duo is slower than the phone-shaped device, which is also the one the owner uses; samples are the stack 100 ms into a stall and every 50 ms
-after, so a stall of 100-150 ms has one sample; "system" can hide an app frame beyond the 96 frames the probe keeps; the first frame of each run is under XCUITest, whose accessibility bundle makes launch slower than a plain launch.
+after, so a stall of 100-150 ms has one sample; "system" can hide an app frame beyond the frames the probe keeps (the 25 Dec tables above were taken with 96: 277 of 611 samples were cut at that depth and lost their outermost frames, so their app/system split and the inclusive shares are lower bounds; the probe now keeps 768); the first frame of each run is under XCUITest, whose accessibility bundle makes launch slower than a plain launch.
 The existing flows 1, 2, 3, 3b and 3r also pass on the iPhone 17 Pro in a Release build (`test-input-ios: PASS, 9 tests`, 25 Dec 09:09Z); the first pass of the new `search` flow there failed at its own mistake (a Cancel
 button before the field was cleared: the picture showed Results with the x in the field and no Cancel; flow 2's order, clear then Cancel, is what the new flow now does).
+
+### The first open: what the kit's share is, what a cache moved, and the other owners' lines (25 Dec 2026, `perf-first-open`, Release, iPhone 17 Pro on iOS 26.5, probe at 100 ms)
+
+**What was measured.** The `flow1` and `stopcard` stall flows five runs each, twice (ten runs of each, the two sets taken minutes apart, `build/logs/perf/before-10runs-report.txt`), plus the new
+`reopen` flow (`testStallsReopen`: open the trip, Back, open it again). Totals are the stalled milliseconds over the block's steps (`stall_report.py` "first trip open", "first card").
+
+* **A first open is a first use, not a recomputation.** `reopen`, five runs: the first trip open 553, 410, 391, 428, 432 ms; the **second** open in the same process 0 ms in four runs and 110 ms in one. The stop card's second
+  open: 210-240 ms against 450-700 ms for the first. What costs is the first time a view type, a string, a font is used in the process; the same work done again is cheap. So a cache of results cannot take it away.
+* **Where the first trip open's samples are** (about 100 samples, ten runs of each of two flows): **85% have no frame of ours but the program's entry point** (SwiftUI and UIKit only: view-graph construction, layout, and `DynamicPropertyCache.fields(of:)`, SwiftUI's own reflection of each
+  view type the first time it is built, 16-40% of the samples as the innermost frame). Files of ours on the stack: `TripView.swift` 7% (the root of everything it builds, innermost 0%), **`InflectedCount.swift` 3%** (innermost; its line 44 is the
+  `make` closure, which runs only on a miss: the function already caches by (format, count, locale), so this is the first miss of each count, not a recomputation), and 1% or less each: `FactText`, `FactPairs`, `ScoreChipMetrics`, `TimelineRowFrame`,
+  `TimelineMetrics` (its `widestTime` and `FontMeasure.symbolWidth` are memoised already), `InlineValueField`, `BuildModel`. The kit's share of the first trip open is about 6-8% (25-35 ms of 420), all of it first use.
+* **The first stop card** (75 samples): `ModuleCard.swift` 48% on the stack and 33% innermost (`ModulePaddingLayout.sizeThatFits`, `ModuleCard.swift:76`, a pass-through: its children being built are what the sample sits in), `WeekGridModule.swift` 13%
+  (`TitleLegendLayout.measure` / `placeSubviews`, `:84`, `:113`), `WeekGrid.swift` 4%, `ScoreChipMetrics.swift` 2%.
+
+**The one cache that was built, and taken out again: `FontMeasure.width` and `lineHeight`** (`IterUI/Score/ScoreChipMetrics.swift`, key = style, weight, monospaced digits, text size; an equality test swept 34 tokens x 12 sizes x 8 strings,
+cached against uncached; commit `65b7ff14`, reverted in `60867977` on the lead's ruling that code with no measured benefit is not merged; `git revert 60867977` brings it back). **It moved neither the first trip open nor the first card.** Alternating runs of
+before and after builds in one session (B1 A1 B2 A2, ten runs each; the Mac was not quiet: load average 14-46 in the after holds):
+
+| flow / block | before: median, worst | after: median, worst |
+|---|---|---|
+| flow1 first trip open | 419 ms, 574 | 422 ms, 628 |
+| stopcard first trip open | 420 ms, 440 | 418 ms, 574 (one run read 0: the probe saw no stall) |
+| stopcard first card, total of its stalls | 628 ms, 819 | 670 ms, 940 |
+| stopcard first card, longest single stall | 456 ms, 671 | 474 ms, 684 |
+| stopcard **second** card, total of its stalls (app and system, test traffic left out) | 339 ms, 483 | 224 ms, 358 (one of the ten read 0) |
+| stopcard **second** card, longest single stall | 214 ms, 227 | 213 ms, 238 |
+
+The first card's longest single stall was over 250 ms in **ten of ten** runs before and ten of ten after. The medians' differences on the first card (+2, -2, +42, +18 ms) are inside the spread between runs: no change. On the second card
+the cache took about 115 ms off the **total** (339 to 224, with overlapping ranges), none off the longest single stall: the recurring block's biggest piece stays at about 210 ms.
+
+**The second card, the block that comes back every time a card opens** (`stopcard`, steps `tap-Logan-Pass-2` and `card-2`; the card is built again, so what is left is not first use): 205-227 ms for its longest stall in all ten before runs, with a second stall of
+0-270 ms after it. What is in it (28 samples, app and system stalls only; the share of samples with the file anywhere on the stack / as the innermost frame of ours): `ModuleCard.swift` 32% / 7% (`ModulePaddingLayout.sizeThatFits` `:76`, the pass-through each of the
+card's 19 modules goes through), `WeekGridModule.swift` 25% / 14% (`TitleLegendLayout.measure` `:84`: the title's and legend's text measured), `WeekGrid.swift` 10% / 3%, `ScoreChipMetrics.swift` 7% / 7% (`FontMeasure.font`: what the cache took out), `PlaceCardView` 3%; **70% of the samples have no
+frame of ours below the program's entry point** (SwiftUI building and laying out the card's views). With the grid built as one form only (the experiment below) the longest single stall of the second card is 180 ms (median; 163-226, five runs) against 214: the rejected
+form costs about 35 ms of the recurring block and about 50 ms of its total. **Neither the cache nor the single-form grid, nor both, takes the recurring block under 150 ms**: its remaining 180-210 ms is the card's modules being built and measured again.
+
+**The ceiling of building the grid once.** `WeekGrid` is `ViewThatFits(in: .horizontal) { columnsLayout; stacked; scrolling }`. A test (`Tests/IterUITests/Modules/ViewThatFitsBuildsTests.swift`) pins how SwiftUI builds it: `ViewThatFits` evaluates the
+bodies of the alternatives up to and including the first that fits and **not the ones after it** (three counted children: first fits at index 1 gives bodies `[1, 1, 0]`, at index 0 gives `[1, 0, 0]`); a custom `Layout` that measures and places
+one child still has **every** child's body evaluated (`[1, 1, 1]`). On a phone the columns form needs 98 + 4 + 7 x 44 = 410 pt of iOS cells, more than a module has, so the grid builds `columnsLayout` (measured, rejected: 7 header cells, 3 labels, 21 cell
+buttons) and then `stacked` (shown), plus the 21 buttons of its VoiceOver table. A temporary experiment (not committed) built only `stacked`: the first card's stalls in total fell from a median of 670 ms to **446 ms** (five runs; -224 ms, -33%;
+without the VoiceOver table too, 416 ms, four runs); the first trip open did not move (407). That is the cost of building the rejected alternative. **The longest single stall did not fall below 250 ms in any of those nine runs** (602, 446, 446, 429, 431; 446, 417, 414, 402):
+what the experiment removed is the card's second stall (the total minus the longest single stall: 0-363 ms before, medians 240 and 107 ms in the two sets; 0 ms in six of the nine experimental runs), not the 450 ms block (longest single stall: median 456 ms before, 431 ms in the experiment). So the rejected alternative is worth about a fifth of a second of total stall on the first card, and removing it does not by itself bring the first card under 250 ms.
+Not building it needs the width before the first body, which only a `Layout` has, and a `Layout` builds all its children (probe): the exact choice of `ViewThatFits` cannot be kept and the rejected form skipped with the public API short of a single `Layout` that places
+the same 21 cells three ways, with the scroll view always there for the third form: a rewrite of `WeekGrid`, not a cache. It was not done (the lead's condition: the first layout pass shows the final form, and the choice equals `ViewThatFits`' at every width).
+
+**The launch path** (before the first frame; 15 launches under XCUITest, which reaches the first frame at a median of 2.0 s where a plain launch of the same build takes 0.78 s, so these blocks are smaller on a plain launch; the order and the
+files are the information). `MapController.init` (`IterMap/Core/MapController.swift:142`, from `shared(for:)` `:133`, `IterMapView.makeUIView` `IterMapView.swift:27`/`:35`) **646-990 ms, median 688, in 14 of 15 launches**; the same block holds
+`PinBitmapCache.render` (`PinBitmapCache.swift:101`) and `HostedSearchBar.makeUIView` (`SheetSearchField.swift:77`). `GoLaunchHooks.install` / `permittedIdentifiers` (`iOS/Sources/Go/GoLaunchHooks.swift:19/22/32`) **309-371 ms as the
+sampled frame in 5 of 15** (the other stalls at the same time, ~0.8 s after exec, have no frame of ours: UIKit loading its accessibility bundle for XCUITest overlaps at 0.35 s, so some of this is the test's). `OneTimeNotices.init(defaults:)`
+(`IterFeatures/Find/OneTimeNotices.swift:20`, the `defaults.bool(forKey:)` reads) **974 ms once**, the first launch after boot: a synchronous `xpc_connection_send_message_with_reply_sync` to the preferences daemon. `LibraryModel.refresh()` (`:108`) 688 ms once.
+
+#### Ranked: the lines that are not the kit's (for routing; I change none of them)
+
+Share = of the samples of the block named (inclusive, on the stack); "first trip open" has 103 samples over ten runs (a 400-575 ms block holds 6-10 samples, so a share under 3% is one or two samples: read the order, not the digit).
+
+| # | block | file:line | share / size | what it does there | the smallest cure |
+|---|---|---|---|---|---|
+| 1 | launch | `IterMap/Core/MapController.swift:142` (`MapController.init`; `IterMapView.swift:27,35`) | 646-990 ms, 14 of 15 launches | makes the `MKMapView`, its pin cache, the environment, `startObserving`, `sync()` before the first frame (MapKit's first use) | make the first frame without the map and create the controller on the next main-actor turn after it (`shared(for:)` is already the single place); build `PinBitmapCache` lazily on the first pin |
+| 2 | launch | `iOS/Sources/Go/GoLaunchHooks.swift:32` (`permittedIdentifiers`, from `install` `:19/22`) | 309-371 ms in 5 of 15 | reads the Info.plist's `BGTaskSchedulerPermittedIdentifiers` through `Bundle.main` on the launch path | the registration must happen before `didFinishLaunching` ends, so it cannot move later; first take a plain-launch sample to see how much is the test's own accessibility load before acting; if it is ours, `Bundle.main.infoDictionary` once instead of `object(forInfoDictionaryKey:)`, or the identifier as a constant |
+| 3 | launch, first after boot | `IterFeatures/Find/OneTimeNotices.swift:20` (`init(defaults:)`) | 974 ms, once | `defaults.bool(forKey:)` for each notice: the first read of the process waits on the preferences daemon | read the flags after the first frame (treat every notice as seen until they are read, so nothing flashes) |
+| 4 | first trip open | `IterScreens/Panel/TripView.swift:50,53,83,95,98,226,335,340,356,417` | 7% on the stack, 0% innermost | `body`, `content`, `readiness`, `timeline`: the root, not a cost of its own | none by itself: this is the page being built for the first time; the cost is SwiftUI's first use of each view type under it (the warm-up prototype, (B), is the lever) |
+| 5 | first trip open | `IterScreens/Costs/Kit/InlineValueField.swift:115,343,356,383,394` (`BesideOrUnder`/`AtRowWidth.arrange`) | 1-5% | `arrange` asks its subviews for their sizes (up to three queries) and runs again for `placeSubviews` after `sizeThatFits` | compute the arrangement once per width into the layout's `cache` value, read by both |
+| 6 | first trip open | `IterScreens/Panel/Support/PanelModels.swift:96,118` (`buildModel`, `attachCosts`), `IterFeatures/Costs/TripCostsModel.swift:670,389` (`makeTripCostsModel`, `state(at:)`), `IterFeatures/Build/BuildModel.swift:320,469` (`recompute`) | 1-4% each (larger in the 25 Dec data) | the trip's build model and cost model are made on their first call, which the first `body` makes; `recompute` reads the store's day settings and skipped stops and hands the costs model its basis | make them when the trip is chosen (before its sheet shows), so the first `body` only reads them |
+| 7 | first trip open | `IterScreens/Panel/Support/TripTimeline.swift:164,168` (`legItems`), `IterCosts/Costs/CostsText.swift:321,342` (`dollars`, `day`) | 1-4% each | `legItems` builds each leg's rows and their localised titles; `CostsText.day` makes a `Calendar` and a `Date.FormatStyle` on every call, `dollars` a currency format | `day`/`dollars`: one style per (locale, zone, weekday) kept; `legItems`: none found in the samples (first use of the strings) |
+| 8 | first trip open | `IterUI/Text/InflectedCount.swift:44`, `IterUI/Timeline/TimelineMetrics.swift:15`, `TimelineRowFrame.swift:136,164` | 3%, 1%, 1% | **kit, already memoised**: the first miss of each key | nothing to cache (the cache is there); only the warm-up reaches them |
+| 9 | first keyboard focus | `iOS/Sources/Shell2/SheetSearchField.swift:91` (`HostedSearchBar.updateUIView`) | 256-292 ms (888 ms in run 1); Duo 397-429 ms (1504 ms once, `_sl_dlopen` of the text-input library) | first focus of the field makes the system load its text-input machinery | focus the field once, invisibly, after the first frame (the warm-up), or accept it: it is the system's |
+
+Not proven: that any cure in rows 1-3 or 5-7 gets a block under 250 ms (none was tried; the table is where the samples are, not a forecast). Row 4's 85% of samples with no frame of ours say that most of the block is not in code a line change reaches.
 
 ### Another window of the render copy: `scripts/shot-mac.sh --window-title` (25 Dec 2026, wave 1)
 
@@ -285,5 +367,5 @@ code against another app's windows with a capture that fails the first 0, 2 and 
 ## Files
 
 `Tests/Input/Shared/` (launch helper, guard, evidence), `Tests/Input/iOS/` (flows, performance, guard tests, `InputSheetDragiOS.swift`: the sheet-drag experiments, `InputStallsiOS.swift`: the stall flows), `Tests/Input/Probe/InputProbe.c`,
-`Tests/Input/Tools/` (exporter, summariser, `analyze_stalls.py`, `symbolicate_stalls.py`, `stall_report.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
+`Tests/Input/Tools/` (exporter, summariser, `sim_guard_selftest.py`, `analyze_stalls.py`, `symbolicate_stalls.py`, `stall_report.py`, `launch_frames.py`, `lifecycle_events.py`, `compare_perf.py`), `Tests/Input/Mac/` (`ax.py`, `flows_mac.py`), `scripts/test-input-ios.sh`, `scripts/test-input-launch-ios.sh`, `scripts/test-input-mac.sh`. The two project files
 (`project-ios.yml`: target `IterInputTestsiOS`, scheme "Iter iOS Input") are changed separately.

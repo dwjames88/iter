@@ -16,6 +16,7 @@ import UIKit
 ///   scrollday2 open the trip; Day 2; the sheet to full height; swipe up through the Day 2 timeline until two screens in a row are the same.
 ///   stopcard   open the trip; the sheet to full height; tap Logan Pass; its card; Back; the trip again; and once more.
 ///   search     flow 2: focus the field, type "viewpoints near Canyonlands", Search, Results, Cancel, Home.
+///   reopen     open the trip; Back to Home; open the trip a second time (what the first open's cost is when the process has done it once).
 ///
 /// Environment (TEST_RUNNER_*): ITER_STALL_RUNS (5), ITER_STALL_DIR (where the files go), ITER_PROBE_DYLIB (the probe; without it the flows run unwatched and say
 /// so), ITER_STALL_THRESHOLD (ms, default 100).
@@ -48,6 +49,8 @@ final class InputStallsiOS: XCTestCase {
             environment["ITER_STALL_LOG"] = "\(dir)/stalls-\(tag).txt"
             environment["ITER_STALL_THRESHOLD_MS"] = env["ITER_STALL_THRESHOLD"] ?? "100"
         }
+        // Experiments: any ITER_EXP_* variable of the test run is handed to the app (never a store path: InputApp's guard refuses those keys).
+        for (k, v) in env where k.hasPrefix("ITER_EXP_") { environment[k] = v }
         app = try InputApp.launch(bundleID: Self.bundleID, scenario: .montana, environment: environment)
     }
 
@@ -231,6 +234,21 @@ final class InputStallsiOS: XCTestCase {
             step("tap-Cancel") { guard cancel.waitForExistence(timeout: 10), cancel.isHittable else { return false }; cancel.tap(); return true }
             step("home-again") { app.anyElement(labelContaining: "Montana Loop").waitForExistence(timeout: 30) }
             idle("idle-1s-at-Home", 1)
+        }
+    }
+
+    func testStallsReopen() throws {
+        try go("reopen") {
+            openTheTrip()
+            idle("idle-1s-on-the-trip", 1)
+            let back = app.buttons["BackButton"]
+            step("tap-back") { guard back.waitForExistence(timeout: 10), back.isHittable else { return false }; back.tap(); return true }
+            let row = app.anyElement(labelContaining: "Montana Loop")
+            step("home-again") { row.waitForExistence(timeout: 30) }
+            idle("idle-1s-at-Home", 1)
+            step("reopen-tap") { guard row.isHittable else { return false }; row.tap(); return true }
+            step("reopen-title") { titleOfDay(1).waitForExistence(timeout: 30) }
+            idle("idle-1s-on-the-trip-again", 1)
         }
     }
 }

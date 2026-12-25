@@ -12,7 +12,7 @@
 #                                  and a stall log with stack samples (the probe's own watchdog costs a little, so these are not the timing numbers).
 #              record:SCENARIO:N   N launches while `simctl io recordVideo` records the screen (rec-*.mov, with the epoch of the recording's start and
 #                                  of the launch call in rec-*.times): what is on screen while the app starts.
-#              early:SCENARIO:N    like probe, but the probe's watchdog starts at once (ITER_PROBE_START_MS=0) with a 100 ms threshold: the launch itself is
+#              early:SCENARIO:N    like probe, but the probe's watchdog starts at once (ITER_PROBE_START_MS=0) with a 100 ms threshold (ITER_LAUNCH_THRESHOLD_MS=50 for 50 ms): the launch itself is
 #                                  sampled every 50 ms from about 350 ms after exec (when the probe loads) to the first run-loop turn and beyond.
 #            SCENARIO is montana (the Montana Loop at Home, Home's sheet at its default detent) or montana-trip (the same world with -IterPanel trip
 #            -IterSheetDetent large: the trip's first Day view is built during the launch).
@@ -116,6 +116,7 @@ bounded() {   # SECONDS CMD...: runs CMD, stops it (only this pid, after checkin
 echo "== test-input-launch: $(dev_name "$UDID") $UDID, $CONFIG app $APP"
 echo "   plan: $PLAN; settle ${SETTLE}s; at $(date -u +%H:%M:%SZ); output $DIR"
 echo "   machine before: $(uptime | sed -E 's/.*(load averages?: .*)/\1/'); $(memory_pressure | tail -1)"
+sim_lock_guard
 xcrun simctl shutdown all >/dev/null 2>&1
 BOOT_T0="$(epoch)"
 xcrun simctl boot "$UDID" || { echo "test-input-launch: FAIL, the device did not boot"; exit 1; }
@@ -138,7 +139,7 @@ for entry in $(echo "$PLAN" | tr ',' ' '); do
     case "$phase" in
       probe|early)
         TAG="$scen"; EXTRA_ENV=()
-        if [ "$phase" = early ]; then TAG="$scen-early"; EXTRA_ENV=("SIMCTL_CHILD_ITER_PROBE_START_MS=0" "SIMCTL_CHILD_ITER_STALL_THRESHOLD_MS=100"); fi
+        if [ "$phase" = early ]; then TAG="$scen-early"; EXTRA_ENV=("SIMCTL_CHILD_ITER_PROBE_START_MS=0" "SIMCTL_CHILD_ITER_STALL_THRESHOLD_MS=${ITER_LAUNCH_THRESHOLD_MS:-100}"); fi
         rm -f "$DIR/stalls-run$run-$TAG.txt" "$DIR/console-run$run-$TAG.txt"
         ENVV=("SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=$PROBE" "SIMCTL_CHILD_ITER_CONSOLE_LOG=$DIR/console-run$run-$TAG.txt" "SIMCTL_CHILD_ITER_STALL_LOG=$DIR/stalls-run$run-$TAG.txt" "${EXTRA_ENV[@]}")
         READY_FILE="$DIR/console-run$run-$TAG.txt"; OUT=""; ERR="" ;;
