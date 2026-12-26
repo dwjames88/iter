@@ -76,5 +76,30 @@ import Testing
         #expect(token.red - token.blue > 0.02, "First Light's hairline is warm: \(token)")
         for system in [column, sidebar] { #expect(abs(system.red - system.blue) < 0.005 && system.opacity < 0.5, "the system's separator is neutral and translucent: \(system)") }
     }
+
+    /// The place card's secondary text in the Mac's sidebar, in dark, on the colour of the box it is on in the real window (#323232), where the vibrant `.secondary` was 3.2:1: 4.5:1 or more here,
+    /// 7.4:1 in the window, whose material lifts it. On the trip's
+    /// opaque ground, and anywhere else, `IterText.secondary` is what it was: the test compares what is drawn.
+    @Test func aCardsSecondaryTextInTheSidebarKeepsItsContrastInDark() async throws {
+        struct Swatches: View {
+            var card: Bool
+            var opaque: Bool
+            var body: some View {
+                Rectangle().fill(IterText.secondary).frame(width: 40, height: 40).background(Color(red: 50 / 255, green: 50 / 255, blue: 50 / 255))
+                    .environment(\.isOnGlass, true).environment(\.usesOpaqueSystemFills, opaque).environment(\.usesSecondaryLabelColor, card)
+            }
+        }
+        func pixel(card: Bool, opaque: Bool) async throws -> (r: Int, g: Int, b: Int) {
+            let (_, image) = try await Measure.render(Swatches(card: card, opaque: opaque), width: 40, height: 40, appearance: .dark)
+            let p = try #require(Pixels(image)).rgba(40, 40)
+            return (p.r, p.g, p.b)
+        }
+        func luminance(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        let card = try await pixel(card: true, opaque: false), plain = try await pixel(card: false, opaque: false)
+        let ratio = (luminance(card.g) + 0.05) / (luminance(50) + 0.05)
+        #expect(ratio >= 4.5 && card.g > plain.g && abs(card.r - card.b) <= 2, "\(card) is \(ratio):1")
+        let inColumn = try await pixel(card: true, opaque: true)
+        #expect(inColumn == plain && plain != card, "\(inColumn) \(plain)")
+    }
     #endif
 }

@@ -236,6 +236,13 @@ public struct IterText: ShapeStyle, Sendable {
 
     public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         if environment.isOnGlass {
+            #if os(macOS)
+            // In dark the secondary label is 4.4:1 on a card's box in the sidebar, where First Light's own ink was 7.4:1 on its own: the label colour at 80% is that again. A
+            // stop's card in the trip's column is on an opaque ground, where `.secondary` is not taken down (5.5:1).
+            if level == .secondary, environment.usesSecondaryLabelColor, !environment.usesOpaqueSystemFills {
+                return AnyShapeStyle(environment.colorScheme == .dark ? Color(nsColor: .labelColor).opacity(0.8) : Color(nsColor: .secondaryLabelColor))
+            }
+            #endif
             switch level {
             case .primary: return AnyShapeStyle(HierarchicalShapeStyle.primary)
             case .secondary: return AnyShapeStyle(HierarchicalShapeStyle.secondary)

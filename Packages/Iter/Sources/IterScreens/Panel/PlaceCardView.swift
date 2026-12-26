@@ -95,6 +95,7 @@ public struct PlaceCardView: View {
             Group {
                 if detent == .small { smallLine(card, conditions) } else { full(card, conditions) }
             }
+            .environment(\.usesSecondaryLabelColor, true)
             .id(stop?.stop)
             .onAppear {
                 conditions.beginViewing(); models.follow(conditions)

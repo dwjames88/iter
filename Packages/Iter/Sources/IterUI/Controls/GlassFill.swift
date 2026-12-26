@@ -15,6 +15,10 @@ extension EnvironmentValues {
     /// takes standard materials, glass is for controls and navigation). Module, control and content boxes there are opaque system fills, so
     /// nothing takes its colour from the map behind the inspector. Text keeps the system's label colours (`isOnGlass` stays as the surface sets it).
     @Entry public var usesOpaqueSystemFills = false
+
+    /// True for a card of text on glass (a place's, in the Mac's sidebar): its secondary text is a label colour of the system's, not the vibrant `.secondary`, which the sidebar's material takes
+    /// down to 3.2:1 on the card's boxes (`IterText`). Read on the Mac only.
+    @Entry public var usesSecondaryLabelColor = false
 }
 
 extension ShapeStyle where Self == Color {
