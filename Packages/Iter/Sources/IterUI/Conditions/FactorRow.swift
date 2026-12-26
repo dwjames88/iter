@@ -138,7 +138,7 @@ private struct SignedBarTrack: View {
     var body: some View {
         let length = signed == 0 ? 0 : max(2, CGFloat(min(abs(signed) / scale, 1)) * half)
         ZStack {
-            Rectangle().fill(IterColor.separator).frame(width: IterStroke.thin, height: 14)
+            Rectangle().fill(SeparatorFill()).frame(width: IterStroke.thin, height: 14)
             Rectangle().fill(IterColor.textSecondary)
                 .frame(width: length, height: IterSpace.sm)
                 .offset(x: signed >= 0 ? length / 2 : -length / 2)

@@ -28,7 +28,7 @@ struct SummaryLodging: View {
         VStack(alignment: .leading, spacing: oneRow ? 0 : IterSpace.sm) {
             ForEach(rows) { if oneRow { singleRow($0) } else { row($0) } }
             if showsTotal {
-                Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).accessibilityHidden(true)
+                Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).accessibilityHidden(true)
                     .padding(.vertical, oneRow ? IterSpace.xs : 0)
                 HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
                     Text(CostsWords.total).font(IterFont.body.weight(.semibold))

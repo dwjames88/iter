@@ -236,7 +236,7 @@ struct SummaryVehicleAndPrice: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).accessibilityHidden(true)
+        Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).accessibilityHidden(true)
     }
 }
 

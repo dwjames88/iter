@@ -70,6 +70,18 @@ public extension IterColor {
     }
 }
 
+/// The hairline between contents: `separator/default` on First Light's paper; the system's own separator where the ground and the boxes are the system's, which on the Mac is the trip's
+/// column (`usesOpaqueSystemFills`) and the sidebar (`isOnGlass`). The iPhone and the iPad keep the token everywhere.
+public struct SeparatorFill: ShapeStyle {
+    public init() {}
+    public func resolve(in environment: EnvironmentValues) -> Color {
+        #if os(macOS)
+        if environment.usesOpaqueSystemFills || environment.isOnGlass { return Color(nsColor: .separatorColor) }
+        #endif
+        return IterTone.separator.resolve(in: environment)
+    }
+}
+
 /// The module fill (`background/module`) on paper; a translucent system fill on glass.
 public struct ModuleFill: ShapeStyle {
     public init() {}

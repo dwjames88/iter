@@ -61,4 +61,20 @@ import Testing
         let ground = p.rgba(4, 4)
         #expect(abs(inside.r - ground.r) + abs(inside.g - ground.g) + abs(inside.b - ground.b) >= 9, "\(appearance): the box (\(inside.r), \(inside.g), \(inside.b)) is the colour of its ground (\(ground.r), \(ground.g), \(ground.b))")
     }
+
+    #if os(macOS)
+    /// The hairline between contents follows its ground: the system's separator in the trip's column and on glass (the sidebar), First Light's `separator/default` on paper.
+    @Test(arguments: [ColorScheme.light, .dark]) func theHairlineIsTheSystemsOnASystemGround(_ scheme: ColorScheme) throws {
+        func drawn(opaque: Bool = false, glass: Bool = false) -> Color.Resolved {
+            var env = EnvironmentValues()
+            env.colorScheme = scheme
+            env.usesOpaqueSystemFills = opaque
+            env.isOnGlass = glass
+            return SeparatorFill().resolve(in: env).resolve(in: env)
+        }
+        let token = drawn(), column = drawn(opaque: true, glass: true), sidebar = drawn(glass: true)
+        #expect(token.red - token.blue > 0.02, "First Light's hairline is warm: \(token)")
+        for system in [column, sidebar] { #expect(abs(system.red - system.blue) < 0.005 && system.opacity < 0.5, "the system's separator is neutral and translucent: \(system)") }
+    }
+    #endif
 }

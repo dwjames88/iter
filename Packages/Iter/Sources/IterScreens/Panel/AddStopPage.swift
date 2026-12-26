@@ -76,7 +76,7 @@ struct AddStopPage: View {
     /// popover, whose rows have no circle, at the margin.
     @ViewBuilder private func divider(afterPlaceRow: Bool, id: UUID? = nil) -> some View {
         if presentation == .popover {
-            Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).padding(.horizontal, PanelMetrics.margin).accessibilityHidden(true)
+            Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).padding(.horizontal, PanelMetrics.margin).accessibilityHidden(true)
                 .iterProbe(id.map { "addStop.divider.\($0)" } ?? "addStop.divider.search")
         } else {
             RowDivider(afterPlaceRow: afterPlaceRow).iterProbe(id.map { "addStop.divider.\($0)" } ?? "addStop.divider.search")

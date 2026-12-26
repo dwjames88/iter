@@ -83,7 +83,7 @@ struct StatTable: View {
             }
             ForEach(rows.indices, id: \.self) { r in gridRow(rows[r], shown, key: "\(r)") }
             if let totals {
-                Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).iterProbe("stat.rule")
+                Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).iterProbe("stat.rule")
                 gridRow(totals, shown, key: "t", isTotals: true)
             }
         }
@@ -134,7 +134,7 @@ struct StatTable: View {
         VStack(alignment: .leading, spacing: IterSpace.md) {
             ForEach(rows.indices, id: \.self) { stackedRow(rows[$0]) }
             if let totals {
-                Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline)
+                Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline)
                 stackedRow(totals)
             }
         }

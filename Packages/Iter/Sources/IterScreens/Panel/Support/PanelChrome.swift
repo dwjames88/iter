@@ -515,7 +515,7 @@ struct RowDivider: View {
 
     var body: some View {
         let inset = afterPlaceRow ? PlaceRowView.textInset(style: .phone, typeSize: typeSize, circle: circle) : circle + PanelMetrics.symbolGap
-        Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline)
+        Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline)
             .padding(.leading, PanelMetrics.margin + inset)
             .padding(.trailing, PanelMetrics.margin)
             .accessibilityHidden(true)
