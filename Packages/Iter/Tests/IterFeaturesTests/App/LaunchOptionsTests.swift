@@ -10,17 +10,22 @@ import IterGoActivity
 
     @Test func noSwitchesChangeNothing() {
         let o = parse()
-        #expect(o.shell == .old && o.panel == nil && o.sheetDetent == nil && o.goSample == nil)
+        #expect(o.shell == .new && o.panel == nil && o.sheetDetent == nil && o.goSample == nil)
         #expect(o.inspector == nil && o.clock == nil && o.findQuery == nil && o.fixedNow == nil)
         #expect(o == LaunchOptions(arguments: ["Iter"]))
     }
 
+    /// The new interface is the default (the operator's word, 26 Dec: "Push what you have live"); the old one is one launch switch away, `-IterShell old`.
+    /// A value this build does not know, and a switch with no value, are the default: the same rule as every other switch.
     @Test func theShellSwitch() {
+        #expect(parse().shell == .new, "no switch: the new interface")
+        #expect(LaunchOptions().shell == .new, "the memberwise default is the same default as the parsed one")
         #expect(parse("-IterShell", "new").shell == .new)
         #expect(parse("-IterShell", "NEW").shell == .new)
         #expect(parse("-IterShell", "old").shell == .old)
-        #expect(parse("-IterShell", "both").shell == .old, "anything but new is the old shell")
-        #expect(parse("-IterShell").shell == .old)
+        #expect(parse("-IterShell", "OLD").shell == .old)
+        #expect(parse("-IterShell", "both").shell == .new, "an unrecognised value is the default, which is the new interface")
+        #expect(parse("-IterShell").shell == .new, "a switch with no value is the default")
     }
 
     @Test func thePanelSwitchTakesTheNineStates() {
