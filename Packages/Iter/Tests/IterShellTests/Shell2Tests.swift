@@ -21,10 +21,17 @@ private final class Flag: @unchecked Sendable { var value = false }
             ("trip", { if case .trip = $0 { true } else { false } }), ("go", { $0 == .goTray }),
         ]
         for state in states {
-            let shell = try ShellFixture.shell(["-IterPanel", state.panel] + Self.query)
+            // The Go tray is drawn only where a Go is hosted: the sample's snapshot is one.
+            let shell = try ShellFixture.shell(["-IterPanel", state.panel] + (state.panel == "go" ? ["-IterGoSample", "drivingMissed"] : []) + Self.query)
             let screen = PanelScreen(root: shell.navigator.root, top: shell.navigator.top)
             #expect(state.screen(screen), "\(state.panel) draws \(screen)")
         }
+    }
+
+    /// `-IterPanel go` with no Go behind it is Home, not a tray with no way back (26 Dec).
+    @Test func theGoLaunchPanelWithNoGoBehindItIsHome() throws {
+        let shell = try ShellFixture.shell(["-IterPanel", "go"] + Self.query)
+        #expect(PanelScreen(root: shell.navigator.root, top: shell.navigator.top) == .home)
     }
 
     @Test func aPlaceCardLaunchesOverItsResults() throws {

@@ -64,6 +64,9 @@ public final class AppNavigator {
 
     /// What sits at the bottom of the panel: Home, or the Go tray while a trip runs.
     public var root: PanelRoot = .home
+    /// Whether a Go is hosted for this window: something that runs a trip and draws the tray (a Go snapshot). The window's models set it; a navigator on its own, as the tests
+    /// make one, says yes. While it says no, nothing makes Go the root: the tray of a trip that cannot run has no way back (Start Trip once left people on it, 26 Dec).
+    public var goIsHosted: () -> Bool = { true }
     /// The levels pushed over `root`, bottom first. Empty is the root itself. The sheet's `NavigationStack(path:)` and the
     /// Mac and iPad sidebar bind to it; Back removes exactly one level and swiping the sheet never touches it.
     public var path: [PanelRoute] = [] {
@@ -315,6 +318,7 @@ public final class AppNavigator {
 
     /// Start Trip: Go becomes the root and the sheet drops to the tray (small).
     public func startGo() {
+        guard goIsHosted() else { return }
         root = .go
         path = []
         detent = .small
@@ -365,7 +369,7 @@ public final class AppNavigator {
         case .trip:
             if let tripID { path = [.trip(tripID)] }
             detent = .medium
-        case .go: root = .go; detent = .small
+        case .go: if goIsHosted() { root = .go; detent = .small } else { detent = .medium }   // nothing to run: Home
         // The road-trip states need the container's costs store: without one `garage` is Home and `vehicle` and `summary` are the plain trip.
         case .garage:
             if hasCostsStore, garageLivesInSettings { settingsGarageRequest += 1; detent = .medium }

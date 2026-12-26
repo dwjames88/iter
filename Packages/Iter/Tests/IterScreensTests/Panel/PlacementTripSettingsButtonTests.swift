@@ -43,8 +43,8 @@ import IterUI
     @Test(arguments: [CGFloat(375), 402]) func withStartTripTripSettingsLeadsTheReadinessRow(width: CGFloat) async throws {
         let f = try PanelFixture()
         let id = try await trip(f, startsIn: 1)
-        let p = try await TripScreenFrames.probe(f, id, width: width)
-        let roomy = try await TripScreenFrames.probe(f, id, width: 2_400)
+        let p = try await TripScreenFrames.probe(f, id, width: width, startTrip: true)
+        let roomy = try await TripScreenFrames.probe(f, id, width: 2_400, startTrip: true)
         let name = try #require(p.frame("header.name")), natural = try #require(roomy.frame("header.name"))
         let start = try #require(p.frame("header.startTrip"), "\(p.frames.keys.sorted())")
         let settings = try #require(p.frame("header.tripSettings")), row = try #require(p.frame("trip.readinessRow")), readiness = try #require(p.frame("trip.readiness"))
@@ -59,11 +59,13 @@ import IterUI
     /// text size gives it. At the sizes where the pairs stack (accessibility1 and up) the line goes under the button, and the button stays inside the width.
     @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5], [CGFloat(375), 402])
     func theReadinessLineIsNeverBrokenIntoLettersAndTheButtonStaysInTheWidth(size: DynamicTypeSize, width: CGFloat) async throws {
-        // Canyon Country: Start Trip shows, and its readiness line is the long one ("Sample data · forecasts for all 9 stops · drives estimated").
+        // Canyon Country with a host that supplies Start Trip: it shows, and its readiness line is the long one ("Sample data · forecasts for all 9 stops · drives estimated").
         let f = try PanelFixture()
         let id = try await TripScreenFrames.canyon(f)
+        let noop: @MainActor () -> Void = {}
+        let startTripAction: (@MainActor () -> Void)? = noop
         func probe(_ w: CGFloat) async throws -> LayoutProbe {
-            try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, TimelineLines.us).dynamicTypeSize(size), width: w, height: 14_000)
+            try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, TimelineLines.us).environment(\.panelStartTrip, startTripAction).dynamicTypeSize(size), width: w, height: 14_000)
         }
         let p = try await probe(width), roomy = try await probe(2_400)
         let readiness = try #require(p.frame("trip.readiness"), "\(p.frames.keys.sorted())"), line = try #require(roomy.frame("trip.readiness"))

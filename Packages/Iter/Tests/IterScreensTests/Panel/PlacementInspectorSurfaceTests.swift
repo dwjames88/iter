@@ -7,7 +7,7 @@ import IterUI
 
 #if os(macOS)
 // The lead's finding of 24 Dec, 21:35Z: `k5-trip-inspector-440-*` drew a blue Start Trip that the Mac window hides, because the offscreen render did not set what the Mac's host
-// sets (`panelOffersStartTrip`, the opaque fills, the window's own ground). The Mac window has no trip inspector now (the trip is the content column's), so no host reads `PanelRoot.macInspector`; these tests keep the offscreen render of that page what a host would show.
+// sets (the opaque fills, the window's own ground). The Mac window has no trip inspector now (the trip is the content column's), so no host reads `PanelRoot.macInspector`; these tests keep the offscreen render of that page what a host would show.
 
 @MainActor @Suite("Placement: the Mac inspector's references draw what its host draws", .serialized) struct PlacementInspectorSurfaceTests {
     private func canyon() async throws -> PanelFixture {

@@ -19,7 +19,7 @@ public struct TripView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.panelPresentation) private var presentation
-    @Environment(\.panelOffersStartTrip) private var offersStartTripHere
+    @Environment(\.panelStartTrip) private var startTripHere
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var openLeave: String?
     @FocusState private var priceFocused: Bool
@@ -200,8 +200,8 @@ public struct TripView: View {
         if offersStartTrip(h) { startTrip(h) } else if actions != nil { tripSettingsButton }
     }
 
-    /// Start Trip is offered when the first day is today or tomorrow (DESIGN 2.5) and this surface starts Go from a trip.
-    private func offersStartTrip(_ h: BuildHeader) -> Bool { offersStartTripHere && Self.showsStartTrip(firstDay: h.startDay, today: today) }
+    /// Start Trip is offered when the first day is today or tomorrow (DESIGN 2.5) and a host that hosts Go supplies what it does (`panelStartTrip`).
+    private func offersStartTrip(_ h: BuildHeader) -> Bool { startTripHere != nil && Self.showsStartTrip(firstDay: h.startDay, today: today) }
 
     /// Trip Settings: a capsule with `slider.horizontal.3` and the words, never the symbol alone (DESIGN 2.5 Header). The house capsule (the control fill, 44 pt on iOS).
     private var tripSettingsButton: some View {
@@ -310,14 +310,14 @@ public struct TripView: View {
     /// Start Trip: when the first day is today or tomorrow (DESIGN 2.5). Go starts in phase 2; the button holds its place.
     @ViewBuilder private func startTrip(_ h: BuildHeader) -> some View {
         if offersStartTrip(h) {
-            Button { Self.startTrip(models: models) } label: { Text("Start Trip").font(IterFont.headline) }
+            Button { startTripHere?() } label: { Text("Start Trip").font(IterFont.headline) }
                 .buttonStyle(PanelCapsuleStyle(isProminent: true, width: PanelMetrics.startTripWidth))
                 .iterProbe("header.startTrip")
         }
     }
 
-    /// What Start Trip does: Go becomes the root and the sheet drops to the tray (`AppNavigator.startGo`). That entry takes no trip: Go starts the trip it
-    /// finds on its own, not necessarily the one this header belongs to (not proven here).
+    /// What a host that hosts Go supplies as Start Trip's action: Go becomes the root and the sheet drops to the tray (`AppNavigator.startGo`), which does nothing while no
+    /// Go is hosted. That entry takes no trip: Go starts the trip it finds on its own, not necessarily the one this header belongs to (not proven here).
     static func startTrip(models: PanelModels) { models.navigator.startGo() }
 
     /// Whether the header offers Start Trip: the trip's first day is today or tomorrow, on every platform (R11-12).

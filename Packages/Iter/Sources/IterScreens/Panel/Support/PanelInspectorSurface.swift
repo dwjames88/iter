@@ -7,12 +7,10 @@ import IterUI
 public extension View {
     /// What the inspector sets around its page. The trip is content, not navigation: it sits on the window's own opaque background and its boxes are opaque standard fills, so
     /// nothing in it takes its colour from the map running behind the inspector (Apple: glass is for controls and navigation, content takes standard materials); `isOnGlass`
-    /// stays set, as the other panels on the Mac set it. The inspector does not offer Start Trip yet: nothing on the Mac starts Go from a trip, and no control that does nothing is
-    /// drawn. The toolbar, the sidebar and the map's controls stay the system's glass.
+    /// stays set, as the other panels on the Mac set it. No surface offers Start Trip while no Go is hosted (`panelStartTrip`), the Mac's included. The toolbar, the sidebar and the map's controls stay the system's glass.
     func panelInspectorSurface() -> some View {
         environment(\.isOnGlass, true)
             .environment(\.usesOpaqueSystemFills, true)
-            .environment(\.panelOffersStartTrip, false)
             .background(IterColor.windowGround, ignoresSafeAreaEdges: .all)
     }
 }
