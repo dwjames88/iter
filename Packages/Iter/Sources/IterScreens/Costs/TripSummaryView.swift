@@ -16,7 +16,7 @@ struct TripSummaryView: View {
     static let priceAnchor = "trip.overview.price"
 
     /// Summary is a pushed level (`.level`); the Mac's trip overview is the same figures as the trip's own page (`.overview`): the totals first, each day a row that opens it, then the
-    /// vehicle and price, the lodging, By Leg and the foot (DESIGN 1.4, REVIEW-12 section C).
+    /// vehicle and price, the lodging, By Leg and, closed, About These Figures, which holds the foot (DESIGN 1.4, REVIEW-12 section C).
     enum Style { case level, overview }
 
     let values: SummaryCostValues
@@ -41,15 +41,17 @@ struct TripSummaryView: View {
 
     @Environment(\.locale) private var locale
     @State private var byLegOpen: Bool
+    /// The overview's About These Figures, closed until opened.
+    @State private var figuresOpen: Bool
     #if os(macOS)
     @FocusState private var focusedDay: Int?
     #endif
 
-    /// `byLegOpen` is for the reference that shows By Leg open; it opens closed everywhere else (2.12).
+    /// `byLegOpen` is for the reference that shows By Leg open; it opens closed everywhere else (2.12). `figuresOpen` is the same for the overview's About These Figures, for a test.
     init(_ values: SummaryCostValues, schedule: [DayScheduleFacts], deviceZone: TimeZone, today: LocalDay, onChooseVehicle: @escaping () -> Void,
          onSetBasis: @escaping (FuelBasis, String?) -> PriceEntryResult, onCommitPrice: @escaping (String) -> PriceEntryResult,
          onUseAverages: @escaping () -> Void, onUseLastPrice: (() -> PriceEntryResult)? = nil, onSelectDay: @escaping (Int) -> Void,
-         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false, style: Style = .level,
+         onAddLodgingPrice: @escaping (UUID) -> Void, byLegOpen: Bool = false, figuresOpen: Bool = false, style: Style = .level,
          onAddFuelPrice: (() -> Void)? = nil, choosingVehicle: Binding<Bool>? = nil, vehiclePopover: AnyView? = nil) {
         self.values = values
         self.schedule = schedule
@@ -67,6 +69,7 @@ struct TripSummaryView: View {
         self.choosingVehicle = choosingVehicle
         self.vehiclePopover = vehiclePopover
         _byLegOpen = State(initialValue: byLegOpen)
+        _figuresOpen = State(initialValue: figuresOpen)
     }
 
     var body: some View {
@@ -101,7 +104,7 @@ struct TripSummaryView: View {
                 .id(Self.priceAnchor)
             if !values.days.isEmpty, !values.lodging.isEmpty { titled(.lodging) { IterUI.ModuleCard { lodging } } }
             if !values.days.isEmpty, !values.legs.isEmpty { byLeg }
-            if !values.days.isEmpty, !values.foot.isEmpty { foot }
+            if !values.days.isEmpty, !values.foot.isEmpty { aboutTheseFigures }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -278,6 +281,23 @@ struct TripSummaryView: View {
         .iterProbe("summary.byLegRow")
     }
 
+    /// The overview's last row: the foot (the fuel formula and the credits) in a disclosure of its own, closed, whose whole row opens it as By Leg's does.
+    private var aboutTheseFigures: some View {
+        DisclosureGroup(isExpanded: $figuresOpen) {
+            foot.frame(maxWidth: .infinity, alignment: .leading).padding(.top, IterSpace.sm).iterProbe("overview.figures.foot")
+        } label: {
+            Button { figuresOpen.toggle() } label: {
+                Text(CostsWords.aboutTheseFigures).font(IterFont.headline).foregroundStyle(IterText.primary)
+                    .frame(maxWidth: .infinity, minHeight: IterSize.hitTargetPlatform, alignment: .leading)
+                    .iterFocusRing(cornerRadius: IterRadius.control)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+        }
+        .iterProbe("overview.figures")
+    }
+
     private var foot: some View {
         VStack(alignment: .leading, spacing: IterSpace.xs) {
             ForEach(footLines, id: \.self) { line in
@@ -303,6 +323,7 @@ extension CostsWords {
     static let vehicleAndPriceSection = "Vehicle and Price"
     static let daysSection = "Days"
     static let byLegSection = "By Leg"
+    static let aboutTheseFigures = "About These Figures"
     static let legColumn = "Leg"
     /// The overview's Fuel with a price missing: a value of its own, so it starts with a capital (`noPrice` ends a line).
     static let noPriceValue = "No price"

@@ -160,6 +160,30 @@ import IterUI
         }
     }
 
+    // MARK: About These Figures
+
+    #if os(macOS)
+    /// The fuel formula and the EIA and EPA credits are behind the page's last row, which opens closed: the closed page draws none of their words, the open one all of them.
+    @Test func theFormulaAndTheCreditsAreDrawnOnlyWithAboutTheseFiguresOpen() async throws {
+        let sample = CostsPreviewValues.montana, values = try #require(sample.summary)
+        let words = ["Fuel = each leg", "Energy Information Administration", "FuelEconomy.gov"]
+        #expect(words.allSatisfy { word in values.foot.contains { $0.contains(word) } }, "the model's foot has the three: \(values.foot)")
+        func page(open: Bool) -> TripSummaryView {
+            TripSummaryView(values, schedule: sample.schedule, deviceZone: CostsPreviewValues.deviceZone, today: sample.today, onChooseVehicle: {}, onSetBasis: { _, _ in .saved },
+                            onCommitPrice: { _ in .saved }, onUseAverages: {}, onSelectDay: { _ in }, onAddLodgingPrice: { _ in }, figuresOpen: open, style: .overview)
+        }
+        let closed = try await drawnLines(page(open: false)), shown = try await drawnLines(page(open: true))
+        #expect(closed.contains { $0.hasSuffix(CostsWords.aboutTheseFigures) } && !closed.contains { line in words.contains { line.contains($0) } || line.contains("Gallons") }, "closed: \(closed)")
+        #expect(shown.contains { $0.hasSuffix(CostsWords.aboutTheseFigures) } && words.allSatisfy { word in shown.contains { $0.contains(word) } }, "open: \(shown)")
+        for total in ["$48.64", "$189.00", "$237.64"] { #expect(closed.contains(total), "Fuel, Lodging and Total have their figures: \(closed)") }
+        let p = try await CostsSnapshot.frames(page(open: false), width: 356)
+        let row = try #require(p.frame("overview.figures")), leg = try #require(p.frame("summary.byLeg"))
+        #expect(row.minY >= leg.maxY && row.height >= IterSize.hitTargetPlatform && row.height < 1.5 * IterSize.hitTargetPlatform, "the last row, alone, a target high: \(row) \(leg)")
+        let open = try await CostsSnapshot.frames(page(open: true), width: 356)
+        #expect(try #require(open.frame("overview.figures.foot")).minY > row.minY && open.frame("overview.figures.foot")!.width > 300, "the foot under it")
+    }
+    #endif
+
     // MARK: The day's title
 
     /// The day page names its day once, in the face of the overview's trip name: "Day 2 · Wednesday, December 9" on one line, and where that does not fit the Day pane's own
