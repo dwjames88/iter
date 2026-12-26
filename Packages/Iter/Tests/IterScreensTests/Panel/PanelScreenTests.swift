@@ -179,6 +179,16 @@ import IterUI
         }
     }
 
+    /// What the page's foot said is in the Sources popover: the window scored for, the forecast's source and age, how many sources were asked and how long they took.
+    @Test func theSourcesPopoverHoldsTheSearchsFacts() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.find.progress.elapsed = 2
+        let facts = ResultsFacts(models: f.models, locale: Self.us).all.map { "\($0.label): \(p($0.value))" }
+        #expect(facts == ["Scores for: Sunrise tomorrow, Tue, Dec 8", "Forecast: Sample data · just now", "Searched: 3 sources in 2 s"])
+        #expect(SourcesPopover(models: f.models).facts.count == 3, "the popover draws them")
+    }
+
     /// The Kinds menu says how many kinds are on; with none it is its name.
     @Test func theKindsMenuSaysWhenTheRowsAreFiltered() async throws {
         let f = try PanelFixture()

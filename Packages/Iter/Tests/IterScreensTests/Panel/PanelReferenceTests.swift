@@ -178,6 +178,23 @@ import IterModel
         #expect(await PanelFixture.wait { f.find.rows.count == 1 && f.find.rows.allSatisfy { $0.score?.value != nil && $0.score?.isQuick == false } && f.find.sortPhase == .sorted })
         try await PanelSnapshot.assertMatches(onSurface(root(f)), name: "k3-results-240-filtered", size: size(.medium, 240))
     }
+
+    /// A source that did not answer is still said on the page, under the rows, and on the Sources button; the rest of the phone's foot is not there.
+    @Test func k3ResultsOneSourceDown() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.navigator.apply(.results)
+        f.find.chips[0].state = .down
+        try await PanelSnapshot.assertMatches(onSurface(root(f)), name: "k3-results-down", size: size(.medium, 260))
+    }
+
+    /// The Sources popover's content: the sources, then what the page's foot says on the phone.
+    @Test func k3Sources() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.find.progress.elapsed = 2
+        try await PanelSnapshot.assertMatches(SourcesPopover(models: f.models), name: "k3-sources", size: CGSize(width: 360, height: 360))
+    }
     #endif
 
     /// Mesa Arch's first row scored from a quick forecast (`FindScore.isQuick`): its chip carries the dash until the full forecast arrives.

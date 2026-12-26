@@ -5,7 +5,7 @@ import IterSky
 import IterSources
 import IterUI
 
-/// Results (DESIGN 2.3; the sidebar of wireframe 09): the header, the window and day chips with the kind filters, the rows, and the foot.
+/// Results (DESIGN 2.3; the sidebar of wireframe 09): the header, the window and day chips with the kind filters, the rows, and the foot (on the Mac only what did not answer).
 /// Every row is scored on one shared window, judged at the search area (`FindModel.resolvedScoreTarget`), so every chip shows the window
 /// and day the two chips above the list name. The order is `FindModel`'s: set once after a bounded wait, and a later score moves nothing:
 /// it shows Sort Now in the header. This view only draws that and asks the model to change the target, the sort or the filters.
@@ -412,33 +412,53 @@ public struct ResultsView: View {
 
     // MARK: Foot
 
+    #if os(macOS)
+    /// The Mac's page ends with its rows, and says under them only what went wrong: a source that did not answer. What the phone's foot says of a search that went well is in the Sources popover.
+    @ViewBuilder private var foot: some View {
+        if !downSources.isEmpty { VStack(alignment: .leading, spacing: 8) { downLines }.padding(.horizontal, PanelMetrics.margin) }
+    }
+    #else
     /// "Scores for", "Forecast" and "Searched" on one aligned column (`footnote`).
     private var foot: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).accessibilityHidden(true)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 4) {
-                if let scoresFor { footRow(String(localized: "Scores for", locale: locale), scoresFor) }
-                if let forecast { footRow(String(localized: "Forecast", locale: locale), forecast) }
-                if let searched { footRow(String(localized: "Searched", locale: locale), searched) }
-            }
-            ForEach(downSources) { chip in
-                StatusLabel(.didNotAnswer(source: chip.name), size: .footnote, locale: locale)
-            }
+            ResultsFactsGrid(facts: ResultsFacts(models: models, locale: locale).all)
+            downLines
         }
         .padding(.horizontal, PanelMetrics.margin)
     }
+    #endif
 
-    private func footRow(_ label: String, _ value: String) -> some View {
-        GridRow {
-            Text(label).font(IterFont.footnote).foregroundStyle(IterText.secondary).gridColumnAlignment(.leading)
-            Text(value).font(IterFont.footnote.weight(.semibold)).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
-                .gridColumnAlignment(.leading)
+    private var downLines: some View {
+        ForEach(downSources) { chip in
+            StatusLabel(.didNotAnswer(source: chip.name), size: .footnote, locale: locale)
         }
+    }
+}
+
+/// What a search was scored for, on which forecast, and what it asked: the foot of Results on the phone and the iPad, and the end of the Sources popover on the Mac.
+@MainActor struct ResultsFacts {
+    struct Fact: Equatable, Identifiable {
+        var label: String
+        var value: String
+        var id: String { label }
+    }
+
+    let models: PanelModels
+    let locale: Locale
+
+    private var find: FindModel { models.find }
+
+    /// The facts that are known, in order.
+    var all: [Fact] {
+        [scoresFor.map { Fact(label: String(localized: "Scores for", locale: locale), value: $0) },
+         forecast.map { Fact(label: String(localized: "Forecast", locale: locale), value: $0) },
+         searched.map { Fact(label: String(localized: "Searched", locale: locale), value: $0) }].compactMap { $0 }
     }
 
     /// "Sunrise tomorrow, Tue, Dec 8", and " · GMT−7" when the area's zone is a guess.
     private var scoresFor: String? {
-        guard let r = resolved else { return nil }
+        guard let r = find.resolvedScoreTarget else { return nil }
         guard let kind = r.window, let day = r.day else { return String(localized: "Each place's own window", locale: locale) }
         let today = models.library.today
         var text = "\(LightText.name(kind)) \(TimeText.dayWord(day, today: today, isNight: kind == .night, locale: locale)), \(TimeText.dateLine(day, today: today, locale: locale))"
@@ -456,8 +476,29 @@ public struct ResultsView: View {
 
     /// "3 sources in 2 s".
     private var searched: String? {
-        guard find.progress.total > 0, !isRunning else { return nil }
+        switch find.phase {
+        case .lookingUp, .discovering: return nil
+        case .idle, .finished, .failed, .cancelled: break
+        }
+        guard find.progress.total > 0 else { return nil }
         return PanelMapping.searched(sources: find.progress.total, elapsed: find.progress.elapsed, locale: locale)
+    }
+}
+
+/// The facts on one aligned column (`footnote`).
+struct ResultsFactsGrid: View {
+    let facts: [ResultsFacts.Fact]
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 4) {
+            ForEach(facts) { fact in
+                GridRow {
+                    Text(fact.label).font(IterFont.footnote).foregroundStyle(IterText.secondary).gridColumnAlignment(.leading)
+                    Text(fact.value).font(IterFont.footnote.weight(.semibold)).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+                        .gridColumnAlignment(.leading)
+                }
+            }
+        }
     }
 }
 
@@ -473,10 +514,20 @@ private extension View {
 }
 
 /// The Sources popover (DESIGN 2.3): one row per source of the run, its name, its state word and count, and the reason when it was not asked
-/// or did not answer. A source of military origin carries the shield and the engine's origin label (DESIGN 6.5).
+/// or did not answer. A source of military origin carries the shield and the engine's origin label (DESIGN 6.5). On the Mac it ends with the search's facts (`ResultsFacts`), which
+/// have no foot of the page there.
 struct SourcesPopover: View {
     let models: PanelModels
     @Environment(\.locale) private var locale
+
+    /// The facts under the sources: none on the phone and the iPad, whose page has them at its foot.
+    var facts: [ResultsFacts.Fact] {
+        #if os(macOS)
+        ResultsFacts(models: models, locale: locale).all
+        #else
+        []
+        #endif
+    }
 
     private func descriptor(_ id: SourceID) -> SourceDescriptor? { models.container.sources.first { $0.id == id } }
 
@@ -494,6 +545,10 @@ struct SourcesPopover: View {
                     if let reason = chip.reason { Text(reason).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if !facts.isEmpty {
+                Divider()
+                ResultsFactsGrid(facts: facts)
             }
         }
         .padding(16)
