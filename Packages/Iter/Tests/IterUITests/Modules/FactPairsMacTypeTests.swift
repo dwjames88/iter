@@ -42,4 +42,16 @@ struct FactPairsMacTypeTests {
     @Test(arguments: [CGFloat(380), 440, 520, 560]) func theDayPanesPairsKeepTheirWordsWhole(width: CGFloat) async throws {
         try await check(Self.day, columns: 4, width: width, name: "day pane")
     }
+
+    /// At a narrow transient width (96 pt, as a split-view column briefly takes at launch) the pairs stack; at the column's 380 pt they always draw four columns.
+    @Test func thePairsStackAtNarrowWidthAndKeepFourColumnsAt380() async throws {
+        let narrow = try await Measure.frames(FactPairs(Self.day, columns: 4), width: 96)
+        let narrowCols = Set(Self.day.map { narrow.rect("pair.\($0.id).label").minX.rounded() }).count
+        #expect(narrowCols == 1, "at 96 pt the pairs stack into one column; got \(narrowCols)")
+        let col380 = try await Measure.frames(FactPairs(Self.day, columns: 4).padding(.horizontal, 12), width: 380)
+        let firstRowY = col380.rect("pair.Leave.label").minY
+        let firstRow = Self.day.prefix(4).map { col380.rect("pair.\($0.id).label") }
+        #expect(firstRow.allSatisfy { abs($0.minY - firstRowY) < 0.5 } && Set(firstRow.map { $0.minX.rounded() }).count == 4,
+                "at 380 pt the first four pairs sit on one row of four columns: \(firstRow)")
+    }
 }

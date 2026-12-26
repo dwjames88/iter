@@ -58,19 +58,6 @@ public struct FactPairs: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// What was measured of each pair, none of it depending on the form drawn (so no measure feeds another): the widths of its label and of its value on one line (a trailing
-    /// zone left out, it may drop), of the widest run of its caption, and of an action caption's widest word and its bordered button (the button's width less the label's is
-    /// the chrome), all at the fonts and control size the cells use; and the width the pairs themselves are given.
-    private struct Measure: Equatable {
-        var label: CGFloat = 0
-        var value: CGFloat = 0
-        var caption: CGFloat = 0
-        var word: CGFloat = 0
-        var button: CGFloat = 0
-    }
-    @State private var measures: [Fact.ID: Measure] = [:]
-    @State private var available: CGFloat = 0
-
     public init(_ facts: [Fact], columns: Int? = nil, valueStyle: AnyShapeStyle = AnyShapeStyle(IterText.primary),
                 onCaption: ((Fact.ID) -> Void)? = nil, onTap: ((Fact.ID) -> Void)? = nil, inAButton: Bool = false) {
         self.facts = facts
@@ -95,76 +82,49 @@ public struct FactPairs: View {
     /// A pair somebody can tap is a target. Its plain neighbours keep `minHeight`; the row is as tall as its tallest cell.
     private func cellHeight(_ fact: Fact) -> CGFloat { isTappable(fact) ? max(minHeight, IterSize.hitTargetPlatform) : minHeight }
 
-    private enum Form: Equatable {
-        case grid(Int)
-        case stacked
-    }
+    private var hasButton: Bool { facts.contains(where: isButton) }
 
-    /// The columns are equal and 8 pt apart. An action caption that its column cannot hold (its longest word and the button's chrome, at the grid the caller asked for) stacks the
-    /// pairs, as it always has. Otherwise the grid takes as many columns as the pairs' own words fill, never more than asked for: a label, a value (less a trailing zone) and a
-    /// caption's widest run must each fit a column whole; where they do not, one column fewer, and the stacked rows where two do not hold them.
-    private var form: Form {
-        if typeSize >= .accessibility1 { return .stacked }
-        let n = max(columns ?? facts.count, 1)
-        guard n > 1, available > 0 else { return .grid(n) }
-        func column(_ c: Int) -> CGFloat { (available - CGFloat(c - 1) * 8) / CGFloat(c) }
-        if facts.contains(where: { isButton($0) && (measures[$0.id]?.button ?? 0) > column(n) + 0.5 }) { return .stacked }
-        for c in stride(from: n, through: 2, by: -1) where facts.allSatisfy({ holds($0, in: column(c)) }) { return .grid(c) }
-        return .stacked
-    }
-
-    /// A pair's text, whole, in a column: its label, its value on one line (less a zone) and the widest run of its caption line. Unmeasured text is taken to fit.
-    private func holds(_ fact: Fact, in column: CGFloat) -> Bool {
-        guard let m = measures[fact.id] else { return true }
-        return max(m.label, m.value, lineCaption(fact) == nil ? 0 : m.caption) <= column + 0.5
-    }
-
-    /// The pairs are drawn in the form above, the one the measured widths allow.
+    /// The pairs are drawn in as many columns as their words fill, never more than asked for: a label, a value (less a trailing zone) and a
+    /// caption's widest run must each fit a column whole; an action caption that the asked-for grid cannot hold stacks the pairs. Decided
+    /// synchronously in layout (`ViewThatFits` + `FitGate`) with no `@State` / `onGeometryChange` pass, so a transient narrow width (such as
+    /// a split-view column resize at launch) can never leave the pairs stuck stacked.
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // The width the pairs are given, whichever form is drawn: a line 0 high that takes what it is offered, so the decision above never reads the form it chose.
-            Color.clear.frame(height: 0).frame(maxWidth: .infinity)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
-            Group {
-                switch form {
-                case .grid(let c): grid(c)
-                case .stacked: stacked
+        let n = max(columns ?? facts.count, 1)
+        Group {
+            if typeSize >= .accessibility1 {
+                stacked
+            } else if n <= 1 {
+                grid(1)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Array(stride(from: n, through: 2, by: -1)), id: \.self) { c in
+                        FitGate(columns: c, buttonColumns: n, hasButton: hasButton) {
+                            grid(c)
+                            textRuler
+                            if hasButton { buttonRuler }
+                        }
+                    }
+                    stacked
                 }
             }
         }
-        .background(alignment: .topLeading) { cellMeasures }
         .accessibilityElement(children: .contain)
     }
 
-    /// The hidden texts the decision reads, each at its own ideal size, 0 by 0 in all: per pair its label, its value less a trailing zone, the runs of its caption stacked on one
-    /// another (the widest sets the width) and, for an action caption, a bordered button whose label is every word of the title stacked (its width is the widest word plus the
-    /// chrome). They report no frame, take no focus and are not read.
-    @ViewBuilder private var cellMeasures: some View {
-        ZStack(alignment: .topLeading) {
+    /// Hidden texts at the cells' own fonts, measured synchronously by `FitGate`: per pair its label, its value less a trailing zone, and
+    /// each run of its caption line. Reports no probe, takes no focus and is not read.
+    @ViewBuilder private var textRuler: some View {
+        ZStack {
             ForEach(facts) { fact in
                 Text(fact.label).font(IterFont.label).fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, \.label, $0) }
                 Text(FactText.zoneSplit(FactText.display(fact.value)).head).font(IterFont.value.monospacedDigit()).fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, \.value, $0) }
                 if let caption = lineCaption(fact) {
-                    ZStack { ForEach(Array(FactText.runs(FactText.display(caption)).enumerated()), id: \.offset) { Text($0.element).font(IterFont.footnote) } }
-                        .fixedSize()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, \.caption, $0) }
-                }
-                if isButton(fact) {
-                    let words = (fact.caption ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
-                    Button {} label: {
-                        ZStack { ForEach(Array(words.enumerated()), id: \.offset) { Text($0.element) } }
-                            .fixedSize()
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, \.word, $0) }
+                    ForEach(Array(FactText.runs(FactText.display(caption)).enumerated()), id: \.offset) {
+                        Text($0.element).font(IterFont.footnote).fixedSize()
                     }
-                    .buttonStyle(.bordered).controlSize(.large)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { record(fact, \.button, $0) }
                 }
             }
         }
-        .frame(width: 0, height: 0)
         .hidden()
         .environment(\.iterProbe, nil)
         .disabled(true)
@@ -172,19 +132,65 @@ public struct FactPairs: View {
         .accessibilityHidden(true)
     }
 
-    private func record(_ fact: Fact, _ key: WritableKeyPath<Measure, CGFloat>, _ width: CGFloat) {
-        var m = measures[fact.id] ?? Measure()
-        guard m[keyPath: key] != width else { return }
-        m[keyPath: key] = width
-        measures[fact.id] = m
+    /// Hidden bordered buttons whose label stacks every word of each action caption (its widest word plus the button chrome).
+    @ViewBuilder private var buttonRuler: some View {
+        ZStack {
+            ForEach(facts) { fact in
+                if isButton(fact) {
+                    let words = (fact.caption ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
+                    Button {} label: {
+                        ZStack { ForEach(Array(words.enumerated()), id: \.offset) { Text($0.element) } }
+                            .fixedSize()
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .fixedSize()
+                }
+            }
+        }
+        .hidden()
+        .environment(\.iterProbe, nil)
+        .disabled(true)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Gates a `columns`-column grid inside `ViewThatFits(in: .horizontal)` by reporting the exact minimum width at which every text run fits
+    /// a column (and every action caption button fits the asked-for `buttonColumns` grid). When laid out at a concrete width, delegates directly
+    /// to the grid and places the hidden rulers at zero size.
+    private struct FitGate: Layout {
+        let columns: Int
+        let buttonColumns: Int
+        let hasButton: Bool
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let content = subviews.first else { return .zero }
+            if proposal.width == nil {
+                let textW = subviews.count > 1 ? subviews[1].sizeThatFits(.unspecified).width : 0
+                let btnW = (hasButton && subviews.count > 2) ? subviews[2].sizeThatFits(.unspecified).width : 0
+                let textMin = textW > 0.5 ? CGFloat(columns) * (textW - 0.5) + CGFloat(columns - 1) * 8 : 0
+                let btnMin = (hasButton && btnW > 0.5) ? CGFloat(buttonColumns) * (btnW - 0.5) + CGFloat(buttonColumns - 1) * 8 : 0
+                let minW = max(textMin, btnMin)
+                let h = content.sizeThatFits(ProposedViewSize(width: minW > 0 ? minW : nil, height: proposal.height)).height
+                return CGSize(width: minW, height: h)
+            }
+            return content.sizeThatFits(proposal)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let content = subviews.first else { return }
+            content.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+            for i in 1..<subviews.count {
+                subviews[i].place(at: bounds.origin, proposal: .zero)
+            }
+        }
     }
 
     private func rows(_ n: Int) -> [[Fact]] {
         stride(from: 0, to: facts.count, by: n).map { Array(facts[$0..<min($0 + n, facts.count)]) }
     }
 
-    @ViewBuilder private func grid(_ n: Int) -> some View {
-        if inAButton { classicGrid(n).fixedSize(horizontal: false, vertical: true) } else { classicGrid(n) }
+    private func grid(_ n: Int) -> some View {
+        classicGrid(n).fixedSize(horizontal: false, vertical: true)
     }
 
     private func classicGrid(_ n: Int) -> some View {
