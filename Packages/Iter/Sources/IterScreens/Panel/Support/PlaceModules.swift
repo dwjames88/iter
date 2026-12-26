@@ -677,6 +677,36 @@ struct SunMoonModule: View {
     }
 }
 
+#if os(macOS)
+// MARK: - More About This Place
+
+/// The Mac card's one disclosure, closed, last on a place's card: the system's own, over the modules that say what the place is and where the
+/// figures come from. Its whole row opens it, a target of 28: on the Mac only the triangle would, so the label is a plain button that toggles it
+/// too (as the trip Summary's By Leg does).
+struct MoreAboutPlace<Content: View>: View {
+    @Binding var isOpen: Bool
+    @ViewBuilder var content: Content
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isOpen) {
+            VStack(alignment: .leading, spacing: PanelMetrics.margin) { content }.padding(.top, IterSpace.sm)
+        } label: {
+            Button { isOpen.toggle() } label: {
+                Text(String(localized: "More About This Place", locale: locale)).font(IterFont.headline).foregroundStyle(IterText.primary)
+                    .frame(maxWidth: .infinity, minHeight: PanelMetrics.target, alignment: .leading)
+                    .iterFocusRing(cornerRadius: IterRadius.control)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .iterProbe("card.moreRow")
+        }
+    }
+}
+#endif
+
 // MARK: - 8. Now
 
 /// The nearest station's report, only when it is under 90 minutes old (DESIGN 2.4): the live score beside the forecast score when there is

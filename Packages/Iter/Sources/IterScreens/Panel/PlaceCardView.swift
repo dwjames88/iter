@@ -11,6 +11,7 @@ import IterUI
 /// The place card (DESIGN 2.4; wireframes 05, 09, 14): one view for the iPhone sheet, the iPad sidebar, the Mac floating card and the
 /// docked card. It reads the card `FindModel` holds for the selection and the place's `ConditionsModel`, and draws the header, the
 /// action tiles and the modules in the order of the spec: the answer, the week, then the sky that explains the score, then sun and moon.
+/// On the Mac what follows those five (Now, Worth Knowing, Why This Place, Sources) is under one closed disclosure, `MoreAboutPlace`.
 /// The bar (Back and Share) is `PanelRoot`'s, so the same card sits in a sheet, a column and a floating panel.
 ///
 /// **Detents.** At small the card is one line under the bar: the compact chip, then "Sunrise 7:24 AM tomorrow · in 13 h". Medium and
@@ -40,6 +41,8 @@ public struct PlaceCardView: View {
     @State private var showsWhy = false
     /// The Delete Place confirmation is up (an own spot only).
     @State private var confirmsDelete = false
+    /// The Mac's "More About This Place" is open. It opens closed everywhere but in the test that reads what is in it.
+    @State private var showsMore = false
     @State private var width: CGFloat = 0
     /// A stop's road section (2a) and, on a lodging, its Stay (2b): made once from the stop's ids, over the window's cost model. nil from Find or Home, and with no costs store.
     @State private var road: StopRoadModel?
@@ -57,6 +60,14 @@ public struct PlaceCardView: View {
             _stay = State(initialValue: Self.isLodging(models: models, stop: stop) ? made.stay : nil)
         }
     }
+
+    #if os(macOS)
+    /// The card with More About This Place open, for the tests that read what it holds.
+    init(models: PanelModels, stop: PlaceCardStop? = nil, showsMore: Bool) {
+        self.init(models: models, stop: stop)
+        _showsMore = State(initialValue: showsMore)
+    }
+    #endif
 
     /// Whether the card's stop is a lodging, which adds Stay after This stop (DESIGN 2.4).
     static func isLodging(models: PanelModels, stop: PlaceCardStop) -> Bool {
@@ -149,15 +160,17 @@ public struct PlaceCardView: View {
                 // The Timing module (G-A item 3): the stop's own times, after This stop and Stay; it needs no costs store.
                 if let stop { StopDetailsSection(models: models, tripID: stop.trip, stopID: stop.stop).iterProbe("card.timing") }
                 TimelineView(.everyMinute) { _ in NextLightModule(conditions: conditions, now: models.now, isNarrow: isNarrow, isSample: models.isSample, showsWhy: $showsWhy) }
+                    .iterProbe("card.nextLight")
                 if showsWhy, !PanelMetrics.whyIsPopover { WhyModule(conditions: conditions, now: models.now) }
-                WeekModule(conditions: conditions, isNarrow: isNarrow)
-                SkyAtWindowModule(conditions: conditions, now: models.now)
-                HoursModule(conditions: conditions)
-                SunMoonModule(conditions: conditions)
-                StationNowModule(conditions: conditions, now: models.now)
-                WorthKnowingModule(card: card, score: find.cardScore, conditions: conditions, readout: find.spots.readout(for: card.coordinate, elevationMeters: card.place.elevationMeters))
-                WhyPlaceModule(card: card)
-                SourcesModule(conditions: conditions, now: models.now)
+                WeekModule(conditions: conditions, isNarrow: isNarrow).iterProbe("card.week")
+                SkyAtWindowModule(conditions: conditions, now: models.now).iterProbe("card.sky")
+                HoursModule(conditions: conditions).iterProbe("card.hours")
+                SunMoonModule(conditions: conditions).iterProbe("card.sunMoon")
+                #if os(macOS)
+                MoreAboutPlace(isOpen: $showsMore) { aboutPlace(card, conditions) }.iterProbe("card.more")
+                #else
+                aboutPlace(card, conditions)
+                #endif
                 // A stop's card ends with the one destructive action, in the system's red and not filled (HIG Buttons).
                 if let stop { removeFromTripRow(stop) }
             }
@@ -166,6 +179,15 @@ public struct PlaceCardView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .onGeometryChange(for: CGFloat.self) { $0.size.width - 2 * PanelMetrics.margin } action: { width = $0 }
+    }
+
+    /// What the place is and where its figures come from, after the light: Now (when there is a reading), Worth Knowing, Why This Place, Sources.
+    @ViewBuilder private func aboutPlace(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
+        StationNowModule(conditions: conditions, now: models.now).iterProbe("card.now")
+        WorthKnowingModule(card: card, score: find.cardScore, conditions: conditions, readout: find.spots.readout(for: card.coordinate, elevationMeters: card.place.elevationMeters))
+            .iterProbe("card.worthKnowing")
+        WhyPlaceModule(card: card).iterProbe("card.whyPlace")
+        SourcesModule(conditions: conditions, now: models.now).iterProbe("card.sources")
     }
 
     // MARK: Module 1: header
