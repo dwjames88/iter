@@ -13,12 +13,12 @@ import IterModel
 
     private func header(_ name: String, width: CGFloat) async throws -> (name: CGRect, chip: CGRect) {
         let view = PlaceHeaderLayout {
-            Text(name).font(IterFont.name).fixedSize(horizontal: false, vertical: true).iterProbe("name")
+            Text(name).font(PlaceHeaderLayout.nameFont).fixedSize(horizontal: false, vertical: true).iterProbe("name")
             ScoreChip(kind: .goldenMorning, time: PanelFixture.clock, zone: .gmt, score: 58, size: PlaceHeaderLayout.chipSize).iterProbe("chip")
             Text("Canyonlands National Park, UT").font(IterFont.subheadline)
             Text("tomorrow").font(IterFont.caption).fixedSize()
         }
-        let p = try await CostsSnapshot.frames(view, width: width)
+        let p = try await CostsSnapshot.frames(view.environment(\.locale, Locale(identifier: "en_US")), width: width)   // the 12-hour chip, the wider one
         return (try #require(p.frame("name")), try #require(p.frame("chip")))
     }
 
@@ -38,6 +38,20 @@ import IterModel
         // In the trip's column there is room for both.
         let wide = try await header("Dead Horse Point", width: 380 - 2 * PanelMetrics.margin)
         #expect(abs(wide.name.midY - wide.chip.midY) < 1 && abs(wide.name.height - line) < 0.5, "beside it at 380: \(wide)")
+    }
+
+    /// The sidebar's least width: both names are still one line, the chip beside or under them by the same rule.
+    @Test func atTheSidebarsLeastWidthANameIsStillOneLine() async throws {
+        let narrow: CGFloat = 240 - 2 * PanelMetrics.margin, line = try await line()
+        for text in ["Mesa Arch", "Dead Horse Point"] {
+            for width in [sidebar, narrow] {
+                let (name, chip) = try await header(text, width: width)
+                #expect(abs(name.height - line) < 0.5 && name.maxX <= width, "\(text) at \(width): \(name)")
+                let fits = name.width + 12 + chip.width <= width
+                #expect(fits == (abs(name.midY - chip.midY) < 1) && fits == (chip.minY < name.maxY), "beside it where both fit: \(name) \(chip)")
+                #expect(fits == (text == "Mesa Arch" && width == sidebar), "\(text) at \(width): \(name) \(chip)")
+            }
+        }
     }
 
     @Test func aNameWrapsOnlyWhereItIsWiderThanTheCard() async throws {

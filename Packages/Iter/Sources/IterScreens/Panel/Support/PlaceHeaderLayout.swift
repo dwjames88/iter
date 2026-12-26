@@ -34,6 +34,16 @@ struct PlaceHeaderLayout: Layout {
         #endif
     }
 
+    /// The name's font: New York on the phone and the iPad (`IterFont.name`); on the Mac the trip's own title font, SF Title 1 bold (REVIEW-12 question 1, decided: names are not New York on
+    /// the Mac).
+    static var nameFont: Font {
+        #if os(macOS)
+        TripOverviewPage.titleFont
+        #else
+        IterFont.name
+        #endif
+    }
+
     private struct Plan {
         var side: Bool
         var name: CGSize, chip: CGSize, locality: CGSize, day: CGSize

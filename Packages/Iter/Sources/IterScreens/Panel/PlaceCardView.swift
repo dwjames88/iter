@@ -199,7 +199,7 @@ public struct PlaceCardView: View {
     private func header(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
         // A score from an earlier forecast tier is not final: the chip carries the dash until the full forecast replaces it (DESIGN 2.4 "States").
         let chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale, isProvisional: conditions.headline?.isProvisional ?? false) }
-        let name = Text(card.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
+        let name = Text(card.name).font(PlaceHeaderLayout.nameFont).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
             .iterProbe("card.name")
         let locality = Text(card.locality).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
