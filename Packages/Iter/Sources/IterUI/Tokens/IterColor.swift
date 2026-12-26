@@ -237,10 +237,13 @@ public struct IterText: ShapeStyle, Sendable {
     public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         if environment.isOnGlass {
             #if os(macOS)
-            // In dark the secondary label is 4.4:1 on a card's box in the sidebar, where First Light's own ink was 7.4:1 on its own: the label colour at 80% is that again. A
-            // stop's card in the trip's column is on an opaque ground, where `.secondary` is not taken down (5.5:1).
-            if level == .secondary, environment.usesSecondaryLabelColor, !environment.usesOpaqueSystemFills {
-                return AnyShapeStyle(environment.colorScheme == .dark ? Color(nsColor: .labelColor).opacity(0.8) : Color(nsColor: .secondaryLabelColor))
+            // The secondary label is under 4.5:1 on the system's grounds, where First Light's own ink was 5.6:1 or more on its own: the label colour with an opacity is that again.
+            // The trip's column, an opaque ground: 3.9:1 in light, 5.4:1 at 70%; in dark `.secondary` is 5.5:1 and stays. A card in the sidebar, whose material takes a translucent colour down: 3.8:1 in
+            // light, 5.2:1 at 85%; 4.4:1 in dark, 7.4:1 at 80%.
+            if level == .secondary, environment.usesSecondaryLabelColor || environment.usesOpaqueSystemFills {
+                let isDark = environment.colorScheme == .dark
+                let opacity: Double? = environment.usesOpaqueSystemFills ? (isDark ? nil : 0.7) : (isDark ? 0.8 : 0.85)
+                if let opacity { return AnyShapeStyle(Color(nsColor: .labelColor).opacity(opacity)) }
             }
             #endif
             switch level {

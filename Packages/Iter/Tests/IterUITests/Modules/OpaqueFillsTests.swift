@@ -77,29 +77,43 @@ import Testing
         for system in [column, sidebar] { #expect(abs(system.red - system.blue) < 0.005 && system.opacity < 0.5, "the system's separator is neutral and translucent: \(system)") }
     }
 
+    private struct SecondarySwatch: View {
+        var ground: Int
+        var card: Bool
+        var opaque: Bool
+        var body: some View {
+            Rectangle().fill(IterText.secondary).frame(width: 40, height: 40).background(Color(red: Double(ground) / 255, green: Double(ground) / 255, blue: Double(ground) / 255))
+                .environment(\.isOnGlass, true).environment(\.usesOpaqueSystemFills, opaque).environment(\.usesSecondaryLabelColor, card)
+        }
+    }
+
+    /// `IterText.secondary` as it is drawn on a neutral ground, and its contrast there.
+    private func secondary(on ground: Int, card: Bool, opaque: Bool, _ appearance: SnapshotAppearance) async throws -> (r: Int, g: Int, b: Int, ratio: Double) {
+        func luminance(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        let (_, image) = try await Measure.render(SecondarySwatch(ground: ground, card: card, opaque: opaque), width: 40, height: 40, appearance: appearance)
+        let p = try #require(Pixels(image)).rgba(40, 40)
+        let a = luminance(p.g), b = luminance(ground)
+        return (p.r, p.g, p.b, (max(a, b) + 0.05) / (min(a, b) + 0.05))
+    }
+
     /// The place card's secondary text in the Mac's sidebar, in dark, on the colour of the box it is on in the real window (#323232), where the vibrant `.secondary` was 3.2:1: 4.5:1 or more here,
     /// 7.4:1 in the window, whose material lifts it. On the trip's
     /// opaque ground, and anywhere else, `IterText.secondary` is what it was: the test compares what is drawn.
     @Test func aCardsSecondaryTextInTheSidebarKeepsItsContrastInDark() async throws {
-        struct Swatches: View {
-            var card: Bool
-            var opaque: Bool
-            var body: some View {
-                Rectangle().fill(IterText.secondary).frame(width: 40, height: 40).background(Color(red: 50 / 255, green: 50 / 255, blue: 50 / 255))
-                    .environment(\.isOnGlass, true).environment(\.usesOpaqueSystemFills, opaque).environment(\.usesSecondaryLabelColor, card)
-            }
-        }
-        func pixel(card: Bool, opaque: Bool) async throws -> (r: Int, g: Int, b: Int) {
-            let (_, image) = try await Measure.render(Swatches(card: card, opaque: opaque), width: 40, height: 40, appearance: .dark)
-            let p = try #require(Pixels(image)).rgba(40, 40)
-            return (p.r, p.g, p.b)
-        }
-        func luminance(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-        let card = try await pixel(card: true, opaque: false), plain = try await pixel(card: false, opaque: false)
-        let ratio = (luminance(card.g) + 0.05) / (luminance(50) + 0.05)
-        #expect(ratio >= 4.5 && card.g > plain.g && abs(card.r - card.b) <= 2, "\(card) is \(ratio):1")
-        let inColumn = try await pixel(card: true, opaque: true)
+        let card = try await secondary(on: 50, card: true, opaque: false, .dark), plain = try await secondary(on: 50, card: false, opaque: false, .dark)
+        #expect(card.ratio >= 4.5 && card.g > plain.g && abs(card.r - card.b) <= 2, "\(card)")
+        let inColumn = try await secondary(on: 50, card: true, opaque: true, .dark)
         #expect(inColumn == plain && plain != card, "\(inColumn) \(plain)")
+    }
+
+    /// In light, on the grounds of the real window: the card's box (#E5E5E5) and the sidebar (#F2F2F2), the trip column's box (#F3F3F3) and its ground (white). The secondary label is under 4.5:1 on
+    /// each of them; the card's text and the column's are over it. (Offscreen there is no material: in the window the card's text is 5.2:1 on its box.)
+    @Test(arguments: [(229, false), (242, false), (243, true), (255, true)]) func secondaryTextOnTheSystemsGroundsIsReadableInLight(_ ground: Int, _ opaque: Bool) async throws {
+        let drawn = try await secondary(on: ground, card: !opaque, opaque: opaque, .light), plain = try await secondary(on: ground, card: false, opaque: false, .light)
+        #expect(drawn.ratio >= 4.5 && plain.ratio < 4.5 && abs(drawn.r - drawn.b) <= 2, "\(drawn), \(plain) without the switches")
+        guard opaque else { return }
+        let stopCard = try await secondary(on: ground, card: true, opaque: true, .light)
+        #expect(stopCard == drawn, "a stop's card in the column: \(stopCard), \(drawn)")
     }
     #endif
 }
