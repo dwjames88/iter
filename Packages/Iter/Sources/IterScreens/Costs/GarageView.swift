@@ -47,6 +47,7 @@ public struct GarageView: View {
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
+        .environment(\.isOnGlass, true)   // the rows' and the foot's text is the system's labels, as in the other tabs' forms (`IterText`), not First Light's inks
         .contextMenu(forSelectionType: UUID.self) { ids in
             if let id = ids.first, let row = model.rows.first(where: { $0.id == id }) {
                 Button(CostsWords.editVehicle) { onEdit(id) }
@@ -252,10 +253,18 @@ struct GarageRowView: View {
                     .accessibilityHidden(true)
                     .iterProbe("garage.check.\(row.title)")
             }
-            Image(systemName: "chevron.right").font(IterFont.footnoteSemibold).foregroundStyle(IterColor.textTertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(IterFont.footnoteSemibold).foregroundStyle(chevronStyle).accessibilityHidden(true)
                 .iterProbe("garage.chevron.\(row.title)")
         }
         .iterProbe("garage.row.\(row.title)")
+    }
+
+    private var chevronStyle: AnyShapeStyle {
+        #if os(macOS)
+        AnyShapeStyle(IterText.tertiary)   // the system's on the Garage tab, as the row's text
+        #else
+        AnyShapeStyle(IterColor.textTertiary)
+        #endif
     }
 }
 
