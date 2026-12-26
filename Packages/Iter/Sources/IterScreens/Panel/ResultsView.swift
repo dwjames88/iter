@@ -195,6 +195,7 @@ public struct ResultsView: View {
         .iterProbe("results.filters")
         .padding(.horizontal, PanelMetrics.margin)
         .frame(maxWidth: .infinity, minHeight: PanelMetrics.target, alignment: .leading)
+        .padding(.bottom, find.rows.isEmpty ? 0 : 4)   // the first row's selection stands clear of the capsules
     }
 
     private func filterLine(day: String, showsSymbol: Bool) -> some View {
@@ -322,18 +323,40 @@ public struct ResultsView: View {
         }
     }
 
+    /// The rows' third line counts the sources that found the place, on the phone and the iPad; the Mac's popover does.
+    private var countsSources: Bool { PlaceRowView.Style.platform == .phone }
+
+    /// The margin of a row. The Mac's is wider than the page's by what the selection needs around the row: its fill is 10 pt from the sidebar's edges.
+    static var rowMargin: CGFloat {
+        #if os(macOS)
+        10 + PlaceRowView.selectionOutset
+        #else
+        PanelMetrics.margin
+        #endif
+    }
+
+    /// Whether a row says its score's day under the chip: on the Mac only when it is not the day the filter names; on the phone and the iPad always.
+    static func showsDayWord(_ score: FindScore?, filterDay: LocalDay?) -> Bool {
+        #if os(macOS)
+        filterDay == nil || score?.day != filterDay
+        #else
+        true
+        #endif
+    }
+
     private var rows: some View {
         ForEach(find.rows) { row in
             PlaceRowView(
                 name: row.name,
                 figure: PanelMapping.figure(row.drive),
-                detail: PanelMapping.resultDetail(row, locale: locale),
+                detail: PanelMapping.resultDetail(row, countsSources: countsSources, locale: locale),
                 symbol: PanelMapping.symbol(kinds: row.kinds),
                 chip: row.score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) },
                 style: .platform,
                 isSelected: find.selectedID == row.id,
+                showsDayWord: Self.showsDayWord(row.score, filterDay: resolved?.day),
                 action: { open(row) })
-                .panelRowMargins()
+                .padding(.horizontal, Self.rowMargin)
                 .id(row.id)
             if usesDividers { RowDivider(afterPlaceRow: true) }
         }
@@ -348,8 +371,8 @@ public struct ResultsView: View {
     private var placeholders: some View {
         ForEach(0..<3, id: \.self) { _ in
             PlaceRowView(name: "Placeholder name", figure: PlaceRowView.Figure(seconds: 1800, isRouted: false),
-                         detail: PlaceRowView.Detail("Placeholder · 1 source"), symbol: .system("mappin"), chip: PanelMapping.placeholderChip, style: .platform)
-                .panelRowMargins()
+                         detail: PlaceRowView.Detail(countsSources ? "Placeholder · 1 source" : "Placeholder"), symbol: .system("mappin"), chip: PanelMapping.placeholderChip, style: .platform)
+                .padding(.horizontal, Self.rowMargin)
                 .redacted(reason: .placeholder)
                 .accessibilityHidden(true)
             if usesDividers { RowDivider(afterPlaceRow: true) }

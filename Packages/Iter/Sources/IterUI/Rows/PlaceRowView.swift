@@ -137,6 +137,8 @@ public struct PlaceRowView: View {
     public var factLine: String?
     public var style: Style
     public var isSelected: Bool
+    /// The chip's caption says its day ("tomorrow"). A list whose own filter already says that day turns it off; VoiceOver reads the day either way.
+    public var showsDayWord: Bool
     public let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -145,7 +147,7 @@ public struct PlaceRowView: View {
     @ScaledMetric(relativeTo: .headline) private var circleSize: CGFloat = 36
 
     public init(name: String, figure: Figure? = nil, detail: Detail? = nil, symbol: CategorySymbol, chip: Chip? = nil, factLine: String? = nil,
-                style: Style = .platform, isSelected: Bool = false, action: @escaping () -> Void = {}) {
+                style: Style = .platform, isSelected: Bool = false, showsDayWord: Bool = true, action: @escaping () -> Void = {}) {
         self.name = name
         self.figure = figure
         self.detail = detail
@@ -154,6 +156,7 @@ public struct PlaceRowView: View {
         self.factLine = factLine
         self.style = style
         self.isSelected = isSelected
+        self.showsDayWord = showsDayWord
         self.action = action
     }
 
@@ -180,6 +183,9 @@ public struct PlaceRowView: View {
     /// The row's minimum height with its third line shown (76) or dropped (64) [Mac 64 and 48].
     public static func minHeight(style: Style, hasDetail: Bool) -> CGFloat { minTextHeight(style: style, hasDetail: hasDetail) + 16 }
 
+    /// How far a sidebar row's selection reaches past the row's content on each side.
+    public static let selectionOutset: CGFloat = 6
+
     public var body: some View {
         Button(action: action) {
             content
@@ -187,6 +193,14 @@ public struct PlaceRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .iterProbe("row")
                 .background { if isSelected && style == .phone { RoundedRectangle(cornerRadius: IterRadius.card, style: .continuous).fill(IterTone.selection).padding(.horizontal, -12) } }
+                #if os(macOS)
+                .background {
+                    if isSelected && style == .sidebar {
+                        // The system's own selection of a sidebar without the keyboard's focus.
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor)).padding(.horizontal, -Self.selectionOutset)
+                    }
+                }
+                #endif
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -281,11 +295,18 @@ public struct PlaceRowView: View {
     private func chipColumn(_ chip: Chip) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
             chip.view(size: .regular)
-            if let caption = chip.caption?.text {
+            if let caption = caption(of: chip) {
                 Text(caption).font(IterFont.caption2).foregroundStyle(IterText.secondary).lineLimit(1).fixedSize()
             }
         }
         .iterProbe("chip")
+    }
+
+    /// What is printed under the chip: the caption, or only its zone where the day word is off.
+    public func caption(of chip: Chip) -> String? {
+        guard !showsDayWord, var caption = chip.caption else { return chip.caption?.text }
+        caption.dayWord = nil
+        return caption.text
     }
 
     private var accessibilityText: String {

@@ -100,12 +100,13 @@ enum PanelMapping {
 
     /// A result's third line: its kind and sources, led by "Low confidence · " while its score is low; while it is quick, "Quick forecast · Arch" with
     /// no source count until the score is final, so the line ends whole. A dashed chip always has its reason beside it (DESIGN 2.3, 4.3, L2). The
-    /// saved place's bookmark leads.
-    static func resultDetail(_ row: FindRow, locale: Locale) -> PlaceRowView.Detail {
+    /// saved place's bookmark leads. The Mac's rows leave the count of sources to the Sources popover (`countsSources`).
+    static func resultDetail(_ row: FindRow, countsSources: Bool = true, locale: Locale) -> PlaceRowView.Detail {
         if row.score?.isQuick == true {
             return PlaceRowView.Detail(String(localized: "Quick forecast · \(row.kindsText)", locale: locale, comment: "A result row's third line while its score is a quick forecast"), isSaved: row.isSaved)
         }
-        return PlaceRowView.Detail(RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: locale), isSaved: row.isSaved,
+        let text = countsSources ? RowText.resultDetail(kind: row.kindsText, sourceCount: row.sourceNames.count, locale: locale) : row.kindsText
+        return PlaceRowView.Detail(text, isSaved: row.isSaved,
                                    isLowConfidence: row.score?.isLowConfidence ?? false)
     }
 

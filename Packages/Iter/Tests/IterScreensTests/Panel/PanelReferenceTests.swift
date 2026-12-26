@@ -158,6 +158,15 @@ import IterModel
     }
 
     #if os(macOS)
+    /// The place opened last stays selected in the list it was opened from (Back from its card): the system's unfocused selection, 10 pt from the column's edges.
+    @Test func k3ResultsSelected() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.navigator.apply(.results)
+        f.find.select(try #require(f.find.rows.first { $0.name == "Mesa Arch" }).id)
+        try await PanelSnapshot.assertMatches(onSurface(root(f)), name: "k3-results-selected", size: size(.medium, 260), variants: [.light, .dark])
+    }
+
     /// The narrowest sidebar (240 pt), with a picked date and a kind on: every filter is inside the column.
     @Test func k3ResultsNarrowest() async throws {
         let f = try PanelFixture()

@@ -157,6 +157,28 @@ import IterUI
     }
 
     #if os(macOS)
+    /// The Mac's rows and page say nothing twice: no count of sources in a row, no day under a chip the day filter names, no foot. The day is back when the filter is another day, and VoiceOver
+    /// reads it either way.
+    @Test func theMacsResultsSayTheDayAndTheSourcesOnce() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        let filter = try #require(f.find.resolvedScoreTarget)
+        #expect(filter.dayOffset == 1)
+        for (row, kind) in zip(f.find.rows, ["Arch", "Viewpoint"]) {
+            #expect(PanelMapping.resultDetail(row, countsSources: false, locale: Self.us).text == kind, "no \"1 source\"")
+            let score = try #require(row.score), chip = PanelMapping.chip(score, device: PanelFixture.denver, now: f.models.now, locale: Self.us)
+            func caption(filterDay: LocalDay?) -> String? {
+                PlaceRowView(name: row.name, symbol: .system("mappin"), chip: chip, showsDayWord: ResultsView.showsDayWord(score, filterDay: filterDay)).caption(of: chip)
+            }
+            #expect(caption(filterDay: filter.day) == nil, "the filter says Tomorrow")
+            #expect(caption(filterDay: LocalDay(year: 2026, month: 12, day: 10)) == "tomorrow" && caption(filterDay: f.models.library.today) == "tomorrow", "the filter is another day")
+            #expect(caption(filterDay: nil) == "tomorrow", "each place's own window: the filter names no day")
+            var abroad = chip
+            abroad.caption?.zoneAbbreviation = "PST"
+            #expect(PlaceRowView(name: row.name, symbol: .system("mappin"), chip: abroad, showsDayWord: false).caption(of: abroad) == "PST", "a zone that is not the device's is still said")
+        }
+    }
+
     /// The Kinds menu says how many kinds are on; with none it is its name.
     @Test func theKindsMenuSaysWhenTheRowsAreFiltered() async throws {
         let f = try PanelFixture()
