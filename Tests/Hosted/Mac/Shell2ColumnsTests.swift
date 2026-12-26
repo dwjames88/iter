@@ -143,6 +143,18 @@ import IterShell
         #expect(await h.wait { Self.contentIsDrawn(h) }, "\(Self.describe(h))")
     }
 
+    /// The Vehicle row's pop-up is taken when `-IterPanel vehicle` asks for it, and presents while the window is not key (the picture tool never makes it key: a popover is a window of its own, which a
+    /// picture of the main window does not hold).
+    @Test func thePopupOfTheVehicleRowPresentsInAWindowThatIsNotKey() async throws {
+        let h = try Window2Harness(Self.full, ["-IterPanel", "vehicle"])
+        #expect(!h.window.isKeyWindow, "the stage: the hosted window is never key")
+        #expect(await h.wait(15) { h.shell.tripPage == .overview && !h.shell.column.wantsVehicle }, "the overview took the request for the pop-up")
+        let isPopover: @MainActor (NSWindow) -> Bool = { "\(type(of: $0))".contains("Popover") }
+        let presented = await h.wait(15) { NSApp.windows.contains(where: isPopover) }
+        print("probe[popover] windows: \(NSApp.windows.map { "\(type(of: $0)) visible \($0.isVisible) key \($0.isKeyWindow)" })")
+        #expect(presented, "a pop-up window is up with the hosted window not key: \(NSApp.windows.map { "\(type(of: $0))" })")
+    }
+
     @Test func theToolbarHasTripSettingsAndOpeningItShowsTheSheet() async throws {
         let h = try Window2Harness(Self.full, ["-IterPanel", "trip"])
         let trip = try #require(h.navigator.split.trip)

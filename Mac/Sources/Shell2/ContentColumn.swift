@@ -50,7 +50,8 @@ struct ContentColumn: View {
         if case .tripVehicle = route {
             Color.clear   // the Mac has no such page: the column pops it at once for the overview's pop-up (`Shell2.columnTopChanged`)
         } else {
-            PanelRoot(models: shell.models, level: route, showsSearchRow: false, showsBars: false)
+            // The window's title is taken from the page on top: a stop's page says the trip's name and subtitle like the pages under it (it read "Iter" with none).
+            PanelRoot(models: shell.models, level: route, showsSearchRow: false, showsBars: false).windowTitles(shell)
         }
     }
 }

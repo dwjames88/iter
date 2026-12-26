@@ -15,7 +15,8 @@ import IterShell
     @Test func aResultsCardOpensInTheSidebarAndBackReturnsToTheList() async throws {
         let h = try Window2Harness(Shell2Tests.full, ["-IterPanel", "results"] + Shell2Tests.query)
         let find = h.shell.models.find
-        #expect(await h.wait { find.phase == .finished && find.rows.count >= 2 && h.navigator.split.sidebar == [.results] }, "two results, in the sidebar")
+        #expect(await h.wait { find.phase == .finished && find.rows.count >= 2 && h.navigator.split.sidebar == [.results] },
+                "two results, in the sidebar: phase \(find.phase), \(find.rows.count) rows, sidebar \(h.navigator.split.sidebar), path \(h.navigator.path)")
         find.select(try #require(find.rows.first).id)
         let card = try #require(find.card)
         h.navigator.showPlace(card.place.id)
@@ -32,7 +33,8 @@ import IterShell
     @Test func focusingTheFieldOverACardClosesItAndReturnShowsOneResultsPage() async throws {
         let h = try Window2Harness(Shell2Tests.full, ["-IterPanel", "results"] + Shell2Tests.query)
         let find = h.shell.models.find
-        #expect(await h.wait(15) { find.phase == .finished && find.rows.count >= 2 && h.navigator.split.sidebar == [.results] })
+        #expect(await h.wait(15) { find.phase == .finished && find.rows.count >= 2 && h.navigator.split.sidebar == [.results] },
+                "phase \(find.phase), \(find.rows.count) rows, sidebar \(h.navigator.split.sidebar), path \(h.navigator.path)")
         find.select(try #require(find.rows.first).id)
         let card = try #require(find.card)
         h.navigator.showPlace(card.place.id)
