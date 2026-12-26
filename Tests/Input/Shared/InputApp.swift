@@ -23,14 +23,23 @@ enum InputApp {
         case montana
         /// Canyon Country (four days, Moab Recon, Eastern Sierra Autumn), `-IterSeedTrip YES`; the map is at Moab, where the sample's places are.
         case canyon
+        /// Canyon Country with the clock on the trip's first morning (Dec 8, 9:00 AM): the trip "starts today", so its page offers Start Trip (it also does with `.canyon`, where it starts tomorrow).
+        case canyonToday
 
         var switches: [String] {
             switch self {
             case .montana: ["-IterSeedTrip", "montana", "-IterNow", "2027-06-12T07:30:00-06:00", "-IterLocation", "48.41,-114.34"]
             case .canyon: ["-IterSeedTrip", "YES", "-IterNow", "2026-12-07T18:20:00-07:00", "-IterLocation", "38.5733,-109.5498"]
+            case .canyonToday: ["-IterSeedTrip", "YES", "-IterNow", "2026-12-08T09:00:00-07:00", "-IterLocation", "38.5733,-109.5498"]
             }
         }
-        var name: String { self == .montana ? "montana" : "canyon" }
+        var name: String {
+            switch self {
+            case .montana: "montana"
+            case .canyon: "canyon"
+            case .canyonToday: "canyon-today"
+            }
+        }
     }
 
     /// The switches every launch carries, in order: the shell, the in-memory store, sample data, the 12-hour clock, then the scenario's trip, clock and location.
