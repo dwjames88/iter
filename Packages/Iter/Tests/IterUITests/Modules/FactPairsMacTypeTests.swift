@@ -43,15 +43,32 @@ struct FactPairsMacTypeTests {
         try await check(Self.day, columns: 4, width: width, name: "day pane")
     }
 
-    /// At a narrow transient width (96 pt, as a split-view column briefly takes at launch) the pairs stack; at the column's 380 pt they always draw four columns.
-    @Test func thePairsStackAtNarrowWidthAndKeepFourColumnsAt380() async throws {
-        let narrow = try await Measure.frames(FactPairs(Self.day, columns: 4), width: 96)
-        let narrowCols = Set(Self.day.map { narrow.rect("pair.\($0.id).label").minX.rounded() }).count
-        #expect(narrowCols == 1, "at 96 pt the pairs stack into one column; got \(narrowCols)")
-        let col380 = try await Measure.frames(FactPairs(Self.day, columns: 4).padding(.horizontal, 12), width: 380)
-        let firstRowY = col380.rect("pair.Leave.label").minY
-        let firstRow = Self.day.prefix(4).map { col380.rect("pair.\($0.id).label") }
-        #expect(firstRow.allSatisfy { abs($0.minY - firstRowY) < 0.5 } && Set(firstRow.map { $0.minX.rounded() }).count == 4,
-                "at 380 pt the first four pairs sit on one row of four columns: \(firstRow)")
+    /// SwiftUI runs an `onGeometryChange` action at most twice in one frame and drops the rest, so a column that a split view lays out narrow and wide in turn, as at launch, could end
+    /// wide with the pairs still stacked, or narrow with them still in columns. The pairs take the form of the width the column ends at.
+    @Test(arguments: [(from: CGFloat(96), to: CGFloat(356), columns: 4), (from: 356, to: 96, columns: 1)])
+    func thePairsTakeTheFormOfTheWidthAColumnEndsAt(from: CGFloat, to: CGFloat, columns: Int) async throws {
+        let p = try await Measure.frames(ResizedInOneFrame(from: from, to: to) { FactPairs(Self.day, columns: 4) }, width: 400)
+        let labels = Self.day.map { p.rect("pair.\($0.id).label") }
+        #expect(Set(labels.map { $0.minX.rounded() }).count == columns, "from \(from) to \(to) pt: \(columns) columns expected: \(labels)")
+    }
+}
+
+/// Its content at `from`, then in one frame at `to`, `from`, `to`, `from` and `to`: each step sets the next before the frame is drawn.
+private struct ResizedInOneFrame<Content: View>: View {
+    let from: CGFloat
+    let to: CGFloat
+    @ViewBuilder var content: Content
+    @State private var step = 0
+
+    var body: some View {
+        content.frame(width: step.isMultiple(of: 2) ? from : to)
+            .task {
+                try? await Task.sleep(for: .milliseconds(60))   // the first width is drawn
+                step = 1
+            }
+            .onChange(of: step >= 1) { step = 2 }
+            .onChange(of: step >= 2) { step = 3 }
+            .onChange(of: step >= 3) { step = 4 }
+            .onChange(of: step >= 4) { step = 5 }
     }
 }
