@@ -44,6 +44,41 @@ import IterUI
         #expect(try #require(asks.frame("asks")).width <= t[0].width + 0.1, "Add to Trip is whole in \(t[0].width): it asks for \(asks.frame("asks")?.width ?? 0)")
     }
 
+    /// In the sidebar the tiles after the first are symbols alone, so their names are said by their accessibility labels. The tiles are the card's own, found
+    /// by what it drew; the label is read from the tile's built view, because an offscreen host's accessibility tree is empty. The tooltip (`.help`, the same
+    /// name) cannot be read by a package test: SwiftUI gives it to no view's `toolTip`, and its accessibility help is in that same empty tree.
+    @Test func eachSymbolAloneHasAnAccessibilityLabelWithItsName() async throws {
+        let f = try PanelFixture()
+        f.models.openPlace(try #require(f.mesaArch).id)
+        let p = try await CostsSnapshot.frames(PlaceCardView(models: f.models).environment(\.locale, us), width: 260, height: 1_200)
+        let symbols = p.frames.filter { $0.key.hasPrefix("tile.") && abs($0.value.width - $0.value.height) < 0.1 }
+            .sorted { $0.value.minX < $1.value.minX }.map { String($0.key.dropFirst("tile.".count)) }
+        #expect(symbols == ["Saved", "Directions", "More"], "\(p.names(withPrefix: "tile."))")
+        for name in symbols {
+            let spoken = name == "More" ? Self.accessibilityLabels(ActionTileMenu(name, systemImage: "ellipsis") { EmptyView() }.body)
+                                        : Self.accessibilityLabels(ActionTile(name, systemImage: "bookmark").body)
+            #expect(spoken == [name], "\(name) is read as \(spoken)")
+        }
+        #expect(Self.accessibilityLabels(Button {} label: { Label("Saved", systemImage: "bookmark") }).isEmpty, "a button's own words are not taken for a label")
+    }
+
+    /// The words given to a view by `.accessibilityLabel`, wherever it is in the view's chain of modifiers.
+    private static func accessibilityLabels(_ view: Any) -> [String] {
+        func words(_ value: Any) -> [String] {
+            var found: [String] = []
+            for child in Mirror(reflecting: value).children {
+                if child.label == "verbatim", let text = child.value as? String { found.append(text) } else { found += words(child.value) }
+            }
+            return found
+        }
+        var found: [String] = []
+        for child in Mirror(reflecting: view).children {
+            if child.label == "content" { found += accessibilityLabels(child.value) }
+            if child.label == "modifier", String(describing: type(of: child.value)).hasPrefix("AccessibilityAttachment") { found += words(child.value) }
+        }
+        return found
+    }
+
     @Test func aStopsCardHasItsThreeLabelledTilesInOneRow() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
