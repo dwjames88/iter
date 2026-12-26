@@ -170,7 +170,8 @@ public struct PlaceCardView: View {
 
     // MARK: Module 1: header
 
-    /// The name beside the large chip (a third line, or `accessibility1`, puts the chip under it), the locality with the day word under the
+    /// The name beside the chip, large on the iPhone and iPad and regular on the Mac (`PlaceHeaderLayout`: a third line, on the Mac a second, or
+    /// `accessibility1`, puts the chip under it), the locality with the day word under the
     /// chip, and the facts line: "Desert · about 38 min drive · Saved" from the library, "Arch · about 38 min drive · Single source" from
     /// results (the kind and the verification are the result's).
     private func header(_ card: PlaceCard, _ conditions: ConditionsModel) -> some View {
@@ -178,12 +179,13 @@ public struct PlaceCardView: View {
         let chip = find.cardScore.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale, isProvisional: conditions.headline?.isProvisional ?? false) }
         let name = Text(card.name).font(IterFont.name).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
+            .iterProbe("card.name")
         let locality = Text(card.locality).font(IterFont.subheadline).foregroundStyle(IterText.secondary)
         return VStack(alignment: .leading, spacing: 4) {
             if let chip {
                 PlaceHeaderLayout(stacksChip: typeSize >= .accessibility1) {
                     name
-                    ScoreChip(chip, size: .large)
+                    ScoreChip(chip, size: PlaceHeaderLayout.chipSize).iterProbe("card.chip")
                     locality
                     if let day = chip.caption?.text { Text(day).font(IterFont.caption).foregroundStyle(IterText.secondary).fixedSize() }
                 }

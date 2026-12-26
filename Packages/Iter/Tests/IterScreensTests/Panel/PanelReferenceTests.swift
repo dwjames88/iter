@@ -17,7 +17,16 @@ import IterModel
     }
 
     /// A card as its shell shows it: the Mac's docked card draws the Panel's own bar (Back and Share, no Close); the phone's shell draws the system's.
-    private func cardRoot(_ f: PanelFixture) -> some View { root(f, showsBars: PanelSize.cardBar) }
+    private func cardRoot(_ f: PanelFixture) -> some View { onSurface(root(f, showsBars: PanelSize.cardBar)) }
+
+    /// The Mac's card is in the sidebar, whose boxes take the translucent system fills (`shell2SidebarPage` sets `isOnGlass`); the phone's is drawn on its own ground.
+    @ViewBuilder private func onSurface(_ view: some View) -> some View {
+        #if os(macOS)
+        view.environment(\.isOnGlass, true)
+        #else
+        view
+        #endif
+    }
 
     private func size(_ detent: PanelDetent, _ width: CGFloat) -> CGSize { CGSize(width: width, height: PanelSize.height(detent, width: width)) }
 
@@ -175,7 +184,7 @@ import IterModel
         let f = try PanelFixture()
         #expect(await f.settlePlaceCard(fromResults: true))
         #if os(macOS)
-        try await PanelSnapshot.assertMatches(PlaceCardView(models: f.models).frame(width: PanelSize.card), name: "k4-place-card-360", size: CGSize(width: PanelSize.card, height: 2200),
+        try await PanelSnapshot.assertMatches(onSurface(PlaceCardView(models: f.models)).frame(width: PanelSize.card), name: "k4-place-card-360", size: CGSize(width: PanelSize.card, height: 2200),
                                               variants: [.light, .dark])
         #endif
         f.navigator.apply(.place, detent: .large, hasQuery: true, placeID: f.find.card?.place.id)
@@ -203,7 +212,7 @@ import IterModel
         #expect(await f.settlePlaceCard(fromResults: false))
         let conditions = f.models.conditionsModel(for: try #require(f.find.card?.place))
         let width = PanelMetrics.whyIsPopover ? PanelMetrics.whyPopoverWidth : PanelSize.widths[0] - 32
-        try await PanelSnapshot.assertMatches(WhyModule(conditions: conditions, now: f.models.now).frame(width: width), name: "k4-why-\(Int(width))",
+        try await PanelSnapshot.assertMatches(onSurface(WhyModule(conditions: conditions, now: f.models.now)).frame(width: width), name: "k4-why-\(Int(width))",
                                               size: CGSize(width: width, height: 460))
     }
 
@@ -216,7 +225,7 @@ import IterModel
         let conditions = await f.installLiveConditions(for: card.place)
         #expect(await PanelFixture.wait { conditions.observation != nil })
         let width = PanelSize.widths[0] - 2 * PanelMetrics.margin
-        try await PanelSnapshot.assertMatches(StationNowModule(conditions: conditions, now: f.models.now).frame(width: width), name: "k4-now-live-\(Int(width))",
+        try await PanelSnapshot.assertMatches(onSurface(StationNowModule(conditions: conditions, now: f.models.now)).frame(width: width), name: "k4-now-live-\(Int(width))",
                                               size: CGSize(width: width, height: 220))
     }
 

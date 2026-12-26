@@ -1,8 +1,11 @@
 import SwiftUI
+import IterUI
 
 /// The place card's header block (DESIGN 2.4 module 1): the name beside the large chip, centred on the chip's height and wrapping to two
 /// lines, then the locality with the day word under the chip at the trailing edge. A name that needs a third line puts the chip under it
 /// instead, and so does a text size from `accessibility1`; the day word then follows the chip, beside it, not at the far end of a row.
+/// On the Mac the name beside the chip is one line (`nameLines`): a name that does not fit in one has the chip under it, and wraps only
+/// where it is wider than the whole card.
 /// Subviews, in order: the name, the chip, the locality, and the day word (absent when the day is today). A layout, because only the
 /// width it is given says how many lines the name needs.
 struct PlaceHeaderLayout: Layout {
@@ -11,6 +14,25 @@ struct PlaceHeaderLayout: Layout {
     var rowGap: CGFloat = 4
     /// From this text size the chip always goes under the name.
     var stacksChip: Bool = false
+    /// The most lines the name takes beside the chip; one that needs more has the chip under it.
+    var nameLines: Int = Self.platformNameLines
+
+    static var platformNameLines: Int {
+        #if os(macOS)
+        1
+        #else
+        2
+        #endif
+    }
+
+    /// The header's chip: large, and on the Mac regular, which leaves the name a line of its own in the sidebar.
+    static var chipSize: ScoreChip.Size {
+        #if os(macOS)
+        .regular
+        #else
+        .large
+        #endif
+    }
 
     private struct Plan {
         var side: Bool
@@ -30,7 +52,7 @@ struct PlaceHeaderLayout: Layout {
         let nameSide = name.sizeThatFits(ProposedViewSize(width: max(0, width - chipSize.width - spacing), height: nil))
         // Lines = height over a one-line height (the name's line height does not change with its width).
         let lines = oneLine > 0 ? Int((nameSide.height / oneLine).rounded()) : 1
-        if !stacksChip, lines <= 2 {
+        if !stacksChip, lines <= nameLines {
             let top = max(nameSide.height, chipSize.height)
             let loc = locality.sizeThatFits(ProposedViewSize(width: max(0, width - day.width - (day.width > 0 ? spacing : 0)), height: nil))
             // The day word is smaller than the locality: the two share a first baseline, not a top.
