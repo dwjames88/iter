@@ -98,6 +98,16 @@ final class InputTripEditiOS: XCTestCase {
     /// A stop's title as its row draws it: the static text with exactly the name. (The day's header reads "Delicate Arch → Delicate Arch": a text that only BEGINS with the name is the header.)
     private func stopRow(_ name: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch }
 
+    /// The "Drag" handle (the `line.3.horizontal` image at the right end of a stop's row in Edit mode on the iPhone) that lies on the line of the row titled `name`:
+    /// the handle whose centre is nearest to the title's centre in y, and within 60 pt of it. Nil when there is none (not in Edit mode, or the row is off screen).
+    private func dragHandle(ofRowNamed name: String) -> XCUIElement? {
+        let title = stopRow(name)
+        guard title.exists else { return nil }
+        let y = title.frame.midY
+        let handles = app.images.matching(NSPredicate(format: "identifier == %@ OR label == %@", "line.3.horizontal", "Drag")).allElementsBoundByIndex
+        return handles.filter { $0.exists }.map { ($0, abs($0.frame.midY - y)) }.filter { $0.1 <= 60 }.min { $0.1 < $1.1 }?.0
+    }
+
     /// The names of `names` that are on screen, top to bottom.
     private func order(of names: [String]) -> [String] {
         names.compactMap { n -> (String, CGFloat)? in
@@ -259,8 +269,11 @@ final class InputTripEditiOS: XCTestCase {
         ev.note("scrolled \(nudges) step(s); Goblin Valley \(moving.exists && moving.isHittable ? "reachable" : "NOT reachable"), Delicate Arch \(target.exists && target.isHittable ? "reachable" : "NOT reachable")")
         ev.shot("both-rows"); ev.hierarchy("both-rows")
         guard moving.exists, moving.isHittable, target.exists, target.isHittable else { XCTFail("Goblin Valley and Delicate Arch are not both on screen to drag one onto the other"); ev.finish(); return }
-        // Lift Goblin Valley's row (a long press) and drop it on Delicate Arch's: a drop on a row puts the dragged stop before it.
-        moving.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1.0)
+        // Lift Goblin Valley's row by its own "Drag" handle (what Edit mode offers a person) and drop it on Delicate Arch's row: a drop on a row puts the dragged stop before it.
+        // A press-and-hold on the row's TITLE can open the row's menu (Move Up, Move to Day, Remove from Trip) instead of lifting the row (candidate-8 proof: 4 of 6 runs); the handle is the route that is meant to lift it.
+        guard let handle = dragHandle(ofRowNamed: "Goblin Valley") else { XCTFail("Edit mode shows no Drag handle on Goblin Valley's row"); ev.shot("no-handle"); ev.hierarchy("no-handle"); ev.finish(); return }
+        ev.note("dragging by the handle at \(handle.frame) (a \(Int(handle.frame.width)) x \(Int(handle.frame.height)) pt image), onto Delicate Arch's row")
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1.0)
         Thread.sleep(forTimeInterval: 1.5)
         ev.shot("after-drag"); ev.hierarchy("after-drag")
         let orderAfter = order(of: ["Delicate Arch", "Goblin Valley"])
