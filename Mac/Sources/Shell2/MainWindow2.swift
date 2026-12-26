@@ -84,6 +84,9 @@ struct MainWindow2: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
+        // Delete from a sidebar row's menu or the Trip menu asks here: the map is the one column that is always showing, so the confirmation is asked whether or not the sidebar is. (On the window's
+        // root it moved the search field's focus at launch: two Shell2TripAndCardTests failed.)
+        .tripDeleteConfirmation(models: shell.models)
         .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
         .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
     }

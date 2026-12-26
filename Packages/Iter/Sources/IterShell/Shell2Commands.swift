@@ -52,6 +52,13 @@ public enum Shell2Commands {
         return { shell.navigator.closeTrip() }
     }
 
+    /// Trip ▸ Duplicate, Move to Folder, Delete (DESIGN 2.5 Bar, section 8): the actions of the trip's More menu, on the trip open in the window; the same ones the sidebar row's context menu runs
+    /// (`SidebarTripActions`, which are the iPhone's `TripMenuActions`). nil with no trip open, or one the library no longer has: the items are disabled. No keyboard shortcut.
+    @MainActor public static func tripActions(for shell: Shell2) -> SidebarTripActions? {
+        guard let trip = shell.navigator.split.trip, shell.models.library.tripRow(id: trip) != nil else { return nil }
+        return SidebarTripActions(models: shell.models, tripID: trip)
+    }
+
     /// Add: "New Trip…, New Folder, Drop Pin".
     public static let add: [Shell2Command] = [
         Shell2Command("New Trip…") { $0.present(.newTrip(templateID: nil, firstPlace: nil)) },

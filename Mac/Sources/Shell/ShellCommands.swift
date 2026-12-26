@@ -84,6 +84,17 @@ struct ShellCommands: Commands {
                 let open = Shell2Commands.tripSettings(for: shell2)
                 Button("Trip Settings…") { open?() }
                     .disabled(open == nil)
+                // The trip's More menu's other actions, on the open trip (the sidebar row's context menu holds the same): the Trip menu is the open trip's, and already holds Trip Settings….
+                let actions = Shell2Commands.tripActions(for: shell2)
+                if let actions {
+                    Button(SidebarTripActions.duplicateTitle) { actions.duplicate() }
+                    TripMoveToFolderMenu(actions: actions)
+                    Button(SidebarTripActions.deleteTitle) { actions.requestDelete() }
+                } else {
+                    Button(SidebarTripActions.duplicateTitle) {}.disabled(true)
+                    Menu(SidebarTripActions.moveToFolderTitle) {}.disabled(true)
+                    Button(SidebarTripActions.deleteTitle) {}.disabled(true)
+                }
                 Divider()
             }
             Button("Change Dates…") { window?.changeDates() }
