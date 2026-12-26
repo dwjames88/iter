@@ -270,6 +270,8 @@ struct NextLightModule: View {
     /// Whether the foot names the forecast's source while there is nothing wrong with it: the platform's rule, and on for the test that compares the
     /// module with its older form.
     var showsRoutineSource = SourceFoot.showsRoutineSource
+    /// Whether the day at the end of the first line is a value of its own, with a capital on the Mac (`asStandaloneValue`): off for the same test, whose older form draws the word as it is.
+    var capitalizesDay = true
     @Binding var showsWhy: Bool
 
     @Environment(\.locale) private var locale
@@ -287,7 +289,7 @@ struct NextLightModule: View {
     private func content(_ light: NextLightValues, _ window: NextLightValues.Window) -> some View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(window.overline); Spacer(minLength: 8); Text(window.dayLine.asStandaloneValue).multilineTextAlignment(.trailing)
+                Text(window.overline); Spacer(minLength: 8); Text(capitalizesDay ? window.dayLine.asStandaloneValue : window.dayLine).multilineTextAlignment(.trailing)
             }
             .font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary)
             ViewThatFits(in: .horizontal) {
