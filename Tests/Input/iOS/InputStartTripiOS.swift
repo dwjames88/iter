@@ -327,7 +327,7 @@ final class InputStartTripiOS: XCTestCase {
         try startWatched(flow, scenario: scenario)
         guard openTheTrip(named: trip) else { ev.finish(); return }
         prepare()
-        ev.shot("trip-page")
+        ev.shot("trip-page"); ev.hierarchy("trip-page")
         let g = app.buttons["Sheet Grabber"]
         let r = budgetedDrag(label) { dragGrabber(toY: toY ?? max(0.04, (g.frame.midY / app.frame.height) - (up ?? 0)), velocity: velocity) }
         if !r.killed { ev.shot("after-drag") }
@@ -373,5 +373,20 @@ final class InputStartTripiOS: XCTestCase {
         XCTAssertTrue(alive, "the app answers a query after the sheet is dragged from small up to medium")
         XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s")
         ev.finish()
+    }
+
+    // MARK: Flow 8b family, third round: the growth steps (Canyon Country, Day 1, from medium, 120 pt/s, no page scroll)
+
+    func testFlow8l_Growth010() throws {
+        try sheetVariant("flow8l", "growth 0.10 of the screen (87 pt) at 120 pt/s", .canyonToday, up: 0.10, velocity: 120)
+    }
+    func testFlow8m_Growth006() throws {
+        try sheetVariant("flow8m", "growth 0.06 of the screen (52 pt) at 120 pt/s", .canyonToday, up: 0.06, velocity: 120)
+    }
+    func testFlow8n_Growth014() throws {
+        try sheetVariant("flow8n", "growth 0.14 of the screen (122 pt) at 120 pt/s", .canyonToday, up: 0.14, velocity: 120)
+    }
+    func testFlow8o_Growth017() throws {
+        try sheetVariant("flow8o", "growth 0.17 of the screen (149 pt) at 120 pt/s", .canyonToday, up: 0.17, velocity: 120)
     }
 }
