@@ -47,9 +47,6 @@ struct MainWindow2: View {
             detail(shell)
         }
         .shell2Sheets(shell)
-        // The window's toolbar, declared on the split view and not on the map: its place is the window's trailing edge whatever the content column's stack holds (declared on the map, the items
-        // moved to the map's leading edge while a stop was pushed).
-        .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
         // What opens the Garage on the Mac is the Settings window's Garage tab (REVIEW-12 finding 9): the navigator asks, this window opens it.
         .onChange(of: shell.navigator.settingsGarageRequest, initial: true) { _, request in
             guard request > 0 else { return }
@@ -88,6 +85,7 @@ struct MainWindow2: View {
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
         .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
+        .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
     }
 
     /// What the surfaces over the map put on it (3.7), from their real frames: the map is the detail column, so the sidebar and the content column are beside it and not over it; the system holds
@@ -105,6 +103,8 @@ struct MainWindow2: View {
     /// Export). The sidebar's button is the system's, and a trip is closed from the sidebar (its triangle) or the Trip menu. The actions are phase 2's.
     @ToolbarContentBuilder
     private func toolbar(_ shell: Shell2, subject: String?, inTrip: Bool) -> some ToolbarContent {
+        // A flexible space first, so the items stand at the window's trailing edge whatever the content column's toolbar holds (with a stop pushed, its Back and title put them at the map's leading edge).
+        ToolbarSpacer(.flexible, placement: .primaryAction)
         if inTrip {
             ToolbarItem(placement: .primaryAction) {
                 let open = Shell2Commands.tripSettings(for: shell)
