@@ -55,8 +55,28 @@ import IterScreens
         shell.select(.day(trip: trip, day: 2))
         shell.select(.trip(trip))
         #expect(shell.tripPage == .overview && shell.sidebarSelection == .trip(trip))
-        #expect(shell.models.buildModel(for: trip).selectedDay == 2, "the day stays selected under the overview: the map keeps its day")
+        #expect(shell.models.buildModel(for: trip).selectedDay == 2, "the day stays selected under the overview")
     }
+
+    #if os(macOS)
+    /// On the overview no day is the map's active one, so all of them are drawn as active; a day chosen is, and the trip's row again puts every day back. The trip's own selected day is not touched.
+    @Test func theOverviewHasEveryDayActiveOnTheMapAndADayOnlyItself() async throws {
+        let (shell, trip) = try Self.shell(["-IterPanel", "home"])
+        defer { shell.navigator.closeTrip() }   // the trip's background work ends with the test
+        let us = Locale(identifier: "en_US")
+        shell.select(.trip(trip))
+        let build = shell.models.buildModel(for: trip)
+        build.open()
+        for _ in 0..<200 where Shell2Map.layers(of: shell, locale: us).trip == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let overview = try #require(Shell2Map.layers(of: shell, locale: us).trip, "the trip is planned")
+        #expect(overview.activeDay == nil && overview.activeStops == overview.stops && Set(overview.stops.map(\.day)).count > 1, "every day's stops are active")
+        shell.select(.day(trip: trip, day: 2))
+        let day = try #require(Shell2Map.layers(of: shell, locale: us).trip)
+        #expect(day.activeDay == 2 && day.activeStops.count < day.stops.count && day.stops == overview.stops, "the day alone is active, and nothing else changed")
+        shell.select(.trip(trip))
+        #expect(Shell2Map.layers(of: shell, locale: us).trip?.activeDay == nil && build.selectedDay == 2)
+    }
+    #endif
 
     @Test func aStopIsPushedOverTheRootPageAndBackReturnsToIt() throws {
         let (shell, trip) = try Self.shell(["-IterPanel", "home"])

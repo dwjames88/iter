@@ -39,17 +39,29 @@ public struct Shell2Map: View {
         }
     }
 
+    /// What the map draws now, from the shell's models. On the Mac the trip's overview is about every day, so while it is the content column's root page no day is the active one and every day's
+    /// route and stops are drawn as the active day's are (`TripLayer.activeDay` nil); a day chosen dims the others. Go draws its own leg and is left alone.
+    static func layers(of shell: Shell2, locale: Locale) -> MapLayers {
+        let models = shell.models, go = shell.navigator.root == .go ? models.goSnapshot : nil
+        let layers = ModelLayers.layers(find: models.find, library: models.library, trip: shell.openTrip, go: go, symbol: { LightText.symbol($0) },
+                                        time: { TimeText.time($0, in: $1, locale: locale) })
+        #if os(macOS)
+        guard layers.go == nil, shell.tripPage == .overview else { return layers }
+        var everyDay = layers
+        everyDay.trip?.activeDay = nil
+        return everyDay
+        #else
+        return layers
+        #endif
+    }
+
     /// Writes `MapSession.layers` whenever a model the map draws changes, and runs the camera rules that frame what arrived: a search's
     /// results (3.6 rule 2), a trip that has opened (rule 6), and Go starting (rule 13: you and the next stop, with the next stop
     /// selected; R4: on every platform). Selection both ways, Go's following and the rest of 3.6 are phase 2's.
     private func keepLayersCurrent() async {
-        let session = shell.session, models = shell.models, navigator = shell.navigator, locale = locale
+        let session = shell.session, models = shell.models, locale = locale
         session.firstLaunch(storedRegion: nil, userLocation: models.container.location.current)
-        let layers = Observations {
-            ModelLayers.layers(find: models.find, library: models.library, trip: shell.openTrip,
-                               go: navigator.root == .go ? models.goSnapshot : nil, symbol: { LightText.symbol($0) },
-                               time: { TimeText.time($0, in: $1, locale: locale) })
-        }
+        let layers = Observations { Self.layers(of: shell, locale: locale) }
         for await new in layers {
             let old = session.layers
             guard new != old else { continue }
