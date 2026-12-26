@@ -5,6 +5,7 @@ import Testing
 import IterFeatures
 import IterModel
 import IterScreens
+import IterUI
 @testable import IterShell
 
 /// A level pushed in the Mac sidebar's navigation stack, drawn in a plain AppKit window (the operator's first look at candidate 4: the Garage level was a blank white panel and the docked
@@ -52,6 +53,15 @@ import IterScreens
 
     struct Found { var height: CGFloat; var minY: CGFloat; var rows: Int?; var description: String }
 
+    private static func window(_ root: some View) -> HiddenWindow {
+        let window = HiddenWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: root)
+        window.setFrame(NSRect(x: -30_000, y: -30_000, width: 1280, height: 820), display: false)
+        window.orderBack(nil)
+        return window
+    }
+
     /// The tallest scroll view or table under the sidebar column, once SwiftUI has laid out (counted turns).
     static func measure(level: PanelRoute, fixed: Bool, vehicles: Bool = false) async throws -> [Found] {
         _ = NSApplication.shared
@@ -59,11 +69,7 @@ import IterScreens
         if vehicles, let store = shell.models.container.costsStore {
             for (index, garage) in CostsPreviewData.montana().seed.vehicles.enumerated() { store.saveVehicle(garage.vehicle, makeDefault: index == 0, actionName: "Add Vehicle", undoManager: nil) }
         }
-        let window = HiddenWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820), styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Replica(shell: shell, level: level, fixed: fixed))
-        window.setFrame(NSRect(x: -30_000, y: -30_000, width: 1280, height: 820), display: false)
-        window.orderBack(nil)
+        let window = Self.window(Replica(shell: shell, level: level, fixed: fixed))
         defer { window.orderOut(nil); window.close() }
         let host = window.contentView!
         for _ in 0..<150 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(10)) }
@@ -98,6 +104,60 @@ import IterScreens
         let found = try await Self.measure(level: .allTrips, fixed: false)
         // This is the premise of the fix: if a later system lays the page out without the modifier, this fails, and the modifier can go.
         #expect(found.allSatisfy { $0.height < 10 }, "without shell2SidebarPage() the pushed page has no height: \(found.map(\.description))")
+    }
+
+    // MARK: The fills
+
+    /// What each page of the sidebar's stack reads for `isOnGlass`, which chooses its boxes' fill (`ModuleBackground`): the root page and two pushed ones, with the value set around the stack as
+    /// `SidebarPanel` sets it.
+    @MainActor private final class Seen { var onGlass: [Int: Bool] = [:] }
+
+    private struct Page: View {
+        let depth: Int
+        let seen: Seen
+        @Environment(\.isOnGlass) private var isOnGlass
+        var body: some View { Color.clear.onAppear { seen.onGlass[depth] = isOnGlass } }
+    }
+
+    private struct GlassReplica: View {
+        let seen: Seen
+        let fixed: Bool
+        @State private var path: [Int] = []
+
+        var body: some View {
+            NavigationSplitView(columnVisibility: .constant(.all)) {
+                NavigationStack(path: $path) {
+                    Page(depth: 0, seen: seen)
+                        .navigationDestination(for: Int.self) { depth in
+                            if fixed { Page(depth: depth, seen: seen).shell2SidebarPage() } else { Page(depth: depth, seen: seen) }
+                        }
+                }
+                .environment(\.isOnGlass, true)
+                .task {   // one push after the other, as a person makes them
+                    for depth in 1...2 { path.append(depth); try? await Task.sleep(for: .milliseconds(500)) }
+                }
+            } detail: { Color.gray.opacity(0.2) }
+        }
+    }
+
+    private static func glass(fixed: Bool) async throws -> [Int: Bool] {
+        _ = NSApplication.shared
+        let seen = Seen()
+        let window = Self.window(GlassReplica(seen: seen, fixed: fixed))
+        defer { window.orderOut(nil); window.close() }
+        for _ in 0..<500 where seen.onGlass.count < 3 { window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(10)) }
+        return seen.onGlass
+    }
+
+    @Test func everyPushedLevelTakesTheSidebarsGlassFillsAsTheRootPageDoes() async throws {
+        let seen = try await Self.glass(fixed: true)
+        #expect(seen == [0: true, 1: true, 2: true], "a pushed page's boxes are First Light's beige, not the sidebar's grey: \(seen)")
+    }
+
+    @Test func theCauseIsTheStack_withoutTheModifierAPushedPageIsNotOnGlass() async throws {
+        let seen = try await Self.glass(fixed: false)
+        // This is the premise of the fix: if a later system carries the value to a pushed page, this fails, and the modifier need not set it.
+        #expect(seen == [0: true, 1: false, 2: false], "what is set around the stack reaches the root page only: \(seen)")
     }
 }
 #endif
