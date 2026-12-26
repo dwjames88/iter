@@ -43,6 +43,9 @@ struct DayTimelineView: View {
     private var actions: TripEditActions { TripEditActions(models: models, tripID: tripID) }
     private var isCompact: Bool { sizeClass == .compact }
     private var allowsDrag: Bool { !isCompact || isEditing }
+    /// A stop row's context menu is offered everywhere but in the iPhone's Edit mode, where a hold lifts the row to drag it instead of opening a menu (DESIGN 4.4: Edit is for
+    /// reordering). The same moves stay reachable outside Edit mode, and by VoiceOver's actions in it.
+    static func offersMenu(isCompact: Bool, isEditing: Bool) -> Bool { !(isCompact && isEditing) }
     private var stopCount: Int { items.filter { if case .stop = $0.kind { true } else { false } }.count }
 
     var body: some View {
@@ -130,12 +133,9 @@ struct DayTimelineView: View {
             row
             if isEditing, isCompact { Image(systemName: "line.3.horizontal").foregroundStyle(IterText.secondary).accessibilityHidden(true) }
         }
-        .contextMenu { menu(edits, stop: s.id) }
+        .modifier(RowMenu(offered: Self.offersMenu(isCompact: isCompact, isEditing: isEditing)) { menu(edits, stop: s.id) })
         .accessibilityActions { accessibilityMoves(edits, stop: s.id) }
-        .dropDestination(for: StopDrag.self) { drags, _ in
-            guard let drag = drags.first, drag.trip == tripID else { return false }
-            return actions.move(drag.stop, before: s.id)
-        }
+        .modifier(StopRowDrop(actions: actions, tripID: tripID, stop: s.id))
         .focusable()
         .onKeyPress(keys: [.upArrow, .downArrow, .delete, .deleteForward]) { press in
             guard let edit = TripEditActions.edit(forKey: press.key, modifiers: press.modifiers), edits.contains(edit) else { return .ignored }
@@ -232,5 +232,43 @@ struct DayTimelineView: View {
         else if !planned { parts.append(String(localized: "no fixed time", locale: locale)) }
         if s.dwellMinutes > 0 { parts.append(String(localized: "\(TimeText.shortDuration(TimeInterval(s.dwellMinutes) * 60, locale: locale)) stop", locale: locale)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// A stop row as a drop target: the upper half of its card takes the dragged stop before it, the lower half after it, and while a drag is over it the card shows it will take the drop
+/// (the accent's edge, the kit's focus-ring width).
+private struct StopRowDrop: ViewModifier {
+    let actions: TripEditActions
+    let tripID: UUID
+    let stop: UUID
+    @State private var height: CGFloat = 0
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .dropDestination(for: StopDrag.self) { drags, location in
+                guard let drag = drags.first, drag.trip == tripID else { return false }
+                return actions.move(drag.stop, onto: stop, side: DropSide.side(atY: location.y, height: height))
+            } isTargeted: { isTargeted = $0 }
+            .overlay {
+                if isTargeted {
+                    RoundedRectangle(cornerRadius: IterRadius.module, style: .continuous)
+                        .strokeBorder(IterColor.accent, lineWidth: IterStroke.focusRingWidth)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .iterProbe("stopRow.dropEdge")
+                }
+            }
+    }
+}
+
+/// The row's context menu, where it is offered (`DayTimelineView.offersMenu`).
+private struct RowMenu<Items: View>: ViewModifier {
+    let offered: Bool
+    @ViewBuilder let items: () -> Items
+
+    func body(content: Content) -> some View {
+        if offered { content.contextMenu { items() } } else { content }
     }
 }
