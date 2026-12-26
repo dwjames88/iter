@@ -22,7 +22,7 @@ import IterUI
     // MARK: Navigation
 
     @Test func theScreenFollowsTheNavigator() throws {
-        let f = try PanelFixture()
+        let f = try PanelFixture(goSample: .drivingMissed)   // a hosted Go: only then does anything make the tray the root
         let nav = f.navigator
         func screen() -> PanelScreen { PanelScreen(root: nav.root, top: nav.top) }
         let place = UUID(), trip = UUID(), stop = UUID()
@@ -55,7 +55,7 @@ import IterUI
     }
 
     @Test func theLaunchStatesLandOnTheirScreens() throws {
-        let f = try PanelFixture()
+        let f = try PanelFixture(goSample: .drivingMissed)   // a hosted Go: only then does anything make the tray the root
         let nav = f.navigator
         let id = UUID()
         nav.apply(.suggest);  #expect(PanelScreen(root: nav.root, top: nav.top) == .suggestions)
@@ -67,7 +67,7 @@ import IterUI
     }
 
     @Test func aLevelAddressedByRouteDrawsThatLevelAndNoOther() throws {
-        let f = try PanelFixture()
+        let f = try PanelFixture(goSample: .drivingMissed)   // a hosted Go: only then does anything make the tray the root
         let nav = f.navigator, models = f.models
         let place = UUID(), trip = UUID(), stop = UUID()
         func screen(_ level: PanelRoute?) -> PanelScreen { PanelRoot(models: models, level: level).screen }

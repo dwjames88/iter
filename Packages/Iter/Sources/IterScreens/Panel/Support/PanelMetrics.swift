@@ -34,12 +34,13 @@ extension PanelPresentation {
 public extension EnvironmentValues {
     @Entry var panelPresentation: PanelPresentation = .platform
 
-    /// Whether the trip's header offers Start Trip. The phone and the iPad do (it opens Go); the Mac's inspector does not yet, because nothing on the Mac
-    /// starts Go from the trip: no control that does nothing is drawn (the owner decides whether the Mac has Start Trip).
-    @Entry var panelOffersStartTrip: Bool = true
+    /// What the trip header's Start Trip does, which only a host that hosts a Go controller for its window can supply: nil (the default) draws no Start Trip, and the name
+    /// line holds Trip Settings, as for a trip that starts later. No host supplies it in the new shell today: nothing there can run a trip, and the button once swapped the
+    /// trip for an empty "No trip running" tray with no way back (found 26 Dec). The button and its action are one value, so one cannot be drawn without the other.
+    @Entry var panelStartTrip: (@MainActor () -> Void)? = nil
 
     /// What the trip level's Share circle does, which the host supplies: nil (the default) draws no Share on the trip's bar, because nothing answers it yet (a trip's Share is
-    /// Send to iPhone and Export…, the Mac commands' work); a host that supplies the action turns the circle on and touches no layout, as `panelOffersStartTrip` does for Start Trip.
+    /// Send to iPhone and Export…, the Mac commands' work); a host that supplies the action turns the circle on and touches no layout, as `panelStartTrip` does for Start Trip.
     @Entry var panelTripShare: (@MainActor (UUID) -> Void)? = nil
 }
 

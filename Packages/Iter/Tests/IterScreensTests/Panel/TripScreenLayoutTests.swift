@@ -12,8 +12,11 @@ import IterUI
 
 /// What the trip screen's layout tests lay out: `TripView` itself, `width` wide, and the frames its parts report.
 @MainActor enum TripScreenFrames {
-    static func probe(_ f: PanelFixture, _ trip: UUID, width: CGFloat) async throws -> LayoutProbe {
-        try await CostsSnapshot.frames(TripView(models: f.models, tripID: trip).environment(\.locale, TimelineLines.us), width: width, height: 3_000)
+    /// `startTrip`: a host that hosts Go is supplying Start Trip's action (no window does today), so the header draws the button where its day rule offers it.
+    static func probe(_ f: PanelFixture, _ trip: UUID, width: CGFloat, startTrip: Bool = false) async throws -> LayoutProbe {
+        let noop: @MainActor () -> Void = {}
+        let action: (@MainActor () -> Void)? = startTrip ? noop : nil
+        return try await CostsSnapshot.frames(TripView(models: f.models, tripID: trip).environment(\.locale, TimelineLines.us).environment(\.panelStartTrip, action), width: width, height: 3_000)
     }
 
     /// The same, for a window's models that are not the fixture's own (a live container's).
