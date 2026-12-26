@@ -192,7 +192,7 @@ import IterUI
     @Test func m3OverviewAtTheColumnsWidth() async throws {
         let (f, id) = try await settledTrip()
         defer { f.navigator.closeTrip() }
-        try await PanelSnapshot.assertMatches(TripOverviewPage(models: f.models, tripID: id, onSelectDay: { _ in }).background(Color(nsColor: .windowBackgroundColor)),
+        try await PanelSnapshot.assertMatches(TripOverviewPage(models: f.models, tripID: id, onSelectDay: { _ in }).panelInspectorSurface(),
                                               name: "m3-overview-380", size: CGSize(width: 380, height: 1500), variants: [.light, .dark])
     }
 
@@ -200,7 +200,7 @@ import IterUI
         let (f, id) = try await settledTrip()
         defer { f.navigator.closeTrip() }
         f.models.buildModel(for: id).selectDay(1)
-        try await PanelSnapshot.assertMatches(DayPage(models: f.models, tripID: id).background(Color(nsColor: .windowBackgroundColor)),
+        try await PanelSnapshot.assertMatches(DayPage(models: f.models, tripID: id).panelInspectorSurface(),
                                               name: "m3-day-380", size: CGSize(width: 380, height: 1500), variants: [.light, .dark, .clock24])
     }
     #endif

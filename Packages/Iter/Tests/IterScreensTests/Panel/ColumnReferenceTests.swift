@@ -7,12 +7,12 @@ import IterModel
 
 #if os(macOS)
 /// The Mac's references of the trip, drawn as the content column draws it (DESIGN 1.4, REVIEW-12 section C): a day is `DayPage` and a trip with no days to show is the overview, both at the
-/// column's 380 pt, on the window's ground. They are the scenes of the 300 pt `k5-trip-*` pictures the sidebar column used to hold (the phone's pictures are as they were):
+/// column's 380 pt, on the column's surface (`panelInspectorSurface`: the window's ground, opaque system fills). They are the scenes of the 300 pt `k5-trip-*` pictures the sidebar column used to hold (the phone's pictures are as they were):
 /// `m3-day1-380`, `m3-day4-380`, `m3-empty-380`, `m3-notfound-380`, `m3-drives-loading-380`. The road day's two (`m3-roadday-380`, `m3-roadday-costs-380`) are in `TripTimelineReferenceTests`.
 @MainActor @Suite("Column references", .serialized, .timeLimit(.minutes(8))) struct ColumnReferenceTests {
     private let column = CGSize(width: 380, height: 1500)
 
-    private func onTheWindowsGround(_ view: some View) -> some View { view.background(Color(nsColor: .windowBackgroundColor)) }
+    private func onTheColumnsSurface(_ view: some View) -> some View { view.panelInspectorSurface() }
 
     /// Days 1 and 4 of Canyon Country, each as its page.
     @Test func m3TheFirstAndTheLastDay() async throws {
@@ -21,7 +21,7 @@ import IterModel
         let id = try #require(f.canyonCountry?.id)
         for day in [0, 3] {
             f.models.buildModel(for: id).selectDay(day)
-            try await PanelSnapshot.assertMatches(onTheWindowsGround(DayPage(models: f.models, tripID: id)), name: "m3-day\(day + 1)-380", size: column)
+            try await PanelSnapshot.assertMatches(onTheColumnsSurface(DayPage(models: f.models, tripID: id)), name: "m3-day\(day + 1)-380", size: column)
         }
     }
 
@@ -32,14 +32,14 @@ import IterModel
         let model = f.models.buildModel(for: recon.id)
         model.open()
         #expect(await PanelFixture.wait { model.header != nil })
-        try await PanelSnapshot.assertMatches(onTheWindowsGround(TripOverviewPage(models: f.models, tripID: recon.id, onSelectDay: { _ in })),
+        try await PanelSnapshot.assertMatches(onTheColumnsSurface(TripOverviewPage(models: f.models, tripID: recon.id, onSelectDay: { _ in })),
                                               name: "m3-empty-380", size: CGSize(width: 380, height: PanelSize.height(.large, width: 380)))
     }
 
     /// A trip that is not in the library (deleted while its page was open) says so in words, not with a skeleton that never resolves.
     @Test func m3ATripThatIsNotInTheLibrary() async throws {
         let f = try PanelFixture()
-        try await PanelSnapshot.assertMatches(onTheWindowsGround(TripOverviewPage(models: f.models, tripID: UUID(), onSelectDay: { _ in })),
+        try await PanelSnapshot.assertMatches(onTheColumnsSurface(TripOverviewPage(models: f.models, tripID: UUID(), onSelectDay: { _ in })),
                                               name: "m3-notfound-380", size: CGSize(width: 380, height: PanelSize.height(.large, width: 380)))
     }
 
@@ -52,7 +52,7 @@ import IterModel
         #expect(await PanelFixture.wait(.seconds(30)) { !model.rows.isEmpty && model.isLoadingDrives })
         model.selectDay(2)
         let id = try #require(f.canyonCountry?.id)
-        try await PanelSnapshot.assertMatches(onTheWindowsGround(DayPage(models: f.models, tripID: id)), name: "m3-drives-loading-380", size: column)
+        try await PanelSnapshot.assertMatches(onTheColumnsSurface(DayPage(models: f.models, tripID: id)), name: "m3-drives-loading-380", size: column)
     }
 
     /// The overview of a trip with no stops draws the empty state, one with stops does not.

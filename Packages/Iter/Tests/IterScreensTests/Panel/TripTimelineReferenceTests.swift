@@ -34,7 +34,7 @@ import Testing
         f.navigator.apply(.trip, detent: .large, tripID: opened.id)
         #if os(macOS)
         // The Mac draws a day as the content column's page (DESIGN 1.4): the same Sunday, at the column's 380 pt.
-        try await PanelSnapshot.assertMatches(DayPage(models: f.models, tripID: opened.id).background(Color(nsColor: .windowBackgroundColor)), name: "m3-roadday-380", size: CGSize(width: 380, height: 1500))
+        try await PanelSnapshot.assertMatches(DayPage(models: f.models, tripID: opened.id).panelInspectorSurface(), name: "m3-roadday-380", size: CGSize(width: 380, height: 1500))
         #else
         try await PanelSnapshot.assertMatches(root(f), name: "k5-trip-roadday", size: CGSize(width: PanelSize.widths[0], height: 1500))
         #endif
@@ -50,7 +50,7 @@ import Testing
         #expect(drive.lines.map(TimelineLines.plain) == ["Enters PDT (\u{2212}1 h)"])
         m.models.navigator.apply(.trip, detent: .large, tripID: m.id)
         #if os(macOS)
-        try await PanelSnapshot.assertMatches(DayPage(models: m.models, tripID: m.id).background(Color(nsColor: .windowBackgroundColor)), name: "m3-roadday-costs-380", size: CGSize(width: 380, height: 1700))
+        try await PanelSnapshot.assertMatches(DayPage(models: m.models, tripID: m.id).panelInspectorSurface(), name: "m3-roadday-costs-380", size: CGSize(width: 380, height: 1700))
         #else
         let root = PanelRoot(models: m.models, presentation: PanelSize.presentation, showsBars: true, closesTrip: false)
         try await PanelSnapshot.assertMatches(root, name: "k5-trip-roadday-costs", size: CGSize(width: PanelSize.widths[0], height: 1700))
