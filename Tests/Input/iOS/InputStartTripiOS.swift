@@ -48,11 +48,13 @@ final class InputStartTripiOS: XCTestCase {
     /// `probe-loaded pid=` line (the pid of the process that loaded it, so it is ours and nobody else's). Without the probe there is no pid and no budget: the drag then runs unguarded and says so.
     private func startWatched(_ flow: String, scenario: InputApp.Scenario) throws {
         var environment: [String: String] = [:]
-        stallLogPath = "\(stallDir)/stalls-\(flow).txt"
+        // One log per LAUNCH (the launch's wall clock is in its name): a test run with `-test-iterations N` launches the app N times, and the second must not delete the first's log.
+        let stamp = utc().replacingOccurrences(of: ":", with: "")
+        stallLogPath = "\(stallDir)/stalls-\(flow)-\(stamp).txt"
         try? FileManager.default.removeItem(atPath: stallLogPath)
         if let probe = testEnv["ITER_PROBE_DYLIB"], !probe.isEmpty {
             environment["DYLD_INSERT_LIBRARIES"] = probe
-            environment["ITER_CONSOLE_LOG"] = "\(stallDir)/console-\(flow).txt"
+            environment["ITER_CONSOLE_LOG"] = "\(stallDir)/console-\(flow)-\(stamp).txt"
             environment["ITER_STALL_LOG"] = stallLogPath
             environment["ITER_STALL_THRESHOLD_MS"] = "100"
         }
@@ -388,5 +390,53 @@ final class InputStartTripiOS: XCTestCase {
     }
     func testFlow8o_Growth017() throws {
         try sheetVariant("flow8o", "growth 0.17 of the screen (149 pt) at 120 pt/s", .canyonToday, up: 0.17, velocity: 120)
+    }
+
+    // MARK: Flow 8 family, fourth round (26 Dec, the freeze fix's acceptance): Day 4 with the short slow drag, and the shrink-from-large route
+
+    /// e2: Canyon Country with Day 4 selected, the short slow drag of variant 8d (up 0.20 of the screen at 120 pt/s).
+    func testFlow8p_CanyonDay4_ShortSlowDrag() throws {
+        try sheetVariant("flow8p", "e2: Canyon Country, Day 4 selected, medium up 0.20 of the screen at 120 pt/s", .canyonToday, prepare: {
+            let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sat 12")).firstMatch
+            if chip.waitForExistence(timeout: 5), chip.isHittable { chip.tap(); Thread.sleep(forTimeInterval: 1.5); ev.note("Day 4 (Sat 12) selected") } else { ev.note("no hittable Sat 12 chip") }
+        }, up: 0.20, velocity: 120)
+    }
+
+    private func swipePage(from y0: CGFloat, to y1: CGFloat, velocity: CGFloat, hold: TimeInterval) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y0)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y1)), withVelocity: XCUIGestureVelocity(rawValue: velocity), thenHoldForDuration: hold)
+    }
+
+    /// The second route into the freeze, with no drag of the grabber (the third hold of 26 Dec, `20261226T031307Z-test`, scratch `testFlow8k`): on Canyon Country's Day 1 the trip opens at medium; swipes up on the page (0.80 to 0.28 at 350 pt/s)
+    /// grow the sheet to large and scroll the page; swipes down from the top of the page (0.30 to 0.85 at 900 pt/s) scroll it back and SHRINK the sheet to medium, and on the unfixed tree the app stopped answering as the sheet arrived there.
+    /// Three swipes up, then four swipes down, each under the 30 s budget with the probe; asserts that every swipe returned and the app answered, and that the sheet did arrive at medium (so the test cannot pass without taking the route).
+    func testFlow8q_ScrollUpThenShrinkFromLargeToMedium() throws {
+        try startWatched("flow8q", scenario: .canyonToday)
+        dragSheetFull()   // Home's sheet to full first, as the run that froze did
+        guard openTheTrip() else { ev.finish(); return }
+        let g = app.buttons["Sheet Grabber"]
+        func level() -> String { g.exists ? (g.value as? String ?? "?") : "no grabber" }
+        ev.note("trip opened; the sheet is at \(level())")
+        ev.shot("trip-page")
+        var allAnswered = true
+        for i in 1...3 where allAnswered {
+            let r = budgetedDrag("up swipe \(i): page 0.80 to 0.28 at 350 pt/s") { swipePage(from: 0.80, to: 0.28, velocity: 350, hold: 0.3) }
+            allAnswered = answered(after: r, "up\(i)")
+            if allAnswered { ev.note("after up swipe \(i) the sheet is at \(level())") }
+        }
+        ev.shot("scrolled-large")
+        var arrivedAtMedium = false
+        for i in 1...4 where allAnswered {
+            let r = budgetedDrag("down swipe \(i): page 0.30 to 0.85 at 900 pt/s") { swipePage(from: 0.30, to: 0.85, velocity: 900, hold: 0.1) }
+            allAnswered = answered(after: r, "down\(i)")
+            if allAnswered {
+                let l = level()
+                ev.note("after down swipe \(i) the sheet is at \(l)")
+                if l.contains("Half") { arrivedAtMedium = true }
+            }
+        }
+        if allAnswered { ev.shot("after-swipes") }
+        XCTAssertTrue(allAnswered, "every swipe returned and the app answered after it (a swipe that did not return in 30 s ended the app)")
+        XCTAssertTrue(arrivedAtMedium, "the swipes down took the sheet from large to medium (\"Half screen\"), so the shrink route was taken")
+        ev.finish()
     }
 }
