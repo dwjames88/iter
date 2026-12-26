@@ -141,6 +141,28 @@ import IterUI
         #endif
     }
 
+    // MARK: Vehicle and Price, even above and below
+
+    /// The overview's box: what is in it starts and ends on the box's own padding, whether its last row is the price's or the sources', and a vehicle on two lines clears the divider under it.
+    @Test func theVehicleBoxIsEvenAndTheVehicleClearsItsDivider() async throws {
+        for (sample, last) in [(CostsPreviewValues.montana, "summary.sources"), (CostsPreviewValues.noVehicle, "field.box")] {
+            let values = try #require(sample.summary)
+            func box(even: Bool) async throws -> (frames: LayoutProbe, height: CGFloat) {
+                let view = SummaryVehicleAndPrice(values: values, onChooseVehicle: {}, onSetBasis: { _, _ in .saved }, onCommitPrice: { _ in .saved }, onUseAverages: {}, onUseLastPrice: nil,
+                                                  evenEdges: even).fixedSize(horizontal: false, vertical: true).iterProbe("all")
+                let p = try await CostsSnapshot.frames(view, width: 332)   // the box's content in the column
+                return (p, try #require(p.frame("all")).height)
+            }
+            let (p, height) = try await box(even: true), all = try #require(p.frame("all"))
+            let vehicle = try #require(p.frame("summary.vehicle")), end = try #require(p.frame(last))
+            #expect(abs(vehicle.minY - all.minY) < 0.5 && abs(all.maxY - end.maxY) < (last == "summary.sources" ? 0.5 : 1.5), "\(last): \(vehicle) and \(end) in \(all)")
+            if let lines = p.names(withPrefix: "summary.vehicleLine.").last.flatMap({ p.frame($0) }), let economy = p.frame("summary.economyRow") {
+                #expect(economy.minY - IterSpace.sm - lines.maxY >= 6, "the vehicle's last line clears the divider: \(lines) \(economy)")
+            }
+            #expect(abs(try await box(even: false).height - height) < 0.5, "the space moved, it did not grow")
+        }
+    }
+
     // MARK: Lodging, one row per stay
 
     /// "Lodging in Page", its nights beside it and Add Price at the trailing edge, on one row a target high; no Total while a stay has no price, and it is back, on the same edge, when each has one.

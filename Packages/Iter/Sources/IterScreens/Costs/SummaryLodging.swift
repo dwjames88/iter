@@ -28,8 +28,11 @@ struct SummaryLodging: View {
         VStack(alignment: .leading, spacing: oneRow ? 0 : IterSpace.sm) {
             ForEach(rows) { if oneRow { singleRow($0) } else { row($0) } }
             if showsTotal {
-                Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).accessibilityHidden(true)
-                    .padding(.vertical, oneRow ? IterSpace.xs : 0)
+                if oneRow {
+                    Divider().padding(.vertical, IterSpace.xs)   // the day rows' own: a hairline half a point high is lost here on a display of one pixel to the point
+                } else {
+                    Rectangle().fill(SeparatorFill()).frame(height: IterStroke.hairline).accessibilityHidden(true)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
                     Text(CostsWords.total).font(IterFont.body.weight(.semibold))
                     Spacer(minLength: IterSpace.sm)
@@ -75,10 +78,11 @@ struct SummaryLodging: View {
         .iterProbe("lodging.row")
     }
 
-    /// The drive row's look for the same word (R12-3): borderless accent text in a target 44 [28] high.
+    /// Borderless accent text in a target 44 [28] high: the drive row's look for the same word (R12-3), and in the overview's row the look of Choose Vehicle in the box above it, `body` in its
+    /// regular weight, the two being actions of one rank.
     private func addPriceButton(_ action: @escaping () -> Void, alignment: Alignment) -> some View {
         Button(action: action) {
-            Text(CostsWords.addPrice).font(IterFont.footnoteSemibold).foregroundStyle(IterColor.accentText)
+            Text(CostsWords.addPrice).font(oneRow ? IterFont.body : IterFont.footnoteSemibold).foregroundStyle(IterColor.accentText)
                 .frame(minWidth: IterSize.hitTargetPlatform, minHeight: IterSize.hitTargetPlatform, alignment: alignment)
                 .iterFocusRing(cornerRadius: IterRadius.control)
                 .contentShape(.rect)

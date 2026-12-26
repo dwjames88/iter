@@ -179,7 +179,7 @@ struct TripSummaryView: View {
 
     var vehicleAndPrice: SummaryVehicleAndPrice {
         SummaryVehicleAndPrice(values: values, onChooseVehicle: { if let choosingVehicle { choosingVehicle.wrappedValue = true } else { onChooseVehicle() } }, onSetBasis: onSetBasis, onCommitPrice: onCommitPrice,
-                               onUseAverages: onUseAverages, onUseLastPrice: onUseLastPrice)
+                               onUseAverages: onUseAverages, onUseLastPrice: onUseLastPrice, evenEdges: style == .overview)
     }
 
     var lodging: SummaryLodging {

@@ -13,6 +13,9 @@ struct SummaryVehicleAndPrice: View {
     let onCommitPrice: (String) -> PriceEntryResult
     let onUseAverages: () -> Void
     var onUseLastPrice: (() -> PriceEntryResult)?
+    /// The overview's box (the Mac's trip page): its first and last rows stand on the box's own padding, equal above and below, and the space beside a divider is inside the box only. false
+    /// (Summary, a pushed level) keeps the last row's own space above the box's padding, and none under the vehicle.
+    var evenEdges = false
 
     @State private var choice = EconomyChoice()
     @FocusState private var customFocused: Bool
@@ -26,31 +29,34 @@ struct SummaryVehicleAndPrice: View {
 
     init(values: SummaryCostValues, onChooseVehicle: @escaping () -> Void, onSetBasis: @escaping (FuelBasis, String?) -> PriceEntryResult,
          onCommitPrice: @escaping (String) -> PriceEntryResult, onUseAverages: @escaping () -> Void,
-         onUseLastPrice: (() -> PriceEntryResult)?) {
+         onUseLastPrice: (() -> PriceEntryResult)?, evenEdges: Bool = false) {
         self.values = values
         self.onChooseVehicle = onChooseVehicle
         self.onSetBasis = onSetBasis
         self.onCommitPrice = onCommitPrice
         self.onUseAverages = onUseAverages
         self.onUseLastPrice = onUseLastPrice
+        self.evenEdges = evenEdges
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            vehicleRow
+            vehicleRow.padding(.bottom, evenEdges ? IterSpace.sm : 0)
             if !values.economy.isEmpty {
                 divider
                 economy
             }
             divider
-            priceField(priceRefusal).padding(.vertical, IterSpace.sm)
-            if !values.sources.isEmpty || values.regionalOff != nil {
+            priceField(priceRefusal).padding(.top, IterSpace.sm).padding(.bottom, evenEdges && !showsSources ? 0 : IterSpace.sm)
+            if showsSources {
                 divider
                 sources
             }
         }
         .onChange(of: selected) { choice.settle() }
     }
+
+    private var showsSources: Bool { !values.sources.isEmpty || values.regionalOff != nil }
 
     // MARK: What a test reads
 
@@ -228,7 +234,9 @@ struct SummaryVehicleAndPrice: View {
             }
             if let off = values.regionalOff { line(off, IterText.secondary) }
         }
-        .padding(.vertical, IterSpace.sm)
+        .padding(.top, IterSpace.sm)
+        .padding(.bottom, evenEdges ? 0 : IterSpace.sm)
+        .iterProbe("summary.sources")
     }
 
     private func line(_ text: String, _ style: IterText) -> some View {
