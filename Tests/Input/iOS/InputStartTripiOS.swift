@@ -408,7 +408,7 @@ final class InputStartTripiOS: XCTestCase {
 
     /// The second route into the freeze, with no drag of the grabber (the third hold of 26 Dec, `20261226T031307Z-test`, scratch `testFlow8k`): on Canyon Country's Day 1 the trip opens at medium; swipes up on the page (0.80 to 0.28 at 350 pt/s)
     /// grow the sheet to large and scroll the page; swipes down from the top of the page (0.30 to 0.85 at 900 pt/s) scroll it back and SHRINK the sheet to medium, and on the unfixed tree the app stopped answering as the sheet arrived there.
-    /// Three swipes up, then four swipes down, each under the 30 s budget with the probe; asserts that every swipe returned and the app answered, and that the sheet did arrive at medium (so the test cannot pass without taking the route).
+    /// Three swipes up, then four swipes down, each under the 30 s budget with the probe; asserts that every swipe returned and the app answered, and that the sheet left large (it rests at medium after a swipe or goes through medium to small, which varies from launch to launch), so the test cannot pass without taking the route.
     func testFlow8q_ScrollUpThenShrinkFromLargeToMedium() throws {
         try startWatched("flow8q", scenario: .canyonToday)
         dragSheetFull()   // Home's sheet to full first, as the run that froze did
@@ -424,19 +424,21 @@ final class InputStartTripiOS: XCTestCase {
             if allAnswered { ev.note("after up swipe \(i) the sheet is at \(level())") }
         }
         ev.shot("scrolled-large")
-        var arrivedAtMedium = false
+        var shrank = false, restedAtMedium = false
         for i in 1...4 where allAnswered {
             let r = budgetedDrag("down swipe \(i): page 0.30 to 0.85 at 900 pt/s") { swipePage(from: 0.30, to: 0.85, velocity: 900, hold: 0.1) }
             allAnswered = answered(after: r, "down\(i)")
             if allAnswered {
                 let l = level()
                 ev.note("after down swipe \(i) the sheet is at \(l)")
-                if l.contains("Half") { arrivedAtMedium = true }
+                if l != "Expanded" { shrank = true }   // the sheet left large: medium ("Half screen") or small (no value)
+                if l.contains("Half") { restedAtMedium = true }
             }
         }
         if allAnswered { ev.shot("after-swipes") }
         XCTAssertTrue(allAnswered, "every swipe returned and the app answered after it (a swipe that did not return in 30 s ended the app)")
-        XCTAssertTrue(arrivedAtMedium, "the swipes down took the sheet from large to medium (\"Half screen\"), so the shrink route was taken")
+        ev.note("the sheet left large: \(shrank); it rested at medium after a swipe: \(restedAtMedium) (a fast swipe can carry it through medium to small)")
+        XCTAssertTrue(shrank, "the swipes down took the sheet down from large (to medium or on to small), so the shrink route was taken")
         ev.finish()
     }
 }
