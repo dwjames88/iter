@@ -349,7 +349,7 @@ final class Window2Harness {
         #expect(await find.wait { find.toolbarLabels.contains("Add") })
         #expect(find.toolbarLabels.filter { $0 != "·" } == ["Hide Sidebar", "Add", "Share…"], "the sidebar button, then Add and Share")
         #expect(find.toolbarLabels.suffix(3) == ["Add", "·", "Share…"], "two groups, a fixed space between")
-        #expect(find.window.title == "Search", "DESIGN 2.10: the title is the context, \"Search\" with no trip open; 0.1 retires the stage name \"Find\"")
+        #expect(find.window.title == "Iter", "the title is the open trip's name, and the app's own with no trip open (the lead, 25 Dec); 0.1 retires the stage name \"Find\"")
         let trip = try Window2Harness(Self.full, ["-IterPanel", "trip"])
         #expect(await trip.wait { trip.toolbarLabels.contains("Trip Settings") })
         #expect(trip.toolbarLabels.suffix(5) == ["Trip Settings", "·", "Add", "·", "Share"], "in a trip: Trip Settings, Add, and Share as a menu: \(trip.toolbarLabels)")

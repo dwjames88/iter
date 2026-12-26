@@ -40,8 +40,7 @@ struct MainWindow2: View {
         } content: {
             // The open trip's column; 0 wide while none is open, so the map has the window (the system keeps the column, it cannot be taken away).
             ContentColumn(shell: shell)
-                .navigationTitle(windowTitle(shell))
-                .navigationSubtitle(windowSubtitle(shell))
+                .windowTitles(shell)
                 .navigationSplitViewColumnWidth(min: tripOpen ? Window2Layout.content.min : 0, ideal: tripOpen ? Window2Layout.content.ideal : 0,
                                                 max: tripOpen ? Window2Layout.content.max : 0)
         } detail: {
@@ -81,33 +80,12 @@ struct MainWindow2: View {
     // MARK: Detail: the map and the controls
 
     private func detail(_ shell: Shell2) -> some View {
-        let trip = shell.navigator.split.trip
-        let name = trip.flatMap { id in shell.models.library.trips.first { $0.id == id }?.name }
-        return Shell2Map(shell: shell)
+        Shell2Map(shell: shell)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
         .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
-        .navigationTitle(windowTitle(shell))
-        .navigationSubtitle(windowSubtitle(shell))
-        .toolbar { toolbar(shell, subject: name ?? shell.models.find.card?.name, inTrip: trip != nil) }
-    }
-
-    /// The window's title and subtitle (DESIGN 2.10), on the content column and on the map: with three columns the window takes them from the content column (measured: on the map alone the
-    /// window's title was empty, in the hosted tests).
-    private func windowTitle(_ shell: Shell2) -> String {
-        let name = shell.navigator.split.trip.flatMap { id in shell.models.library.trips.first { $0.id == id }?.name }
-        return Shell2WindowTitle.text(tripName: name, locale: app.container.options.clockLocale)
-    }
-
-    private func windowSubtitle(_ shell: Shell2) -> String { subtitle(shell, trip: shell.navigator.split.trip) }
-
-    /// The line under the title while a trip is open: "Jun 12–13 · 2 days · 501.0 mi" (the trip's header said it in the old inspector). Empty with none open.
-    private func subtitle(_ shell: Shell2, trip: UUID?) -> String {
-        guard let trip else { return "" }
-        let build = shell.models.buildModel(for: trip)
-        guard let header = build.header else { return "" }
-        return TripSubtitle.text(header, isLoadingDrives: build.isLoadingDrives, today: shell.models.library.today, locale: app.container.options.clockLocale)
+        .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
     }
 
     /// What the surfaces over the map put on it (3.7), from their real frames: the map is the detail column, so the sidebar and the content column are beside it and not over it; the system holds
@@ -125,6 +103,8 @@ struct MainWindow2: View {
     /// Export). The sidebar's button is the system's, and a trip is closed from the sidebar (its triangle) or the Trip menu. The actions are phase 2's.
     @ToolbarContentBuilder
     private func toolbar(_ shell: Shell2, subject: String?, inTrip: Bool) -> some ToolbarContent {
+        // A flexible space first, so the items stand at the window's trailing edge whatever the content column's toolbar holds (with a stop pushed, its Back and title put them at the map's leading edge).
+        ToolbarSpacer(.flexible, placement: .primaryAction)
         if inTrip {
             ToolbarItem(placement: .primaryAction) {
                 let open = Shell2Commands.tripSettings(for: shell)
