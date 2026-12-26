@@ -1,3 +1,4 @@
+import IterCosts
 import IterFeatures
 import IterModel
 import IterUI
@@ -30,6 +31,10 @@ struct DayPane: View {
     /// with no Fuel, Lodging or Day total pair (no dash stands for one) and no Gas price line. `costs` then carries the day's driving and distance only.
     let showsCosts: Bool
     var showsTitle = true
+    /// Moves the stop count (and any skipped count) to the end of the route line and leaves the Stops pair out of the grid (Mac day page).
+    var stopsInRoute = false
+    /// Leaves unknown cost pairs (Fuel, Lodging, Day total when "–") out of the grid; schedule pairs keep dashes while drives load (Mac day page).
+    var omitsUnknownCosts = false
 
     @Environment(\.locale) private var locale
 
@@ -49,6 +54,17 @@ struct DayPane: View {
             let costLabels: Set<String> = [costs.fuel.label, costs.lodging.label, costs.dayTotal.label]
             values.facts.removeAll { costLabels.contains($0.label) }
             values.gasLine = nil
+        }
+        if stopsInRoute {
+            var parts = [values.route].compactMap { $0 }
+            if schedule.stops > 0 { parts.append(InflectedCount.stops(schedule.stops, locale: locale)) }
+            if schedule.skipped > 0 { parts.append(CostsWords.skipped(schedule.skipped.formatted(.number.locale(locale)))) }
+            values.route = parts.isEmpty ? nil : parts.joined(separator: " · ")
+            values.facts.removeAll { $0.label == CostsWords.stops }
+        }
+        if omitsUnknownCosts {
+            let costLabels: Set<String> = [costs.fuel.label, costs.lodging.label, costs.dayTotal.label]
+            values.facts.removeAll { costLabels.contains($0.label) && $0.value == CostsText.unknown }
         }
         return values
     }

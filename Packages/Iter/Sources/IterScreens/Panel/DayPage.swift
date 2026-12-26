@@ -79,7 +79,7 @@ public struct DayPage: View {
     /// The Day pane (with its cost half where the trip has a cost model, the schedule's half alone where it has none), then, on a day with a Photo stop, the light bar with the day's Moon.
     @ViewBuilder private func dayBlock(_ d: BuildDayHeader) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let pane = titlelessPane(d) {
+            if let pane = dayPane(d) {
                 // The page's title, then the pane under it (its route line first): the pane's own 13 pt title is not drawn, so the day is named once.
                 VStack(alignment: .leading, spacing: 2) {
                     DayPageTitle(long: Self.longTitle(d, locale: locale), short: pane.values(locale: locale).title, spoken: pane.values(locale: locale).spoken)
@@ -96,10 +96,12 @@ public struct DayPage: View {
         }
     }
 
-    /// The Day pane without its own title (`showsTitle`), which the page draws larger above it.
-    private func titlelessPane(_ d: BuildDayHeader) -> DayPane? {
-        guard var pane = TripView.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale) else { return nil }
+    /// The Day pane configured for the Mac day page: no pane title (the page draws its larger one), stop count on the route line, unknown costs omitted.
+    func dayPane(_ d: BuildDayHeader, locale: Locale? = nil) -> DayPane? {
+        guard var pane = TripView.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale ?? self.locale) else { return nil }
         pane.showsTitle = false
+        pane.stopsInRoute = true
+        pane.omitsUnknownCosts = true
         return pane
     }
 

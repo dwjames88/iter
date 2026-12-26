@@ -224,7 +224,49 @@ import IterUI
         defer { f.navigator.closeTrip() }
         let pane = try #require(TripView.dayPane(day: 0, build: f.models.buildModel(for: id), costs: f.models.costsModel(for: id), deviceZone: f.models.deviceZone,
                                                  today: f.models.library.today, locale: us))
-        #expect(pane.showsTitle)
+        #expect(pane.showsTitle && !pane.stopsInRoute && !pane.omitsUnknownCosts)
+    }
+
+    /// On the Mac day page, the route line ends with the stop count, unknown costs leave the facts grid (leaving one row of four when no cost is known), and known costs form the second row with no dash.
+    @Test func theDayPagePutsStopCountOnTheRouteLineAndOmitsUnknownCosts() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        defer { f.navigator.closeTrip() }
+        let id = try #require(f.canyonCountry).id
+        f.models.showsCosts(for: id)
+        let costs = try #require(f.models.costsModel(for: id))
+        #expect(await PanelFixture.wait(.seconds(60)) { costs.summary != nil })
+        let page = DayPage(models: f.models, tripID: id)
+        let d0 = try #require(page.dayHeader)
+        let v0 = try #require(page.dayPane(d0, locale: us)).values(locale: us)
+        #expect(v0.route == "Lodging in Page · 2 stops", "\(String(describing: v0.route))")
+        #expect(v0.facts.map(\.label) == [CostsWords.leave, CostsWords.arrive, CostsWords.driving, CostsWords.distance], "\(v0.facts)")
+        #expect(!v0.facts.contains { $0.value == CostsText.unknown }, "no dash for an unknown cost: \(v0.facts)")
+
+        // Montana day 1 (Fuel, Lodging, Day total all known) and day 2 (Fuel and Day total known, Lodging unknown, 1 skipped).
+        let m1 = try await TimelineLive.montanaSeeded(day: 0)
+        let mp1 = DayPage(models: m1.models, tripID: m1.id)
+        let mh1 = try #require(mp1.dayHeader)
+        let mv1 = try #require(mp1.dayPane(mh1, locale: us)).values(locale: us)
+        #expect(mv1.route == "Great Falls → Lodge at Whitefish Lake · 2 stops", "\(String(describing: mv1.route))")
+        #expect(mv1.facts.map(\.label) == [CostsWords.leave, CostsWords.arriveAbout, CostsWords.driving, CostsWords.distance, CostsWords.fuel, CostsWords.lodging, CostsWords.dayTotal], "\(mv1.facts)")
+        #expect(!mv1.facts.contains { $0.value == CostsText.unknown }, "\(mv1.facts)")
+
+        let m2 = try await TimelineLive.montanaSeeded(day: 1)
+        let mp2 = DayPage(models: m2.models, tripID: m2.id)
+        let mh2 = try #require(mp2.dayHeader)
+        let mv2 = try #require(mp2.dayPane(mh2, locale: us)).values(locale: us)
+        #expect(mv2.route == "Lodge at Whitefish Lake → Spokane · 3 stops · 1 skipped", "\(String(describing: mv2.route))")
+        #expect(mv2.facts.map(\.label) == [CostsWords.leave, CostsWords.arriveAbout, CostsWords.driving, CostsWords.distance, CostsWords.fuel, CostsWords.dayTotal], "\(mv2.facts)")
+        #expect(!mv2.facts.contains { $0.value == CostsText.unknown }, "Lodging dash omitted on Montana day 2: \(mv2.facts)")
+
+        // At 380 and 440 pt, Day 1's four facts sit on one row of four columns.
+        for width in [CGFloat(380), 440] {
+            let p = try await CostsSnapshot.frames(DayPage(models: f.models, tripID: id), width: width, height: 1500)
+            let vals = try ["Leave", "Arrive", "Driving", "Distance"].map { try #require(p.frame("day.pair.\($0).value"), "\($0) at \(width)") }
+            #expect(Set(vals.map { $0.minY.rounded() }).count == 1 && Set(vals.map { $0.minX.rounded() }).count == 4, "\(width) pt: \(vals)")
+            #expect(p.frame("day.pair.Stops.value") == nil && p.frame("day.pair.Fuel.value") == nil, "no Stops or unknown cost pairs drawn")
+        }
     }
 
     // MARK: Add Price under Fuel's dash
