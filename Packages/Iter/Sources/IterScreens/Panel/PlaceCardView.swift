@@ -211,20 +211,44 @@ public struct PlaceCardView: View {
     // MARK: Module 2: actions
 
     private func actions(_ card: PlaceCard) -> some View {
-        ActionTileRow {
-            if !isStop { addToTrip(card) }
-            ActionTile(card.isSaved ? String(localized: "Saved", locale: locale) : String(localized: "Save", locale: locale), systemImage: "bookmark",
-                       isDone: card.isSaved, doneSystemImage: "bookmark.fill") { find.toggleSaved() }
-            ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill") { openURL(Self.directionsURL(card)) }
-            ActionTileMenu(String(localized: "More", locale: locale), systemImage: "ellipsis") {
-                moreMenu(card)
+        actionRow(card)
+            .confirmationDialog(PlaceActions.Words.deleteTitle(card.name), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button(PlaceActions.Words.deletePlace, role: .destructive) { Self.deletePlace(card, stop: stop, models: models) }
+                Button(String(localized: "Cancel", locale: locale), role: .cancel) {}
+            } message: {
+                if let text = PlaceActions.Words.deleteMessage(trips: PlaceActions(models: models, placeID: card.place.id).tripsUsing(), locale: locale) { Text(text) }
+            }
+    }
+
+    /// The iPhone and iPad: the tiles by `ActionTileRow`'s own rule. The Mac: always one row, four labelled tiles where each gets `PanelMetrics.actionTileMin`
+    /// (the trip's column), and in the sidebar Add to Trip with its word and the other three as symbols. A stop's three labelled tiles fit any column.
+    @ViewBuilder private func actionRow(_ card: PlaceCard) -> some View {
+        #if os(macOS)
+        if isStop {
+            ActionTileRow { otherActions(card) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ActionTileRow(minTileWidth: PanelMetrics.actionTileMin) {
+                    addToTrip(card)
+                    otherActions(card)
+                }
+                ActionTileCompactRow { addToTrip(card) } icons: { otherActions(card) }
             }
         }
-        .confirmationDialog(PlaceActions.Words.deleteTitle(card.name), isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(PlaceActions.Words.deletePlace, role: .destructive) { Self.deletePlace(card, stop: stop, models: models) }
-            Button(String(localized: "Cancel", locale: locale), role: .cancel) {}
-        } message: {
-            if let text = PlaceActions.Words.deleteMessage(trips: PlaceActions(models: models, placeID: card.place.id).tripsUsing(), locale: locale) { Text(text) }
+        #else
+        ActionTileRow {
+            if !isStop { addToTrip(card) }
+            otherActions(card)
+        }
+        #endif
+    }
+
+    @ViewBuilder private func otherActions(_ card: PlaceCard) -> some View {
+        ActionTile(card.isSaved ? String(localized: "Saved", locale: locale) : String(localized: "Save", locale: locale), systemImage: "bookmark",
+                   isDone: card.isSaved, doneSystemImage: "bookmark.fill") { find.toggleSaved() }
+        ActionTile(String(localized: "Directions", locale: locale), systemImage: "location.fill") { openURL(Self.directionsURL(card)) }
+        ActionTileMenu(String(localized: "More", locale: locale), systemImage: "ellipsis") {
+            moreMenu(card)
         }
     }
 
@@ -318,6 +342,7 @@ public struct PlaceCardView: View {
         .menuStyle(.button)
         .buttonStyle(ActionTileStyle(isProminent: true))
         .menuIndicator(.hidden)
+        .iterProbe("tile.Add to Trip")
         .focusEffectDisabled()
         .accessibilityLabel(String(localized: "Add to Trip", locale: locale))
     }

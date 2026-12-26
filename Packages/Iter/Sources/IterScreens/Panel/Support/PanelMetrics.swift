@@ -137,6 +137,9 @@ enum PanelMetrics {
     /// A panel narrower than this is the docked Mac card or Slide Over: tiles go two by two, labels drop to symbols (DESIGN 2.4).
     static let narrowBelow: CGFloat = 300
 
+    /// The least width of a labelled action tile on the Mac's place card; where four do not get it, the row is the compact one.
+    static let actionTileMin: CGFloat = 72
+
     /// Next light's least height: 184 [142] pt, and 22 [16] more with the terrain line (DESIGN 2.4 module 3).
     static func nextLightHeight(hasTerrain: Bool) -> CGFloat {
         #if os(macOS)

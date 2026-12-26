@@ -44,6 +44,7 @@ public struct ActionTile: View {
             .focusEffectDisabled()
             .disabled(!isEnabled)
             .accessibilityLabel(title)
+            .modifier(IconTileTip(title: title))
     }
 }
 
@@ -64,8 +65,20 @@ public struct ActionTileMenu<Content: View>: View {
             .menuStyle(.button)
             .buttonStyle(ActionTileStyle(isProminent: false))
             .menuIndicator(.hidden)
+            .iterProbe("tile.\(title)")
             .focusEffectDisabled()
             .accessibilityLabel(title)
+            .modifier(IconTileTip(title: title))
+    }
+}
+
+/// A tile drawn as its symbol alone (`ActionTileLayout.icon`) says its name in a tooltip.
+private struct IconTileTip: ViewModifier {
+    let title: String
+    @Environment(\.actionTileLayout) private var layout
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if layout == .icon { content.help(title) } else { content }
     }
 }
 
@@ -81,7 +94,7 @@ public struct ActionTileStyle: ButtonStyle {
         Tile(configuration: configuration, isProminent: isProminent)
     }
 
-    /// 56 [44] high, in the stacked layout; 44 [28] in a column of full-width rows.
+    /// 56 [44] high, in the stacked layout; 44 [28] in a column of full-width rows and in the compact row.
     static func minHeight(layout: ActionTileLayout) -> CGFloat {
         #if os(macOS)
         layout == .stacked ? 44 : 28
@@ -155,13 +168,15 @@ public extension EnvironmentValues {
     @Entry var iterPressedOverride: Bool = false
 }
 
-enum ActionTileLayout: Sendable { case stacked, inline }
+/// `lead` and `icon` are the two parts of `ActionTileCompactRow`: the symbol beside the word, centred, and the symbol alone.
+enum ActionTileLayout: Sendable { case stacked, inline, lead, icon }
 
 extension EnvironmentValues {
     @Entry var actionTileLayout: ActionTileLayout = .stacked
 }
 
-/// The symbol over the word in the stacked tile; beside it, in `body`, in a column of full-width rows.
+/// The symbol over the word in the stacked tile; beside it, in `body`, in a column of full-width rows and in the compact row's first tile;
+/// alone in the compact row's others.
 struct TileLabelStyle: LabelStyle {
     var layout: ActionTileLayout
     /// The symbol's box is 22 [16] high at the default size and grows with the text, so the symbols of a row never differ in height.
@@ -185,6 +200,13 @@ struct TileLabelStyle: LabelStyle {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        case .lead:
+            HStack(spacing: 4) {
+                configuration.icon.font(IterFont.body.weight(.semibold)).frame(height: box)
+                configuration.title.font(IterFont.body.weight(.semibold)).lineLimit(1).fixedSize()
+            }
+        case .icon:
+            configuration.icon.font(IterFont.body.weight(.semibold)).frame(height: box)
         }
     }
 }
@@ -196,9 +218,11 @@ struct TileLabelStyle: LabelStyle {
 struct ActionTileGrid: Layout {
     var spacing: CGFloat = 8
     var forcedColumns: Int?
+    /// The least width of a tile, where its label asks for less.
+    var minTileWidth: CGFloat = 0
 
     private func narrowest(_ subviews: Subviews) -> CGFloat {
-        subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0
+        max(minTileWidth, subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0)
     }
 
     /// How many columns: all the tiles in one row when they fit, else two (or one with a single tile).
@@ -255,16 +279,66 @@ struct ActionTileGrid: Layout {
 /// taller with the symbol beside the word. At the default size "Add to Trip" is 65 pt and a tile is 86.5 pt wide on a 402 pt phone and
 /// 79.75 on a 375, so four fit on both; at `xLarge` (label 74) four fit on 402 only, and from `xxLarge` (83) it is two by two everywhere.
 public struct ActionTileRow<Content: View>: View {
+    var minTileWidth: CGFloat
     @ViewBuilder var content: Content
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    /// `minTileWidth`: the least width of a tile, for a caller that would rather draw another row than narrower tiles (`ViewThatFits`).
+    public init(minTileWidth: CGFloat = 0, @ViewBuilder content: () -> Content) {
+        self.minTileWidth = minTileWidth
+        self.content = content()
+    }
 
     private var isColumn: Bool { typeSize >= .accessibility3 }
 
     public var body: some View {
-        ActionTileGrid(forcedColumns: isColumn ? 1 : nil) { content }
+        ActionTileGrid(forcedColumns: isColumn ? 1 : nil, minTileWidth: minTileWidth) { content }
             .environment(\.actionTileLayout, isColumn ? .inline : .stacked)
+    }
+}
+
+/// The same tiles in one row where four labelled ones do not fit (the Mac's sidebar): the first keeps its word, beside its symbol, and
+/// takes the width that is left; the others are their symbols alone, square, each with its name in a tooltip and for VoiceOver.
+public struct ActionTileCompactRow<Lead: View, Icons: View>: View {
+    @ViewBuilder var lead: Lead
+    @ViewBuilder var icons: Icons
+
+    public init(@ViewBuilder lead: () -> Lead, @ViewBuilder icons: () -> Icons) {
+        self.lead = lead()
+        self.icons = icons()
+    }
+
+    public var body: some View {
+        ActionTileCompactLayout {
+            lead.environment(\.actionTileLayout, .lead)
+            icons.environment(\.actionTileLayout, .icon)
+        }
+    }
+}
+
+/// The row is as tall as its tallest tile; every tile after the first is a square of that height, and the first takes the rest.
+struct ActionTileCompactLayout: Layout {
+    var spacing: CGFloat = 8
+
+    private func height(_ subviews: Subviews) -> CGFloat { subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0 }
+    /// What the squares and the gaps before them take.
+    private func iconsWidth(_ subviews: Subviews, height: CGFloat) -> CGFloat { CGFloat(max(subviews.count - 1, 0)) * (height + spacing) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let lead = subviews.first else { return .zero }
+        let height = height(subviews)
+        let ideal = lead.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width + iconsWidth(subviews, height: height)
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let lead = subviews.first else { return }
+        let side = bounds.height, first = max(0, bounds.width - iconsWidth(subviews, height: side))
+        lead.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: first, height: side))
+        for (i, icon) in subviews.dropFirst().enumerated() {
+            icon.place(at: CGPoint(x: bounds.minX + first + spacing + CGFloat(i) * (side + spacing), y: bounds.minY), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: side, height: side))
+        }
     }
 }
