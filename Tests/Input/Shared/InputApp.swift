@@ -42,10 +42,17 @@ enum InputApp {
         }
     }
 
-    /// The switches every launch carries, in order: the shell, the in-memory store, sample data, the 12-hour clock, then the scenario's trip, clock and location.
+    /// What a launch says about the shell. `.new` is what every flow before the default flip passes (`-IterShell new`); `.old` passes `-IterShell old`; `.omitted` passes NO `-IterShell` argument at all,
+    /// so the app's own default decides (flows 9a and 9b prove it: the default is the new interface from `flip-default` on).
+    enum ShellSwitch: String {
+        case new, old, omitted
+        var arguments: [String] { self == .omitted ? [] : ["-IterShell", rawValue] }
+    }
+
+    /// The switches every launch carries, in order: the shell (unless omitted), the in-memory store, sample data, the 12-hour clock, then the scenario's trip, clock and location.
     /// `extra` follows, and may not repeat the in-memory or store switches (the guard refuses a store path).
-    static func arguments(_ scenario: Scenario = .montana, extra: [String] = []) -> [String] {
-        ["-IterShell", "new", "-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterClock", "12"] + scenario.switches + extra
+    static func arguments(_ scenario: Scenario = .montana, shell: ShellSwitch = .new, extra: [String] = []) -> [String] {
+        shell.arguments + ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterClock", "12"] + scenario.switches + extra
     }
 
     struct Refusal: Error, CustomStringConvertible {
@@ -71,11 +78,19 @@ enum InputApp {
         }
     }
 
+    /// Pure, so it is tested without a launch: a launch that says it omits the shell switch may not carry one after all (through `extra`).
+    static func checkShellSwitch(_ shell: ShellSwitch, arguments: [String]) throws {
+        if shell == .omitted, arguments.contains("-IterShell") {
+            throw Refusal(description: "a launch that omits the shell switch carries -IterShell after all (in `extra`): the default-shell flows would test nothing.")
+        }
+    }
+
     /// Launches `bundleID` with the rig's switches. `environment` is added to the app's launch environment (the perf runs pass the probe's).
     @MainActor
-    static func launch(bundleID: String, scenario: Scenario = .montana, extra: [String] = [], environment: [String: String] = [:]) throws -> XCUIApplication {
-        let args = arguments(scenario, extra: extra)
+    static func launch(bundleID: String, scenario: Scenario = .montana, shell: ShellSwitch = .new, extra: [String] = [], environment: [String: String] = [:]) throws -> XCUIApplication {
+        let args = arguments(scenario, shell: shell, extra: extra)
         try check(bundleID: bundleID, arguments: args, environment: environment)
+        try checkShellSwitch(shell, arguments: args)
         let app = XCUIApplication(bundleIdentifier: bundleID)
         app.launchArguments = args
         for (k, v) in environment { app.launchEnvironment[k] = v }
