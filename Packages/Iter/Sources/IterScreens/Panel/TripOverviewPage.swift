@@ -111,14 +111,10 @@ public struct TripOverviewPage: View {
     @ViewBuilder private func scheduleOnlyDays(_ header: BuildHeader) -> some View {
         VStack(alignment: .leading, spacing: IterSpace.sm) {
             Text(CostsWords.daysSection).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                ForEach(model.dayItems) { item in
-                    if let pane = TripView.dayPane(day: item.index, build: model, costs: nil, deviceZone: models.deviceZone, today: today, locale: locale) {
-                        OverviewDayRow(values: pane.values(locale: locale), select: { onSelectDay(item.index) })
-                        Divider()
-                    }
-                }
-            }
+            OverviewDays(rows: model.dayItems.compactMap { item in
+                TripView.dayPane(day: item.index, build: model, costs: nil, deviceZone: models.deviceZone, today: today, locale: locale)
+                    .map { pane in OverviewDayRow(values: pane.values(locale: locale), select: { onSelectDay(item.index) }) }
+            })
         }
     }
 
@@ -128,6 +124,24 @@ public struct TripOverviewPage: View {
         } description: {
             Text("This trip is no longer in your library.")
         }
+    }
+}
+
+/// The overview's days in one box, as its other sections are: the rows with a divider between them on the box's own content edges. A row reaches the box's sides, so all of its width opens the day.
+struct OverviewDays: View {
+    let rows: [OverviewDayRow]
+
+    var body: some View {
+        IterUI.ModuleCard {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.values.dayIndex) { i, row in
+                    if i > 0 { Divider().padding(.horizontal, IterModuleMetrics.padding) }
+                    row
+                }
+            }
+            .padding(.horizontal, -IterModuleMetrics.padding)
+        }
+        .iterProbe("overview.days")
     }
 }
 
@@ -161,6 +175,7 @@ struct OverviewDayRow: View {
                 Image(systemName: "chevron.right").font(IterFont.footnoteSemibold).foregroundStyle(IterText.tertiary).accessibilityHidden(true)
             }
             .padding(.vertical, IterSpace.xs)
+            .padding(.horizontal, IterModuleMetrics.padding)
             .frame(maxWidth: .infinity, minHeight: IterSize.hitTargetPlatform, alignment: .leading)
             .contentShape(.rect)
         }

@@ -138,6 +138,10 @@ import IterUI
         let p = try await CostsSnapshot.frames(TripOverviewPage(models: f.models, tripID: id, onSelectDay: { _ in }), width: 380, height: 1500)
         let first = try #require(p.frame("overview.day.0")), second = try #require(p.frame("overview.day.1"))
         #expect(second.minY - first.minY <= 58, "the pitch of the rows: \(first) \(second)")
+        // The days stand in a box as the page's other sections do: a row reaches the box's sides, the first and the last stand on its padding.
+        let box = try #require(p.frame("overview.days")), last = try #require(p.names(withPrefix: "overview.day.").compactMap { p.frame($0) }.max { $0.maxY < $1.maxY })
+        #expect(abs(box.width - (380 - 2 * PanelMetrics.margin)) < 0.5 && abs(first.minX - box.minX) < 0.5 && abs(first.maxX - box.maxX) < 0.5, "\(first) in \(box)")
+        #expect(abs(first.minY - box.minY - IterModuleMetrics.padding) < 0.5 && abs(box.maxY - last.maxY - IterModuleMetrics.padding) < 0.5, "\(first) and \(last) in \(box)")
         #endif
     }
 

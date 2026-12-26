@@ -138,14 +138,9 @@ struct TripSummaryView: View {
         FactPairs(drawnTotals, columns: 3, onCaption: { id in if id == CostsWords.fuel { onAddFuelPrice?() } }).iterProbe("overview.totals")
     }
 
-    /// Each day as a row that opens it, with a hairline between; the day panes' own figures, none of their eight pairs.
+    /// Each day as a row that opens it, in one box; the day panes' own figures, none of their eight pairs.
     private var overviewDays: some View {
-        VStack(spacing: 0) {
-            ForEach(panes, id: \.costs.dayIndex) { pane in
-                OverviewDayRow(values: pane.values(locale: locale), select: pane.onSelectDay ?? {})
-                Divider()
-            }
-        }
+        OverviewDays(rows: panes.map { OverviewDayRow(values: $0.values(locale: locale), select: $0.onSelectDay ?? {}) })
     }
 
     // MARK: What a test reads
