@@ -196,7 +196,8 @@ struct NextLightModuleBeforeTheMove: View {
 /// The move's proof by pixels: module 3 after the move draws exactly what it drew before, compared with `CostsSnapshot.assertIdentical` (zero
 /// tolerance: every channel of every pixel), on the sample's Mesa Arch (wide and narrow, a sample run and not, light and dark) and on every
 /// state of the conditions fixture, a day that has passed and offline included. Breaks on any change to how the moved values are drawn: a
-/// swapped text, a lost line, a modifier, the order, the past day's words.
+/// swapped text, a lost line, a modifier, the order, the past day's words. The older form names its source at the foot, so the module is asked to
+/// (`showsRoutineSource`): on the Mac it no longer does by itself (`PlaceCardSourceLineTests`).
 extension CostsViewTests {
     @Test func module3DrawsAsBeforeTheMove() async throws {
         let f = try PanelFixture()
@@ -206,19 +207,19 @@ extension CostsViewTests {
             for isSample in [true, false] {
                 try await CostsSnapshot.assertIdentical(
                     NextLightModuleBeforeTheMove(conditions: sample, now: now, isNarrow: isNarrow, isSample: isSample, showsWhy: .constant(false)),
-                    NextLightModule(conditions: sample, now: now, isNarrow: isNarrow, isSample: isSample, showsWhy: .constant(false)), width: width)
+                    NextLightModule(conditions: sample, now: now, isNarrow: isNarrow, isSample: isSample, showsRoutineSource: true, showsWhy: .constant(false)), width: width)
             }
         }
         try await CostsSnapshot.assertIdentical(
             NextLightModuleBeforeTheMove(conditions: sample, now: now, isNarrow: false, isSample: true, showsWhy: .constant(false)),
-            NextLightModule(conditions: sample, now: now, isNarrow: false, isSample: true, showsWhy: .constant(false)), variant: .dark)
+            NextLightModule(conditions: sample, now: now, isNarrow: false, isSample: true, showsRoutineSource: true, showsWhy: .constant(false)), variant: .dark)
 
         let inside = try await LightHereConditions.insideSunrise()
         for (state, at) in LightHereConditions.everyState(inside: inside) {
             let conditions = await LightHereConditions.model(state, at: at)
             try await CostsSnapshot.assertIdentical(
                 NextLightModuleBeforeTheMove(conditions: conditions, now: at, isNarrow: false, isSample: false, showsWhy: .constant(false)),
-                NextLightModule(conditions: conditions, now: at, isNarrow: false, isSample: false, showsWhy: .constant(false)))
+                NextLightModule(conditions: conditions, now: at, isNarrow: false, isSample: false, showsRoutineSource: true, showsWhy: .constant(false)))
         }
     }
 }

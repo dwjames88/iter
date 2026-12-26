@@ -267,6 +267,9 @@ struct NextLightModule: View {
     var isNarrow: Bool
     /// A sample run: its quick foot names the sample data, which has no further sources loading.
     var isSample: Bool
+    /// Whether the foot names the forecast's source while there is nothing wrong with it: the platform's rule, and on for the test that compares the
+    /// module with its older form.
+    var showsRoutineSource = SourceFoot.showsRoutineSource
     @Binding var showsWhy: Bool
 
     @Environment(\.locale) private var locale
@@ -310,9 +313,9 @@ struct NextLightModule: View {
     /// On the Mac the routine source line is not drawn (`SourceFoot.showsRoutineSource`): the row is the link alone, or a stale or quick foot beside it.
     @ViewBuilder var footRow: some View {
         let light = self.light, why = light.whyScore.map(whyButton)
-        if light.foot != .source || SourceFoot.showsRoutineSource {
+        if light.foot != .source || showsRoutineSource {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { if SourceFoot.showsRoutineSource { sourceFoot(light).hidden() }; foot(light) }; Spacer(minLength: 8); why }
+                HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { if showsRoutineSource { sourceFoot(light).hidden() }; foot(light) }; Spacer(minLength: 8); why }
                 VStack(alignment: .leading, spacing: 4) { foot(light); HStack { Spacer(minLength: 0); why } }
             }
         } else if let why {
