@@ -171,11 +171,20 @@ private final class Height: @unchecked Sendable { var value: CGFloat = 0 }
             ("trip", 2, { if case .trip = $0 { true } else { false } }), ("go", 1, { $0 == .goTray }),
         ]
         for state in states {
-            let h = try PanelHarness(["-IterPanel", state.panel, "-IterFindQuery", "arch"])
+            // The Go tray is drawn only where a Go is hosted: the sample's snapshot is one.
+            let go = state.panel == "go" ? ["-IterGoSample", "drivingMissed"] : []
+            let h = try PanelHarness(["-IterPanel", state.panel] + go + ["-IterFindQuery", "arch"])
             let screen = PanelScreen(root: h.navigator.root, top: h.navigator.top)
             #expect(state.isScreen(screen), "\(state.panel) draws \(screen)")
             #expect(await h.wait { h.pages.count == state.depth }, "\(state.panel): \(h.pages.count) pages, expected \(state.depth)")
         }
+    }
+
+    /// `-IterPanel go` with no Go behind it is Home, not a tray with no way back (26 Dec; the package copy is IterShellTests' Shell2Tests).
+    @Test func theGoLaunchPanelWithNoGoBehindItIsHome() async throws {
+        let h = try PanelHarness(["-IterPanel", "go", "-IterFindQuery", "arch"])
+        #expect(PanelScreen(root: h.navigator.root, top: h.navigator.top) == .home)
+        #expect(await h.wait { h.pages.count == 1 }, "Home is the one page: \(h.pages.count) pages")
     }
 
     @Test func thePlaceCardIsPushedOverResults() async throws {

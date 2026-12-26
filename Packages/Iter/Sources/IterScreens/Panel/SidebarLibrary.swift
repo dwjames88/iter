@@ -108,6 +108,9 @@ public struct SidebarLibrary: View {
                 Spacer(minLength: 4)
                 Text(RowText.tripStart(t.startDay, today: library.today, locale: locale)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
+            .contentShape(Rectangle())
+            // The trip's actions, under the pointer's right button (the Mac has no round More button): the iPhone's trip More menu, with a divider before Delete.
+            .contextMenu { SidebarTripMenu(models: models, trip: t.id) }
         }
         .tag(SidebarItem.trip(t.id))
     }
@@ -244,5 +247,125 @@ public struct SidebarLibrary: View {
             .buttonStyle(.bordered)
         }
         .padding(.top, 24)
+    }
+}
+
+// MARK: - A trip's actions on the Mac (right-click on its row, the Trip menu)
+
+/// The actions of a trip's More menu as the Mac's sidebar menu and Trip menu run them: Duplicate, Move to Folder (the folders and "No Folder") and Delete, which asks first. They are
+/// `TripMenuActions`, the iPhone's own, so each is the library's edit as one undo step ("Duplicate Trip", "Move Trips", "Delete Trip") and Delete closes the trip it deletes.
+@MainActor public struct SidebarTripActions {
+    private let actions: TripMenuActions
+
+    public init(models: PanelModels, tripID: UUID) { actions = TripMenuActions(models: models, tripID: tripID) }
+
+    /// The words of the menu, the iPhone's.
+    public static var duplicateTitle: String { TripMenuActions.Words.duplicate }
+    public static var moveToFolderTitle: String { TripMenuActions.Words.moveToFolder }
+    public static var deleteTitle: String { TripMenuActions.Words.delete }
+    public static var noFolderTitle: String { TripMenuActions.Words.noFolder }
+
+    /// The folders a trip can be filed in, in the library's order, and the one it is in now (nil: none).
+    public var folders: [FolderRow] { actions.folders }
+    public var currentFolder: UUID? { actions.currentFolder }
+
+    @discardableResult public func duplicate() -> UUID? { actions.duplicate() }
+    @discardableResult public func move(toFolder folder: UUID?) -> Bool { actions.move(toFolder: folder) }
+    /// Delete: the window asks first (`View.tripDeleteConfirmation(models:)`).
+    public func requestDelete() { actions.requestDelete() }
+    /// The confirmation's Delete Trip: the trip closes if it is the open one (the window shows no trip), then goes with its stops; one undo step, "Delete Trip". False for a trip that is gone.
+    @discardableResult public func delete() -> Bool { actions.delete() }
+    /// The confirmation's Cancel: nothing is deleted.
+    public func cancelDelete() { actions.cancelDelete() }
+    public var tripName: String { actions.tripName }
+}
+
+/// What a trip's context menu in the sidebar holds, in order: the iPhone trip More menu's items (Trip Settings… where it can open, Duplicate, Move to Folder, Delete), with a divider
+/// before the destructive one. One list for the view and the tests.
+enum SidebarTripMenuEntry: Equatable {
+    case item(PanelTripMenuItems.Item)
+    case divider
+
+    static func entries(hasTripSettings: Bool, locale: Locale) -> [SidebarTripMenuEntry] {
+        PanelTripMenuItems.items(hasTripSettings: hasTripSettings, locale: locale).flatMap { item -> [SidebarTripMenuEntry] in
+            item.kind == .delete ? [.divider, .item(item)] : [.item(item)]
+        }
+    }
+}
+
+/// The context menu of a trip row.
+struct SidebarTripMenu: View {
+    let models: PanelModels
+    let trip: UUID
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let settings = PanelTripMenuItems.opener(models: models, trip: trip)
+        let actions = SidebarTripActions(models: models, tripID: trip)
+        ForEach(Array(SidebarTripMenuEntry.entries(hasTripSettings: settings != nil, locale: locale).enumerated()), id: \.offset) { _, entry in
+            switch entry {
+            case .divider:
+                Divider()
+            case .item(let item):
+                switch item.kind {
+                case .tripSettings: Button(item.title, systemImage: item.symbol) { settings?() }
+                case .duplicate: Button(item.title, systemImage: item.symbol) { actions.duplicate() }
+                case .moveToFolder: TripMoveToFolderMenu(actions: actions, symbol: item.symbol)
+                case .delete: Button(item.title, systemImage: item.symbol, role: .destructive) { actions.requestDelete() }
+                }
+            }
+        }
+    }
+}
+
+/// Move to Folder: "No Folder" and the folders by name, a check on the trip's own. In a context menu it carries the iPhone's symbol (`symbol`); in the menu bar none.
+public struct TripMoveToFolderMenu: View {
+    let actions: SidebarTripActions
+    let symbol: String?
+
+    public init(actions: SidebarTripActions, symbol: String? = nil) {
+        self.actions = actions
+        self.symbol = symbol
+    }
+
+    public var body: some View {
+        let current = actions.currentFolder
+        Menu {
+            choice(SidebarTripActions.noFolderTitle, isCurrent: current == nil) { actions.move(toFolder: nil) }
+            ForEach(actions.folders) { folder in
+                choice(folder.name, isCurrent: current == folder.id) { actions.move(toFolder: folder.id) }
+            }
+        } label: {
+            if let symbol { Label(SidebarTripActions.moveToFolderTitle, systemImage: symbol) } else { Text(SidebarTripActions.moveToFolderTitle) }
+        }
+    }
+
+    private func choice(_ title: String, isCurrent: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { if isCurrent { Label(title, systemImage: "checkmark") } else { Text(title) } }
+    }
+}
+
+// MARK: - Delete's confirmation, for the whole window
+
+public extension View {
+    /// The confirmation of a trip's Delete, for any trip the window asked about (a sidebar row's menu, the Trip menu): "Delete “<name>”?" with Delete Trip (destructive) and Cancel, the iPhone's
+    /// own. Drawn once by the window, so it shows whether or not the sidebar or the trip's page does.
+    func tripDeleteConfirmation(models: PanelModels) -> some View { modifier(WindowTripDeleteConfirmation(models: models)) }
+}
+
+struct WindowTripDeleteConfirmation: ViewModifier {
+    let models: PanelModels
+    @Environment(\.locale) private var locale
+
+    func body(content: Content) -> some View {
+        let asked = models.navigator.tripDeleteRequest
+        let actions = asked.map { SidebarTripActions(models: models, tripID: $0) }
+        content.confirmationDialog(TripMenuActions.Words.deleteTitle(actions?.tripName ?? ""),
+                                   isPresented: Binding(get: { asked != nil }, set: { if !$0 { actions?.cancelDelete() } }),
+                                   titleVisibility: .visible) {
+            Button(TripMenuActions.Words.deleteTrip, role: .destructive) { actions?.delete() }
+            Button(String(localized: "Cancel", locale: locale), role: .cancel) { actions?.cancelDelete() }
+        }
     }
 }

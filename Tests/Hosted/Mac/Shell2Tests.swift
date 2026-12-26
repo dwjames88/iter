@@ -175,12 +175,22 @@ final class Window2Harness {
             ("trip", { if case .trip = $0 { true } else { false } }), ("go", { $0 == .goTray }),
         ]
         for state in states {
-            let container = try AppContainer.live(options: LaunchOptions(arguments: Window2Harness.sample + ["-IterPanel", state.panel] + Self.query),
+            // The Go tray is drawn only where a Go is hosted: the sample's snapshot is one.
+            let go = state.panel == "go" ? ["-IterGoSample", "drivingMissed"] : []
+            let container = try AppContainer.live(options: LaunchOptions(arguments: Window2Harness.sample + ["-IterPanel", state.panel] + go + Self.query),
                                                   bundleID: Snapshot.renderBundleID, environment: [:])
             let shell = Shell2(container: container)
             let screen = PanelScreen(root: shell.navigator.root, top: shell.navigator.top)
             #expect(state.screen(screen), "\(state.panel) draws \(screen)")
         }
+    }
+
+    /// `-IterPanel go` with no Go behind it is Home, not a tray with no way back (26 Dec; the package copy is IterShellTests' Shell2Tests).
+    @Test func theGoLaunchPanelWithNoGoBehindItIsHome() throws {
+        let container = try AppContainer.live(options: LaunchOptions(arguments: Window2Harness.sample + ["-IterPanel", "go"] + Self.query),
+                                              bundleID: Snapshot.renderBundleID, environment: [:])
+        let shell = Shell2(container: container)
+        #expect(PanelScreen(root: shell.navigator.root, top: shell.navigator.top) == .home)
     }
 
     // MARK: The trip

@@ -76,7 +76,7 @@ What offscreen snapshots can and cannot show: layout, text, colour and states ar
 ```
 scripts/smoke-mac.sh                                                   # build, launch hidden, report
 scripts/smoke-mac.sh --no-build --timeout 60
-scripts/smoke-mac.sh -- -IterSeedTrip YES -IterSection trip -IterSmokeQuitAfter 8
+scripts/smoke-mac.sh -- -IterShell old -IterSeedTrip YES -IterSection trip -IterSmokeQuitAfter 8   # the new interface is the default; -IterSection is the old interface's switch
 ```
 
 It builds the render copy, launches it hidden (`open -g -j -n`, so it never comes to the front), waits for a line starting `smoke: ready` (with the trip, stop and route counts), and stops only its own process. The app's output goes to `build/smoke-mac.log`. `SMOKE PASS` (exit 0) needs: the app quit by itself, the ready line, no `smoke: failed` line, no new crash report, and the app staying up for about the `-IterSmokeQuitAfter` seconds after its ready line (a sooner exit is reported as `Early exit`). The app's own exit status cannot be read, because `open` starts it; a crash in the last two seconds of that wait shows only if its crash report is already written.
@@ -85,7 +85,7 @@ It builds the render copy, launches it hidden (`open -g -j -n`, so it never come
 
 ```
 scripts/render.sh                                         # build build/render/Iter.app
-scripts/render.sh --run --wait 15 -- -IterSection trips
+scripts/render.sh --run --wait 15 -- -IterShell old -IterSection trips
 ```
 
 `--run` launches the render copy hidden with sample data, an in-memory store and a fixed location (San Francisco) unless you pass your own. A hidden window draws no image. For a window image **with** Liquid Glass and map pins use `scripts/shot-mac.sh out.png -- <switches>` (the window sits below the desktop picture, so it is never seen); for timing use `scripts/bench-launch.sh`. Both are described in [docs/redesign/RIG.md](docs/redesign/RIG.md). The hosted tests (`scripts/test-mac.sh`) still draw glass and maps as flat fills.
@@ -103,6 +103,8 @@ See [TESTING-iOS.md](TESTING-iOS.md). `scripts/test-ios.sh` also runs `swift tes
 Switches are `-Name value` pairs, parsed from the process arguments by `LaunchOptions` (they do not read saved preferences, so a stale preference cannot turn a real launch into a test launch).
 
 ### Shared by Mac and iPhone (`LaunchOptions`)
+
+The new interface is the app's default (26 Dec). `-IterShell old` selects the old one, and the old interface's own switches (`-IterSection`, `-IterTab`, `-IterOpenPlace`, `-IterSettings`, `-IterFirstRun`, `-IterGoSampleRun` and the Find ones below) do nothing in the new one; a launch that uses them must say `-IterShell old`. The new interface reads `-IterPanel`, `-IterTripDay`, `-IterOpenStop`, `-IterSheet` and the rest of `LaunchOptions`.
 
 | Switch | Effect |
 |---|---|

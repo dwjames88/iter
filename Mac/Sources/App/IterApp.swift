@@ -27,7 +27,7 @@ struct IterApp: App {
     /// The shell, once the library is open; nil while it opens and when it would not (no command that needs the store is live then).
     private var shell: AppShell? { launch.ready }
 
-    /// `-IterShell new` shows the redesign's window (phase 1; the switch goes in phase 2).
+    /// The redesign's window is the default (`LaunchOptions.shell`); `-IterShell old` shows the old window.
     @ViewBuilder private func mainWindow(_ shell: AppShell) -> some View {
         if shell.container.options.shell == .new { MainWindow2(app: shell) } else { MainWindow(shell: shell) }
     }

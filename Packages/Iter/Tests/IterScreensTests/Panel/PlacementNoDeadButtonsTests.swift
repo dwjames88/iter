@@ -71,19 +71,22 @@ import IterUI
         #expect(offenders.isEmpty, "a control with no action: \(offenders)")
     }
 
-    @Test func startTripOpensGoWhereItIsOffered() async throws {
-        let f = try PanelFixture()
+    /// Start Trip is the host's: with a host that hosts Go (a snapshot to draw) the button's action hands over to Go; with none, the navigator does nothing.
+    @Test func startTripOpensGoWhereAGoIsHosted() async throws {
+        let f = try PanelFixture(goSample: .drivingMissed)
         #expect(f.models.navigator.root != .go)
         TripView.startTrip(models: f.models)
         #expect(f.models.navigator.root == .go, "Start Trip hands over to Go")
     }
 
-    @Test func theMacInspectorDoesNotDrawStartTrip() async throws {
+    @Test func startTripIsDrawnOnlyWhereAHostSuppliesIt() async throws {
         let f = try PanelFixture()
         #expect(await f.settleTrip())
         let id = try #require(f.canyonCountry).id   // its first day is tomorrow: Start Trip shows where it is offered
         func probe(offers: Bool) async throws -> LayoutProbe {
-            try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, us).environment(\.panelOffersStartTrip, offers), width: 402, height: 14_000)
+            let noop: @MainActor () -> Void = {}
+            let action: (@MainActor () -> Void)? = offers ? noop : nil
+            return try await CostsSnapshot.frames(TripView(models: f.models, tripID: id).environment(\.locale, us).environment(\.panelStartTrip, action), width: 402, height: 14_000)
         }
         let on = try await probe(offers: true), off = try await probe(offers: false)
         #expect(on.frame("header.startTrip") != nil, "offered: \(on.frames.keys.sorted())")

@@ -7,7 +7,7 @@ import IterShell
 /// The Mac window of DESIGN.md 1.4 (REVIEW-12 section C): three columns, the hierarchy as the columns. The sidebar is the Library (trips opening to their days, saved places, recents) and holds the
 /// search and a found place's card; the content column is the open trip's own page (its overview, a day, a stop pushed with the system's Back) and is 0 wide while no trip is open; the map is
 /// the detail, and what is over it is the toolbar and the controls: a found place's card opens in the sidebar, not over the map. The shell only composes: the models
-/// and the map session are `Shell2`'s, the pages are the Panel's, the split view and toolbar are the system's. `-IterShell new` shows it in place of `MainWindow`.
+/// and the map session are `Shell2`'s, the pages are the Panel's, the split view and toolbar are the system's. It is the app's window by default; `-IterShell old` shows `MainWindow` instead.
 struct MainWindow2: View {
     let app: AppShell
     @State private var box: Lazy<Shell2>
@@ -84,6 +84,9 @@ struct MainWindow2: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onGeometryChange(for: MapSpace.self) { MapSpace(size: $0.size, safe: $0.safeAreaInsets) } action: { space = $0 }
         .overlay { MapControlCluster(session: shell.session) }
+        // Delete from a sidebar row's menu or the Trip menu asks here: the map is the one column that is always showing, so the confirmation is asked whether or not the sidebar is. (On the window's
+        // root it moved the search field's focus at launch: two Shell2TripAndCardTests failed.)
+        .tripDeleteConfirmation(models: shell.models)
         .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
         .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
     }

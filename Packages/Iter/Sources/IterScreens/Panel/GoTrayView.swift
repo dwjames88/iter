@@ -51,6 +51,8 @@ public struct GoTrayView: View {
             .preference(key: GoTrayHeightKey.self, value: trayHeight > 0 ? min(ceil(trayHeight + presentation.goTrayBottom), PanelMetrics.goTrayCap) : 0)
         } else {
             ContentUnavailableView(String(localized: "No trip running", locale: locale), systemImage: "car")
+                // No snapshot at all is a tray that nothing hosts: Home, not a page with no way back.
+                .onAppear { models.leaveGoIfNothingRuns() }
         }
     }
 

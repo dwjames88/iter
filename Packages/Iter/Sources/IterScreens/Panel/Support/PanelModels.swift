@@ -60,6 +60,7 @@ public final class PanelModels {
         self.library = library ?? container.makeLibraryModel(timeZone: deviceZone)
         self.deviceZone = deviceZone
         self.goSnapshot = goSnapshot ?? Self.sampleGo(container.options)
+        navigator.goIsHosted = { [weak self] in self?.goSnapshot != nil }
         navigator.tripDidClose = { [weak self] id in self?.tripClosed(id) }
         navigator.tripDidOpen = { [weak self] id in self?.tripOpened(id) }
         if let open = navigator.split.trip { tripOpened(open) }
@@ -195,6 +196,13 @@ public final class PanelModels {
     public func keepBuildOpenForSummary(trip: UUID) {
         guard navigator.path.contains(.tripSummary(trip)) else { return }
         openBuild(trip)
+    }
+
+    /// The Go tray with no Go behind it (no snapshot: a Go that stopped publishing, a restored state, any route not closed at its door) goes back to Home: a person is never left
+    /// on a page that has nothing to show and no way back. A tray with a snapshot stays.
+    public func leaveGoIfNothingRuns() {
+        guard navigator.root == .go, goSnapshot == nil else { return }
+        navigator.endGo()
     }
 
     /// The trip became the open one: its build model opens, which starts the lookup of every drive's road, and stays open until the trip leaves the path (`tripClosed`). That is

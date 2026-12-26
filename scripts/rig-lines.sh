@@ -16,10 +16,12 @@ rig_switch_value() {
   return 1
 }
 
-# rig_new_shell ARG...: 0 when the launch switches ask for the new shell (-IterShell new, any case).
+# rig_new_shell ARG...: 0 when the launch will show the NEW shell. The new interface is the default (LaunchOptions, 26 Dec), so that is every
+# launch except one whose first -IterShell value is `old` (any case); no -IterShell, a value this build does not know and -IterShell as the
+# last word (no value) are the default too, as LaunchOptions reads them.
 rig_new_shell() {
-  local v; v="$(rig_switch_value -IterShell "$@")" || return 1
-  [ "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" = new ]
+  local v; v="$(rig_switch_value -IterShell "$@")" || return 0
+  [ "$(printf '%s' "$v" | tr 'A-Z' 'a-z')" != old ]
 }
 
 # rig_build_prints_exit_line APP: 0 when the render copy at APP contains the clean-exit line's text. The line is 17 bytes, so it is a C string in

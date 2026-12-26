@@ -20,7 +20,7 @@ final class InputGuardTests: XCTestCase {
         let args = InputApp.arguments()
         XCTAssertEqual(args.prefix(6).map { $0 }, ["-IterShell", "new", "-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES"])
         XCTAssertFalse(args.contains("-IterStorePath"))
-        for scenario in [InputApp.Scenario.montana, .canyon] {
+        for scenario in [InputApp.Scenario.montana, .canyon, .canyonToday] {
             let a = InputApp.arguments(scenario)
             XCTAssertEqual(a.prefix(6).map { $0 }, ["-IterShell", "new", "-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES"], "\(scenario.name)")
             XCTAssertTrue(a.contains("-IterNow") && a.contains("-IterLocation"), "\(scenario.name) fixes the clock and the location")

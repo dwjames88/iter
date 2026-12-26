@@ -50,7 +50,7 @@ scripts/run.sh --real     # the same, then opens it: the real app on the real st
 
 ```
 scripts/render.sh                                  # builds build/render/Iter.app
-scripts/render.sh --run --wait 15 -- -IterSection trips
+scripts/render.sh --run --wait 15 -- -IterShell old -IterSection trips   # -IterSection is an old-interface switch; the new interface is the default
 scripts/smoke-mac.sh                               # a hidden launch that checks the app starts
 ```
 
