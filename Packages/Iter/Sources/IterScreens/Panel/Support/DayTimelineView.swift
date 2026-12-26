@@ -69,8 +69,12 @@ struct DayTimelineView: View {
     }
 
     /// The day's rows, then Add Stop on the spine at its end. A leg's Leave and Drive rows are one element for VoiceOver (DESIGN 4.4).
+    ///
+    /// A plain `VStack`, not a lazy one: this stack sits inside the trip page's own `LazyVStack` (`TripView`, `DayPage`), and with two lazy stacks one in the other the iPhone's sheet,
+    /// grown past medium on Canyon Country's Day 1, ended in one layout pass that did not return (the real-input rig's flow 8b: the main thread blocked for 30 s and more, in
+    /// `LazyStack.measureEstimates` four deep). With these rows in a `VStack` the same drag answered every time. A day has tens of rows, and the page's own stack stays lazy by day.
     private func timeline(_ items: [TimelineItem]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { i in row(items, i) }
             AddStopHost(models: models, tripID: tripID, day: day) { open in AddStopRow(spine: .end, action: open) }
         }
