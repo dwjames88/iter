@@ -29,12 +29,93 @@ final class InputStartTripiOS: XCTestCase {
 
     // MARK: Helpers
 
-    private func start(_ flow: String) throws {
-        app = try InputApp.launch(bundleID: Self.bundleID, scenario: .canyonToday)
+    private func start(_ flow: String, scenario: InputApp.Scenario = .canyonToday) throws {
+        app = try InputApp.launch(bundleID: Self.bundleID, scenario: scenario)
         ev = InputEvidence(app: app, flow: flow, attach: { [unowned self] in self.add($0) })
-        ev.note("launched \(Self.bundleID) with \(InputApp.arguments(.canyonToday).joined(separator: " "))")
+        ev.note("launched \(Self.bundleID) with \(InputApp.arguments(scenario).joined(separator: " "))")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app is in the foreground")
         ev.shot("launch")
+    }
+
+    // MARK: Watched launch (flow 8b family): the stall probe in the app, and a budget on every drag
+
+    private var testEnv: [String: String] { ProcessInfo.processInfo.environment }
+    private var stallDir: String { testEnv["ITER_STALL_DIR"] ?? NSTemporaryDirectory() }
+    private var stallLogPath = ""
+    private var appPID: Int32 = 0
+
+    /// Launches with the stall probe (Tests/Input/Probe/InputProbe.c, injected into this app only, at 100 ms) when `ITER_PROBE_DYLIB` is set, and reads the app's pid from the probe's own
+    /// `probe-loaded pid=` line (the pid of the process that loaded it, so it is ours and nobody else's). Without the probe there is no pid and no budget: the drag then runs unguarded and says so.
+    private func startWatched(_ flow: String, scenario: InputApp.Scenario) throws {
+        var environment: [String: String] = [:]
+        stallLogPath = "\(stallDir)/stalls-\(flow).txt"
+        try? FileManager.default.removeItem(atPath: stallLogPath)
+        if let probe = testEnv["ITER_PROBE_DYLIB"], !probe.isEmpty {
+            environment["DYLD_INSERT_LIBRARIES"] = probe
+            environment["ITER_CONSOLE_LOG"] = "\(stallDir)/console-\(flow).txt"
+            environment["ITER_STALL_LOG"] = stallLogPath
+            environment["ITER_STALL_THRESHOLD_MS"] = "100"
+        }
+        app = try InputApp.launch(bundleID: Self.bundleID, scenario: scenario, environment: environment)
+        ev = InputEvidence(app: app, flow: flow, attach: { [unowned self] in self.add($0) })
+        ev.note("launched \(Self.bundleID) with \(InputApp.arguments(scenario).joined(separator: " ")); probe \(environment.isEmpty ? "NOT attached (no ITER_PROBE_DYLIB)" : "attached, log \(stallLogPath)")")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the app is in the foreground")
+        appPID = 0
+        let until = Date().addingTimeInterval(10)
+        while appPID == 0, Date() < until, !environment.isEmpty {
+            if let text = try? String(contentsOfFile: stallLogPath, encoding: .utf8), let r = text.range(of: "probe-loaded pid=") {
+                appPID = Int32(text[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
+            }
+            if appPID == 0 { Thread.sleep(forTimeInterval: 0.25) }
+        }
+        ev.note("the app's pid from the probe's log: \(appPID == 0 ? "none (no budget will be enforced)" : String(appPID))")
+        ev.shot("launch")
+    }
+
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false, fired = false
+        func finish() -> Bool { lock.lock(); defer { lock.unlock() }; done = true; return fired }
+        func fire() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; fired = true; return true }
+    }
+
+    private struct DragResult { var seconds: Double; var killed: Bool; var startUTC: String; var endUTC: String }
+
+    private func utc() -> String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; f.timeZone = TimeZone(identifier: "UTC")
+        return f.string(from: Date())
+    }
+
+    /// Runs one drag under a budget: a watchdog thread SIGKILLs the app (by the pid the probe logged, nothing else) when the drag call has not returned after `budget` seconds. The drag call blocks the test's
+    /// main thread while the app does not answer, so the kill is the only way out short of the run's cap; the call returns once the process is gone.
+    private func budgetedDrag(_ name: String, budget: TimeInterval = 30, _ drag: () -> Void) -> DragResult {
+        let gate = Gate(), pid = appPID
+        if pid != 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + budget) { if gate.fire() { kill(pid, SIGKILL) } }
+        }
+        let t0 = Date(), start = utc()
+        drag()
+        let killed = gate.finish()
+        let r = DragResult(seconds: Date().timeIntervalSince(t0), killed: killed, startUTC: start, endUTC: utc())
+        ev.note("drag[\(name)]: the call took \(String(format: "%.1f", r.seconds)) s; \(killed ? "the app did not answer within the \(Int(budget)) s budget and was killed (SIGKILL, pid \(pid))" : pid == 0 ? "no budget (no pid)" : "it returned inside the budget"); wall clock \(r.startUTC) to \(r.endUTC) UTC")
+        return r
+    }
+
+    /// Drags the sheet by its grabber from where it is to normalized y `toY`, at `velocity` pt/s, and holds 0.3 s before the release.
+    private func dragGrabber(toY: CGFloat, velocity: CGFloat) {
+        let grabber = app.buttons["Sheet Grabber"]
+        guard grabber.exists else { ev.note("no Sheet Grabber to drag"); return }
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: toY)), withVelocity: XCUIGestureVelocity(rawValue: velocity), thenHoldForDuration: 0.3)
+    }
+
+    /// After a drag: did the app answer? (a query within 10 s) and where is the grabber now. Not asked of an app that was killed.
+    private func answered(after r: DragResult, _ name: String) -> Bool {
+        if r.killed { ev.note("RESULT \(name): drag \(String(format: "%.1f", r.seconds)) s, KILLED at the budget, answered: no"); return false }
+        let t0 = Date()
+        let alive = app.buttons["Sheet Grabber"].waitForExistence(timeout: 10)
+        let grabber = app.buttons["Sheet Grabber"]
+        ev.note("RESULT \(name): drag \(String(format: "%.1f", r.seconds)) s, answered: \(alive ? "yes (\(String(format: "%.1f", Date().timeIntervalSince(t0))) s)" : "NO"); grabber at y=\(alive ? Int(grabber.frame.minY) : -1) value=\(alive ? String(describing: grabber.value) : "-")")
+        return alive
     }
 
     @discardableResult
@@ -94,9 +175,9 @@ final class InputStartTripiOS: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
     }
 
-    private func openTheTrip() -> Bool {
-        let row = app.anyElement(labelContaining: Self.trip)
-        guard expect(row, "the \(Self.trip) row on Home") else { return false }
+    private func openTheTrip(named name: String = InputStartTripiOS.trip) -> Bool {
+        let row = app.anyElement(labelContaining: name)
+        guard expect(row, "the \(name) row on Home") else { return false }
         if !row.isHittable { dragSheetFull() }
         row.tap()
         return expect(dayStripCell(), "the day strip")
@@ -194,23 +275,103 @@ final class InputStartTripiOS: XCTestCase {
         ev.finish()
     }
 
-    /// Flow 8b: the first run of flow 8 pressed the trip page's Sheet Grabber and dragged it to the top of the screen, and the app stopped answering from that moment: the app's console fell silent
-    /// at the drag, XCUITest got no idle notification for 60 s and no query was answered for four minutes, while the screen kept the picture it had (`20261226T021810Z-test`). This is that drag alone:
-    /// open the trip, drag the sheet to full, and expect the app to answer within 15 s.
+    // MARK: Flow 8b family: the trip's sheet dragged (the freeze), one launch per variant, each drag under a 30 s budget
+
+    /// Flow 8b: the first runs of flow 8 pressed the trip page's Sheet Grabber and dragged it to the top of the screen, and the app stopped answering from that moment: the console fell silent at the drag,
+    /// XCUITest got no idle notification for 60 s and no query was answered for four minutes (`20261226T021810Z-test`, `20261226T022737Z-test`; the drag call returned after 99.5 s). This is that drag alone, as the
+    /// control of the family, now under a 30 s budget: variant a, Canyon Country with the clock on Dec 8. Expected today: red (the app is killed at the budget).
     func testFlow8b_TripSheetDragToFullStaysAlive() throws {
-        try start("flow8b")
+        try startWatched("flow8b", scenario: .canyonToday)
         guard openTheTrip() else { ev.finish(); return }
         ev.shot("trip-page")
-        let t0 = Date()
-        dragSheetFull()
-        ev.note("the drag to full returned after \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
-        ev.shot("after-drag-to-full")
-        let alive = app.buttons["Start Trip"].waitForExistence(timeout: 10) || backButton().waitForExistence(timeout: 5)
-        let seconds = Date().timeIntervalSince(t0)
-        ev.note("after the drag to full the app \(alive ? "answered" : "did NOT answer") (\(String(format: "%.1f", seconds)) s after the drag began)")
-        ev.hierarchy("after-drag-to-full")
+        let r = budgetedDrag("a: Canyon Country, medium to the top") { dragGrabber(toY: 0.04, velocity: 500) }
+        if !r.killed { ev.shot("after-drag") }
+        let alive = answered(after: r, "a")
         XCTAssertTrue(alive, "the app answers a query after the trip's sheet is dragged to full")
-        XCTAssertLessThan(seconds, 15, "the app answers within 15 s of the sheet drag")
+        XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s")
+        ev.finish()
+    }
+
+    /// Variant b: the Montana sample trip at the default clock (Jun 12, 7:30 AM), the same drag to the top.
+    func testFlow8c_MontanaTripSheetDragToFull() throws {
+        try startWatched("flow8c", scenario: .montana)
+        guard openTheTrip(named: "Montana Loop") else { ev.finish(); return }
+        ev.shot("trip-page")
+        let r = budgetedDrag("b: Montana Loop, medium to the top") { dragGrabber(toY: 0.04, velocity: 500) }
+        if !r.killed { ev.shot("after-drag") }
+        let alive = answered(after: r, "b")
+        XCTAssertTrue(alive, "the app answers a query after the Montana trip's sheet is dragged to full")
+        XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s")
+        ev.finish()
+    }
+
+    /// Variant c1: Canyon Country, the sheet at its medium height dragged up a short way (about a fifth of the screen) slowly, 120 pt/s.
+    func testFlow8d_TripSheetMediumToLargeShortSlow() throws {
+        try startWatched("flow8d", scenario: .canyonToday)
+        guard openTheTrip() else { ev.finish(); return }
+        ev.shot("trip-page")
+        let g = app.buttons["Sheet Grabber"]
+        ev.note("grabber before: y=\(Int(g.frame.minY)) value=\(String(describing: g.value))")
+        let r = budgetedDrag("c1: Canyon Country, medium up 0.20 of the screen at 120 pt/s") { dragGrabber(toY: max(0.04, (g.frame.midY / app.frame.height) - 0.20), velocity: 120) }
+        if !r.killed { ev.shot("after-drag") }
+        let alive = answered(after: r, "c1")
+        XCTAssertTrue(alive, "the app answers a query after the sheet is dragged a short way up, slowly")
+        XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s")
+        ev.finish()
+    }
+
+    // MARK: Flow 8b family, second round: which part of the trip page matters (all on the Canyon trip unless the name says Montana)
+
+    /// One variant: launch watched, open the trip, `prepare`, then one budgeted drag of the grabber to `toY` (normalized) at `velocity`, and the answer.
+    private func sheetVariant(_ flow: String, _ label: String, _ scenario: InputApp.Scenario, trip: String = InputStartTripiOS.trip, prepare: () -> Void = {}, up: CGFloat?, toY: CGFloat? = nil, velocity: CGFloat) throws {
+        try startWatched(flow, scenario: scenario)
+        guard openTheTrip(named: trip) else { ev.finish(); return }
+        prepare()
+        ev.shot("trip-page")
+        let g = app.buttons["Sheet Grabber"]
+        let r = budgetedDrag(label) { dragGrabber(toY: toY ?? max(0.04, (g.frame.midY / app.frame.height) - (up ?? 0)), velocity: velocity) }
+        if !r.killed { ev.shot("after-drag") }
+        let alive = answered(after: r, label)
+        XCTAssertTrue(alive, "the app answers a query after the sheet drag (\(label))")
+        XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s (\(label))")
+        ev.finish()
+    }
+
+    /// d: the same trip with the clock on Dec 7, 6:20 PM (the trip starts in two days), medium to the top.
+    func testFlow8f_CanyonClockTwoDaysOut_DragToFull() throws {
+        try sheetVariant("flow8f", "d: Canyon Country, clock Dec 7 6:20 PM, medium to the top at 500 pt/s", .canyon, up: nil, toY: 0.04, velocity: 500)
+    }
+
+    /// e: the trip with Day 4 (Sat 12) selected before the drag, medium to the top.
+    func testFlow8g_CanyonDay4_DragToFull() throws {
+        try sheetVariant("flow8g", "e: Canyon Country, Day 4 selected, medium to the top at 500 pt/s", .canyonToday, prepare: {
+            let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sat 12")).firstMatch
+            if chip.waitForExistence(timeout: 5), chip.isHittable { chip.tap(); Thread.sleep(forTimeInterval: 1.5); ev.note("Day 4 (Sat 12) selected") } else { ev.note("no hittable Sat 12 chip") }
+        }, up: nil, toY: 0.04, velocity: 500)
+    }
+
+    /// f: the smallest drag: up 0.03 of the screen (about 26 pt) at 120 pt/s.
+    func testFlow8h_CanyonTinyDrag() throws {
+        try sheetVariant("flow8h", "f: Canyon Country, medium up 0.03 of the screen at 120 pt/s", .canyonToday, up: 0.03, velocity: 120)
+    }
+
+    /// g: Montana, the short slow drag of variant c1 (up 0.20 of the screen at 120 pt/s).
+    func testFlow8i_MontanaShortSlowDrag() throws {
+        try sheetVariant("flow8i", "g: Montana Loop, medium up 0.20 of the screen at 120 pt/s", .montana, trip: "Montana Loop", up: 0.20, velocity: 120)
+    }
+
+    /// h: small to medium done properly: down to small first, then up 0.34 of the screen at 120 pt/s, enough to land on medium.
+    func testFlow8j_CanyonSmallToMedium() throws {
+        try startWatched("flow8j", scenario: .canyonToday)
+        guard openTheTrip() else { ev.finish(); return }
+        let down = budgetedDrag("h1: Canyon Country, medium down to small at 300 pt/s") { dragGrabber(toY: 0.97, velocity: 300) }
+        guard answered(after: down, "h1") else { XCTFail("the app does not answer after the drag down"); ev.finish(); return }
+        let g = app.buttons["Sheet Grabber"]
+        let r = budgetedDrag("h2: Canyon Country, small up 0.34 of the screen at 120 pt/s") { dragGrabber(toY: max(0.04, (g.frame.midY / app.frame.height) - 0.34), velocity: 120) }
+        if !r.killed { ev.shot("after-drag") }
+        let alive = answered(after: r, "h2")
+        XCTAssertTrue(alive, "the app answers a query after the sheet is dragged from small up to medium")
+        XCTAssertLessThan(r.seconds, 15, "the drag returns within 15 s")
         ev.finish()
     }
 }
