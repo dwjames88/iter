@@ -20,9 +20,11 @@ struct DayTimelineView: View {
     /// The fuel figures of the drive at an index, nil where the drive has none.
     var fuelAt: (Int) -> DriveFuelValue? = { _ in nil }
     var onAddPrice: () -> Void = {}
+    /// Leaves "Estimated" off individual drives when every drive on the day is estimated (the day's "Drives estimated" line says it once); keeps "Estimated" when a day mixes estimated and routed drives.
+    var omitsUniformEstimatedBasis: Bool = false
 
     init(models: PanelModels, tripID: UUID, day: Int, items: [TimelineItem], openLeave: Binding<String?>, fuelAt: @escaping (Int) -> DriveFuelValue? = { _ in nil },
-         onAddPrice: @escaping () -> Void = {}, startsEditing: Bool = false) {
+         onAddPrice: @escaping () -> Void = {}, startsEditing: Bool = false, omitsUniformEstimatedBasis: Bool = false) {
         self.models = models
         self.tripID = tripID
         self.day = day
@@ -30,7 +32,16 @@ struct DayTimelineView: View {
         _openLeave = openLeave
         self.fuelAt = fuelAt
         self.onAddPrice = onAddPrice
+        self.omitsUniformEstimatedBasis = omitsUniformEstimatedBasis
         _isEditing = State(initialValue: startsEditing)
+    }
+
+    /// The basis a Drive row draws: when every drive on the day is an estimate and `omitsUniformEstimated` is on, the day's "Drives estimated" note says it once and each drive omits "Estimated"; when a day mixes estimated and routed drives, each estimated drive keeps "Estimated".
+    static func drawnBasis(for drive: TimelineItem.Drive, in items: [TimelineItem], omitsUniformEstimated: Bool) -> String? {
+        guard omitsUniformEstimated, drive.isEstimate else { return drive.basis }
+        let drives = items.compactMap { item -> TimelineItem.Drive? in if case .drive(let d) = item.kind { d } else { nil } }
+        let hasLoading = items.contains { if case .driveLoading = $0.kind { true } else { false } }
+        return (!hasLoading && !drives.isEmpty && drives.allSatisfy(\.isEstimate)) ? nil : drive.basis
     }
 
     @Environment(\.locale) private var locale
@@ -103,7 +114,8 @@ struct DayTimelineView: View {
             let fuel = fuelAt(d.index)
             let hasLines = fuel != nil || !d.lines.isEmpty
             VStack(spacing: 0) {
-                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance, basis: d.basis, hasLines: hasLines, spine: s)
+                DriveRow(leave: d.rowInstants.leave, park: d.rowInstants.park, distance: d.distance,
+                         basis: Self.drawnBasis(for: d, in: items, omitsUniformEstimated: omitsUniformEstimatedBasis), hasLines: hasLines, spine: s)
                     .accessibilityHidden(isSpokenByLeave(items, i))
                     .iterProbe("drive.\(d.index).row")
                 // The lines are a row of their own, outside the leg's spoken element (so the leg's sentence carries no fuel and nothing is read twice): the

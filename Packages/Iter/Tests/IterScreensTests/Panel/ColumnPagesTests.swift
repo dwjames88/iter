@@ -269,6 +269,61 @@ import IterUI
         }
     }
 
+    #if os(macOS)
+    /// Day 1's drawn text has no dash for an unknown cost, "Estimated" does not appear on a drive, "Drives estimated" appears once, and "Drives estimated" and "Moon" share one line under the light bar.
+    @Test func day1DrawnTextHasNoDashNoDriveEstimatedAndOneStatusLineWithMoon() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        defer { f.navigator.closeTrip() }
+        let id = try #require(f.canyonCountry).id
+        f.models.showsCosts(for: id)
+        let costs = try #require(f.models.costsModel(for: id))
+        #expect(await PanelFixture.wait(.seconds(60)) { costs.summary != nil })
+        f.models.buildModel(for: id).selectDay(0)
+        let page = DayPage(models: f.models, tripID: id)
+        let lines = try await drawnLines(page, height: 1_000)
+        let isDash: (String) -> Bool = { line in ["–", "—", "-"].contains { line == $0 || line.hasSuffix(" \($0)") || line.hasSuffix("·\($0)") } }
+        #expect(!lines.contains(where: isDash), "no dash drawn on day 1: \(lines)")
+        let drivesEstimatedCount = lines.filter { $0.contains("Drives estimated") }.count
+        #expect(drivesEstimatedCount == 1, "Drives estimated appears once: \(lines)")
+        #expect(!lines.contains { $0.contains("Estimated") }, "Estimated does not appear on a drive: \(lines)")
+        let p = try await CostsSnapshot.frames(page, width: 380, height: 1_000)
+        let bar = try #require(p.frame("day.lightBar"))
+        let note = try #require(p.frame("day.statusNote"), "status note under bar: \(p.frames.keys.sorted())")
+        let moon = try #require(p.frame("day.moonCaption"), "moon under bar: \(p.frames.keys.sorted())")
+        #expect(note.minY >= bar.maxY - 1 && moon.minY >= bar.maxY - 1, "both under light bar: bar \(bar), note \(note), moon \(moon)")
+        #expect(abs(note.midY - moon.midY) < 2 && note.maxX < moon.minX, "Drives estimated and Moon share one line: note \(note), moon \(moon)")
+    }
+    #endif
+
+    /// When a day mixes estimated and routed drives, only the estimated drives say "Estimated"; when every drive is estimated, none of them repeats it.
+    @Test func aMixedDayDrawsEstimatedOnlyOnItsEstimatedDrives() async throws {
+        let origin = Date(timeIntervalSinceReferenceDate: 0)
+        let est1 = TimelineItem(id: "d0", kind: .drive(.init(leave: origin, park: origin.addingTimeInterval(1800), minutes: 30, distance: .tenths(250, .miles), basis: "Estimated", isEstimate: true, index: 0)))
+        let est2 = TimelineItem(id: "d1", kind: .drive(.init(leave: origin, park: origin.addingTimeInterval(2400), minutes: 40, distance: .tenths(320, .miles), basis: "Estimated", isEstimate: true, index: 1)))
+        let routed = TimelineItem(id: "d2", kind: .drive(.init(leave: origin, park: origin.addingTimeInterval(3000), minutes: 50, distance: .tenths(410, .miles), basis: "Typical traffic", isEstimate: false, index: 2)))
+        let allEstimated = [est1, est2]
+        let mixed = [est1, routed]
+        if case .drive(let d0) = est1.kind, case .drive(let d1) = est2.kind, case .drive(let d2) = routed.kind {
+            #expect(DayTimelineView.drawnBasis(for: d0, in: allEstimated, omitsUniformEstimated: true) == nil)
+            #expect(DayTimelineView.drawnBasis(for: d1, in: allEstimated, omitsUniformEstimated: true) == nil)
+            #expect(DayTimelineView.drawnBasis(for: d0, in: allEstimated, omitsUniformEstimated: false) == "Estimated")
+            #expect(DayTimelineView.drawnBasis(for: d0, in: mixed, omitsUniformEstimated: true) == "Estimated")
+            #expect(DayTimelineView.drawnBasis(for: d2, in: mixed, omitsUniformEstimated: true) == "Typical traffic")
+        }
+        #if os(macOS)
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        let id = try #require(f.canyonCountry).id
+        let mixedView = DayTimelineView(models: f.models, tripID: id, day: 0, items: mixed, openLeave: .constant(nil), omitsUniformEstimatedBasis: true)
+        let mixedLines = try await drawnLines(mixedView, height: 300)
+        #expect(mixedLines.filter { $0.contains("Estimated") }.count == 1 && mixedLines.contains { $0.contains("Typical traffic") }, "mixed day: \(mixedLines)")
+        let uniformView = DayTimelineView(models: f.models, tripID: id, day: 0, items: allEstimated, openLeave: .constant(nil), omitsUniformEstimatedBasis: true)
+        let uniformLines = try await drawnLines(uniformView, height: 300)
+        #expect(!uniformLines.contains { $0.contains("Estimated") }, "all-estimated day: \(uniformLines)")
+        #endif
+    }
+
     // MARK: Add Price under Fuel's dash
 
     /// Where Fuel reads a dash because a price is missing, the Totals box offers Add Price under it, as a day's drive does; with the dash gone or no way to answer it, no caption.

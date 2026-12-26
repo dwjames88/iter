@@ -48,7 +48,7 @@ public struct DayPage: View {
             let items = TripTimeline.items(day: day, rows: model.rows, locale: locale, unit: header.distanceUnit, today: today)
             if let d = dayHeader { dayBlock(d) }
             DayTimelineView(models: models, tripID: tripID, day: day, items: items, openLeave: $openLeave, fuelAt: { fuelValue(forDriveAt: $0) },
-                            onAddPrice: { models.navigator.addPrice(trip: tripID) })
+                            onAddPrice: { models.navigator.addPrice(trip: tripID) }, omitsUniformEstimatedBasis: true)
         }
     }
 
@@ -76,32 +76,46 @@ public struct DayPage: View {
 
     // MARK: The day
 
-    /// The Day pane (with its cost half where the trip has a cost model, the schedule's half alone where it has none), then, on a day with a Photo stop, the light bar with the day's Moon.
+    /// The Day pane (with its cost half where the trip has a cost model, the schedule's half alone where it has none), then, on a day with a Photo stop, the light bar with the day's status note and Moon on one line under it.
     @ViewBuilder private func dayBlock(_ d: BuildDayHeader) -> some View {
+        let hasPhotoStop = TripTimeline.hasPhotoStop(day: d.index, rows: model.rows)
+        let fullPane = dayPane(d, showsNoteFlags: true)
         VStack(alignment: .leading, spacing: 8) {
-            if let pane = dayPane(d) {
+            if let pane = dayPane(d, showsNoteFlags: !hasPhotoStop) {
+                let titleValues = pane.values(locale: locale)
                 // The page's title, then the pane under it (its route line first): the pane's own 13 pt title is not drawn, so the day is named once.
                 VStack(alignment: .leading, spacing: 2) {
-                    DayPageTitle(long: Self.longTitle(d, locale: locale), short: pane.values(locale: locale).title, spoken: pane.values(locale: locale).spoken)
+                    DayPageTitle(long: Self.longTitle(d, locale: locale), short: titleValues.title, spoken: titleValues.spoken)
                     pane.environment(\.iterProbePrefix, "day.").iterProbe("trip.dayPane")
                 }
             }
-            if TripTimeline.hasPhotoStop(day: d.index, rows: model.rows) {
+            if hasPhotoStop {
                 lightBar(d)
-                if let moon = TripView.moonCaption(d, hasPhotoStop: true, locale: locale) {
-                    Text(moon).font(IterFont.caption).foregroundStyle(IterText.secondary).iterProbe("day.moonCaption")
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                let note = fullPane?.values(locale: locale).flags.first { $0.role == nil }
+                let moon = TripView.moonCaption(d, hasPhotoStop: true, locale: locale)
+                if note != nil || moon != nil {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if let note {
+                            Text(note.title).font(IterFont.caption).foregroundStyle(IterText.secondary)
+                                .accessibilityLabel(note.spoken).iterProbe("day.statusNote")
+                        }
+                        Spacer(minLength: 8)
+                        if let moon {
+                            Text(moon).font(IterFont.caption).foregroundStyle(IterText.secondary).iterProbe("day.moonCaption")
+                        }
+                    }
                 }
             }
         }
     }
 
     /// The Day pane configured for the Mac day page: no pane title (the page draws its larger one), stop count on the route line, unknown costs omitted.
-    func dayPane(_ d: BuildDayHeader, locale: Locale? = nil) -> DayPane? {
+    func dayPane(_ d: BuildDayHeader, locale: Locale? = nil, showsNoteFlags: Bool = true) -> DayPane? {
         guard var pane = TripView.dayPane(day: d.index, build: model, costs: costs, deviceZone: models.deviceZone, today: today, locale: locale ?? self.locale) else { return nil }
         pane.showsTitle = false
         pane.stopsInRoute = true
         pane.omitsUnknownCosts = true
+        pane.showsNoteFlags = showsNoteFlags
         return pane
     }
 

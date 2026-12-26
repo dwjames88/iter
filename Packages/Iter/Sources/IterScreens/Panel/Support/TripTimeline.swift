@@ -35,6 +35,7 @@ struct TimelineItem: Identifiable {
         var minutes: Int
         var distance: TimelineDistance
         var basis: String?
+        var isEstimate: Bool = false
         var index: Int
         /// The lines under the drive, one row of their own after it (DESIGN 4.4, R19-11), in order. Today the clock change only ("Enters PDT (−1 h)"); the
         /// cost lines (fuel, its price's source) come before it when the cost views are placed.
@@ -209,7 +210,7 @@ enum TripTimeline {
         // zone it leaves when the plan gives it no time (the line is never dropped because the time is unknown).
         let instant = park ?? m.paneDay.map { noon(of: $0, in: d.leaveZone) }
         let lines = [instant.flatMap { clockChangeLine(from: d.leaveZone, to: stop?.timeZone, at: $0, locale: m.locale) }].compactMap { $0 }
-        return TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leave, park: park, minutes: minutes, distance: distance, basis: basis(d, locale: m.locale), index: index,
+        return TimelineItem(id: "\(d.id)-drive", kind: .drive(.init(leave: leave, park: park, minutes: minutes, distance: distance, basis: basis(d, locale: m.locale), isEstimate: d.basis == .estimate, index: index,
                                                                      lines: lines)))
     }
 

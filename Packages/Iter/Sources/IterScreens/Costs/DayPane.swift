@@ -35,6 +35,8 @@ struct DayPane: View {
     var stopsInRoute = false
     /// Leaves unknown cost pairs (Fuel, Lodging, Day total when "–") out of the grid; schedule pairs keep dashes while drives load (Mac day page).
     var omitsUnknownCosts = false
+    /// Draws note-role flags (e.g. "Drives estimated") inside the pane; set false when the day page places the note beside the Moon caption under the light bar.
+    var showsNoteFlags = true
 
     @Environment(\.locale) private var locale
 
@@ -65,6 +67,9 @@ struct DayPane: View {
         if omitsUnknownCosts {
             let costLabels: Set<String> = [costs.fuel.label, costs.lodging.label, costs.dayTotal.label]
             values.facts.removeAll { costLabels.contains($0.label) && $0.value == CostsText.unknown }
+        }
+        if !showsNoteFlags {
+            values.flags.removeAll { $0.role == nil }
         }
         return values
     }
