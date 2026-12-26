@@ -206,10 +206,31 @@ struct TimelineRowFrame<Content: View>: View {
 
     // MARK: Spine
 
+    /// The Mac's trip column (`usesOpaqueSystemFills`): the ground is the system's, so the rail and the badges it runs into are too.
+    private var isOnSystemGround: Bool {
+        #if os(macOS)
+        env.usesOpaqueSystemFills
+        #else
+        false
+        #endif
+    }
+
+    /// The spine's colour, and the edge of a drive's badge on it: `separator/default` on First Light's paper; the system's secondary label on the system's ground, where the separator is 1.3:1
+    /// and the tertiary label 1.9:1 in light, too faint for a line that carries the order of the day.
+    private var rail: Color {
+        #if os(macOS)
+        if isOnSystemGround { return Color(nsColor: .secondaryLabelColor) }
+        #endif
+        return IterColor.resolve("separator/default", in: env)
+    }
+
+    /// What a badge on the spine (a drive's, Add Stop's) is filled with, to hide the spine behind it.
+    private var badgeFill: Color { isOnSystemGround ? IterColor.windowGround : IterColor.resolve("background/control", in: env) }
+
     private func spineLine(height: CGFloat, mid: CGFloat, columnY: CGFloat) -> some View {
         let top: CGFloat = (spine == .start || spine == .alone) ? mid : 0
         let bottom: CGFloat = (spine == .end || spine == .alone) ? mid : height
-        let color: Color = env.iterContrast == .increased ? IterColor.resolve("text/primary", in: env) : IterColor.resolve("separator/default", in: env)
+        let color: Color = env.iterContrast == .increased ? IterColor.resolve("text/primary", in: env) : rail
         // Two halves, split at the node, so either can be dashed; the node covers the join.
         let pieces: [(from: CGFloat, to: CGFloat, dashed: Bool)] = [(top, min(mid, bottom), dash.contains(.above)), (max(mid, top), bottom, dash.contains(.below))]
             .filter { $0.to > $0.from }
@@ -239,8 +260,8 @@ struct TimelineRowFrame<Content: View>: View {
             Circle().fill(card).overlay(Circle().strokeBorder(ink, lineWidth: IterStroke.regular))
                 .frame(width: ringSize, height: ringSize)
         case .car:
-            Circle().fill(card)
-                .overlay(Circle().strokeBorder(IterColor.resolve("separator/default", in: env), lineWidth: IterStroke.thin))
+            Circle().fill(badgeFill)
+                .overlay(Circle().strokeBorder(rail, lineWidth: IterStroke.thin))
                 .overlay(Image(systemName: "car").font(IterFont.caption2).foregroundStyle(IterText.secondary).imageScale(.small))
                 .frame(width: carSize, height: carSize)
         case .plate(let number, let symbol):
@@ -261,7 +282,7 @@ struct TimelineRowFrame<Content: View>: View {
                 .overlay(Circle().strokeBorder(IterColor.resolve("map/pinInactive", in: env), lineWidth: IterStroke.regular))
                 .frame(width: plateSize, height: plateSize)
         case .addStop:
-            Circle().fill(card)
+            Circle().fill(badgeFill)
                 .overlay(Circle().strokeBorder(IterText.secondary, style: StrokeStyle(lineWidth: IterStroke.regular, dash: [3, 2])))
                 .overlay(Image(systemName: "plus").font(IterFont.caption2.weight(.semibold)).foregroundStyle(IterText.secondary))
                 .frame(width: carSize, height: carSize)
