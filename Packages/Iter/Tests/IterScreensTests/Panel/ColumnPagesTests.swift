@@ -182,6 +182,20 @@ import IterUI
         }
     }
 
+    #if os(macOS)
+    /// By Leg's count and, open, its table's last column end where the boxes' contents end, and the table starts where they start.
+    @Test func byLegEndsWhereTheBoxesContentsDo() async throws {
+        let sample = CostsPreviewValues.montana, values = try #require(sample.summary), width: CGFloat = 380 - 2 * PanelMetrics.margin
+        let page = TripSummaryView(values, schedule: sample.schedule, deviceZone: CostsPreviewValues.deviceZone, today: sample.today, onChooseVehicle: {}, onSetBasis: { _, _ in .saved },
+                                   onCommitPrice: { _ in .saved }, onUseAverages: {}, onSelectDay: { _ in }, onAddLodgingPrice: { _ in }, byLegOpen: true, style: .overview)
+        let p = try await CostsSnapshot.frames(page, width: width)
+        let amount = try #require(p.frame("lodging.amount")), row = try #require(p.frame("summary.byLegRow"))
+        #expect(abs(row.maxX - amount.maxX) <= 2, "\(row) \(amount)")
+        let first = try #require(p.frame("stat.t.0")), last = try #require(p.frame("stat.t.3")), vehicle = try #require(p.frame("summary.vehicle"))
+        #expect(abs(last.maxX - amount.maxX) <= 1 && abs(first.minX - vehicle.minX) <= 1, "\(first) and \(last), the boxes' contents being \(vehicle)")
+    }
+    #endif
+
     // MARK: About These Figures
 
     #if os(macOS)

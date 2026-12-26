@@ -259,6 +259,7 @@ struct TripSummaryView: View {
     private var byLeg: some View {
         DisclosureGroup(isExpanded: $byLegOpen) {
             byLegTable(locale: locale).padding(.top, IterSpace.sm)
+                .padding(.horizontal, style == .overview ? IterModuleMetrics.padding : 0)   // on the edges of the boxes' contents, under its own title
         } label: {
             #if os(macOS)
             Button { byLegOpen.toggle() } label: { byLegLabel.iterFocusRing(cornerRadius: IterRadius.control).contentShape(.rect) }
@@ -279,12 +280,13 @@ struct TripSummaryView: View {
         }
         .frame(minHeight: IterSize.hitTargetPlatform)
         .iterProbe("summary.byLegRow")
+        .padding(.trailing, style == .overview ? IterSpace.sm : 0)   // the count ends where the boxes' contents do
     }
 
     /// The overview's last row: the foot (the fuel formula and the credits) in a disclosure of its own, closed, whose whole row opens it as By Leg's does.
     private var aboutTheseFigures: some View {
         DisclosureGroup(isExpanded: $figuresOpen) {
-            foot.frame(maxWidth: .infinity, alignment: .leading).padding(.top, IterSpace.sm).iterProbe("overview.figures.foot")
+            foot.frame(maxWidth: .infinity, alignment: .leading).padding(.top, IterSpace.sm).padding(.horizontal, IterModuleMetrics.padding).iterProbe("overview.figures.foot")
         } label: {
             Button { figuresOpen.toggle() } label: {
                 Text(CostsWords.aboutTheseFigures).font(IterFont.headline).foregroundStyle(IterText.primary)

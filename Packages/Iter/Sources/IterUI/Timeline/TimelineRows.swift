@@ -631,6 +631,7 @@ public struct PlaceStopRow<Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.usesOpaqueSystemFills) private var opaque
 
     /// `number` nil: the plate shows `symbol` (a bed for a lodging, a house for the start place). `number` given: the plate shows it and `symbol` is the
     /// kind's, ahead of the name.
@@ -676,7 +677,8 @@ public struct PlaceStopRow<Accessory: View>: View {
                 Spacer(minLength: 12)
                 accessory
             }
-            .padding(IterModuleMetrics.padding)
+            .padding(.vertical, IterModuleMetrics.padding)
+            .padding(.horizontal, opaque ? TimelineMetrics.stopPadding : IterModuleMetrics.padding)   // in the Mac's trip column a light stop's, so the two kinds start their names on one edge
             .frame(maxWidth: .infinity, minHeight: TimelineMetrics.stopHeight - 8, alignment: .leading)
             .background { ModuleBackground(corner: TimelineMetrics.moduleCorner) }
             .accessibilityElement(children: .combine)

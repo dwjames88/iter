@@ -273,6 +273,22 @@ import Testing
         }
     }
 
+    private struct TwoKinds: View {
+        var body: some View {
+            PrefixedColumn(width: 356) {
+                StopRow(window: .goldenEvening, start: Sample.at(10, 16, 29), end: Sample.at(10, 16, 43), zone: Sample.denver, number: 1, name: "Horseshoe Bend", chip: nil, spine: .start)
+                PlaceStopRow(time: TimelineTime(instant: Sample.at(10, 21, 0), zone: Sample.denver), title: "Lodging in Page", subtitle: "by 9:00 PM", spine: .end)
+            }
+            .environment(\.usesOpaqueSystemFills, true)
+        }
+    }
+
+    /// The Mac's trip column: a light stop's card and a lodging's start their names on one edge.
+    @Test func theTwoKindsOfStopStartTheirNamesOnOneEdge() async throws {
+        let probe = try await Measure.frames(TwoKinds(), width: 356, height: 300)
+        #expect(abs(probe.rect("r0.name").minX - probe.rect("r1.name").minX) < 0.5, "\(probe.rect("r0.name")) \(probe.rect("r1.name"))")
+    }
+
     /// The kind's symbol is inside the module, ahead of the name, when the plate has the number.
     @Test func theKindsSymbolLeadsTheNameInTheModule() async throws {
         let probe = try await Measure.frames(Plates(), width: 370, height: 300)
