@@ -16,9 +16,8 @@ struct ContentColumn: View {
     var body: some View {
         if let trip = shell.navigator.split.trip {
             NavigationStack(path: shell.levels(\.inspector)) {
-                // The surface is set on each page: what is set around the stack does not reach a pushed one.
-                rootPage(trip).panelInspectorSurface()
-                    .navigationDestination(for: PanelRoute.self) { route in pushed(route).panelInspectorSurface() }
+                onTheSurface(rootPage(trip))
+                    .navigationDestination(for: PanelRoute.self) { route in onTheSurface(pushed(route)) }
             }
             .id(trip)   // another trip is another stack
             .onChange(of: shell.navigator.addPriceRequest) {   // a day's Add Price: the overview, at its Fuel box
@@ -31,6 +30,10 @@ struct ContentColumn: View {
             Color.clear
         }
     }
+
+    /// A page of the column on its surface, which is set on each page: what is set around the stack does not reach a pushed one. The window's toolbar draws no background (`MainWindow2`), so what
+    /// scrolls is clipped to the safe area: it ends under the window's title and does not run through it, and behind the title is the surface's own ground.
+    private func onTheSurface(_ page: some View) -> some View { page.clipped().panelInspectorSurface() }
 
     /// The trip's overview, or the page of the day chosen in the sidebar (`Shell2.tripPage`). A day row on the overview chooses the day as the sidebar's day row does.
     @ViewBuilder private func rootPage(_ trip: UUID) -> some View {

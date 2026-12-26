@@ -88,6 +88,8 @@ struct MainWindow2: View {
         // root it moved the search field's focus at launch: two Shell2TripAndCardTests failed.)
         .tripDeleteConfirmation(models: shell.models)
         .onChange(of: mapInsets(), initial: true) { _, insets in if let insets { shell.session.setInsets(insets) } }
+        // The map runs under the toolbar, as in Apple Maps: with the toolbar's background drawn, its edge cut across the buttons.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar { toolbar(shell, subject: WindowTitles.tripName(shell) ?? shell.models.find.card?.name, inTrip: shell.navigator.split.trip != nil) }
     }
 
