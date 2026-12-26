@@ -42,7 +42,7 @@ public struct ResultsView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        PanelStateNotes(models: models).panelRowMargins()
+                        PanelStateNotes(models: models).padding(.horizontal, Self.rowMargin)
                         header
                         chips
                         content
@@ -90,13 +90,13 @@ public struct ResultsView: View {
             sortMenu
             sourcesButton
         }
-        .padding(.horizontal, PanelMetrics.margin)
+        .padding(.leading, Self.rowMargin).padding(.trailing, PanelMetrics.margin)   // the Mac's 4 pt between the two keep "Canyonlands" beside the count at 260
         .frame(minHeight: PanelMetrics.target)
     }
 
     @ViewBuilder private var countText: some View {
         if let title = progressLine ?? countTitle {
-            Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
+            Text(title).font(IterFont.headline).foregroundStyle(IterText.primary).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader).iterProbe("results.count")
         }
     }
 
@@ -193,7 +193,7 @@ public struct ResultsView: View {
             filterLine(day: shortDayLabel, showsSymbol: false)
         })
         .iterProbe("results.filters")
-        .padding(.horizontal, PanelMetrics.margin)
+        .padding(.leading, Self.rowMargin).padding(.trailing, PanelMetrics.margin)
         .frame(maxWidth: .infinity, minHeight: PanelMetrics.target, alignment: .leading)
         .padding(.bottom, find.rows.isEmpty ? 0 : 4)   // the first row's selection stands clear of the capsules
     }
@@ -326,7 +326,8 @@ public struct ResultsView: View {
     /// The rows' third line counts the sources that found the place, on the phone and the iPad; the Mac's popover does.
     private var countsSources: Bool { PlaceRowView.Style.platform == .phone }
 
-    /// The margin of a row. The Mac's is wider than the page's by what the selection needs around the row: its fill is 10 pt from the sidebar's edges.
+    /// The margin of a row, and the leading one of the lines over and under the rows, so the page has one left edge. The Mac's is wider than the other pages' by what the selection needs around
+    /// a row: its fill is 10 pt from the sidebar's edges.
     static var rowMargin: CGFloat {
         #if os(macOS)
         10 + PlaceRowView.selectionOutset
@@ -415,7 +416,7 @@ public struct ResultsView: View {
     #if os(macOS)
     /// The Mac's page ends with its rows, and says under them only what went wrong: a source that did not answer. What the phone's foot says of a search that went well is in the Sources popover.
     @ViewBuilder private var foot: some View {
-        if !downSources.isEmpty { VStack(alignment: .leading, spacing: 8) { downLines }.padding(.horizontal, PanelMetrics.margin) }
+        if !downSources.isEmpty { VStack(alignment: .leading, spacing: 8) { downLines }.padding(.horizontal, Self.rowMargin) }
     }
     #else
     /// "Scores for", "Forecast" and "Searched" on one aligned column (`footnote`).

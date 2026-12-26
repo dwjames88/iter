@@ -208,7 +208,9 @@ import IterUI
             let probe = try await CostsSnapshot.frames(ResultsView(models: f.models).environment(\.locale, Self.us), width: width, height: 520)
             let row = try #require(probe.frame("results.filters")), kinds = try #require(probe.frame("results.kinds"))
             print("FILTERS", width, "row", row, "kinds", kinds)
-            #expect(row.minX == PanelMetrics.margin && kinds.width > 0)
+            // The page's one left edge: the count, the filters and the rows' text (the rows' margin is the selection's inset of 10 and its outset).
+            let count = try #require(probe.frame("results.count")), text = try #require(probe.names(withPrefix: "text").first.flatMap { probe.frame($0) })
+            #expect(row.minX == ResultsView.rowMargin && count.minX == row.minX && text.minX == row.minX && kinds.width > 0, "\(count) \(row) \(text)")
             return row.maxX
         }
         #expect(try await ends() <= width - PanelMetrics.margin)
