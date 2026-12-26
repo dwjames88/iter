@@ -40,12 +40,12 @@ if [ "$WHICH" = all ] || [ "$WHICH" = smoke ]; then
   scenario "new shell, a build that predates the line"                    "$WITHOUT" noexit    3 "SMOKE NOT VERIFIED"               $(smoke -IterShell new)
   scenario "  ...and says the ready line is not verified"                 "$WITHOUT" noexit    3 "Ready: not verified (no timeout marker in this build)" $(smoke -IterShell new)
   scenario "new shell's timed-out ready line (timeout=1) is refused"      "$WITH"    timeout   1 "Screen never ready"               $(smoke -IterShell new)
-  scenario "old shells' timed-out ready line (timeout=25s) is refused"    "$WITH"    timeout25 1 "Screen never ready"               $(smoke)
-  scenario "old shell: no exit line to require, the verdict is unchanged" "$WITHOUT" noexit    0 "Clean exit: not verified (the old shell" $(smoke)
-  scenario "old shell: still SMOKE PASS"                                  "$WITHOUT" noexit    0 "SMOKE PASS"                       $(smoke)
+  scenario "old shells' timed-out ready line (timeout=25s) is refused"    "$WITH"    timeout25 1 "Screen never ready"               $(smoke -IterShell old)
+  scenario "old shell: no exit line to require, the verdict is unchanged" "$WITHOUT" noexit    0 "Clean exit: not verified (the old shell" $(smoke -IterShell old)
+  scenario "old shell: still SMOKE PASS"                                  "$WITHOUT" noexit    0 "SMOKE PASS"                       $(smoke -IterShell old)
   scenario "gone long before the quit time is an early exit"              "$WITH"    early     1 "Early exit"                       $(smoke -IterShell new)
-  scenario "a crash report written 2 s after the app is gone is waited for" "$WITH"  latecrash 1 "Crash report:"                    $(smoke)
-  scenario "  ...and without the wait it is missed (the old behaviour)"   "$WITH"    latecrash 0 "SMOKE PASS"                       env ITER_SMOKE_CRASH_WAIT=0 $(smoke)
+  scenario "a crash report written 2 s after the app is gone is waited for" "$WITH"  latecrash 1 "Crash report:"                    $(smoke -IterShell old)
+  scenario "  ...and without the wait it is missed (the old behaviour)"   "$WITH"    latecrash 0 "SMOKE PASS"                       env ITER_SMOKE_CRASH_WAIT=0 $(smoke -IterShell old)
 fi
 bench() { echo scripts/bench-launch.sh -n 2 --no-build --debug "$@"; }
 if [ "$WHICH" = all ] || [ "$WHICH" = bench ]; then

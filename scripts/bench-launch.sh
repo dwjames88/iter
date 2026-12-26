@@ -51,7 +51,7 @@ exec /usr/bin/python3 - <<'EOF'
 import os, re, subprocess, sys, time, statistics, tempfile
 
 app, binp, n, config = os.environ["BENCH_APP"], os.environ["BENCH_BIN"], int(os.environ["BENCH_N"]), os.environ["BENCH_CONFIG"]
-common = ["-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterLocation", "38.39,-109.87", "-IterSmokeQuitAfter", "3"]
+common = ["-IterShell", "old", "-IterInMemoryStore", "YES", "-IterSampleDataEnabled", "YES", "-IterLocation", "38.39,-109.87", "-IterSmokeQuitAfter", "3"]   # old: both scenarios are the old shell's (the new interface is the app's default since 26 Dec)
 scenarios = [("Find screen", []), ("Seeded trip (-IterSeedTrip YES -IterSection trip)", ["-IterSeedTrip", "YES", "-IterSection", "trip"])]
 
 def pids():

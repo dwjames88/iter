@@ -15,11 +15,11 @@ import IterModel
 /// | `-IterSeedTrip YES` | Adds the sample trip (and opens it with `-IterSection trip`). |
 ///
 /// The redesign's switches (BUILD-PLAN.md, "Switches the redesign adds"). They are parsed here and acted on by the shells and
-/// models; none of them is read for a launch that does not pass it, and none touches the real library.
+/// models; none of them but `-IterShell` (whose default is the new interface) is read for a launch that does not pass it, and none touches the real library.
 ///
 /// | Switch | Effect |
 /// |---|---|
-/// | `-IterShell new\|old` | Phase 1 only: which shell runs. Anything but `new` is `old`. |
+/// | `-IterShell new\|old` | Which shell runs. The new interface is the default (26 Dec): `old` selects the old one, `new` is what no switch means. A value this build does not know, and the switch with no value, are the default too. |
 /// | `-IterNow <ISO 8601>` | Fixes the clock (`fixedNow`, in-memory launches only; `AppContainer.live` hands it to the services). |
 /// | `-IterPanel home\|suggest\|results\|place\|trip\|go\|garage\|vehicle\|summary` | The panel's state at launch (`panel`). `garage`, `vehicle` and `summary` are the road-trip views and need the container's costs store (a sample in-memory container has one); without it `garage` is Home and the other two are the plain trip. |
 /// | `-IterSheetDetent small\|medium\|large` | iPhone sheet height (`sheetDetent`). `peek`, `half`, `full` are aliases, for good. |
@@ -31,7 +31,7 @@ import IterModel
 /// | `-IterOpenStop <n>` | The card of the trip's nth stop (`openStop`), 1-based as its plate reads, opened with `-IterPanel trip`. Out of range is ignored. |
 /// | `-IterSheet newTrip\|vehicle\|tripSettings\|placeEditor` | Presents a sheet at launch (`sheet`): New Trip, whose first place is the one `-IterPanel place` opened, else none; `vehicle`, the trip's vehicle's form (or the EPA picker when it has none); `tripSettings`, Trip Settings for the trip the panel opened; `placeEditor`, the place editor over the place `-IterPanel place` opened (ignored with any other panel). `vehicle` and `tripSettings` need the container's costs store and are ignored without one. An unknown value is ignored. |
 public struct LaunchOptions: Sendable, Equatable {
-    /// `-IterShell`. The old shell is the default for the whole of phase 1.
+    /// `-IterShell`. The new shell is the default (26 Dec); `-IterShell old` selects the old one. Read from the process arguments only, never from the defaults.
     public enum ShellChoice: String, Sendable, Equatable, CaseIterable { case old, new }
     /// `-IterClock`: the clock format a render forces, over the user's Time Format preference.
     public enum ClockOverride: Int, Sendable, Equatable, CaseIterable { case twelveHour = 12, twentyFourHour = 24 }
@@ -60,7 +60,7 @@ public struct LaunchOptions: Sendable, Equatable {
     public var arguments: [String]
 
     public init(inMemoryStore: Bool = false, storePath: String? = nil, sampleData: Bool = false, fixedLocation: Coordinate? = nil,
-                section: String? = nil, seedTrip: Bool = false, shell: ShellChoice = .old, panel: PanelState? = nil,
+                section: String? = nil, seedTrip: Bool = false, shell: ShellChoice = .new, panel: PanelState? = nil,
                 sheetDetent: PanelDetent? = nil, goSample: String? = nil, inspector: Bool? = nil, clock: ClockOverride? = nil,
                 findQuery: String? = nil, sheet: LaunchSheet? = nil, tripDay: Int? = nil, openStop: Int? = nil, arguments: [String] = []) {
         self.inMemoryStore = inMemoryStore
@@ -103,7 +103,7 @@ public struct LaunchOptions: Sendable, Equatable {
         self.init(inMemoryStore: flag("-IterInMemoryStore"), storePath: value("-IterStorePath"), sampleData: flag("-IterSampleDataEnabled"),
                   fixedLocation: value("-IterLocation").flatMap(LaunchOptions.coordinate(from:)), section: value("-IterSection"),
                   seedTrip: flag("-IterSeedTrip"),
-                  shell: value("-IterShell").flatMap { ShellChoice(rawValue: $0.lowercased()) } ?? .old,
+                  shell: value("-IterShell").flatMap { ShellChoice(rawValue: $0.lowercased()) } ?? .new,
                   panel: value("-IterPanel").flatMap(PanelState.init(launchValue:)),
                   sheetDetent: value("-IterSheetDetent").flatMap(PanelDetent.init(launchValue:)),
                   goSample: value("-IterGoSample").flatMap { $0.isEmpty ? nil : $0 },

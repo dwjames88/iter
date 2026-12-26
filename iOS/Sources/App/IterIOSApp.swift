@@ -28,7 +28,7 @@ struct IOSLaunchRoot: View {
         case .updating: LaunchStatePage.updating()
         case .ready(let shell):
             if shell.container.options.shell == .new {
-                Shell2Root(old: shell)   // -IterShell new (phase 1; the switch goes in phase 2)
+                Shell2Root(old: shell)   // the default (`LaunchOptions.shell`); `-IterShell old` is the old root below
             } else {
                 #if DEBUG || ITER_RIG
                 if MapProbe.isRequested { MapProbeRoot() } else { IOSRoot(shell: shell) }   // -IterMapProbe (Rig/)

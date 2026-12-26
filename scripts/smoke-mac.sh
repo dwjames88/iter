@@ -3,7 +3,7 @@
 # `open -g -j -n` (background, hidden, new instance: it is never activated or fronted), waits for it to quit by itself or
 # stops its own PID after a timeout, and reports what happened.
 #   scripts/smoke-mac.sh [--no-build] [--timeout SECONDS] [-- <extra app args>]
-#   scripts/smoke-mac.sh -- -IterSeedTrip YES -IterSection trip -IterSmokeQuitAfter 8
+#   scripts/smoke-mac.sh -- -IterShell old -IterSeedTrip YES -IterSection trip -IterSmokeQuitAfter 8   (the new interface is the app's default: name `-IterShell old` for an old-shell run)
 # Always passes: -IterInMemoryStore YES -IterLocation 38.39,-109.87 -IterSampleDataEnabled YES -IterSmokeQuitAfter 8
 # (each unless the caller passes its own). The app's stdout and stderr go to build/smoke-mac.log.
 #
@@ -20,7 +20,7 @@
 # -IterSmokeQuitAfter seconds it was told to: a process that is gone sooner than that after its ready line crashed or exited early, and
 # fails the run even with no crash report yet. After the app is gone the script waits ITER_SMOKE_CRASH_WAIT seconds (default 3) for a
 # late crash report before it passes.
-# THE QUIT (new shell): a run with `-IterShell new` also needs the line `smoke: exit clean`, which the new shell prints just before it
+# THE QUIT (new shell, the app's default since 26 Dec; every run but one with `-IterShell old`): a run also needs the line `smoke: exit clean`, which the new shell prints just before it
 # terminates itself (Shell2ReadyLine.cleanExit), AFTER the ready line. Present: "Clean exit: verified", SMOKE PASS, exit 0. Absent from a
 # build that prints it: the app never reached its quit (a crash or a kill): SMOKE FAIL, exit 1. Absent because the build predates the line
 # (its binary has no such text): "Clean exit: not verified" and "SMOKE NOT VERIFIED", exit 3, never a full pass. The OLD shell prints no

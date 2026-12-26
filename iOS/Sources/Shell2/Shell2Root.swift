@@ -2,7 +2,7 @@ import SwiftUI
 import IterFeatures
 import IterShell
 
-/// The root of `-IterShell new`: the phone or the pad layout of the same models, with the launch clock format applied.
+/// The root of the default launch (`-IterShell old` is the other root): the phone or the pad layout of the same models, with the launch clock format applied.
 struct Shell2Root: View {
     /// The old shell: it holds the container the app launched with, and the rig's content-ready line reads its find and trip (Rig/).
     let old: IOSShell

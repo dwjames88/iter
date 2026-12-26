@@ -37,6 +37,9 @@ MONTANA=(-IterNow 2027-06-12T07:30:00-06:00 -IterSeedTrip montana -IterShell new
 QC="viewpoints near Canyonlands"
 
 want() { [ -z "$FILTER" ] || case "$1" in *"$FILTER"*) return 0 ;; *) return 1 ;; esac; }
+# The new interface is the app's default (26 Dec). A row below that names no -IterShell is an OLD-shell row (it uses -IterSection, -IterTab, -IterOpenPlace,
+# -IterSettings ...): it is launched with `-IterShell old` so it keeps shooting what it always shot. A row that names -IterShell (SAMPLE, MONTANA, k6) is left as written.
+shell_given() { local a; for a in "$@"; do [ "$a" = -IterShell ] && return 0; done; return 1; }
 # The panel values -IterPanel knows in this tree (PanelState): a shot that needs one that is not there yet is skipped, not failed.
 panel_exists() { awk '/enum PanelState/{f=1} f{print} f&&/}/{exit}' Packages/Iter/Sources/IterFeatures/App/AppRoute.swift | grep -qw "$1"; }
 montana_exists() { grep -q 'switchValue = "montana"' Packages/Iter/Sources/IterFeatures/Sample/MontanaSample.swift 2>/dev/null; }
@@ -62,7 +65,8 @@ mac() { # name look switches...
   want "$name-$look" || return 0
   prepare_mac
   [ "$MAC_OK" = 1 ] || { echo "not shot: $name-$look (the Mac render failed above)"; return 0; }
-  local out rc; out="$(scripts/shot-mac.sh --no-build "--$look" --settle 6 "$OUT/$name-$look.png" -- "$@" 2>&1)"; rc=$?
+  local pin=(); shell_given "$@" || pin=(-IterShell old)
+  local out rc; out="$(scripts/shot-mac.sh --no-build "--$look" --settle 6 "$OUT/$name-$look.png" -- ${pin[@]+"${pin[@]}"} "$@" 2>&1)"; rc=$?
   echo "$out" | tail -1 | cut -c1-220; if [ $rc -eq 0 ]; then WROTE=$((WROTE + 1)); else FAILS=$((FAILS + 1)); fi
 }
 ios() { # name kind look switches...
@@ -74,7 +78,8 @@ ios() { # name kind look switches...
   local device="$kind:${ITER_SHOT_RUNTIME:-}"
   if [ -n "$LAST_DEVICE" ] && [ "$device" != "$LAST_DEVICE" ]; then scripts/shot-ios.sh --shutdown > /dev/null; fi
   LAST_DEVICE="$device"
-  local out rc; out="$(scripts/shot-ios.sh --no-build --settle 8 "$kind" "$look" "$OUT/$name-$look.png" "$@" 2>&1)"; rc=$?
+  local pin=(); shell_given "$@" || pin=(-IterShell old)
+  local out rc; out="$(scripts/shot-ios.sh --no-build --settle 8 "$kind" "$look" "$OUT/$name-$look.png" ${pin[@]+"${pin[@]}"} "$@" 2>&1)"; rc=$?
   echo "$out" | tail -1 | cut -c1-220; if [ $rc -eq 0 ]; then WROTE=$((WROTE + 1)); else FAILS=$((FAILS + 1)); fi
 }
 

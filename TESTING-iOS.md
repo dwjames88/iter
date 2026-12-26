@@ -78,7 +78,7 @@ xcodebuild -project Iter.xcodeproj -scheme "Iter iOS" -destination "platform=iOS
   -derivedDataPath build/DerivedData-iOS build | grep -E "error:|BUILD"
 xcrun simctl install $UDID build/DerivedData-iOS/Build/Products/Debug-iphonesimulator/Iter.app
 xcrun simctl launch $UDID com.dwjames.iter.ios -IterInMemoryStore YES -IterSampleDataEnabled YES \
-  -IterSeedTrip YES -IterLocation 38.57,-109.55 -IterTab find
+  -IterShell old -IterSeedTrip YES -IterLocation 38.57,-109.55 -IterTab find
 sleep 8; xcrun simctl io $UDID screenshot --display=1 find.png   # --display=1 is required on the 27.2 runtime's two-display "iPhone Duo"
 xcrun simctl shutdown $UDID; xcrun simctl delete $UDID
 ```
@@ -99,6 +99,8 @@ Run with real Go wiring (no `-IterLocation`, no sample data), start a trip, and 
 ## Launch switches
 
 Pass them after the bundle id with `simctl launch`, or in the scheme's Arguments. All are `-Name value` pairs, read from the process arguments.
+
+The new interface is the app's default (26 Dec). `-IterShell old` selects the old one; the old interface's own switches below (`-IterSection`, `-IterTab`, `-IterOpenPlace`, `-IterSettings`, `-IterFirstRun`, `-IterGoSampleRun`, the Find ones) do nothing in the new interface, so a launch that uses them must say `-IterShell old`.
 
 | Switch | Effect |
 |---|---|

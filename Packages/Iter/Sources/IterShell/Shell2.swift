@@ -4,7 +4,7 @@ import IterModel
 import IterScreens
 
 /// What a window owns once (DESIGN.md 1.1), on the iPhone, the iPad and the Mac alike: the panel's models over one navigator, and the one
-/// map session. The views read it; nothing here draws. `-IterShell new` shows a root that builds one of these from the app's container.
+/// map session. The views read it; nothing here draws. The app's root (the default; `-IterShell old` shows the old shells instead) builds one of these from the app's container.
 @MainActor
 public final class Shell2 {
     public let models: PanelModels
