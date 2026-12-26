@@ -6,34 +6,86 @@ import SwiftUI
 /// a stay that runs past the trip with "2 of 3 nights in this trip" under it in secondary text, an unpriced one "no price" with Add Price
 /// under it (borderless, as under a drive);
 /// then their total under a hairline, in the same column, which is the Costs bar's Lodging.
+/// The Mac's trip overview asks for one row per stay (`oneRow`): "Lodge at Whitefish Lake" with "1 night" in secondary text beside it, and the amount or Add Price trailing; the total only when known.
 struct SummaryLodging: View {
     let rows: [LodgingRowValue]
     let total: String
     /// "Total, 189 dollars"; "Total, no data" for a dash.
     let totalSpoken: String
     let onAddPrice: (UUID) -> Void
+    let oneRow: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(_ rows: [LodgingRowValue], total: String, totalSpoken: String, onAddPrice: @escaping (UUID) -> Void) {
+    init(_ rows: [LodgingRowValue], total: String, totalSpoken: String, oneRow: Bool = false, onAddPrice: @escaping (UUID) -> Void) {
         self.rows = rows
         self.total = total
         self.totalSpoken = totalSpoken
         self.onAddPrice = onAddPrice
+        self.oneRow = oneRow
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: IterSpace.sm) {
-            ForEach(rows) { row($0) }
-            Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
-                Text(CostsWords.total).font(IterFont.body.weight(.semibold))
-                Spacer(minLength: IterSpace.sm)
-                Text(total).font(IterFont.body.weight(.semibold).monospacedDigit()).fixedSize().iterProbe("lodging.total")
+        VStack(alignment: .leading, spacing: oneRow ? 0 : IterSpace.sm) {
+            ForEach(rows) { if oneRow { singleRow($0) } else { row($0) } }
+            if showsTotal {
+                Rectangle().fill(IterTone.separator).frame(height: IterStroke.hairline).accessibilityHidden(true)
+                    .padding(.vertical, oneRow ? IterSpace.xs : 0)
+                HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
+                    Text(CostsWords.total).font(IterFont.body.weight(.semibold))
+                    Spacer(minLength: IterSpace.sm)
+                    Text(total).font(IterFont.body.weight(.semibold).monospacedDigit()).fixedSize().iterProbe("lodging.total")
+                }
+                .foregroundStyle(IterText.primary)
+                .frame(minHeight: oneRow ? IterSize.hitTargetPlatform : nil)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(totalSpoken)
             }
-            .foregroundStyle(IterText.primary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(totalSpoken)
         }
+    }
+
+    /// The overview leaves out a total that is not known; everywhere else it is the model's dash.
+    var showsTotal: Bool { !oneRow || total != StatRow.unknown }
+
+    /// The stay's name and its nights, apart: the model's line is the two joined by " · ", the nights last (a name may hold a dot of its own).
+    static func nameAndNights(_ row: LodgingRowValue) -> (name: String, nights: String?) {
+        guard let dot = row.line.range(of: " · ", options: .backwards) else { return (row.line, nil) }
+        return (String(row.line[..<dot.lowerBound]), String(row.line[dot.upperBound...]))
+    }
+
+    /// The overview's stay: one row a target high, its amount or its Add Price on the trailing edge the Total stands on; a stay that runs past the trip keeps its note under it.
+    private func singleRow(_ row: LodgingRowValue) -> some View {
+        let text = Self.nameAndNights(row)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
+                HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
+                    Text(text.name).font(IterFont.body).foregroundStyle(IterText.primary).fixedSize(horizontal: false, vertical: true).iterProbe("lodging.name")
+                    if let nights = text.nights { Text(nights).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize().iterProbe("lodging.nights") }
+                    Spacer(minLength: 0)
+                    if !row.showsAddPrice { amountText(row) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.spoken)
+                if let action = addPrice(for: row) { addPriceButton(action, alignment: .trailing) }
+            }
+            .frame(minHeight: IterSize.hitTargetPlatform)
+            if let note = row.note {
+                Text(note).font(IterFont.footnote).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            }
+        }
+        .iterProbe("lodging.row")
+    }
+
+    /// The drive row's look for the same word (R12-3): borderless accent text in a target 44 [28] high.
+    private func addPriceButton(_ action: @escaping () -> Void, alignment: Alignment) -> some View {
+        Button(action: action) {
+            Text(CostsWords.addPrice).font(IterFont.footnoteSemibold).foregroundStyle(IterColor.accentText)
+                .frame(minWidth: IterSize.hitTargetPlatform, minHeight: IterSize.hitTargetPlatform, alignment: alignment)
+                .iterFocusRing(cornerRadius: IterRadius.control)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .iterProbe("lodging.addPrice")
     }
 
     /// An unpriced stay's Add Price, for that stay; nil for a priced one.
@@ -78,17 +130,7 @@ struct SummaryLodging: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken)
             if let action = addPrice(for: row) {
-                // The drive row's look for the same word (R12-3): borderless accent text, on its own line here,
-                // so its target is simply the line made 44 [28] high.
-                Button(action: action) {
-                    Text(CostsWords.addPrice).font(IterFont.footnoteSemibold).foregroundStyle(IterColor.accentText)
-                        .frame(minWidth: IterSize.hitTargetPlatform, minHeight: IterSize.hitTargetPlatform, alignment: .leading)
-                        .iterFocusRing(cornerRadius: IterRadius.control)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .iterProbe("lodging.addPrice")
+                addPriceButton(action, alignment: .leading)   // on its own line here, so its target is simply the line made that high
             }
         }
     }

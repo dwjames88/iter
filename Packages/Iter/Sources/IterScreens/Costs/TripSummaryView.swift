@@ -180,7 +180,7 @@ struct TripSummaryView: View {
     }
 
     var lodging: SummaryLodging {
-        SummaryLodging(values.lodging, total: values.lodgingTotal, totalSpoken: values.lodgingTotalSpoken, onAddPrice: onAddLodgingPrice)
+        SummaryLodging(values.lodging, total: values.lodgingTotal, totalSpoken: values.lodgingTotalSpoken, oneRow: style == .overview, onAddPrice: onAddLodgingPrice)
     }
 
     /// Each day's pane, in the trip's order, as Summary's: one button that selects the day. The host gives facts for every day: a day

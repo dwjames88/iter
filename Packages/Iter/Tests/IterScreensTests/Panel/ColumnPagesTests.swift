@@ -141,6 +141,25 @@ import IterUI
         #endif
     }
 
+    // MARK: Lodging, one row per stay
+
+    /// "Lodging in Page", its nights beside it and Add Price at the trailing edge, on one row a target high; no Total while a stay has no price, and it is back, on the same edge, when each has one.
+    @Test func aStayOnTheOverviewIsOneRowAndTheTotalIsThereOnlyWhenKnown() async throws {
+        #expect(SummaryLodging.nameAndNights(LodgingRowValue(stopID: UUID(), title: "", line: "Inn · Annex · 2 nights", amount: "", note: nil, showsAddPrice: false, spoken: "")) == ("Inn · Annex", "2 nights"))
+        for (sample, priced) in [(CostsPreviewValues.unpricedStay, false), (CostsPreviewValues.montana, true)] {
+            let values = try #require(sample.summary)
+            let view = SummaryLodging(values.lodging, total: values.lodgingTotal, totalSpoken: values.lodgingTotalSpoken, oneRow: true, onAddPrice: { _ in })
+            #expect(view.showsTotal == priced && view.rows.map { SummaryLodging.nameAndNights($0).name } == ["Lodge at Whitefish Lake"])
+            let p = try await CostsSnapshot.frames(view, width: 332)   // the box's content in the column
+            let row = try #require(p.frame("lodging.row")), name = try #require(p.frame("lodging.name")), nights = try #require(p.frame("lodging.nights"))
+            #expect(abs(row.height - IterSize.hitTargetPlatform) < 1 && nights.minX > name.maxX && abs(nights.midY - name.midY) < 4, "one row: \(row) \(name) \(nights)")
+            #expect((p.frame("lodging.total") != nil) == priced && (p.frame("lodging.addPrice") == nil) == priced && (p.frame("lodging.amount") != nil) == priced)
+            let trailing = try #require(p.frame(priced ? "lodging.amount" : "lodging.addPrice"))
+            #expect(abs(trailing.maxX - 332) < 1 && trailing.minX > nights.maxX && row.insetBy(dx: -1, dy: -1).contains(trailing), "at the box's trailing edge, in the row: \(trailing) \(row)")
+            if priced { #expect(abs(try #require(p.frame("lodging.total")).maxX - trailing.maxX) < 0.5) }
+        }
+    }
+
     // MARK: The day's title
 
     /// The day page names its day once, in the face of the overview's trip name: "Day 2 · Wednesday, December 9" on one line, and where that does not fit the Day pane's own
