@@ -157,6 +157,20 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k3-results-failed", size: size(.medium, PanelSize.widths[0]))
     }
 
+    #if os(macOS)
+    /// The narrowest sidebar (240 pt), with a picked date and a kind on: every filter is inside the column.
+    @Test func k3ResultsNarrowest() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        f.navigator.apply(.results)
+        try await PanelSnapshot.assertMatches(onSurface(root(f)), name: "k3-results-240", size: size(.medium, 240))
+        f.find.scoreTarget = FindScoreTarget(window: .kind(.goldenEvening), day: .date(LocalDay(year: 2026, month: 12, day: 10)))
+        f.find.toggleKind(.arch)
+        #expect(await PanelFixture.wait { f.find.rows.count == 1 && f.find.rows.allSatisfy { $0.score?.value != nil && $0.score?.isQuick == false } && f.find.sortPhase == .sorted })
+        try await PanelSnapshot.assertMatches(onSurface(root(f)), name: "k3-results-240-filtered", size: size(.medium, 240))
+    }
+    #endif
+
     /// Mesa Arch's first row scored from a quick forecast (`FindScore.isQuick`): its chip carries the dash until the full forecast arrives.
     @Test func k3ResultsQuickForecast() async throws {
         let f = try PanelFixture()

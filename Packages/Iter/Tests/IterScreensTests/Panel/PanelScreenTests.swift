@@ -157,6 +157,36 @@ import IterUI
     }
 
     #if os(macOS)
+    /// The Kinds menu says how many kinds are on; with none it is its name.
+    @Test func theKindsMenuSaysWhenTheRowsAreFiltered() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        #expect(ResultsView.kindsTitle(f.find.kindFilters, locale: Self.us) == "Kinds")
+        f.find.toggleKind(.arch)
+        #expect(ResultsView.kindsTitle(f.find.kindFilters, locale: Self.us) == "Kinds · 1" && f.find.rows.map(\.name) == ["Mesa Arch"])
+        f.find.toggleKind(.viewpoint)
+        #expect(ResultsView.kindsTitle(f.find.kindFilters, locale: Self.us) == "Kinds · 2" && f.find.rows.count == 2)
+    }
+
+    /// The filters end inside the column at 260 and at 240 pt, whatever they say: the longest window, a date of another year, a kind on.
+    @Test(arguments: [260.0, 240.0]) func theFiltersEndInsideTheSidebar(_ width: CGFloat) async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleResults())
+        func ends() async throws -> CGFloat {
+            let probe = try await CostsSnapshot.frames(ResultsView(models: f.models).environment(\.locale, Self.us), width: width, height: 520)
+            let row = try #require(probe.frame("results.filters")), kinds = try #require(probe.frame("results.kinds"))
+            print("FILTERS", width, "row", row, "kinds", kinds)
+            #expect(row.minX == PanelMetrics.margin && kinds.width > 0)
+            return row.maxX
+        }
+        #expect(try await ends() <= width - PanelMetrics.margin)
+        f.find.toggleKind(.arch)
+        f.find.scoreTarget = FindScoreTarget(window: .kind(.goldenEvening), day: .date(LocalDay(year: 2027, month: 1, day: 22)))
+        #expect(try await ends() <= width - PanelMetrics.margin)
+        f.find.scoreTarget.window = .placesOwn
+        #expect(try await ends() <= width - PanelMetrics.margin)
+    }
+
     /// A saved place's second line in the Mac's sidebar: the day, then the time. The chip's symbol names the window, and VoiceOver reads the whole sentence (`windowLine`).
     @Test func aSavedPlacesSecondLineInTheSidebarIsTheDayAndTheTime() async throws {
         let f = try PanelFixture()

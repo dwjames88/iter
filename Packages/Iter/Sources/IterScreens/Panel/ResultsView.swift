@@ -9,6 +9,8 @@ import IterUI
 /// Every row is scored on one shared window, judged at the search area (`FindModel.resolvedScoreTarget`), so every chip shows the window
 /// and day the two chips above the list name. The order is `FindModel`'s: set once after a bounded wait, and a later score moves nothing:
 /// it shows Sort Now in the header. This view only draws that and asks the model to change the target, the sort or the filters.
+///
+/// On the Mac the window, the day and the kinds are three small system menus that fit the sidebar at its narrowest (240 pt), where the phone and the iPad scroll a line of chips.
 public struct ResultsView: View {
     let models: PanelModels
     var detent: PanelDetent = .large
@@ -162,7 +164,13 @@ public struct ResultsView: View {
     private var resolved: ResolvedScoreTarget? { find.resolvedScoreTarget }
 
     private var windowChipLabel: (name: String, symbol: String?) {
-        if let kind = resolved?.window { return (LightText.name(kind), LightText.symbol(kind)) }
+        if let kind = resolved?.window {
+            #if os(macOS)
+            return (LightText.name(kind).localizedCapitalized, LightText.symbol(kind))   // the title of a system menu: "Golden Hour"
+            #else
+            return (LightText.name(kind), LightText.symbol(kind))
+            #endif
+        }
         return (String(localized: "Own Window", locale: locale), nil)
     }
 
@@ -175,6 +183,50 @@ public struct ResultsView: View {
         }
     }
 
+    #if os(macOS)
+    /// The filters on one line: the window, the day, and one Kinds menu with a check for each kind that is on. They are not scrolled, so none is off the sidebar's edge: where the line is too
+    /// narrow for the labels whole, a date loses its weekday, then the window its symbol.
+    private var chips: some View {
+        datePopover(ViewThatFits(in: .horizontal) {
+            filterLine(day: dayChipLabel, showsSymbol: true)
+            filterLine(day: shortDayLabel, showsSymbol: true)
+            filterLine(day: shortDayLabel, showsSymbol: false)
+        })
+        .iterProbe("results.filters")
+        .padding(.horizontal, PanelMetrics.margin)
+        .frame(maxWidth: .infinity, minHeight: PanelMetrics.target, alignment: .leading)
+    }
+
+    private func filterLine(day: String, showsSymbol: Bool) -> some View {
+        HStack(spacing: 4) {   // 8 as drawn: a bezel stands 2 pt inside its button
+            windowMenu(showsSymbol: showsSymbol).iterProbe("results.window")
+            dayMenu(day).iterProbe("results.day")
+            if !find.kindFilters.isEmpty { kindsMenu.iterProbe("results.kinds") }
+        }
+    }
+
+    /// The day of a picked date without its weekday ("Dec 10"), for a line too narrow for "Thu, Dec 10".
+    private var shortDayLabel: String {
+        guard let day = resolved?.day, let offset = resolved?.dayOffset, !(0...1).contains(offset) else { return dayChipLabel }
+        return RowText.tripStartShort(day, today: models.library.today, locale: locale)
+    }
+
+    /// "Kinds", or "Kinds · 2" while two of them narrow the rows, so a list that is filtered says so with the menu closed.
+    static func kindsTitle(_ filters: [KindFilter], locale: Locale) -> String {
+        let on = filters.count { $0.isOn }
+        let title = String(localized: "Kinds", locale: locale, comment: "The menu of Results' kind filters on the Mac")
+        return on == 0 ? title : "\(title) · \(on.formatted(.number.locale(locale)))"
+    }
+
+    private var kindsMenu: some View {
+        Menu {
+            ForEach(find.kindFilters) { filter in
+                Toggle("\(filter.title) \(filter.count.formatted(.number.locale(locale)))", isOn: Binding(get: { filter.isOn }, set: { _ in find.toggleKind(filter.kind) }))
+            }
+        } label: { Text(Self.kindsTitle(find.kindFilters, locale: locale)) }
+        .resultsFilterStyle()
+    }
+    #else
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -192,7 +244,11 @@ public struct ResultsView: View {
         .frame(minHeight: PanelMetrics.target)
     }
 
-    private var windowChip: some View {
+    private var windowChip: some View { windowMenu(showsSymbol: true) }
+    private var dayChip: some View { datePopover(dayMenu(dayChipLabel)) }
+    #endif
+
+    private func windowMenu(showsSymbol: Bool) -> some View {
         let label = windowChipLabel
         let current = find.scoreTarget.window
         return Menu {
@@ -205,11 +261,11 @@ public struct ResultsView: View {
             windowItem(String(localized: "Each Place's Own", locale: locale), .placesOwn, current)
         } label: {
             HStack(spacing: 6) {
-                if let symbol = label.symbol { Image(systemName: symbol).accessibilityHidden(true) }
+                if showsSymbol, let symbol = label.symbol { Image(systemName: symbol).accessibilityHidden(true) }
                 Text(label.name)
             }
         }
-        .menuStyle(.button).buttonStyle(PanelChipStyle()).menuIndicator(.hidden)
+        .resultsFilterStyle()
         .accessibilityLabel(String(localized: "Window, \(label.name)", locale: locale))
     }
 
@@ -219,7 +275,7 @@ public struct ResultsView: View {
         }
     }
 
-    private var dayChip: some View {
+    private func dayMenu(_ title: String) -> some View {
         let current = find.scoreTarget.day
         return Menu {
             dayItem(String(localized: "Next", locale: locale), .next, current)
@@ -227,11 +283,15 @@ public struct ResultsView: View {
             dayItem(String(localized: "Tomorrow", locale: locale), .tomorrow, current)
             Button(String(localized: "Pick a Date…", locale: locale)) { picksDate = true }
         } label: {
-            Text(dayChipLabel)
+            Text(title)
         }
-        .menuStyle(.button).buttonStyle(PanelChipStyle()).menuIndicator(.hidden)
+        .resultsFilterStyle()
         .accessibilityLabel(String(localized: "Day, \(dayChipLabel)", locale: locale))
-        .popover(isPresented: $picksDate) {
+    }
+
+    /// Pick a Date's calendar, from the day's chip (on the Mac from the line of filters, which is redrawn when the date changes its width).
+    private func datePopover(_ control: some View) -> some View {
+        control.popover(isPresented: $picksDate) {
             DatePicker(String(localized: "Date", locale: locale), selection: $pickedDate, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
                 .padding(PanelMetrics.margin).presentationCompactAdaptation(.popover)
                 .onChange(of: pickedDate) { _, date in
@@ -375,6 +435,17 @@ public struct ResultsView: View {
     private var searched: String? {
         guard find.progress.total > 0, !isRunning else { return nil }
         return PanelMapping.searched(sources: find.progress.total, elapsed: find.progress.elapsed, locale: locale)
+    }
+}
+
+private extension View {
+    /// How a filter of Results is drawn: the Panel's chip on the phone and the iPad; on the Mac a small capsule, the system's bordered button.
+    func resultsFilterStyle() -> some View {
+        #if os(macOS)
+        menuStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).menuIndicator(.hidden)
+        #else
+        menuStyle(.button).buttonStyle(PanelChipStyle()).menuIndicator(.hidden)
+        #endif
     }
 }
 
