@@ -287,7 +287,7 @@ struct NextLightModule: View {
     private func content(_ light: NextLightValues, _ window: NextLightValues.Window) -> some View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(window.overline); Spacer(minLength: 8); Text(window.dayLine).multilineTextAlignment(.trailing)
+                Text(window.overline); Spacer(minLength: 8); Text(window.dayLine.asStandaloneValue).multilineTextAlignment(.trailing)
             }
             .font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary)
             ViewThatFits(in: .horizontal) {

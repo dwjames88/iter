@@ -284,3 +284,15 @@ enum PlaceText {
         return String(localized: "\(Int(meters.rounded()).formatted(.number.locale(locale))) m", locale: locale)
     }
 }
+
+extension String {
+    /// A day word that stands alone, not in a sentence ("Tomorrow" at a trip's trailing edge, under a chip or at the end of a card's first line): on the Mac it starts with a capital, where
+    /// it is drawn. The phone and the iPad draw the word as it is.
+    var asStandaloneValue: String {
+        #if os(macOS)
+        capitalizedFirst
+        #else
+        self
+        #endif
+    }
+}

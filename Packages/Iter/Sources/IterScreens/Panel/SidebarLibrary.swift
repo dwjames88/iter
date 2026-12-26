@@ -103,7 +103,7 @@ public struct SidebarLibrary: View {
         })) {
             if isOpen { ForEach(dayRows(of: t)) { day in dayRow(day, in: t) } }
         } label: {
-            tripLine(name: t.name, start: RowText.tripStartShort(t.startDay, today: library.today, locale: locale))
+            tripLine(name: t.name, start: RowText.tripStartShort(t.startDay, today: library.today, locale: locale).asStandaloneValue)
             .contentShape(Rectangle())
             // The trip's actions, under the pointer's right button (the Mac has no round More button): the iPhone's trip More menu, with a divider before Delete.
             .contextMenu { SidebarTripMenu(models: models, trip: t.id) }

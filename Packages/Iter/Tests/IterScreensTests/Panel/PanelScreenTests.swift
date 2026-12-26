@@ -189,6 +189,16 @@ import IterUI
         #expect(SourcesPopover(models: f.models).facts.count == 3, "the popover draws them")
     }
 
+    /// A day word that stands alone starts with a capital on the Mac, where it is drawn; the words themselves, which the phone draws and sentences use, do not change.
+    @Test func aStandaloneDayWordStartsWithACapitalOnTheMac() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        let trip = try #require(f.canyonCountry)
+        let word = RowText.tripStartShort(trip.startDay, today: f.models.library.today, locale: Self.us)
+        #expect(word == "tomorrow" && word.asStandaloneValue == "Tomorrow")
+        #expect("tomorrow, Tue, Dec 8".asStandaloneValue == "Tomorrow, Tue, Dec 8" && "Dec 28".asStandaloneValue == "Dec 28" && "tomorrow · PST".asStandaloneValue == "Tomorrow · PST")
+    }
+
     /// The Kinds menu says how many kinds are on; with none it is its name.
     @Test func theKindsMenuSaysWhenTheRowsAreFiltered() async throws {
         let f = try PanelFixture()

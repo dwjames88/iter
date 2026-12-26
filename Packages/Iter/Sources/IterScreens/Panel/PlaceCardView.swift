@@ -210,7 +210,7 @@ public struct PlaceCardView: View {
                     name
                     ScoreChip(chip, size: PlaceHeaderLayout.chipSize).iterProbe("card.chip")
                     locality
-                    if let day = chip.caption?.text { Text(day).font(IterFont.caption).foregroundStyle(IterText.secondary).fixedSize() }
+                    if let day = chip.caption?.text { Text(day.asStandaloneValue).font(IterFont.caption).foregroundStyle(IterText.secondary).fixedSize() }
                 }
             } else {
                 name
