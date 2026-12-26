@@ -108,6 +108,60 @@ final class InputTripEditiOS: XCTestCase {
         return handles.filter { $0.exists }.map { ($0, abs($0.frame.midY - y)) }.filter { $0.1 <= 60 }.min { $0.1 < $1.1 }?.0
     }
 
+    private enum CardHalf { case upper, lower }
+
+    /// The wall clock in UTC as HH:mm:ss.SSS, to find a gesture in screen.mov (its birth time is the recording's start).
+    private func wallNow() -> String {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; f.timeZone = TimeZone(identifier: "UTC")
+        return f.string(from: Date())
+    }
+
+    /// Scrolls the timeline in small steps until both rows are on screen and hittable: down first (later in the day), then up. Returns whether they are.
+    private func bringOnScreen(_ a: String, _ b: String) -> Bool {
+        func both() -> Bool { let x = stopRow(a), y = stopRow(b); return x.exists && x.isHittable && y.exists && y.isHittable }
+        var steps = 0
+        while !both(), steps < 14 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.72)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.57)), withVelocity: 300, thenHoldForDuration: 0.2)
+            steps += 1
+        }
+        steps = 0
+        while !both(), steps < 14 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.57)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.72)), withVelocity: 300, thenHoldForDuration: 0.2)
+            steps += 1
+        }
+        return both()
+    }
+
+    /// One reorder drag in Edit mode: press `mover`'s Drag handle for 0.8 s, drag slowly to the upper or lower half of `target`'s card (a quarter or three quarters of the way down it)
+    /// and hold 0.5 s before the release. Returns the order of the two rows afterwards and whether a menu with "Move Up" was on screen right after the gesture. Nil when the rows are not both reachable.
+    private func dragRow(_ mover: String, onto target: String, half: CardHalf, tag: String) -> (order: [String], menu: Bool)? {
+        guard bringOnScreen(mover, target) else { XCTFail("\(tag): \(mover) and \(target) are not both on screen to drag one onto the other"); return nil }
+        let screen = app.windows.firstMatch.frame
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(target),")).firstMatch
+        func dropY() -> CGFloat { let f = card.exists ? card.frame : stopRow(target).frame; return f.minY + f.height * (half == .upper ? 0.25 : 0.75) }
+        // A finger near the screen's bottom edge makes the list scroll under it (the first run of the two-drag flow: drag b, with the drop at y 828 of 874, ended over the blank below "Add Stop" after an auto-scroll and was refused).
+        // So scroll until the drop point is in the upper two thirds, while the dragged row's handle stays below a quarter of the screen.
+        var settle = 0
+        while settle < 4, dropY() > screen.height * 0.66, let h = dragHandle(ofRowNamed: mover), h.frame.midY - 131 > screen.height * 0.28 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.72)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.57)), withVelocity: 300, thenHoldForDuration: 0.2)
+            settle += 1
+        }
+        if settle > 0 { ev.note("\(tag): scrolled \(settle) step(s) so the drop point is off the screen's bottom edge") }
+        guard let handle = dragHandle(ofRowNamed: mover) else { XCTFail("\(tag): Edit mode shows no Drag handle on \(mover)'s row"); ev.shot("\(tag)-no-handle"); ev.hierarchy("\(tag)-no-handle"); return nil }
+        let frame = card.exists ? card.frame : stopRow(target).frame
+        let y = dropY()
+        let drop = app.coordinate(withNormalizedOffset: CGVector(dx: frame.midX / screen.width, dy: y / screen.height))
+        ev.shot("\(tag)-before"); ev.hierarchy("\(tag)-before")
+        ev.note("\(tag): handle of \(mover) at \(handle.frame); \(target)'s card \(frame); drop at y=\(Int(y)) (the \(half == .upper ? "upper" : "lower") half); gesture starts \(wallNow()) UTC")
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8, thenDragTo: drop, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let menu = app.buttons["Move Up"].exists || app.menuItems["Move Up"].exists
+        ev.note("\(tag): gesture ended \(wallNow()) UTC; a menu with Move Up is \(menu ? "ON SCREEN" : "not on screen")")
+        if menu { ev.shot("\(tag)-menu-open"); ev.hierarchy("\(tag)-menu-open") }
+        Thread.sleep(forTimeInterval: 1.5)
+        ev.shot("\(tag)-after"); ev.hierarchy("\(tag)-after")
+        return (order(of: [mover, target]), menu)
+    }
+
     /// The names of `names` that are on screen, top to bottom.
     private func order(of names: [String]) -> [String] {
         names.compactMap { n -> (String, CGFloat)? in
@@ -259,26 +313,23 @@ final class InputTripEditiOS: XCTestCase {
         ev.shot("edit-mode")
         let orderBefore = order(of: ["Mesa Arch", "Delicate Arch", "Goblin Valley"])
         ev.note("order before the drag: \(orderBefore)")
-        // Both rows must be on screen to drag one onto the other: scroll down in small steps from the top of Thursday until Goblin Valley is reachable.
-        let moving = stopRow("Goblin Valley"), target = stopRow("Delicate Arch")
-        var nudges = 0
-        while !(moving.exists && moving.isHittable), nudges < 14 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.72)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.57)), withVelocity: 300, thenHoldForDuration: 0.2)
-            nudges += 1
+        // Two drags in Edit mode, each by Goblin Valley's own Drag handle (what Edit mode offers a person). A drop on the UPPER half of a stop's card puts the dragged stop before it, on the LOWER half after it
+        // (fix-reorder-drop 043f58eb), and in Edit mode a stop row carries no menu, so a hold lifts the row and nothing opens. Candidate-8 proof, before that fix: a hold on a row's title opened the menu in 4 of 6 runs;
+        // from the handle the row lifted and never travelled (`TESTING-INPUT.md`).
+        guard let a = dragRow("Goblin Valley", onto: "Delicate Arch", half: .upper, tag: "drag-a-upper") else { ev.finish(); return }
+        ev.note("drag a (Goblin Valley onto the upper half of Delicate Arch): order \(a.order), menu on screen: \(a.menu)")
+        XCTAssertFalse(a.menu, "no menu with Move Up opens during drag a (Edit mode rows carry no menu)")
+        XCTAssertEqual(a.order, ["Goblin Valley", "Delicate Arch"], "drag a: Goblin Valley onto the UPPER half of Delicate Arch puts it before Delicate Arch (before the drags: \(orderBefore))")
+        if a.order == ["Goblin Valley", "Delicate Arch"] {
+            // Only when drag a landed: otherwise drag b would "pass" on the order it started with.
+            if let b = dragRow("Goblin Valley", onto: "Delicate Arch", half: .lower, tag: "drag-b-lower") {
+                ev.note("drag b (Goblin Valley onto the lower half of Delicate Arch): order \(b.order), menu on screen: \(b.menu)")
+                XCTAssertFalse(b.menu, "no menu with Move Up opens during drag b (Edit mode rows carry no menu)")
+                XCTAssertEqual(b.order, ["Delicate Arch", "Goblin Valley"], "drag b: Goblin Valley onto the LOWER half of Delicate Arch puts it after Delicate Arch")
+            }
+        } else {
+            ev.note("drag b skipped: drag a did not reorder the rows")
         }
-        ev.note("scrolled \(nudges) step(s); Goblin Valley \(moving.exists && moving.isHittable ? "reachable" : "NOT reachable"), Delicate Arch \(target.exists && target.isHittable ? "reachable" : "NOT reachable")")
-        ev.shot("both-rows"); ev.hierarchy("both-rows")
-        guard moving.exists, moving.isHittable, target.exists, target.isHittable else { XCTFail("Goblin Valley and Delicate Arch are not both on screen to drag one onto the other"); ev.finish(); return }
-        // Lift Goblin Valley's row by its own "Drag" handle (what Edit mode offers a person) and drop it on Delicate Arch's row: a drop on a row puts the dragged stop before it.
-        // A press-and-hold on the row's TITLE can open the row's menu (Move Up, Move to Day, Remove from Trip) instead of lifting the row (candidate-8 proof: 4 of 6 runs); the handle is the route that is meant to lift it.
-        guard let handle = dragHandle(ofRowNamed: "Goblin Valley") else { XCTFail("Edit mode shows no Drag handle on Goblin Valley's row"); ev.shot("no-handle"); ev.hierarchy("no-handle"); ev.finish(); return }
-        ev.note("dragging by the handle at \(handle.frame) (a \(Int(handle.frame.width)) x \(Int(handle.frame.height)) pt image), onto Delicate Arch's row")
-        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 1.0)
-        Thread.sleep(forTimeInterval: 1.5)
-        ev.shot("after-drag"); ev.hierarchy("after-drag")
-        let orderAfter = order(of: ["Delicate Arch", "Goblin Valley"])
-        ev.note("order after the drag: \(orderAfter)")
-        XCTAssertEqual(orderAfter, ["Goblin Valley", "Delicate Arch"], "dragging Goblin Valley onto Delicate Arch puts it before Delicate Arch (before the drag: \(orderBefore))")
         app.buttons["Done"].tap()
         ev.shot("after-done")
         ev.finish()

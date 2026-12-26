@@ -75,6 +75,14 @@ struct StopDrag: Codable, Transferable, Hashable, Sendable {
     static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
 }
 
+/// Which half of a stop's card a drop landed on: the upper half puts the dragged stop before it, the lower half after it.
+enum DropSide: Equatable {
+    case before, after
+
+    /// `y` is the drop's place in the card's own space (`dropDestination` hands it over), `height` the card's. A card not measured yet, or a point above it, is the upper half.
+    static func side(atY y: CGFloat, height: CGFloat) -> DropSide { height > 0 && y >= height / 2 ? .after : .before }
+}
+
 extension TripEditActions {
     /// Where a stop stands: its day (0-based), its place in the day's order and the day's count.
     struct Position: Equatable { var day: Int; var index: Int; var count: Int }
@@ -149,16 +157,28 @@ extension TripEditActions {
         return true
     }
 
-    /// A drop: `stop` goes before `target`, in the target's day (the index counts the day without the stop that moves).
+    /// A drop on the upper half of `target`: `stop` goes before it, in the target's day.
     @discardableResult
-    func move(_ stop: UUID, before target: UUID) -> Bool {
-        guard stop != target, let from = position(of: stop), let to = position(of: target) else { return false }
-        var index = to.index
-        if from.day == to.day, from.index < to.index { index -= 1 }
-        if from.day == to.day, index == from.index { return false }
+    func move(_ stop: UUID, before target: UUID) -> Bool { move(stop, onto: target, side: .before) }
+
+    /// A drop: `stop` goes before or after `target` (the half of the card it landed on), in the target's day. One step named as the move reads (Move Up, Move Down, or Move to Day
+    /// from one day to another); a drop that would change nothing is no step.
+    @discardableResult
+    func move(_ stop: UUID, onto target: UUID, side: DropSide) -> Bool {
+        guard stop != target, let from = position(of: stop), let to = position(of: target), let index = Self.dropIndex(from: from, target: to, side: side) else { return false }
         let name = from.day != to.day ? Words.moveToDay : (index < from.index ? Words.moveUp : Words.moveDown)
         step(name) { model.moveStop(stop, toDay: to.day, index: index) }
         return true
+    }
+
+    /// Where the dragged stop is inserted in the target's day, counting that day without the stop (`BuildModel.moveStop`); nil when the drop changes nothing (onto itself, or
+    /// to the place it already has).
+    static func dropIndex(from: Position, target: Position, side: DropSide) -> Int? {
+        if from.day == target.day, from.index == target.index { return nil }
+        var index = target.index + (side == .after ? 1 : 0)
+        if from.day == target.day, from.index < index { index -= 1 }
+        if from.day == target.day, index == from.index { return nil }
+        return index
     }
 
     @discardableResult
