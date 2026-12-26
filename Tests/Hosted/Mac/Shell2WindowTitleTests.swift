@@ -5,7 +5,7 @@ import IterShell
 @testable import Iter
 
 /// The Mac window's title and subtitle, and the toolbar's place, in a real new-shell window (REVIEW-12 finding 17; DESIGN 2.10). The title is the open trip's name, at every depth of the content column's stack, and the
-/// app's own name with no trip open (the lead's ruling of 25 Dec after the real-window pictures: "Iter", not "Search"; 0.1 retires "Find").
+/// app's own name with no trip open, held by the window and not drawn (the lead's ruling of 25 Dec after the real-window pictures: "Iter", not "Search"; 0.1 retires "Find").
 @MainActor
 @Suite("Window title (Mac)", .serialized, .timeLimit(.minutes(3))) struct Shell2WindowTitleTests {
     @Test func withNoTripOpenTheWindowIsTitledIter() async throws {
@@ -14,6 +14,7 @@ import IterShell
         #expect(await h.wait { h.window.title == "Iter" }, "the title is \"\(h.window.title)\"")
         #expect(h.window.title != "Find" && h.window.title != "Search")
         #expect(h.window.subtitle.isEmpty, "no trip, no subtitle: \"\(h.window.subtitle)\"")
+        #expect(await h.wait { h.window.titleVisibility == .hidden }, "the title is the Window menu's and Mission Control's, and is not drawn over the map")
     }
 
     @Test func withATripOpenItIsTheTripsName() async throws {
@@ -21,6 +22,18 @@ import IterShell
         let trip = try #require(h.navigator.split.trip)
         let name = try #require(h.shell.models.library.trips.first { $0.id == trip }?.name)
         #expect(await h.wait { h.window.title == name }, "the title is \"\(h.window.title)\", the trip is \"\(name)\"")
+        #expect(await h.wait { h.window.titleVisibility == .visible }, "and it is drawn, over the trip's column")
+    }
+
+    /// The title is drawn while a trip is open and only then: opened and closed in one window.
+    @Test func theTitleIsDrawnOnlyWhileATripIsOpen() async throws {
+        let h = try Window2Harness(CGSize(width: 1280, height: 820), ["-IterPanel", "home"])
+        #expect(await h.wait { h.window.title == "Iter" && h.window.titleVisibility == .hidden })
+        let trip = try #require(h.shell.models.library.trips.first)
+        h.shell.select(.trip(trip.id))
+        #expect(await h.wait { h.window.title == trip.name && h.window.titleVisibility == .visible }, "opened: \"\(h.window.title)\", \(h.window.titleVisibility.rawValue)")
+        h.navigator.closeTrip()
+        #expect(await h.wait { h.window.title == "Iter" && h.window.titleVisibility == .hidden }, "closed: \"\(h.window.title)\", \(h.window.titleVisibility.rawValue)")
     }
 
     /// A stop pushed over the day keeps the window's title and subtitle: the system takes them from the page on top of the content column, and that page said nothing (the window read "Iter", with no

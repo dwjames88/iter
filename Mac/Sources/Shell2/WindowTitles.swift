@@ -28,8 +28,10 @@ enum WindowTitles {
 }
 
 extension View {
-    /// The window's title and subtitle for the page this is.
+    /// The window's title and subtitle for the page this is. With no trip open the title is the window's for the Window menu and Mission Control and is not drawn: the content column is 0 wide,
+    /// so it stood on the map, where the app's name says nothing and could hardly be read.
     func windowTitles(_ shell: Shell2) -> some View {
         navigationTitle(WindowTitles.title(shell)).navigationSubtitle(WindowTitles.subtitle(shell))
+            .toolbar(removing: WindowTitles.tripName(shell) == nil ? .title : nil)
     }
 }
