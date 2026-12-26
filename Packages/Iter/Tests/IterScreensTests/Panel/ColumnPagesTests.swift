@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+import Vision
 import IterCosts
 @testable import IterFeatures
 import IterModel
@@ -35,6 +36,18 @@ import IterUI
                                onChooseVehicle: {}, onSetBasis: { costs.setBasis($0, customText: $1) }, onCommitPrice: { costs.setYourPrice($0) }, onUseAverages: {},
                                onSelectDay: { _ in }, onAddLodgingPrice: { _ in }, style: .overview, onAddFuelPrice: addFuelPrice)
     }
+
+    #if os(macOS)
+    /// The lines a page draws at the column's width, read from its picture (as `PlaceCardMoreTests` reads a card's).
+    private func drawnLines(_ page: some View, height: CGFloat = 1_300) async throws -> [String] {
+        let image = try await Snapshot.image(page.environment(\.locale, us), appearance: .light, size: CGSize(width: 380, height: height))
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    }
+    #endif
 
     // MARK: Values
 
@@ -83,6 +96,49 @@ import IterUI
         #expect(DayPage(models: f.models, tripID: id).dayHeader?.index == 2)
         build.selectDay(0)
         #expect(DayPage(models: f.models, tripID: id).dayHeader?.index == 0)
+    }
+
+    // MARK: A cost that is not known
+
+    /// With no vehicle and no price on a stay, the overview draws no dash: Totals has Distance and Driving, and a day's line ends with its driving. The figures under them keep the model's dashes.
+    @Test func withNoVehicleAndNoPricesTheOverviewDrawsNoDash() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleTrip())
+        defer { f.navigator.closeTrip() }
+        let id = try #require(f.canyonCountry).id
+        f.models.showsCosts(for: id)
+        let costs = try #require(f.models.costsModel(for: id))
+        #expect(await PanelFixture.wait(.seconds(60)) { costs.summary != nil })
+        let view = try overview(f, id)
+        #expect(view.totalsFacts.map(\.value).filter { $0 == CostsText.unknown }.count == 3, "the model has Fuel, Lodging and Total as dashes: \(view.totalsFacts)")
+        #expect(view.drawnTotals.map(\.label) == [CostsWords.distance, CostsWords.driving] && !view.drawnTotals.contains { $0.value == CostsText.unknown }, "\(view.drawnTotals)")
+        let rows = view.panes.map { OverviewDayRow(values: $0.values(locale: us), select: {}) }
+        #expect(rows.count == 4 && rows.allSatisfy { $0.figures.hasSuffix(CostsText.unknown) }, "the pane's own figures end in the day's dash: \(rows.map(\.figures))")
+        #expect(rows.allSatisfy { !$0.drawnFigures.contains(CostsText.unknown) && $0.drawnFigures.contains(" mi · ") }, "\(rows.map(\.drawnFigures))")
+        #if os(macOS)
+        let isDash: (String) -> Bool = { line in ["–", "—", "-"].contains { line == $0 || line.hasSuffix(" \($0)") || line.hasSuffix("·\($0)") } }
+        // Vision reads a dash that ends a line, as a day's did; one standing alone, as Totals' did, it can pass over, so those are read from the values above.
+        let page = try await drawnLines(TripOverviewPage(models: f.models, tripID: id, onSelectDay: { _ in }))
+        #expect(page.contains { $0.contains("432.7 mi") } && !page.contains(where: isDash), "no line of the page is a dash or ends in one: \(page)")
+        let old = try await drawnLines(VStack { ForEach(rows, id: \.values.dayIndex) { Text($0.figures) } })
+        #expect(old.contains(where: isDash), "the reading does find a dash where one is drawn: \(old)")
+        #endif
+    }
+
+    /// A known cost is drawn, and a row in the column is at most 58 pt with its hairline.
+    @Test func aKnownCostIsDrawnAndADayRowIsAtMost58High() async throws {
+        let (f, id) = try await settledTrip()
+        defer { f.navigator.closeTrip() }
+        let costs = try #require(f.models.costsModel(for: id))
+        costs.setYourPrice("3.50")
+        #expect(await PanelFixture.wait(.seconds(60)) { costs.summary?.totals.fuel != CostsText.unknown })
+        let fuel = try #require(try overview(f, id).drawnTotals.first { $0.label == CostsWords.fuel })
+        #expect(fuel.value.hasPrefix("$") && fuel.caption == nil, "\(fuel)")
+        #if os(macOS)
+        let p = try await CostsSnapshot.frames(TripOverviewPage(models: f.models, tripID: id, onSelectDay: { _ in }), width: 380, height: 1500)
+        let first = try #require(p.frame("overview.day.0")), second = try #require(p.frame("overview.day.1"))
+        #expect(second.minY - first.minY <= 58, "the pitch of the rows: \(first) \(second)")
+        #endif
     }
 
     // MARK: The day's title
@@ -139,8 +195,11 @@ import IterUI
         #expect(TripOverviewPage.fuelNeedsPrice(costs))
         let fuel = try #require(try overview(f, id, addFuelPrice: {}).totalsFacts.first { $0.label == CostsWords.fuel })
         #expect(fuel.value == CostsText.unknown && fuel.caption == CostsWords.addPrice && fuel.captionIsAction, "\(fuel)")
+        let drawn = try #require(try overview(f, id, addFuelPrice: {}).drawnTotals.first { $0.label == CostsWords.fuel })
+        #expect(drawn.value == "No price" && drawn.caption == CostsWords.addPrice && drawn.captionIsAction, "drawn in words, with its Add Price: \(drawn)")
         let silent = try #require(try overview(f, id).totalsFacts.first { $0.label == CostsWords.fuel })
         #expect(silent.caption == nil && !silent.captionIsAction, "with nothing to answer it, a dash alone")
+        #expect(try !overview(f, id).drawnTotals.contains { $0.label == CostsWords.fuel }, "which the overview leaves out")
         costs.setYourPrice("3.50")
         #expect(await PanelFixture.wait(.seconds(60)) { costs.summary?.totals.fuel != CostsText.unknown }, "a price gives Fuel its figure")
         #expect(!TripOverviewPage.fuelNeedsPrice(costs))

@@ -78,13 +78,13 @@ public struct TripOverviewPage: View {
 
     private func showPrice(_ proxy: ScrollViewProxy) { proxy.scrollTo(TripSummaryView.priceAnchor, anchor: .top) }
 
-    /// Fuel reads a dash because a price is missing: the trip's Fuel total is a dash and some drive offers Add Price. (A leg whose regional price is still being found offers none, and a trip with
+    /// Fuel has no figure because a price is missing: the trip's Fuel total is a dash and some drive offers Add Price. (A leg whose regional price is still being found offers none, and a trip with
     /// no vehicle has no fuel line to price.)
     static func fuelNeedsPrice(_ costs: TripCostsModel) -> Bool {
         costs.summary?.totals.fuel == CostsText.unknown && costs.driveFuel.contains { $0.showsAddPrice }
     }
 
-    /// The Totals box's Add Price under Fuel's dash: the same move as a day's Add Price, to the Vehicle and Price card; nil where Fuel's dash is not a missing price.
+    /// The Totals box's Add Price under Fuel's "No price": the same move as a day's Add Price, to the Vehicle and Price card; nil where Fuel is unknown for another reason.
     private func addFuelPrice(_ costs: TripCostsModel, _ proxy: ScrollViewProxy) -> (() -> Void)? {
         guard Self.fuelNeedsPrice(costs) else { return nil }
         return { showPrice(proxy) }
@@ -142,18 +142,25 @@ struct OverviewDayRow: View {
         [CostsWords.distance, CostsWords.driving, CostsWords.dayTotal].compactMap { label in values.facts.first { $0.label == label }?.value }.joined(separator: " · ")
     }
 
+    /// The figures as the row draws them: a day's total that is not known is left out, so no line ends in a dash. Distance and driving keep theirs (a drive still being worked out).
+    var drawnFigures: String {
+        [CostsWords.distance, CostsWords.driving, CostsWords.dayTotal].compactMap { label in
+            values.facts.first { $0.label == label && !(label == CostsWords.dayTotal && $0.value == CostsText.unknown) }?.value
+        }.joined(separator: " · ")
+    }
+
     var body: some View {
         Button(action: select) {
             HStack(alignment: .firstTextBaseline, spacing: IterSpace.sm) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(values.title).font(IterFont.headline).foregroundStyle(IterText.primary)
                     if let route = values.route { Text(route).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize(horizontal: false, vertical: true) }
-                    Text(figures).font(IterFont.subheadline.monospacedDigit()).foregroundStyle(IterText.secondary)
+                    Text(drawnFigures).font(IterFont.subheadline.monospacedDigit()).foregroundStyle(IterText.secondary)
                 }
                 Spacer(minLength: IterSpace.sm)
                 Image(systemName: "chevron.right").font(IterFont.footnoteSemibold).foregroundStyle(IterText.tertiary).accessibilityHidden(true)
             }
-            .padding(.vertical, IterSpace.sm)
+            .padding(.vertical, IterSpace.xs)
             .frame(maxWidth: .infinity, minHeight: IterSize.hitTargetPlatform, alignment: .leading)
             .contentShape(.rect)
         }

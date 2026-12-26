@@ -93,8 +93,8 @@ struct TripSummaryView: View {
     private var overviewBody: some View {
         VStack(alignment: .leading, spacing: IterSpace.lg) {
             if !values.days.isEmpty {
-                overviewTitled(String(localized: "Totals", locale: locale, comment: "The Mac trip overview's title over the whole trip's figures")) { IterUI.ModuleCard { totalsPairs } }
-                overviewTitled(CostsWords.daysSection) { overviewDays }
+                IterUI.ModuleCard { totalsPairs }   // no title over it: its pairs say what they are
+                titled(.days) { overviewDays }
             }
             titled(.vehicleAndPrice) { IterUI.ModuleCard { vehicleAndPrice } }
                 .popover(isPresented: choosingVehicle ?? .constant(false), arrowEdge: .bottom) { if let vehiclePopover { vehiclePopover } }
@@ -119,8 +119,20 @@ struct TripSummaryView: View {
         return facts
     }
 
+    /// The totals as the overview draws them: a cost that is not known is left out rather than drawn as a dash, and Fuel, where a missing price is why, reads "No price" over its Add Price.
+    /// Distance and Driving are always there (a dash in them is a drive still being worked out).
+    var drawnTotals: [FactPairs.Fact] {
+        totalsFacts.compactMap { fact in
+            guard fact.value == StatRow.unknown, ![CostsWords.distance, CostsWords.driving].contains(fact.label) else { return fact }
+            guard fact.captionIsAction else { return nil }
+            var unpriced = fact
+            unpriced.value = CostsWords.noPriceValue
+            return unpriced
+        }
+    }
+
     private var totalsPairs: some View {
-        FactPairs(totalsFacts, columns: 3, onCaption: { id in if id == CostsWords.fuel { onAddFuelPrice?() } }).iterProbe("overview.totals")
+        FactPairs(drawnTotals, columns: 3, onCaption: { id in if id == CostsWords.fuel { onAddFuelPrice?() } }).iterProbe("overview.totals")
     }
 
     /// Each day as a row that opens it, with a hairline between; the day panes' own figures, none of their eight pairs.
@@ -130,13 +142,6 @@ struct TripSummaryView: View {
                 OverviewDayRow(values: pane.values(locale: locale), select: pane.onSelectDay ?? {})
                 Divider()
             }
-        }
-    }
-
-    private func overviewTitled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: IterSpace.sm) {
-            Text(title).font(IterFont.footnoteSemibold).foregroundStyle(IterText.secondary).accessibilityAddTraits(.isHeader)
-            content()
         }
     }
 
@@ -299,6 +304,8 @@ extension CostsWords {
     static let daysSection = "Days"
     static let byLegSection = "By Leg"
     static let legColumn = "Leg"
+    /// The overview's Fuel with a price missing: a value of its own, so it starts with a capital (`noPrice` ends a line).
+    static let noPriceValue = "No price"
     /// "5 legs", beside By Leg.
     static func legCount(_ count: Int, locale: Locale) -> String { "\(count.formatted(.number.locale(locale))) \(count == 1 ? "leg" : "legs")" }
 }
