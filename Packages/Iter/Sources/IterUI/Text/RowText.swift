@@ -29,6 +29,15 @@ public enum RowText {
         }
     }
 
+    /// The same word for a narrow column (the Mac's sidebar): a date within 12 months of today is written without its year ("Jan 22"), which leaves the row to the trip's name; a date 12
+    /// months away or more keeps it ("Jan 22, 2028").
+    public static func tripStartShort(_ day: LocalDay, today: LocalDay, locale: Locale = .current) -> String {
+        let (first, last) = day < today ? (day, today) : (today, day)
+        guard !(0...1).contains(today.days(until: day)), last < LocalDay(year: first.year + 1, month: first.month, day: first.day)
+        else { return tripStart(day, today: today, locale: locale) }
+        return TimeText.shortDate(day, today: day, locale: locale)   // read in its own year, so none is written
+    }
+
     /// A stop's terrain line: "Ridge hides the first 9 min" for a morning window (the skyline delays the start) and "Ridge hides the last
     /// 10 min" for an evening one (it ends the light early). `minutes` is `BuildTerrainNote.minutes`: the difference of the two clock times
     /// as displayed.

@@ -148,6 +148,15 @@ enum PanelMapping {
         return line
     }
 
+    /// "Tomorrow 7:24 AM": the day and the time of a window, the day first, for a row whose chip's symbol already names the window (the Mac sidebar's saved places). VoiceOver reads
+    /// `windowLine` in its place.
+    static func dayTimeLine(_ s: FindScore, now: Date, locale: Locale) -> String {
+        let day = TimeText.dayWord(s.day, today: LocalDay(now, in: s.timeZone), isNight: s.kind == .night, locale: locale)
+        var line = "\(day.prefix(1).uppercased(with: locale))\(day.dropFirst()) \(TimeText.time(s.start, in: s.timeZone, locale: locale))"
+        if s.zoneIsEstimate { line += " " + TimeText.gmtOffset(s.timeZone, at: s.start) }   // as in `windowLine`
+        return line
+    }
+
     /// The kind symbol of a result: its first feature kind's, else the landscape category's.
     static func symbol(kinds: [FeatureKind]) -> CategorySymbol {
         kinds.first.map { CategorySymbol.symbol($0) } ?? CategorySymbol.symbol(PlaceCategory.landscape)

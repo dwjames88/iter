@@ -83,6 +83,15 @@ import IterModel
         try await PanelSnapshot.assertMatches(root(f), name: "k1-home-offline", size: size(.large, PanelSize.widths[0]))
     }
 
+    #if os(macOS)
+    /// The Mac's sidebar root at its ordinary width and at its narrowest, with the sample library: a trip's name, a saved place's day and time and a recent search are whole.
+    @Test(arguments: [260.0, 240.0]) func sidebarLibrary(_ width: CGFloat) async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        try await PanelSnapshot.assertMatches(SidebarLibrary(models: f.models, selection: .constant(nil)), name: "sidebar-library-\(Int(width))", size: CGSize(width: width, height: 560))
+    }
+    #endif
+
     // MARK: K2 Suggestions (wireframe 04)
 
     @Test func k2Suggestions() async throws {

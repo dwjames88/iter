@@ -313,6 +313,11 @@ import Testing
         #expect(RowText.tripStart(LocalDay(year: 2026, month: 12, day: 8), today: today, locale: Self.us) == "tomorrow")
         #expect(RowText.tripStart(LocalDay(year: 2026, month: 12, day: 19), today: today, locale: Self.us) == "Dec 19")
         #expect(RowText.tripStart(LocalDay(year: 2027, month: 1, day: 22), today: today, locale: Self.us) == "Jan 22, 2027")
+        // The Mac's sidebar: no year within 12 months of today, either way; today and tomorrow keep their words.
+        func short(_ year: Int, _ month: Int, _ day: Int) -> String { RowText.tripStartShort(LocalDay(year: year, month: month, day: day), today: today, locale: Self.us) }
+        #expect(short(2026, 12, 7) == "today" && short(2026, 12, 8) == "tomorrow" && short(2026, 12, 19) == "Dec 19")
+        #expect(short(2027, 1, 22) == "Jan 22" && short(2027, 12, 6) == "Dec 6" && short(2027, 12, 7) == "Dec 7, 2027" && short(2028, 1, 22) == "Jan 22, 2028")
+        #expect(short(2025, 12, 8) == "Dec 8" && short(2025, 12, 7) == "Dec 7, 2025")
         #expect(plainSpaces(RowText.driveFigure(seconds: 38 * 60 + 22, locale: Self.us)) == "38 min drive")
         #expect(plainSpaces(RowText.driveFigure(seconds: 25 * 60, isEstimate: true, locale: Self.us)) == "about 25 min drive")
         #expect(RowText.resultDetail(kind: "Arch", sourceCount: 1, locale: Self.us) == "Arch · 1 source")

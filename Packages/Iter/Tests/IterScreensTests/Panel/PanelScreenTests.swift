@@ -156,6 +156,16 @@ import IterUI
         #expect(LightText.name(try #require(target.window)) == "Sunrise" && target.dayOffset == 1)
     }
 
+    #if os(macOS)
+    /// A saved place's second line in the Mac's sidebar: the day, then the time. The chip's symbol names the window, and VoiceOver reads the whole sentence (`windowLine`).
+    @Test func aSavedPlacesSecondLineInTheSidebarIsTheDayAndTheTime() async throws {
+        let f = try PanelFixture()
+        #expect(await f.settleHome())
+        let lines = try f.models.library.homePlaces.prefix(3).map { p(PanelMapping.dayTimeLine(try #require($0.score), now: f.models.now, locale: Self.us)) }
+        #expect(lines == ["Tomorrow 7:24 AM", "Tomorrow 4:14 PM", "Tomorrow 4:20 PM"])
+    }
+    #endif
+
     // MARK: Place card (SAMPLE-DATA 3; wireframes 05 and 09)
 
     @Test func theFactsLineNamesWhereTheCardWasOpenedFrom() async throws {

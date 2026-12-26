@@ -103,16 +103,28 @@ public struct SidebarLibrary: View {
         })) {
             if isOpen { ForEach(dayRows(of: t)) { day in dayRow(day, in: t) } }
         } label: {
-            HStack(spacing: 8) {
-                Label(t.name, systemImage: "map").lineLimit(1)
-                Spacer(minLength: 4)
-                Text(RowText.tripStart(t.startDay, today: library.today, locale: locale)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            }
+            tripLine(name: t.name, start: RowText.tripStartShort(t.startDay, today: library.today, locale: locale))
             .contentShape(Rectangle())
             // The trip's actions, under the pointer's right button (the Mac has no round More button): the iPhone's trip More menu, with a divider before Delete.
             .contextMenu { SidebarTripMenu(models: models, trip: t.id) }
         }
         .tag(SidebarItem.trip(t.id))
+    }
+
+    /// A trip's name with its start trailing. The name is not cut to make room for the start: in a sidebar too narrow for both whole (240 pt), the start leaves the row and VoiceOver still reads
+    /// it. A name too long for a row of its own is shortened at the tail, with the start beside it.
+    private func tripLine(name: String, start: String) -> some View {
+        let title = Label { Text(name).lineLimit(1).iterProbe("sidebar.trip.\(name)") } icon: { Image(systemName: "map") }
+        let line = HStack(spacing: 8) {
+            title
+            Spacer(minLength: 0)
+            Text(start).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).iterProbe("sidebar.start.\(name)")
+        }
+        return ViewThatFits(in: .horizontal) {
+            line
+            title.accessibilityValue(start).frame(maxWidth: .infinity, alignment: .leading)
+            line
+        }
     }
 
     private struct DayRowValue: Identifiable {
@@ -167,7 +179,8 @@ public struct SidebarLibrary: View {
         if !library.homePlaces.isEmpty {
             Section(String(localized: "Saved Places", locale: locale)) {
                 ForEach(visiblePlaces) { row in
-                    placeLine(name: row.name, line: row.score.map { PanelMapping.windowLine($0, now: models.now, locale: locale) } ?? row.locality,
+                    placeLine(name: row.name, line: row.score.map { PanelMapping.dayTimeLine($0, now: models.now, locale: locale) } ?? row.locality,
+                              spoken: row.score.map { PanelMapping.windowLine($0, now: models.now, locale: locale) },
                               chip: row.score.map { PanelMapping.chip($0, device: models.deviceZone, now: models.now, locale: locale) })
                         .tag(SidebarItem.place(row.id))
                 }
@@ -190,12 +203,15 @@ public struct SidebarLibrary: View {
         }
     }
 
-    /// A saved place: its name over its window line, with the compact score chip trailing (DESIGN 2.1).
-    private func placeLine(name: String, line: String?, chip: PlaceRowView.Chip?) -> some View {
+    /// A saved place: its name over the day and time of its window, with the compact score chip trailing (DESIGN 2.1), whose symbol names the window. VoiceOver reads `spoken`, the whole
+    /// sentence ("Sunrise 7:24 AM tomorrow"). A place with no score has its locality.
+    private func placeLine(name: String, line: String?, spoken: String? = nil, chip: PlaceRowView.Chip?) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(name).lineLimit(1).truncationMode(.tail)
-                if let line { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                Text(name).lineLimit(1).truncationMode(.tail).iterProbe("sidebar.place.\(name)")
+                if let line {
+                    Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).accessibilityLabel(spoken ?? line).iterProbe("sidebar.line.\(name)")
+                }
             }
             Spacer(minLength: 4)
             if let chip { ScoreChip(chip, size: .compact) }
@@ -207,6 +223,9 @@ public struct SidebarLibrary: View {
 
     // MARK: Recents
 
+    /// The system insets a sidebar's rows this much more than its section headers at the trailing edge, so "Clear" ends where the counts and the chips over it end.
+    private static let headerTrailing: CGFloat = 14
+
     @ViewBuilder private var recentsSection: some View {
         let entries = models.recents.entries
         if !entries.isEmpty {
@@ -216,7 +235,7 @@ public struct SidebarLibrary: View {
                         models.find.text = entry.text
                         navigator.beginSearch()
                     } label: {
-                        Label(entry.text, systemImage: "clock").lineLimit(1)
+                        Label { Text(entry.text).minimumScaleFactor(0.9).iterProbe("sidebar.recent.\(entry.text)") } icon: { Image(systemName: "clock") }.lineLimit(1)
                     }
                     .buttonStyle(.plain)
                     .selectionDisabled()
@@ -227,6 +246,7 @@ public struct SidebarLibrary: View {
                     Spacer()
                     Button(String(localized: "Clear", locale: locale)) { models.recents.clear() }
                         .buttonStyle(.plain).foregroundStyle(.secondary).font(.subheadline)
+                        .padding(.trailing, Self.headerTrailing)
                         .accessibilityLabel(String(localized: "Clear recent searches", locale: locale))
                 }
             }
