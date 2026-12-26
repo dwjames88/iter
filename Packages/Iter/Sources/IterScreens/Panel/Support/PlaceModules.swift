@@ -31,6 +31,18 @@ struct SourceFoot: View {
     }
 }
 
+extension SourceFoot {
+    /// Whether a module of the card shows its source while there is nothing wrong with it. Not on the Mac: Why and Sources have it, and the module keeps
+    /// the line only to say that it is stale.
+    static var showsRoutineSource: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+}
+
 extension ConditionsModel {
     /// The detail of the `kind` window of the selected day: its span, score, contributors and notes. One lookup for every module.
     func window(_ kind: LightWindowKind?) -> WindowDetail? { kind.flatMap { k in windows.first { $0.kind == k } } }
@@ -246,7 +258,7 @@ struct NextLightValues: Equatable {
 }
 
 /// The answer: the next window's countdown, its start, its score and how far to trust it, when the light ends and what the skyline takes,
-/// the day's light bar with the window outlined, and the source line with the link to Why. Without a score the time and the bar stay
+/// the day's light bar with the window outlined, and the source line (on the Mac only a stale or quick one) with the link to Why. Without a score the time and the bar stay
 /// (they are computed on the device) and the score is replaced by the reason.
 struct NextLightModule: View {
     var conditions: ConditionsModel
@@ -295,11 +307,16 @@ struct NextLightModule: View {
 
     /// The foot and, trailing, the link to Why. The foot is one line, whatever the state. Where the source line and the link do not share a row, the
     /// link has the row under it; the source line, the longer of the two feet, decides that in both states, so nothing moves when the full forecast lands.
-    var footRow: some View {
+    /// On the Mac the routine source line is not drawn (`SourceFoot.showsRoutineSource`): the row is the link alone, or a stale or quick foot beside it.
+    @ViewBuilder var footRow: some View {
         let light = self.light, why = light.whyScore.map(whyButton)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { sourceFoot(light).hidden(); foot(light) }; Spacer(minLength: 8); why }
-            VStack(alignment: .leading, spacing: 4) { foot(light); HStack { Spacer(minLength: 0); why } }
+        if light.foot != .source || SourceFoot.showsRoutineSource {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { ZStack(alignment: .leading) { if SourceFoot.showsRoutineSource { sourceFoot(light).hidden() }; foot(light) }; Spacer(minLength: 8); why }
+                VStack(alignment: .leading, spacing: 4) { foot(light); HStack { Spacer(minLength: 0); why } }
+            }
+        } else if let why {
+            HStack { Spacer(minLength: 0); why }
         }
     }
 
@@ -471,7 +488,7 @@ struct WeekModule: View {
 // MARK: - 6. Sky at the window
 
 /// The sky at the window's hour: a summary built on the device from the two strongest contributors, cloud by height on the left and
-/// visibility, wind, rain and temperature on the right, then the source and whether the second forecast agrees. Two columns while the
+/// visibility, wind, rain and temperature on the right, then the source (on the Mac only when it is stale) and whether the second forecast agrees. Two columns while the
 /// cloud bars have `cloudBarsMinWidth` beside the values, else one.
 struct SkyAtWindowModule: View {
     var conditions: ConditionsModel
@@ -495,7 +512,8 @@ struct SkyAtWindowModule: View {
                         HStack(alignment: .top, spacing: PanelMetrics.columnGap) { clouds(hour).frame(minWidth: PanelMetrics.cloudBarsMinWidth); values(hour).fixedSize() }
                         VStack(alignment: .leading, spacing: 12) { clouds(hour); values(hour) }
                     }
-                    SourceFoot(fact: conditions.freshness(for: .cloudLayers) ?? conditions.freshness(for: .forecast), now: now, zone: zone)
+                    let source = conditions.freshness(for: .cloudLayers) ?? conditions.freshness(for: .forecast)
+                    if SourceFoot.showsRoutineSource || source?.isStale == true { SourceFoot(fact: source, now: now, zone: zone) }
                     if let c = conditions.comparison { Text(comparison(c)).font(IterFont.footnote).foregroundStyle(IterText.secondary) }
                 }
                 .accessibilityElement(children: .contain)
@@ -745,7 +763,8 @@ struct StationNowModule: View {
 
 /// What else matters at the place, each with its origin: the drive from here in full, the time zone when it is a guess, elevation,
 /// coordinates and MGRS and declination, the horizon, the walk in, and the user's notes. Rows are at least 44 [28] high; a value that does
-/// not fit beside its label goes under it, whole, and a note (the user's, an origin) runs the full width, left-aligned.
+/// not fit beside its label goes under it, whole, and a note (the user's, an origin) runs the full width, left-aligned. On the Mac the notes
+/// of Coordinates and Declination are their rows' tooltips.
 struct WorthKnowingModule: View {
     var card: PlaceCard
     var score: FindScore?
@@ -784,7 +803,15 @@ struct WorthKnowingModule: View {
         }
     }
 
-    private func row(_ label: String, _ value: String, note: String? = nil) -> some View {
+    @ViewBuilder private func row(_ label: String, _ value: String, note: String? = nil) -> some View {
+        #if os(macOS)
+        if let note { line(label, value).contentShape(.rect).help(note) } else { line(label, value) }
+        #else
+        line(label, value, note: note)
+        #endif
+    }
+
+    private func line(_ label: String, _ value: String, note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // Beside its label when it fits whole; else under it. A phrase is never broken to fit.
             ViewThatFits(in: .horizontal) {
