@@ -71,6 +71,21 @@ extension CostsViewTests {
         #expect(tall.height > short.height, "the long name wraps: \(tall.height) over \(short.height)")
     }
 
+    #if os(macOS)
+    /// On the Mac the default vehicle's mark is said in words too: "Default" beside the check, on one line with it, before it, and on no other row; the
+    /// row's label, one sentence, ends with the same word.
+    @Test func theDefaultVehiclesCheckHasItsWordBesideIt() async throws {
+        let garage = GarageSamples.garage()
+        let probe = try await CostsSnapshot.frames(GarageView(model: garage, onAdd: {}, onEdit: { _ in }), width: 440, height: 800)
+        let first = try #require(garage.rows.first { $0.isDefault }), second = try #require(garage.rows.first { !$0.isDefault })
+        let word = try #require(probe.frame("garage.default.\(first.title)")), check = try #require(probe.frame("garage.check.\(first.title)"))
+        #expect(word.maxX <= check.minX + 0.5 && check.minX - word.maxX <= IterSpace.sm + 0.5 && word.midY > check.minY && word.midY < check.maxY, "\(word) beside \(check)")
+        #expect(probe.frame("garage.default.\(second.title)") == nil, "the default's only")
+        #expect(first.spoken.hasSuffix(CostsWords.Garage.defaultVehicle) && CostsWords.Garage.defaultVehicle.hasPrefix(CostsWords.Garage.defaultMark))
+        #expect(!second.spoken.contains(CostsWords.Garage.defaultMark))
+    }
+    #endif
+
     /// 2.14 States: no vehicles is the empty state, with Add Vehicle (a minimum target) and no row; inside a form, the same in a section
     /// of its own.
     @Test func anEmptyGarageOffersAddVehicleAndNoRow() async throws {

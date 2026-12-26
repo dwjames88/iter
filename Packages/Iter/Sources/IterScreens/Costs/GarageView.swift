@@ -43,7 +43,7 @@ public struct GarageView: View {
     #if os(macOS)
     private var list: some View {
         List(selection: $selection) {
-            GarageSections(model: model, onAdd: onAdd, onEdit: onEdit)
+            GarageSections(model: model, onAdd: onAdd, onEdit: onEdit, isPlated: true)
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
@@ -69,7 +69,7 @@ public struct GarageView: View {
 }
 
 /// The Garage's sections, for inside any `List` or `Form`: the iOS Settings section, and `GarageView`'s list. One row per vehicle, its name
-/// over its figures, a checkmark on the default; then a labelled Add Vehicle, the EPA credit and the data file's date. With no vehicle,
+/// over its figures, a checkmark on the default (with its word on the Mac); then a labelled Add Vehicle, the EPA credit and the data file's date. With no vehicle,
 /// the empty state in a section of its own. Every word and figure is the model's.
 ///
 /// `header` is the heading of the first section, in the list's own heading style: the iPhone's and iPad's Settings pass "Garage", because
@@ -80,6 +80,15 @@ public struct GarageSections: View {
     var header: String?
     var onAdd: () -> Void
     var onEdit: (UUID) -> Void
+    #if os(macOS)
+    /// The Garage tab's: the rows stand on one grey plate. Off for a form, which draws its own box.
+    var isPlated = false
+
+    init(model: GarageModel, onAdd: @escaping () -> Void, onEdit: @escaping (UUID) -> Void, isPlated: Bool) {
+        self.init(model: model, onAdd: onAdd, onEdit: onEdit)
+        self.isPlated = isPlated
+    }
+    #endif
 
     public init(model: GarageModel, header: String? = nil, onAdd: @escaping () -> Void, onEdit: @escaping (UUID) -> Void) {
         self.model = model
@@ -109,7 +118,10 @@ public struct GarageSections: View {
                             Button(CostsWords.Garage.delete, systemImage: "trash", role: .destructive) { model.delete(row.id) }
                             Button(CostsWords.editVehicle, systemImage: "pencil") { onEdit(row.id) }
                         }
-                        #if !os(macOS)
+                        #if os(macOS)
+                        .padding(.vertical, isPlated ? IterSpace.xs : 0)
+                        .listRowBackground(isPlated ? GaragePlate(roundsTop: row.id == model.rows.first?.id, roundsBottom: row.id == model.rows.last?.id) : nil)
+                        #else
                         .contextMenu {
                             Button(CostsWords.editVehicle, systemImage: "pencil") { onEdit(row.id) }
                             Button(CostsWords.setDefaultVehicle, systemImage: "checkmark.circle") { model.setDefault(row.id) }
@@ -133,6 +145,22 @@ public struct GarageSections: View {
         }
     }
 }
+
+#if os(macOS)
+/// One row's slice of the grey plate under the Mac Garage tab's vehicles, as the General tab's grouped form has it: 12 at the corners, rounded on
+/// the first row and the last, so the rows are one box. The fill is the system's own and not made opaque: the list draws a selected row's
+/// highlight under this background, and an opaque one hides it. The ground here is the Settings window's, never the map or glass.
+struct GaragePlate: View {
+    var roundsTop: Bool
+    var roundsBottom: Bool
+
+    var body: some View {
+        let top = roundsTop ? IterRadius.module : 0, bottom = roundsBottom ? IterRadius.module : 0
+        UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+            .fill(.fill.tertiary)
+    }
+}
+#endif
 
 /// 2.14 States: no vehicles, the two sentences, and Add Vehicle when there is one to offer. The Garage's and Trip Settings' chooser's (one
 /// empty state; the chooser passes nil when its host gives no vehicle form).
@@ -190,9 +218,16 @@ struct GarageRowContent<Trailing: View>: View {
     }
 }
 
+#if os(macOS)
+extension CostsWords.Garage {
+    /// The word beside the checkmark on the default vehicle's row; it is spoken as `defaultVehicle`.
+    static let defaultMark = "Default"
+}
+#endif
+
 /// The Garage's row, on every platform one button that opens the vehicle: the content with a checkmark on the default, then a trailing
-/// chevron that shows the row opens, read as the model's one sentence (which says "Default vehicle" for the checkmark) with the hint
-/// "Opens the vehicle". The marks keep their size and place; a long name wraps in its own column and is never cut.
+/// chevron that shows the row opens, read as the model's one sentence (which says "Default vehicle" for the checkmark; on the Mac the word
+/// "Default" is drawn beside it) with the hint "Opens the vehicle". The marks keep their size and place; a long name wraps in its own column and is never cut.
 struct GarageRowView: View {
     var row: GarageRowValue
     var onEdit: () -> Void
@@ -207,6 +242,10 @@ struct GarageRowView: View {
     private var content: some View {
         GarageRowContent(row) {
             if row.isDefault {
+                #if os(macOS)
+                Text(CostsWords.Garage.defaultMark).font(IterFont.subheadline).foregroundStyle(IterText.secondary).fixedSize()
+                    .iterProbe("garage.default.\(row.title)")
+                #endif
                 Image(systemName: "checkmark.circle")
                     .font(IterFont.headline)
                     .foregroundStyle(IterText.primary)
