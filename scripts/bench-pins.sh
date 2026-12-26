@@ -70,10 +70,13 @@ case "$MODE" in
   gate) PLAN=("current 0" "current 40" "new 0" "new 40" "new 500" "new 2000" "bare 0" "bare 40" "bare 500" "bare 2000" "new 10000" "bare 10000") ;;
 esac
 
+# Every variant passes `-IterShell old` (the new interface is the app's default since 26 Dec): `current` is the OLD shell's Find map, and on the iPhone
+# the map probe is only reached from the old branch of IterIOSApp (the Mac's probe window comes first, whatever the shell).
 variant_switches() {
   case "$1" in
-    new) echo "-IterMapProbe YES" ;;
-    bare) echo "-IterMapProbe YES -IterMapProbeRoute NO" ;;
+    current) echo "-IterShell old" ;;
+    new) echo "-IterShell old -IterMapProbe YES" ;;
+    bare) echo "-IterShell old -IterMapProbe YES -IterMapProbeRoute NO" ;;
   esac
   return 0
 }

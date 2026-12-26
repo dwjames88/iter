@@ -33,9 +33,12 @@ check "Shell2ReadyLine's timed-out detail is the word the scripts refuse" 0 grep
 check "-IterShell new" 0 rig_new_shell -IterInMemoryStore YES -IterShell new -IterPanel trip
 check "-IterShell NEW (any case)" 0 rig_new_shell -IterShell NEW
 check "-IterShell old" 1 rig_new_shell -IterShell old
-check "no -IterShell" 1 rig_new_shell -IterInMemoryStore YES -IterPanel trip
-check "-IterShell as the last word" 1 rig_new_shell -IterPanel trip -IterShell
-check "a value named new that is not -IterShell's" 1 rig_new_shell -IterPanel new
+check "-IterShell OLD (any case)" 1 rig_new_shell -IterShell OLD
+check "no -IterShell: the new interface is the default" 0 rig_new_shell -IterInMemoryStore YES -IterPanel trip
+check "-IterShell as the last word: no value, the default" 0 rig_new_shell -IterPanel trip -IterShell
+check "-IterShell with a value this build does not know: the default" 0 rig_new_shell -IterShell both
+check "a value named old that is not -IterShell's" 0 rig_new_shell -IterPanel old
+check "the first -IterShell wins, as LaunchOptions reads it" 1 rig_new_shell -IterShell old -IterShell new
 
 # The quit: what a smoke run that otherwise passed may say (new-shell, build prints the line, line seen).
 same "old shell: nothing to require" old-shell "$(rig_exit_verdict 0 0 0)"

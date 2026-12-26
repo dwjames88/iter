@@ -135,5 +135,8 @@ schemes:
       commandLineArguments:
         "-IterInMemoryStore YES": true
         "-IterLocation 38.39,-109.87": true
+        # The new interface is the app's default (26 Dec); the host app of the hosted tests keeps the old shell, as it was when they were written
+        # (the Shell2 tests build their own launch options and say `-IterShell new` themselves).
+        "-IterShell old": true
       targets:
         - IterAppTests
